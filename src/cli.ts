@@ -4,7 +4,7 @@ import { parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
 import { Library } from './store/library.js'
 import { loadToken } from './server/token.js'
-import { createServer } from './server/http.js'
+import { createApp } from './app.js'
 import { serveMcp } from './mcp/server.js'
 import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
@@ -12,7 +12,8 @@ import { allowedRoots } from './anchors/codebase.js'
 
 const HELP = `recording ${version()}: walkthrough videos linked to the UI and the code.
 
-  formrec serve [--codebase DIR] [--repo-url URL] [--open]   the recorder, library and player
+  formrec serve [--codebase DIR] [--repo-url URL] [--guest-port N] [--open]
+                                                           the studio, library and player
   formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
                                                            make a recording without a person
   formrec validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
@@ -44,7 +45,13 @@ async function serve(args: Args): Promise<void> {
   const token = await loadToken(config.dataDir)
   const root = typeof args.flags.codebase === 'string' ? args.flags.codebase : undefined
   const repoUrl = typeof args.flags['repo-url'] === 'string' ? args.flags['repo-url'] : undefined
-  const server = createServer({ library: new Library(config.dataDir), token, codebase: root ? { root, repoUrl } : undefined })
+  const guestPort = stringFlag(args, 'guest-port')
+  const { server } = createApp({
+    dataDir: config.dataDir,
+    token,
+    codebase: root ? { root, repoUrl } : undefined,
+    guestPort: guestPort === undefined ? undefined : Number(guestPort),
+  })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, config.host, resolve)

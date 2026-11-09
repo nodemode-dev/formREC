@@ -6,10 +6,13 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { RecordingSchema, type Recording } from '../model/recording.js'
+import { RecordingSchema, TRACK_ID, type Recording, type RecordingInput } from '../model/recording.js'
 import { captionsVtt, chaptersVtt } from '../captions/vtt.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
+
+/** An id that cannot name anything in the library. */
+export class BadId extends Error {}
 
 export function slugify(title: string): string {
   const slug = title
@@ -36,7 +39,7 @@ export class Library {
 
   /** The folder for id; throws on anything that is not a recording id. */
   folder(id: string): string {
-    if (!ID.test(id)) throw new Error(`not a recording id: ${id}`)
+    if (!ID.test(id)) throw new BadId(`not a recording id: ${id}`)
     return path.join(this.root, id)
   }
 
@@ -72,7 +75,7 @@ export class Library {
   }
 
   /** Write recording.json and both tracks, each atomically. */
-  async save(rec: Recording): Promise<Recording> {
+  async save(rec: RecordingInput): Promise<Recording> {
     const valid = RecordingSchema.parse(rec)
     const dir = await this.prepare(valid.id)
     await atomicWrite(path.join(dir, 'captions.vtt'), captionsVtt(valid.chapters))
@@ -108,6 +111,12 @@ export class Library {
   /** A file inside a recording's folder, by a fixed name only. */
   file(id: string, name: 'video.webm' | 'captions.vtt' | 'chapters.vtt' | 'recording.json' | 'walkthrough.json'): string {
     return path.join(this.folder(id), name)
+  }
+
+  /** A track's file inside a recording's folder; the track id is checked. */
+  trackFile(id: string, trackId: string): string {
+    if (!TRACK_ID.test(trackId)) throw new BadId(`not a track id: ${trackId}`)
+    return path.join(this.folder(id), `track-${trackId}.webm`)
   }
 
   async remove(id: string): Promise<void> {

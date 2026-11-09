@@ -48,8 +48,11 @@ FormRec should orchestrate these, not rebuild them.
 
 ### Phases
 
-1. **Studio: local tracks.** Record the screen, the camera and every microphone as separate tracks (not one mixed WebM), plus a camera bubble in the composed view. Pause and resume. Seekable output. Audio-only mode for podcasts.
-2. **Remote guests (double-ender).** A guest opens a link; each side records itself locally at full quality and uploads in chunks while recording, so a dropped call loses nothing. Live conversation runs over WebRTC; the recordings never depend on it. Start on the local network with formwav's pairing and room model; going over the internet needs a relay (TURN) and a signalling service on GCP, which is an owner decision.
+Phases 1 and 2 were built on 2026-11-09 (local network only). Greg's direction the same day: FormRec is a simplified UI over the other form apps, so editing, transcripts and clean-up stay in FormCut and FormWav.
+
+
+1. **Studio: local tracks (built).** Record the screen, the camera and every microphone as separate tracks (not one mixed WebM), plus a camera bubble in the composed view. Pause and resume. Seekable output. Audio-only mode for podcasts.
+2. **Remote guests (double-ender; built for the local network).** A guest opens a link; each side records itself locally at full quality and uploads in chunks while recording, so a dropped call loses nothing. Live conversation runs over WebRTC; the recordings never depend on it. Start on the local network with formwav's pairing and room model; going over the internet needs a relay (TURN) and a signalling service on GCP, which is an owner decision.
 3. **Lines and feeds.** Contributor lines with mix-minus (each line hears everyone but itself) and talkback; a per-line level meter and a recording per line. Live output of the programme mix to RTMP, SRT or WHIP destinations, several at once.
 4. **Post: transcripts and text editing.** Transcribe through formcut, edit by transcript, remove filler words and silences, clean up speech with formwav, cut clips for social, export audio (WAV, MP3) and an RSS-ready episode file.
 5. **Corporate comms.** Brand kit (logo, colours, intro and outro, lower thirds), teleprompter, templates (all-hands, product update, onboarding), captions and translated captions, approval before sharing.
@@ -58,6 +61,11 @@ FormRec should orchestrate these, not rebuild them.
 The walkthrough features stay: they become one recording type (walkthrough, podcast, meeting, message, live show) among several, and code anchors stay the thing no other tool has.
 
 ## Known limits
+
+- Guests and the certificate: a guest accepts a certificate this computer made, so the browser's warning looks the same for an impostor on the same network. The host's studio shows the certificate fingerprint; a guest who wants to be sure compares it in the browser's certificate view. Pairing by QR code carrying the fingerprint would close this; not built.
+- A guest follows the host by polling (every 500 ms). A pause and resume shorter than that, or one a throttled background tab misses, is recorded by the guest as sound. Every pause is kept in the recording (`pauses`) so an editor can cut the guest's tracks to match.
+- Guests on the local network only. Guests from anywhere need a relay (TURN) and signalling on GCP: an owner decision.
+- Clock alignment between host and guests comes from the round trip of each poll (good to tens of milliseconds on a local network). Fine alignment by audio is FormCut's or FormWav's job.
 
 - The headless runner opens any http(s) address the walkthrough names, including loopback and private ones: touring a local dev server is the point. Run formrec where the agent driving it is trusted to browse.
 - Code anchors are resolved at the commit checked out when recording; an uncommitted change shows in the snippet but not in the commit.

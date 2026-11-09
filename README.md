@@ -1,8 +1,12 @@
 # FormRec
 
-Recording for walkthroughs, podcasts, corporate messages and live feeds, made by a person or by an agent. Today it records UI walkthroughs, with every step linked to the screen it shows and the code behind it; podcasts, remote guests, lines and live output are planned in docs/DESIGN.md.
+A simple recording studio over the form family: walkthroughs, podcasts and corporate messages, recorded by a person or made by an agent. FormRec records; FormCut edits.
 
-- **Record as a person.** Share a screen and a microphone in the browser, talk, and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
+- **Studio.** Screen, camera and microphone, camera and microphone, or audio only. Every source is its own track, uploaded in two-second chunks while it records, so a closed tab loses at most one chunk. Pause and resume. Marks become chapters.
+- **Guests on this network.** Turn on guests and a phone or computer on the same Wi-Fi opens the link, enters a six-digit code and joins the call. Each guest records their own camera and microphone at full quality and sends it as it goes; the call is only for talking (each guest hears everyone but themselves). Nothing leaves the network: HTTPS with a certificate this computer makes, no tunnel, no outside server.
+- **Open in FormCut.** One button places every track on its own FormCut timeline track at the right offset.
+
+- **Walkthroughs.** Record in the studio and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
 - **Made by an agent, no person.** An agent reads the code and the UI, writes a walkthrough (JSON), and formrec plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
 - **Linked to code.** When formrec has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
 
@@ -36,7 +40,7 @@ Tools: `formrec_guide` (the walkthrough format; read it first), `formrec_validat
 
 ## What it writes
 
-`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, `video.webm`, `captions.vtt`, `chapters.vtt` and, for agent-made recordings, `walkthrough.json`. The video and the tracks open in formcut for editing.
+`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio) or `video.webm` (walkthroughs), `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`. The video and the tracks open in formcut for editing.
 
 ## Settings
 
@@ -45,6 +49,9 @@ Tools: `formrec_guide` (the walkthrough format; read it first), `formrec_validat
 | `FORMREC_DATA` | `~/formrec` | library and token |
 | `FORMREC_PORT` | `8770` | loopback only |
 | `FORMREC_TOKEN` | made once in `<data>/token` (0600) | the API's session token |
+| `FORMREC_FFMPEG` | `ffmpeg` on the PATH | used, when present, to give each track a seek index (stream copy, no re-encode) |
+| `FORMCUT_ENGINE` | engine.json in FormCut's data folder | the FormCut to hand recordings to |
+| `--guest-port` | `8771` | the guest listener, HTTPS on every interface, only while guests are on |
 | `FORMREC_CODEBASES` | `--codebase`, else the current folder (none when that is your home folder or `/`) | folders code anchors may be read from (path-list) |
 
 ## Develop

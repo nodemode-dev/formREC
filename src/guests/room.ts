@@ -1,0 +1,94 @@
+/**
+ * The room: which session guests are recording into, who is here, and the
+ * WebRTC signalling between the host and each guest (offers, answers and ICE
+ * candidates, relayed and never inspected). Everything here is in memory.
+ */
+export const ONLINE_MS = 6_000
+export const MAX_QUEUE = 200
+export const MAX_PENDING_PER_SENDER = 60
+export const MAX_SIGNAL_BYTES = 64 * 1024
+
+export type GuestStatus = 'waiting' | 'recording' | 'sending' | 'sent' | 'no-devices'
+export interface Presence {
+  id: string
+  name: string
+  status: GuestStatus
+  seen: number
+}
+export interface Signal {
+  n: number
+  from: string
+  to: string
+  data: unknown
+}
+
+export class SignalError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+const STATUSES: ReadonlySet<string> = new Set(['waiting', 'recording', 'sending', 'sent', 'no-devices'])
+
+export class Room {
+  private sessionId: string | undefined
+  private people = new Map<string, Presence>()
+  private queues = new Map<string, Signal[]>()
+  private counter = 0
+
+  constructor(private readonly clock: () => number = Date.now) {}
+
+  open(sessionId: string | undefined): void {
+    this.sessionId = sessionId
+  }
+
+  get session(): string | undefined {
+    return this.sessionId
+  }
+
+  checkIn(id: string, name: string, status?: string): void {
+    const before = this.people.get(id)
+    const next: Presence = {
+      id,
+      name,
+      status: status && STATUSES.has(status) ? (status as GuestStatus) : (before?.status ?? 'waiting'),
+      seen: this.clock(),
+    }
+    this.people = new Map([...this.people, [id, next]])
+  }
+
+  guests(): (Presence & { online: boolean })[] {
+    const now = this.clock()
+    return [...this.people.values()].map((p) => ({ ...p, online: now - p.seen < ONLINE_MS }))
+  }
+
+  forget(id: string): void {
+    this.people = new Map([...this.people].filter(([k]) => k !== id))
+    this.queues = new Map([...this.queues].filter(([k]) => k !== id).map(([k, q]) => [k, q.filter((s) => s.from !== id)]))
+  }
+
+  /**
+   * Relay a message; guests may only talk to the host, the host to anyone.
+   * Each recipient has its own queue, and a sender may have only so many
+   * messages waiting, so one guest cannot crowd out the others' calls.
+   */
+  send(from: string, to: string, data: unknown): Signal {
+    if (from !== 'host' && to !== 'host') throw new SignalError(403, 'guests signal the host only')
+    if (JSON.stringify(data ?? null).length > MAX_SIGNAL_BYTES) throw new SignalError(413, 'signal too large')
+    const queue = this.queues.get(to) ?? []
+    if (from !== 'host' && queue.filter((s) => s.from === from).length >= MAX_PENDING_PER_SENDER) {
+      throw new SignalError(429, 'too many signals waiting')
+    }
+    this.counter += 1
+    const signal: Signal = { n: this.counter, from, to, data }
+    this.queues = new Map([...this.queues, [to, [...queue, signal].slice(-MAX_QUEUE)]])
+    return signal
+  }
+
+  /** Messages for `to` after n; reading them lets the older ones go. */
+  receive(to: string, after: number): Signal[] {
+    const queue = (this.queues.get(to) ?? []).filter((s) => s.n > after)
+    this.queues = new Map([...this.queues, [to, queue]])
+    return queue
+  }
+}

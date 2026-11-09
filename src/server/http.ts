@@ -9,6 +9,7 @@
  *   POST /api/uploads            body = webm from the recorder; returns { id }
  *   PUT  /api/uploads/:id        body = PersonRecording JSON; saves the recording
  *   DELETE /api/recordings/:id
+ * The studio and the guests' admin add theirs through `routes` (studio-routes.ts).
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -24,11 +25,15 @@ import { tokenMatches } from './token.js'
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
 export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
-const MEDIA = new Set(['video.webm', 'captions.vtt', 'chapters.vtt'])
+const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
 const CLIENT_FILE = /^[a-z0-9-]+\.(html|js|css)$/
+
+/** More routes behind the token; returns false when it does not own the path. */
+export type ApiRoutes = (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL) => Promise<boolean>
 
 export interface ServerOptions {
   library: Library
+  routes?: ApiRoutes[]
   token: string
   codebase?: { root: string; repoUrl?: string }
   webDir?: string
@@ -62,9 +67,12 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
   if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
   if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
-  if (kind === 'recordings' && id && file && method === 'GET' && MEDIA.has(file)) return media(req, res, opts, id, file)
+  if (kind === 'recordings' && id && file && method === 'GET' && MEDIA.test(file)) return media(req, res, opts, id, file)
   if (kind === 'uploads' && !id && method === 'POST') return startRecording(req, res, opts, url)
   if (kind === 'uploads' && id && method === 'PUT') return finishRecording(req, res, opts, id)
+  for (const routes of opts.routes ?? []) {
+    if (await routes(req, res, parts, url)) return
+  }
   return sendJson(res, 404, { error: 'no such route' })
 }
 
@@ -109,7 +117,7 @@ async function safeGet(opts: ServerOptions, id: string) {
 
 async function media(req: IncomingMessage, res: ServerResponse, opts: ServerOptions, id: string, file: string): Promise<void> {
   if (!(await safeGet(opts, id))) return sendJson(res, 404, { error: `no recording ${id}` })
-  const full = opts.library.file(id, file as 'video.webm')
+  const full = path.join(opts.library.folder(id), file)
   return sendFile(req, res, full, TYPES[path.extname(file)] ?? 'application/octet-stream')
 }
 
@@ -174,7 +182,7 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
   return sendJson(res, 200, saved)
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+export function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body)
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(text)
 }

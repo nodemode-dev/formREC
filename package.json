@@ -5,18 +5,24 @@
   "license": "Apache-2.0",
   "type": "module",
   "private": true,
-  "bin": { "formrec": "dist/src/cli.js" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "formrec": "dist/src/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
-    "test": "vitest run",
-    "coverage": "vitest run --coverage",
+    "test": "npm run build && vitest run",
+    "coverage": "npm run build && vitest run --coverage",
     "mcp": "node dist/src/cli.js mcp"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "playwright": "1.65.0",
+    "selfsigned": "5.5.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

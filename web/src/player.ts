@@ -1,27 +1,9 @@
-import { api, type Anchor, type Chapter, type Recording } from './api.js'
+import { api, type Anchor, type Chapter, type Recording, type Track } from './api.js'
+import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
 
 export async function playerView(id: string): Promise<HTMLElement> {
   const rec = await api.get(id)
-  const video = h('video', { controls: true, preload: 'metadata', src: api.media(id, 'video.webm') }) as HTMLVideoElement
-  video.append(h('track', { kind: 'captions', label: 'Captions', srclang: 'en', src: api.media(id, 'captions.vtt'), default: true }))
-  video.append(h('track', { kind: 'chapters', label: 'Chapters', srclang: 'en', src: api.media(id, 'chapters.vtt') }))
-  const items = rec.chapters.map((c) => chapterItem(rec, c, video))
-  // Browser-recorded WebM has no duration index, so seeking fails until the
-  // browser has scanned to the end once. Force that scan, then go back.
-  video.addEventListener('loadedmetadata', () => {
-    if (Number.isFinite(video.duration)) return
-    const back = (): void => {
-      video.removeEventListener('durationchange', back)
-      video.currentTime = 0
-    }
-    video.addEventListener('durationchange', back)
-    video.currentTime = 1e9
-  }, { once: true })
-  video.addEventListener('timeupdate', () => {
-    const ms = video.currentTime * 1000
-    rec.chapters.forEach((c, i) => items[i]?.classList.toggle('now', ms >= c.startMs && ms < c.endMs))
-  })
   const remove = h('button', {
     onclick: async () => {
       if (!confirm(`Delete "${rec.title}"? This cannot be undone.`)) return
@@ -29,12 +11,85 @@ export async function playerView(id: string): Promise<HTMLElement> {
       location.hash = '#/'
     },
   }, 'Delete')
+  const { stage, timeline, extra } = rec.tracks && rec.tracks.length > 0 ? tracksStage(rec) : walkthroughStage(rec)
+  const items = rec.chapters.map((c) => chapterItem(rec, c, (ms) => timeline.seek(ms)))
+  timeline.onTime((ms) => rec.chapters.forEach((c, i) => items[i]?.classList.toggle('now', ms >= c.startMs && ms < c.endMs)))
   return h('section', {},
     h('div', { class: 'row' }, h('h1', {}, rec.title), remove),
     rec.summary ? h('p', { class: 'muted' }, rec.summary) : null,
     codebaseLine(rec),
-    h('div', { class: 'player' }, h('div', {}, video), h('ol', { class: 'chapters' }, ...items)),
+    h('div', { class: 'player' }, h('div', {}, stage, extra), h('ol', { class: 'chapters' }, ...items)),
   )
+}
+
+function captions(video: HTMLVideoElement, id: string): void {
+  video.append(h('track', { kind: 'captions', label: 'Captions', srclang: 'en', src: api.media(id, 'captions.vtt'), default: true }))
+  video.append(h('track', { kind: 'chapters', label: 'Chapters', srclang: 'en', src: api.media(id, 'chapters.vtt') }))
+}
+
+function walkthroughStage(rec: Recording) {
+  const video = h('video', { controls: true, preload: 'metadata', src: api.media(rec.id, rec.video ?? 'video.webm') }) as HTMLVideoElement
+  captions(video, rec.id)
+  scanDuration(video)
+  return { stage: video, timeline: new Timeline([{ el: video, offsetMs: 0 }]), extra: null }
+}
+
+/** The main picture with the host's camera as a bubble, other cameras as tiles, every microphone heard. */
+function tracksStage(rec: Recording) {
+  const tracks = rec.tracks ?? []
+  const media = (t: Track, attrs: Record<string, string | boolean>): HTMLMediaElement => {
+    const el = h(t.kind === 'mic' ? 'audio' : 'video', { preload: 'auto', src: api.media(rec.id, t.file), ...attrs }) as HTMLMediaElement
+    scanDuration(el)
+    return el
+  }
+  const main = tracks.find((t) => t.file === rec.video)
+  const bubble = main?.kind === 'screen' ? tracks.find((t) => t.host && t.kind === 'camera') : undefined
+  const lanes: Lane[] = []
+  const tiles: HTMLElement[] = []
+  let stage: HTMLElement
+  if (main) {
+    const lead = media(main, { controls: true, class: 'main', playsinline: true }) as HTMLVideoElement
+    captions(lead, rec.id)
+    lanes.push({ el: lead, offsetMs: main.offsetMs })
+    const parts: HTMLElement[] = [lead]
+    if (bubble) {
+      const el = media(bubble, { class: 'bubble', muted: true, playsinline: true })
+      lanes.push({ el, offsetMs: bubble.offsetMs })
+      parts.push(el)
+    }
+    stage = h('div', { class: 'composed' }, ...parts)
+  } else {
+    stage = h('div', { class: 'audio-only panel' }, h('strong', {}, 'Audio'))
+  }
+  for (const t of tracks.filter((x) => x !== main && x !== bubble)) {
+    const el = media(t, t.kind === 'mic' ? {} : { class: 'tile', muted: true, playsinline: true })
+    if (lanes.length === 0) el.controls = true
+    lanes.push({ el, offsetMs: t.offsetMs })
+    if (t.kind !== 'mic') tiles.push(el)
+    else if (el.controls) stage.append(el)
+    else el.hidden = true
+  }
+  const handoff = h('button', {}, 'Open in FormCut') as HTMLButtonElement
+  const note = h('span', { class: 'muted' })
+  handoff.addEventListener('click', async () => {
+    handoff.disabled = true
+    try {
+      const done = await api.formcut(rec.id)
+      note.textContent = `In FormCut: project ${done.projectId}, ${done.clips} tracks.`
+    } catch (error) {
+      note.textContent = (error as Error).message
+    }
+    handoff.disabled = false
+  })
+  const list = h('ul', { class: 'tracks' }, ...tracks.map((t) =>
+    h('li', {}, h('a', { href: api.media(rec.id, t.file), download: `${rec.id}-${t.id}.webm` }, `${t.person} ${t.kind}`),
+      ` ${clock(t.durationMs)}${t.offsetMs > 50 ? `, starts at ${clock(t.offsetMs)}` : ''}${t.complete ? '' : ', incomplete'}`)))
+  const extra = h('div', {},
+    h('div', { class: 'tiles' }, ...tiles),
+    h('div', { class: 'row gap-top' }, handoff, note),
+    list,
+  )
+  return { stage, timeline: new Timeline(lanes), extra }
 }
 
 function codebaseLine(rec: Recording): HTMLElement | null {
@@ -43,8 +98,8 @@ function codebaseLine(rec: Recording): HTMLElement | null {
   return h('p', { class: 'muted' }, `Code at ${cb.commit ? cb.commit.slice(0, 10) : 'an uncommitted tree'}${cb.root ? ` in ${cb.root}` : ''}`)
 }
 
-function chapterItem(rec: Recording, c: Chapter, video: HTMLVideoElement): HTMLElement {
-  return h('li', { class: 'chapter', onclick: () => { video.currentTime = c.startMs / 1000; void video.play() } },
+function chapterItem(rec: Recording, c: Chapter, seek: (ms: number) => void): HTMLElement {
+  return h('li', { class: 'chapter', onclick: () => seek(c.startMs) },
     h('div', { class: 'row' }, h('span', { class: 'time' }, clock(c.startMs)), h('strong', {}, c.title)),
     c.say ? h('div', {}, c.say) : null,
     c.ui?.route || c.pageUrl ? h('div', { class: 'muted' }, `UI: ${c.ui?.label ?? c.ui?.route ?? c.pageUrl}`) : null,

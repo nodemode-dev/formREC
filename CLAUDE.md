@@ -1,6 +1,6 @@
 # FormRec
 
-Walkthrough videos of a UI: recorded by a person in the browser, or made by an agent over MCP by playing a walkthrough script in a headless browser. Every chapter links to the UI it shows and to code anchors resolved against the codebase at the checked-out commit. Part of the form family (repository `nodemode-dev/formrec`, renamed from froom on 2026-11-09).
+A simple recording studio over the form family: each source recorded to its own track and uploaded as it records, guests on the local network who record themselves, a hand-off to FormCut for editing, and walkthroughs made by an agent over MCP with chapters linked to the UI and the code. FormRec records; it does not edit (FormCut and FormWav do). Part of the form family (repository `nodemode-dev/formrec`, renamed from froom on 2026-11-09).
 
 The app is FormRec (window title, brand, docs headings). The CLI and package `formrec`, the `formrec_*` MCP tools, `FORMREC_*` variables, the data folder `~/formrec`, the `formrec.` storage prefix and the `"formrec": 1` format key stay lower case: they are names programs read, not the name people see.
 
@@ -9,19 +9,23 @@ The app is FormRec (window title, brand, docs headings). The CLI and package `fo
 - `src/model/` the formats. `walkthrough.ts`: the script an agent writes (steps, actions, targets, UI and code anchors), parsed with zod. `recording.ts`: a finished recording (chapters with resolved anchors). `person.ts`: a person's recording (marks become chapters). `anchor-text.ts`: anchors typed as text.
 - `src/anchors/` resolving code anchors: `resolve.ts` (inside-root check through symlinks, symbol lookup, range check, snippet), `git.ts` (head commit, forge links).
 - `src/runner/` the headless recorder: `headless.ts` drives Playwright with video recording, `overlay.ts` is the cursor, ring and caption bar injected into the page, `locate.ts` turns targets into locators and sets the reading time.
-- `src/store/` `config.ts` (FORMREC_* settings) and `library.ts` (one folder per recording, atomic writes).
+- `src/store/` `config.ts` (FORMREC_* settings), `library.ts` (one folder per recording, atomic writes), `sessions.ts` (a take's state and its tracks, chunks appended in order, one writer per track).
+- `src/studio/` `finish.ts` (a stopped session becomes a recording: offsets, main picture, chapters), `remux.ts` (FFmpeg stream copy for a seek index, when present).
+- `src/guests/` the local-network guests: `server.ts` (the HTTPS guest listener and its only routes), `devices.ts` (pairing codes and device cookies, after formwav's remote.py), `room.ts` (presence and WebRTC signalling), `tls.ts` (the certificate for this computer's addresses).
+- `src/handoff/formcut.ts` open a recording in FormCut over its engine's JSON-RPC.
+- `src/app.ts` assembles the loopback server, the studio routes (`server/studio-routes.ts`) and the guest listener.
 - `src/server/` the loopback API and the client: route list in `http.ts`'s header comment; `token.ts`; `files.ts` (ranged media, capped uploads).
 - `src/mcp/` `tools.ts` (handlers, testable without a transport), `server.ts` (stdio MCP), `guide.ts` (what agents read first).
-- `web/` the client: vanilla TypeScript, no framework, no bundler. Library, recorder (getDisplayMedia + MediaRecorder) and player (chapters, captions, code panel).
+- `web/` the client: vanilla TypeScript, no framework, no bundler. Library; studio (`studio.ts`, `marks.ts`, `studio-guests.ts`); capture and chunked upload (`capture.ts`, `uploader.ts`); the call (`rtc.ts`, host-side mix-minus); the guest page (`guest.html`, `guest.ts`); the player (`player.ts`, `sync.ts` keeps tracks in step).
 - `examples/` walkthroughs. `formrec-self-tour.json` tours formrec's own UI.
 
 ## Checks
 
-`npm run check` (tsc for server and client), `npm test` (vitest; includes real headless recordings, needs `npx playwright install chromium`), `npm run coverage` (keep it above 80%). CI runs the same.
+`npm run check` (tsc for server and client), `npm test` (builds, then vitest; includes real headless recordings and the studio in Chromium with fake camera and microphone, host and guest, needs `npx playwright install chromium`), `npm run coverage` (keep it above 80%). CI runs the same.
 
 ## Rules
 
-- The server listens on 127.0.0.1 only and answers only loopback host names (DNS rebinding). Every `/api` route needs the run's token; media take it as `?token=` because the video element fetches them itself. No cookies.
+- The main server listens on 127.0.0.1 only and answers only loopback host names (DNS rebinding). The guest listener is the one thing on the network: HTTPS, on only while guests are turned on, serving the guest page and the guest API and nothing else. A guest writes only its own tracks, only in the room's current session, and signals only the host. Every loopback `/api` route needs the run's token; media take it as `?token=` because the video element fetches them itself. The loopback server sets no cookies; the guest listener's only cookie is the paired device's (HttpOnly, Secure, SameSite=Strict).
 - Code anchors and walkthroughs are untrusted input from agents and people. The codebase root a walkthrough names must sit inside a root the operator gave (`anchors/codebase.ts`); never read a file outside it, including through symlinks; never show secret-looking files (`looksSecret`); never serve a file by a name the request chose (library files come from a fixed list).
 - Recordings are private: data folders 0700, files 0600. A saved recording is never overwritten by an upload.
 - A recording has a deadline and every overlay call is bounded: the toured page can tamper with the overlay, so its calls never fail or hang a step.
