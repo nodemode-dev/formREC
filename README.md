@@ -30,7 +30,7 @@ That example tours froom's own UI with anchors into this repo (run `serve` first
 { "mcpServers": { "froom": { "command": "node", "args": ["/path/to/froom/dist/src/cli.js", "mcp", "--codebase", "/path/to/your/repo"] } } }
 ```
 
-Code anchors are read only inside the codebases froom was given (`--codebase`, `FROOM_CODEBASES`, else the folder it started in); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, `.git/`) are never shown.
+Code anchors are read only inside the codebases froom was given (`--codebase`, `FROOM_CODEBASES`, else the folder it started in, unless that is your home folder or `/`); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) are never shown.
 
 Tools: `froom_guide` (the walkthrough format; read it first), `froom_validate` (checks steps and resolves code anchors without recording), `froom_record` (records; `headed` shows the browser, `baseUrl` points at a dev server), `froom_list`, `froom_get` (chapters with timestamps, captions, UI anchors and resolved code).
 
@@ -45,7 +45,7 @@ Tools: `froom_guide` (the walkthrough format; read it first), `froom_validate` (
 | `FROOM_DATA` | `~/froom` | library and token |
 | `FROOM_PORT` | `8770` | loopback only |
 | `FROOM_TOKEN` | made once in `<data>/token` (0600) | the API's session token |
-| `FROOM_CODEBASES` | `--codebase`, else the current folder | folders code anchors may be read from (path-list) |
+| `FROOM_CODEBASES` | `--codebase`, else the current folder (none when that is your home folder or `/`) | folders code anchors may be read from (path-list) |
 
 ## Develop
 

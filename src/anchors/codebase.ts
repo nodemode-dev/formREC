@@ -5,17 +5,30 @@
  * by default the folder froom was started in).
  */
 import { realpath } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { headCommit } from './git.js'
 import type { CodebaseContext } from './resolve.js'
 
 export class CodebaseRefused extends Error {}
 
-/** Allowed roots from flags, then FROOM_CODEBASES, else the working folder. */
-export function allowedRoots(flags: readonly string[], env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string[] {
+/**
+ * Allowed roots from flags, then FROOM_CODEBASES, else the working folder,
+ * except when that folder is the file system root or the home folder: then
+ * nothing is allowed until a root is given.
+ */
+export function allowedRoots(
+  flags: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+  home = os.homedir(),
+): string[] {
   const fromEnv = (env.FROOM_CODEBASES ?? '').split(path.delimiter).filter(Boolean)
-  const chosen = flags.length > 0 ? flags : fromEnv.length > 0 ? fromEnv : [cwd]
-  return chosen.map((r) => path.resolve(cwd, r))
+  if (flags.length > 0 || fromEnv.length > 0) {
+    return (flags.length > 0 ? flags : fromEnv).map((r) => path.resolve(cwd, r))
+  }
+  const here = path.resolve(cwd)
+  return here === path.parse(here).root || here === path.resolve(home) ? [] : [here]
 }
 
 /** The real path of root when it lies inside an allowed root; throws otherwise. */

@@ -21,7 +21,8 @@ export interface CodebaseContext {
 }
 
 /** Files an anchor may never show, even inside the codebase. */
-const SECRET = /(^|\/)(\.env(\..*)?|\.git\/.*|\.npmrc|\.netrc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx|keystore))$/i
+const SECRET =
+  /(^|\/)(\.env(\..*)?|\.envrc|\.git\/.*|\.(ssh|aws|gnupg|docker|kube|config)\/.*|\.npmrc|\.pypirc|\.netrc|\.git-credentials|[^/]*credentials[^/]*|[^/]*secret[^/]*\.(json|ya?ml|txt)|id_[a-z0-9]+|.*\.(pem|key|p12|pfx|keystore|jks))$/i
 
 export function looksSecret(rel: string): boolean {
   return SECRET.test(rel.split(path.sep).join('/').replace(/^\.\//, ''))
@@ -93,7 +94,9 @@ export function resolveAnchors(anchors: readonly CodeAnchor[], ctx: CodebaseCont
 async function readLines(file: string): Promise<string[] | undefined> {
   try {
     // O_NOFOLLOW: a link swapped in after the root check is not followed.
-    const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+    // O_NONBLOCK: a FIFO cannot stall the open; fstat then refuses it.
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+    const handle = await open(file, flags)
     try {
       const info = await handle.stat()
       if (!info.isFile() || info.size > MAX_FILE_BYTES) return undefined

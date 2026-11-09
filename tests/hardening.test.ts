@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { allowedRoots, codebaseContext, confineRoot, CodebaseRefused } from '../src/anchors/codebase.js'
@@ -16,8 +17,20 @@ describe('codebase confinement', () => {
   it('takes flags, then FROOM_CODEBASES, then the working folder', () => {
     expect(allowedRoots(['a'], { FROOM_CODEBASES: '/x' }, '/w')).toEqual(['/w/a'])
     expect(allowedRoots([], { FROOM_CODEBASES: `/x${path.delimiter}/y` }, '/w')).toEqual(['/x', '/y'])
-    expect(allowedRoots([], {}, '/w')).toEqual(['/w'])
+    expect(allowedRoots([], {}, '/w', '/home/x')).toEqual(['/w'])
   })
+
+  it('allows nothing by default from the home folder or the file system root', () => {
+    expect(allowedRoots([], {}, '/home/x', '/home/x')).toEqual([])
+    expect(allowedRoots([], {}, '/', '/home/x')).toEqual([])
+    expect(allowedRoots(['/home/x/repo'], {}, '/', '/home/x')).toEqual(['/home/x/repo'])
+  })
+
+  it('does not hang on a FIFO named as an anchor', async () => {
+    const repo = await fixtureRepo()
+    execFileSync('mkfifo', [path.join(repo.root, 'pipe.ts')])
+    expect((await resolveAnchor({ path: 'pipe.ts' }, { root: repo.root })).status).toBe('missing-file')
+  }, 5_000)
 
   it('allows roots inside an allowed root and refuses the rest, also through links', async () => {
     const repo = await fixtureRepo()
@@ -51,6 +64,10 @@ describe('codebase confinement', () => {
     expect(looksSecret('docs/.environment.md')).toBe(false)
     expect(looksSecret('a/.env.local')).toBe(true)
     expect(looksSecret('home/id_ed25519')).toBe(true)
+    for (const p of ['.ssh/config', '.aws/credentials', '.envrc', 'deploy/gcp-credentials.json', 'k/.kube/config', 'x/service-secret.yaml']) {
+      expect(looksSecret(p), p).toBe(true)
+    }
+    expect(looksSecret('src/config/app.ts')).toBe(false)
   })
 })
 
