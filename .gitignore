@@ -1,6 +1,6 @@
 node_modules/
 dist/
 coverage/
-.froom-test/
+.formrec-test/
 *.log
 .DS_Store

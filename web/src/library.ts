@@ -2,8 +2,8 @@ import { api } from './api.js'
 import { clock, h } from './dom.js'
 
 export async function libraryView(): Promise<HTMLElement> {
-  const frooms = await api.list()
-  const cards = frooms.map((f) =>
+  const recordings = await api.list()
+  const cards = recordings.map((f) =>
     h('a', { class: 'card', href: `#/f/${f.id}` },
       h('strong', {}, f.title),
       h('div', { class: 'muted' }, `${new Date(f.createdAt).toLocaleString()} . ${clock(f.durationMs)} . ${f.chapters.length} chapters`),
@@ -14,6 +14,6 @@ export async function libraryView(): Promise<HTMLElement> {
     h('h1', {}, 'Library'),
     cards.length > 0
       ? h('div', { class: 'cards' }, ...cards)
-      : h('p', { class: 'muted' }, 'No frooms yet. Record one, or ask an agent to make one with the froom MCP server.'),
+      : h('p', { class: 'muted' }, 'No recordings yet. Record one, or ask an agent to make one with the recording MCP server.'),
   )
 }

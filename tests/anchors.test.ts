@@ -60,7 +60,7 @@ describe('resolveAnchor', () => {
   })
 
   it('never reads outside the root', async () => {
-    const outside = await tempDir('froom-outside-')
+    const outside = await tempDir('formrec-outside-')
     await writeFile(path.join(outside, 'secret.txt'), 'secret\n')
     await symlink(path.join(outside, 'secret.txt'), path.join(repo.root, 'link.txt'))
     for (const p of ['../etc/passwd', '/etc/passwd', 'src/../../x', 'link.txt', 'a\0b']) {

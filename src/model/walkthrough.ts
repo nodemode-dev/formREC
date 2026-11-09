@@ -64,7 +64,7 @@ export const ViewportSchema = z.object({
 
 export const WalkthroughSchema = z
   .object({
-    froom: z.literal(1),
+    formrec: z.literal(1),
     title: z.string().min(1).max(200),
     summary: z.string().max(4000).default(''),
     baseUrl: z.string().url().optional(),

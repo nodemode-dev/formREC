@@ -5,14 +5,14 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 const TOKEN = /^[A-Za-z0-9_-]{32,128}$/
 
 /**
- * The API's session token: FROOM_TOKEN, else <data>/token (made once, 0600).
+ * The API's session token: FORMREC_TOKEN, else <data>/token (made once, 0600).
  * Loopback is shared by every program on the computer, so nothing that
  * serves recordings answers without it.
  */
 export async function loadToken(dataDir: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  if (env.FROOM_TOKEN) {
-    if (!TOKEN.test(env.FROOM_TOKEN)) throw new Error('FROOM_TOKEN must be 32 to 128 url-safe characters')
-    return env.FROOM_TOKEN
+  if (env.FORMREC_TOKEN) {
+    if (!TOKEN.test(env.FORMREC_TOKEN)) throw new Error('FORMREC_TOKEN must be 32 to 128 url-safe characters')
+    return env.FORMREC_TOKEN
   }
   const file = path.join(dataDir, 'token')
   try {

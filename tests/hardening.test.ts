@@ -10,13 +10,13 @@ import { Library } from '../src/store/library.js'
 import { recordWalkthrough, withDeadline } from '../src/runner/headless.js'
 import { loadWalkthrough, validateTool } from '../src/mcp/tools.js'
 import { parseWalkthrough, type Walkthrough } from '../src/model/walkthrough.js'
-import { froom } from './captions-library.test.js'
+import { sample } from './captions-library.test.js'
 import { fixtureRepo, tempDir, walk } from './helpers.js'
 
 describe('codebase confinement', () => {
-  it('takes flags, then FROOM_CODEBASES, then the working folder', () => {
-    expect(allowedRoots(['a'], { FROOM_CODEBASES: '/x' }, '/w')).toEqual(['/w/a'])
-    expect(allowedRoots([], { FROOM_CODEBASES: `/x${path.delimiter}/y` }, '/w')).toEqual(['/x', '/y'])
+  it('takes flags, then FORMREC_CODEBASES, then the working folder', () => {
+    expect(allowedRoots(['a'], { FORMREC_CODEBASES: '/x' }, '/w')).toEqual(['/w/a'])
+    expect(allowedRoots([], { FORMREC_CODEBASES: `/x${path.delimiter}/y` }, '/w')).toEqual(['/x', '/y'])
     expect(allowedRoots([], {}, '/w', '/home/x')).toEqual(['/w'])
   })
 
@@ -37,7 +37,7 @@ describe('codebase confinement', () => {
     expect(await confineRoot(path.join(repo.root, 'src'), [repo.root])).toMatch(/src$/)
     const other = await tempDir()
     await expect(confineRoot(other, [repo.root])).rejects.toBeInstanceOf(CodebaseRefused)
-    await expect(confineRoot('/nonexistent-froom', [repo.root])).rejects.toThrow('does not exist')
+    await expect(confineRoot('/nonexistent-formrec', [repo.root])).rejects.toThrow('does not exist')
     const link = path.join(repo.root, 'escape')
     await symlink(other, link)
     await expect(confineRoot(link, [repo.root])).rejects.toThrow('outside the codebases')
@@ -85,15 +85,15 @@ describe('codebase confinement', () => {
 describe('library privacy and orphans', () => {
   it('writes folders 0700 and files 0600', async () => {
     const lib = new Library(path.join(await tempDir(), 'data'))
-    await lib.save(froom('private'))
+    await lib.save(sample('private'))
     expect((await stat(lib.dataDir)).mode & 0o777).toBe(0o700)
     expect((await stat(lib.folder('private'))).mode & 0o777).toBe(0o700)
-    expect((await stat(lib.file('private', 'froom.json'))).mode & 0o777).toBe(0o600)
+    expect((await stat(lib.file('private', 'recording.json'))).mode & 0o777).toBe(0o600)
   })
 
-  it('sweeps old folders that never became a froom', async () => {
+  it('sweeps old folders that never became a recording', async () => {
     const lib = new Library(await tempDir())
-    await lib.save(froom('kept'))
+    await lib.save(sample('kept'))
     const orphan = await lib.prepare('orphan')
     const fresh = await lib.prepare('fresh')
     const old = new Date(Date.now() - 2 * 86_400_000)
@@ -120,7 +120,7 @@ describe('recording deadline', () => {
   })
 
   it('stops a recording that runs past its deadline and leaves nothing behind', async () => {
-    const parsed = parseWalkthrough({ froom: 1, title: 'Slow', steps: [{ id: 'a', title: 'A', action: { kind: 'wait', ms: 5000 } }] })
+    const parsed = parseWalkthrough({ formrec: 1, title: 'Slow', steps: [{ id: 'a', title: 'A', action: { kind: 'wait', ms: 5000 } }] })
     if (!parsed.ok) throw new Error('fixture')
     const library = new Library(await tempDir())
     const browser = await chromium.launch()

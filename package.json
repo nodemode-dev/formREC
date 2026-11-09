@@ -1,22 +1,28 @@
 {
-  "name": "froom",
+  "name": "formrec",
   "version": "0.1.0",
-  "description": "Walkthrough videos of a UI, recorded by a person or made by an agent over MCP, with every step linked to the UI and the code behind it.",
+  "description": "Recording for walkthroughs, podcasts, corporate messages and live feeds, by a person or by an agent over MCP; walkthrough steps link to the UI and the code behind them.",
   "license": "Apache-2.0",
   "type": "module",
   "private": true,
-  "bin": { "froom": "dist/src/cli.js" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "formrec": "dist/src/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
-    "test": "vitest run",
-    "coverage": "vitest run --coverage",
+    "test": "npm run build && vitest run",
+    "coverage": "npm run build && vitest run --coverage",
     "mcp": "node dist/src/cli.js mcp"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "playwright": "1.65.0",
+    "selfsigned": "5.5.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

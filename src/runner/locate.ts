@@ -15,7 +15,7 @@ export function locate(page: Page, target: Target): Locator {
 export function resolveUrl(url: string, baseUrl?: string): string {
   const resolved = new URL(url, baseUrl)
   if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
-    throw new Error(`froom only opens http and https pages, not ${resolved.protocol}`)
+    throw new Error(`formrec only opens http and https pages, not ${resolved.protocol}`)
   }
   return resolved.toString()
 }

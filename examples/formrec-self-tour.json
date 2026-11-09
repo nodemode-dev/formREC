@@ -1,0 +1,168 @@
+{
+  "formrec": 1,
+  "title": "A tour of formrec, made by formrec",
+  "summary": "The library, the studio and the player, each linked to the code that draws it. Record from the repo root with: formrec record examples/formrec-self-tour.json --base-url \"$(formrec url)\"",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "codebase": {
+    "root": ".",
+    "repoUrl": "https://github.com/nodemode-dev/formrec"
+  },
+  "steps": [
+    {
+      "id": "library",
+      "title": "The library",
+      "say": "Every recording lands in the library, newest first, whether a person recorded it or an agent made it.",
+      "action": {
+        "kind": "goto",
+        "url": ""
+      },
+      "ui": {
+        "route": "#/",
+        "label": "Library"
+      },
+      "code": [
+        {
+          "path": "web/src/library.ts",
+          "symbol": "libraryView"
+        },
+        {
+          "path": "src/store/library.ts",
+          "symbol": "list",
+          "note": "unreadable folders are skipped"
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "title": "The studio",
+      "say": "The studio records the screen, the camera and every microphone to their own tracks, uploading as it goes.",
+      "action": {
+        "kind": "click",
+        "target": {
+          "role": "link",
+          "name": "Studio"
+        }
+      },
+      "ui": {
+        "route": "#/record",
+        "label": "Studio"
+      },
+      "code": [
+        {
+          "path": "web/src/studio.ts",
+          "symbol": "studioView"
+        },
+        {
+          "path": "src/store/sessions.ts",
+          "symbol": "appendChunk",
+          "note": "chunks land in order"
+        }
+      ]
+    },
+    {
+      "id": "code-field",
+      "title": "Marks carry code",
+      "say": "Each mark can point at code: a path, a line range or a symbol. formrec checks them against the codebase when you save.",
+      "action": {
+        "kind": "click",
+        "target": {
+          "text": "Marks and chapters"
+        }
+      },
+      "code": [
+        {
+          "path": "src/model/anchor-text.ts",
+          "symbol": "parseAnchorText"
+        },
+        {
+          "path": "src/server/http.ts",
+          "symbol": "finishRecording"
+        }
+      ]
+    },
+    {
+      "id": "code-anchor",
+      "title": "A mark with code",
+      "say": "Type a path, a line range or a symbol; the chapter links to it when you save.",
+      "action": {
+        "kind": "fill",
+        "target": {
+          "selector": "textarea"
+        },
+        "value": "src/server/http.ts#finishRecording"
+      },
+      "code": [
+        {
+          "path": "web/src/marks.ts",
+          "symbol": "marksPanel"
+        }
+      ]
+    },
+    {
+      "id": "guests",
+      "title": "Guests on this network",
+      "say": "Guests on the same Wi-Fi join over HTTPS with a one-time code and record themselves at full quality.",
+      "highlight": {
+        "text": "Let guests join on this network"
+      },
+      "code": [
+        {
+          "path": "src/guests/server.ts",
+          "symbol": "GuestListener"
+        },
+        {
+          "path": "web/src/rtc.ts",
+          "symbol": "HostCall",
+          "note": "mix-minus"
+        }
+      ]
+    },
+    {
+      "id": "agents",
+      "title": "Made by an agent",
+      "say": "This video had no person behind it. An agent wrote a walkthrough and formrec played it in a headless browser.",
+      "action": {
+        "kind": "click",
+        "target": {
+          "role": "link",
+          "name": "Library"
+        }
+      },
+      "code": [
+        {
+          "path": "src/runner/headless.ts",
+          "symbol": "recordWalkthrough"
+        },
+        {
+          "path": "src/mcp/server.ts",
+          "symbol": "buildServer"
+        }
+      ]
+    },
+    {
+      "id": "player",
+      "title": "The player",
+      "say": "Open a recording: chapters on the right, captions on the video, and the code for each chapter one click away.",
+      "action": {
+        "kind": "click",
+        "target": {
+          "selector": ".card"
+        }
+      },
+      "ui": {
+        "route": "#/f/:id",
+        "label": "Player"
+      },
+      "code": [
+        {
+          "path": "web/src/player.ts",
+          "symbol": "playerView"
+        }
+      ],
+      "holdMs": 3000
+    }
+  ]
+}

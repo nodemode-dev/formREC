@@ -7,7 +7,7 @@ import { constants } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { CodeAnchor } from '../model/walkthrough.js'
-import type { ResolvedAnchor } from '../model/froom.js'
+import type { ResolvedAnchor } from '../model/recording.js'
 import { blobUrl } from './git.js'
 
 export const SNIPPET_CONTEXT = 2

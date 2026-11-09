@@ -18,14 +18,14 @@ describe('parseArgs', () => {
 })
 
 describe('loadConfig', () => {
-  it('defaults to ~/froom and the family port, loopback only', () => {
+  it('defaults to ~/formrec and the family port, loopback only', () => {
     const c = loadConfig({ HOME: '/home/x' })
     expect(c.port).toBe(DEFAULT_PORT)
     expect(c.host).toBe('127.0.0.1')
-    expect(loadConfig({ FROOM_DATA: '/d', FROOM_PORT: '9000' })).toMatchObject({ dataDir: '/d', port: 9000 })
+    expect(loadConfig({ FORMREC_DATA: '/d', FORMREC_PORT: '9000' })).toMatchObject({ dataDir: '/d', port: 9000 })
   })
   it('refuses a bad port', () => {
-    expect(() => loadConfig({ FROOM_PORT: 'eighty' })).toThrow('FROOM_PORT')
+    expect(() => loadConfig({ FORMREC_PORT: 'eighty' })).toThrow('FORMREC_PORT')
   })
 })
 
@@ -43,10 +43,10 @@ describe('token', () => {
     const token = await loadToken(dir, {})
     expect((await readFile(path.join(dir, 'token'), 'utf8')).trim()).toBe(token)
   })
-  it('takes FROOM_TOKEN and validates it', async () => {
+  it('takes FORMREC_TOKEN and validates it', async () => {
     const good = 'a'.repeat(40)
-    expect(await loadToken('/nonexistent', { FROOM_TOKEN: good })).toBe(good)
-    await expect(loadToken('/nonexistent', { FROOM_TOKEN: 'short' })).rejects.toThrow('FROOM_TOKEN')
+    expect(await loadToken('/nonexistent', { FORMREC_TOKEN: good })).toBe(good)
+    await expect(loadToken('/nonexistent', { FORMREC_TOKEN: 'short' })).rejects.toThrow('FORMREC_TOKEN')
   })
   it('compares in constant time and refuses empty', () => {
     expect(tokenMatches('abc', 'abc')).toBe(true)

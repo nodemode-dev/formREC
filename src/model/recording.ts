@@ -1,0 +1,75 @@
+/**
+ * A recording: chapters on a timeline, the tracks that make it up (screen,
+ * camera and microphone of each person, one file each), and for walkthrough
+ * chapters the UI and the resolved code they are about.
+ */
+import { z } from 'zod'
+import { UiAnchorSchema } from './walkthrough.js'
+
+export const ResolvedAnchorSchema = z.object({
+  path: z.string(),
+  line: z.number().int().min(1).optional(),
+  endLine: z.number().int().min(1).optional(),
+  symbol: z.string().optional(),
+  note: z.string().optional(),
+  status: z.enum(['ok', 'missing-file', 'line-out-of-range', 'symbol-not-found', 'outside-root', 'refused', 'no-codebase']),
+  snippet: z.string().optional(),
+  commit: z.string().optional(),
+  url: z.string().optional(),
+})
+
+export const ChapterSchema = z.object({
+  stepId: z.string(),
+  title: z.string(),
+  say: z.string(),
+  startMs: z.number().min(0),
+  endMs: z.number().min(0),
+  ui: UiAnchorSchema.optional(),
+  pageUrl: z.string().optional(),
+  code: z.array(ResolvedAnchorSchema),
+  error: z.string().optional(),
+})
+
+export const TRACK_ID = /^[a-z0-9][a-z0-9-]{0,40}$/
+export const TrackKindSchema = z.enum(['screen', 'camera', 'mic'])
+
+/** One source of one person, recorded to its own file, placed on the timeline at offsetMs. */
+export const RecordedTrackSchema = z.object({
+  id: z.string().regex(TRACK_ID),
+  kind: TrackKindSchema,
+  person: z.string().min(1).max(80),
+  host: z.boolean(),
+  file: z.string().regex(/^track-[a-z0-9][a-z0-9-]{0,40}\.webm$/),
+  offsetMs: z.number(),
+  durationMs: z.number().min(0),
+  bytes: z.number().int().min(0),
+  complete: z.boolean(),
+})
+
+export const RecordingSchema = z.object({
+  formrec: z.literal(1),
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/),
+  title: z.string(),
+  summary: z.string(),
+  source: z.enum(['person', 'agent']),
+  createdAt: z.string(),
+  mode: z.enum(['walkthrough', 'screen', 'camera', 'audio']).default('walkthrough'),
+  /** The main picture: video.webm for walkthroughs, a track file for studio recordings, none for audio. */
+  video: z.string().optional(),
+  tracks: z.array(RecordedTrackSchema).default([]),
+  /** Pauses on the timeline (studio): a track recorded through one carries that much extra. */
+  pauses: z.array(z.object({ atMs: z.number().min(0), lengthMs: z.number().min(0) })).default([]),
+  durationMs: z.number().min(0),
+  viewport: z.object({ width: z.number(), height: z.number() }).optional(),
+  codebase: z
+    .object({ root: z.string().optional(), commit: z.string().optional(), repoUrl: z.string().optional() })
+    .optional(),
+  chapters: z.array(ChapterSchema),
+})
+
+export type ResolvedAnchor = z.infer<typeof ResolvedAnchorSchema>
+export type Chapter = z.infer<typeof ChapterSchema>
+export type Recording = z.infer<typeof RecordingSchema>
+export type RecordingInput = z.input<typeof RecordingSchema>
+export type TrackKind = z.infer<typeof TrackKindSchema>
+export type RecordedTrack = z.infer<typeof RecordedTrackSchema>

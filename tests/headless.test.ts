@@ -44,7 +44,7 @@ describe('recordWalkthrough', () => {
     const repo = await fixtureRepo()
     const library = new Library(await tempDir())
     const walk = parse({
-      froom: 1,
+      formrec: 1,
       title: 'Save a project',
       baseUrl,
       viewport: { width: 800, height: 600 },
@@ -58,30 +58,30 @@ describe('recordWalkthrough', () => {
         { id: 'settings', title: 'Settings', action: { kind: 'goto', url: '/settings.html' } },
       ],
     })
-    const froom = await recordWalkthrough(walk, { library, browser, allowedRoots: [repo.root] })
-    expect(froom.source).toBe('agent')
-    expect(froom.codebase).toMatchObject({ commit: repo.commit, root: await realpath(repo.root) })
-    expect(froom.chapters.map((c) => c.stepId)).toEqual(['home', 'name', 'save', 'look', 'missing', 'settings'])
-    expect(froom.chapters[0]?.code[0]).toMatchObject({ status: 'ok', line: 4 })
-    expect(froom.chapters[0]!.endMs - froom.chapters[0]!.startMs).toBeGreaterThanOrEqual(MIN_HOLD_MS)
-    expect(froom.chapters[3]?.error).toBeUndefined()
-    expect(froom.chapters[4]?.error).toMatch(/Timeout|waiting/i)
-    expect(froom.chapters[5]?.pageUrl).toBe(`${baseUrl}/settings.html`)
-    for (let i = 1; i < froom.chapters.length; i += 1) {
-      expect(froom.chapters[i]!.startMs).toBeGreaterThanOrEqual(froom.chapters[i - 1]!.endMs)
+    const rec = await recordWalkthrough(walk, { library, browser, allowedRoots: [repo.root] })
+    expect(rec.source).toBe('agent')
+    expect(rec.codebase).toMatchObject({ commit: repo.commit, root: await realpath(repo.root) })
+    expect(rec.chapters.map((c) => c.stepId)).toEqual(['home', 'name', 'save', 'look', 'missing', 'settings'])
+    expect(rec.chapters[0]?.code[0]).toMatchObject({ status: 'ok', line: 4 })
+    expect(rec.chapters[0]!.endMs - rec.chapters[0]!.startMs).toBeGreaterThanOrEqual(MIN_HOLD_MS)
+    expect(rec.chapters[3]?.error).toBeUndefined()
+    expect(rec.chapters[4]?.error).toMatch(/Timeout|waiting/i)
+    expect(rec.chapters[5]?.pageUrl).toBe(`${baseUrl}/settings.html`)
+    for (let i = 1; i < rec.chapters.length; i += 1) {
+      expect(rec.chapters[i]!.startMs).toBeGreaterThanOrEqual(rec.chapters[i - 1]!.endMs)
     }
-    const dir = library.folder(froom.id)
+    const dir = library.folder(rec.id)
     expect((await stat(path.join(dir, 'video.webm'))).size).toBeGreaterThan(1000)
-    expect(await readdir(dir)).toEqual(expect.arrayContaining(['captions.vtt', 'chapters.vtt', 'froom.json', 'walkthrough.json', 'video.webm']))
+    expect(await readdir(dir)).toEqual(expect.arrayContaining(['captions.vtt', 'chapters.vtt', 'recording.json', 'walkthrough.json', 'video.webm']))
     expect(await readdir(dir)).not.toContain('raw')
     expect(await readFile(path.join(dir, 'captions.vtt'), 'utf8')).toContain('Save keeps it.')
   }, 120_000)
 
   it('opens baseUrl when the first step is not a goto, and records an unreachable page as a failed step', async () => {
     const library = new Library(await tempDir())
-    const ok = await recordWalkthrough(parse({ froom: 1, title: 'Base', baseUrl, steps: [{ id: 'a', title: 'A', holdMs: 50 }] }), { library, browser })
+    const ok = await recordWalkthrough(parse({ formrec: 1, title: 'Base', baseUrl, steps: [{ id: 'a', title: 'A', holdMs: 50 }] }), { library, browser })
     expect(ok.chapters[0]?.pageUrl).toBe(`${baseUrl}/`)
-    const bad = parse({ froom: 1, title: 'Bad', steps: [{ id: 'a', title: 'A', action: { kind: 'goto', url: 'http://127.0.0.1:1/' } }] })
+    const bad = parse({ formrec: 1, title: 'Bad', steps: [{ id: 'a', title: 'A', action: { kind: 'goto', url: 'http://127.0.0.1:1/' } }] })
     const failed = await recordWalkthrough(bad, { library, browser })
     expect(failed.chapters[0]?.error).toMatch(/^page.goto: net::ERR_/)
     expect((await library.list()).map((f) => f.title).sort()).toEqual(['Bad', 'Base'])

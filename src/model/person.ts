@@ -4,7 +4,7 @@
  */
 import { z } from 'zod'
 import { CodeAnchorSchema, UiAnchorSchema } from './walkthrough.js'
-import type { ResolvedAnchor } from './froom.js'
+import type { ResolvedAnchor } from './recording.js'
 import { parseAnchorText } from './anchor-text.js'
 
 /** A code anchor as an object or as typed text (see parseAnchorText). */

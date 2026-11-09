@@ -3,16 +3,16 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { captionsVtt, chaptersVtt, vttTime } from '../src/captions/vtt.js'
 import { Library, newId, slugify } from '../src/store/library.js'
-import type { Froom } from '../src/model/froom.js'
+import type { Recording } from '../src/model/recording.js'
 import { tempDir } from './helpers.js'
 
 const chapter = (stepId: string, startMs: number, endMs: number, say = 'Say') => ({
   stepId, title: `T ${stepId}`, say, startMs, endMs, code: [],
 })
 
-export function froom(id: string, createdAt = '2026-11-09T00:00:00.000Z'): Froom {
+export function sample(id: string, createdAt = '2026-11-09T00:00:00.000Z'): Recording {
   return {
-    froom: 1, id, title: 'Tour', summary: '', source: 'agent', createdAt, video: 'video.webm', durationMs: 3000,
+    formrec: 1, id, title: 'Tour', summary: '', source: 'agent', createdAt, video: 'video.webm', durationMs: 3000,
     chapters: [chapter('a', 0, 1500), chapter('b', 1500, 3000, '')],
   }
 }
@@ -37,15 +37,15 @@ describe('vtt', () => {
 describe('library', () => {
   it('makes ids from titles', () => {
     expect(slugify('Sign in & Create!')).toBe('sign-in-create')
-    expect(slugify('***')).toBe('froom')
+    expect(slugify('***')).toBe('formrec')
     expect(newId('Tour', new Date('2026-11-09T10:00:00Z'))).toMatch(/^tour-2026-11-09-[0-9a-f]{6}$/)
   })
 
   it('saves, gets, lists newest first and removes', async () => {
     const lib = new Library(await tempDir())
     expect(await lib.list()).toEqual([])
-    await lib.save(froom('old', '2026-01-01T00:00:00.000Z'))
-    await lib.save(froom('new', '2026-02-01T00:00:00.000Z'))
+    await lib.save(sample('old', '2026-01-01T00:00:00.000Z'))
+    await lib.save(sample('new', '2026-02-01T00:00:00.000Z'))
     expect((await lib.list()).map((f) => f.id)).toEqual(['new', 'old'])
     expect((await lib.get('old'))?.title).toBe('Tour')
     expect(await readFile(lib.file('old', 'captions.vtt'), 'utf8')).toContain('WEBVTT')
@@ -55,21 +55,21 @@ describe('library', () => {
 
   it('refuses ids that could escape the library', () => {
     const lib = new Library('/tmp/x')
-    for (const id of ['../x', 'A', '', 'a/b']) expect(() => lib.folder(id)).toThrow('not a froom id')
+    for (const id of ['../x', 'A', '', 'a/b']) expect(() => lib.folder(id)).toThrow('not a recording id')
   })
 
-  it('skips unreadable frooms in the list but reports them on get', async () => {
+  it('skips unreadable recordings in the list but reports them on get', async () => {
     const lib = new Library(await tempDir())
-    await lib.save(froom('good'))
+    await lib.save(sample('good'))
     await mkdir(path.join(lib.root, 'bad'), { recursive: true })
-    await writeFile(path.join(lib.root, 'bad', 'froom.json'), '{nope')
+    await writeFile(path.join(lib.root, 'bad', 'recording.json'), '{nope')
     await mkdir(path.join(lib.root, 'empty'), { recursive: true })
     expect((await lib.list()).map((f) => f.id)).toEqual(['good'])
-    await expect(lib.get('bad')).rejects.toThrow('froom bad is unreadable')
+    await expect(lib.get('bad')).rejects.toThrow('recording bad is unreadable')
   })
 
   it('validates before saving', async () => {
     const lib = new Library(await tempDir())
-    await expect(lib.save({ ...froom('x'), source: 'robot' } as unknown as Froom)).rejects.toThrow()
+    await expect(lib.save({ ...sample('x'), source: 'robot' } as unknown as Recording)).rejects.toThrow()
   })
 })
