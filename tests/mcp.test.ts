@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -62,13 +63,14 @@ describe('mcp server', () => {
     const dir = await tempDir()
     const file = path.join(dir, 'w.json')
     await writeFile(file, JSON.stringify(walk({ title: 'From file' })))
-    expect((await loadWalkthrough({ file })).title).toBe('From file')
-    await expect(loadWalkthrough({ file: path.join(dir, 'missing.json') })).rejects.toThrow('cannot read')
+    expect((await loadWalkthrough({ file }, [dir])).title).toBe('From file')
+    await expect(loadWalkthrough({ file: path.join(dir, 'missing.json') }, [dir])).rejects.toThrow('cannot read')
     await expect(loadWalkthrough({})).rejects.toThrow('pass a walkthrough')
     expect((await validateTool({}, { walkthrough: walk() })).commit).toBeUndefined()
     await writeFile(file, '{"secret": "hunter2"')
-    const error = await loadWalkthrough({ file }).catch((e: Error) => e.message)
-    expect(error).toBe(`${file} is not JSON`)
+    const error = await loadWalkthrough({ file }, [dir]).catch((e: Error) => e.message)
+    expect(error).toMatch(/w\.json is not JSON$/)
+    expect(error).not.toContain("hunter2")
   })
 })
 
@@ -89,5 +91,19 @@ describe('record overrides', () => {
     expect(r.isError).toBe(true)
     const bad = (await client.callTool({ name: 'froom_record', arguments: { walkthrough: walk(), baseUrl: 'not a url' } })) as Text
     expect(text(bad)).toContain('baseUrl')
+  })
+})
+
+describe('walkthrough files', () => {
+  it('are read only inside the allowed roots, as small regular files', async () => {
+    const allowed = await tempDir()
+    const other = await tempDir()
+    await writeFile(path.join(other, 'w.json'), JSON.stringify(walk()))
+    await expect(loadWalkthrough({ file: path.join(other, 'w.json') }, [allowed])).rejects.toThrow('outside the codebases')
+    await expect(loadWalkthrough({ file: path.join(allowed, '..', path.basename(other), 'w.json') }, [allowed])).rejects.toThrow('outside')
+    await writeFile(path.join(allowed, 'big.json'), Buffer.alloc(1024 * 1024 + 1, 32))
+    await expect(loadWalkthrough({ file: path.join(allowed, 'big.json') }, [allowed])).rejects.toThrow('larger than')
+    execFileSync('mkfifo', [path.join(allowed, 'pipe.json')])
+    await expect(loadWalkthrough({ file: path.join(allowed, 'pipe.json') }, [allowed])).rejects.toThrow('not a regular file')
   })
 })

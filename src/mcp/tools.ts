@@ -3,11 +3,12 @@
  * Each returns plain JSON-able values; errors are thrown with a readable message.
  */
 import path from 'node:path'
-import { readFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { parseWalkthrough, type Walkthrough } from '../model/walkthrough.js'
 import type { Froom } from '../model/froom.js'
-import { resolveAnchors } from '../anchors/resolve.js'
-import { allowedRoots, codebaseContext } from '../anchors/codebase.js'
+import { looksSecret, resolveAnchors } from '../anchors/resolve.js'
+import { allowedRoots, codebaseContext, confineRoot } from '../anchors/codebase.js'
 import type { Library } from '../store/library.js'
 import { recordWalkthrough } from '../runner/headless.js'
 
@@ -20,18 +21,32 @@ export interface ToolDeps {
   record?: typeof recordWalkthrough
 }
 
-/** The walkthrough from an inline object or a JSON file path. */
-export async function loadWalkthrough(input: { walkthrough?: unknown; file?: string }): Promise<Walkthrough> {
-  const raw = input.file ? await readJson(input.file) : input.walkthrough
+export const WALKTHROUGH_MAX_BYTES = 1024 * 1024
+
+/**
+ * The walkthrough from an inline object or a JSON file. A file must be a
+ * regular file inside the allowed roots (agents name the path).
+ */
+export async function loadWalkthrough(
+  input: { walkthrough?: unknown; file?: string },
+  roots: readonly string[] = allowedRoots([]),
+): Promise<Walkthrough> {
+  const raw = input.file ? await readJson(await confineFile(input.file, roots)) : input.walkthrough
   if (raw === undefined) throw new Error('pass a walkthrough object or a file path')
   const parsed = parseWalkthrough(raw)
   if (!parsed.ok) throw new Error(`the walkthrough is not valid:\n${parsed.errors.join('\n')}`)
   return parsed.walkthrough
 }
 
+async function confineFile(file: string, roots: readonly string[]): Promise<string> {
+  const dir = await confineRoot(path.dirname(path.resolve(file)), roots)
+  if (looksSecret(path.basename(file))) throw new Error(`${file} is not a walkthrough froom will read`)
+  return path.join(dir, path.basename(file))
+}
+
 async function readJson(file: string): Promise<unknown> {
-  const text = await readFile(path.resolve(file), 'utf8').catch((error: NodeJS.ErrnoException) => {
-    throw new Error(`cannot read ${file}: ${error.code ?? 'error'}`)
+  const text = await readSmallFile(file).catch((error: NodeJS.ErrnoException) => {
+    throw new Error(`cannot read ${file}: ${error.code ?? error.message}`)
   })
   try {
     return JSON.parse(text)
@@ -42,8 +57,9 @@ async function readJson(file: string): Promise<unknown> {
 }
 
 export async function validateTool(deps: Pick<ToolDeps, 'allowedRoots'>, input: { walkthrough?: unknown; file?: string }) {
-  const walk = await loadWalkthrough(input)
-  const ctx = await codebaseContext(walk.codebase, deps.allowedRoots ?? allowedRoots([]))
+  const roots = deps.allowedRoots ?? allowedRoots([])
+  const walk = await loadWalkthrough(input, roots)
+  const ctx = await codebaseContext(walk.codebase, roots)
   const steps = await Promise.all(
     walk.steps.map(async (s) => ({
       id: s.id,
@@ -59,7 +75,7 @@ export async function recordTool(
   deps: ToolDeps,
   input: { walkthrough?: unknown; file?: string; headed?: boolean; baseUrl?: string },
 ) {
-  const loaded = await loadWalkthrough(input)
+  const loaded = await loadWalkthrough(input, deps.allowedRoots ?? allowedRoots([]))
   const walk = input.baseUrl ? await loadWalkthrough({ walkthrough: { ...loaded, baseUrl: input.baseUrl } }) : loaded
   const record = deps.record ?? recordWalkthrough
   const froom = await record(walk, { library: deps.library, headed: input.headed, allowedRoots: deps.allowedRoots })
@@ -99,6 +115,19 @@ function summarize(deps: ToolDeps, froom: Froom) {
       code: c.code.map((a) => `${a.path}${a.line ? `:${a.line}` : ''} ${a.status}`),
     })),
     failedSteps: froom.chapters.filter((c) => c.error).map((c) => c.stepId),
+  }
+}
+
+async function readSmallFile(file: string): Promise<string> {
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  const handle = await open(file, flags)
+  try {
+    const info = await handle.stat()
+    if (!info.isFile()) throw new Error('not a regular file')
+    if (info.size > WALKTHROUGH_MAX_BYTES) throw new Error(`larger than ${WALKTHROUGH_MAX_BYTES} bytes`)
+    return await handle.readFile('utf8')
+  } finally {
+    await handle.close()
   }
 }
 

@@ -5,17 +5,37 @@
  * by default the folder froom was started in).
  */
 import { realpath } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { headCommit } from './git.js'
 import type { CodebaseContext } from './resolve.js'
 
 export class CodebaseRefused extends Error {}
 
-/** Allowed roots from flags, then FROOM_CODEBASES, else the working folder. */
-export function allowedRoots(flags: readonly string[], env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string[] {
+/** Folders that hold credentials or repository internals; never a codebase, never inside one's path. */
+const SECRET_DIRS = new Set(['.git', '.ssh', '.aws', '.gnupg', '.docker', '.kube', '.config'])
+
+export function hasSecretSegment(rel: string): boolean {
+  return rel.split(/[\\/]+/).some((segment) => SECRET_DIRS.has(segment.toLowerCase()))
+}
+
+/**
+ * Allowed roots from flags, then FROOM_CODEBASES, else the working folder,
+ * except when that folder is the file system root or the home folder: then
+ * nothing is allowed until a root is given.
+ */
+export function allowedRoots(
+  flags: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+  home = os.homedir(),
+): string[] {
   const fromEnv = (env.FROOM_CODEBASES ?? '').split(path.delimiter).filter(Boolean)
-  const chosen = flags.length > 0 ? flags : fromEnv.length > 0 ? fromEnv : [cwd]
-  return chosen.map((r) => path.resolve(cwd, r))
+  if (flags.length > 0 || fromEnv.length > 0) {
+    return (flags.length > 0 ? flags : fromEnv).map((r) => path.resolve(cwd, r))
+  }
+  const here = path.resolve(cwd)
+  return here === path.parse(here).root || here === path.resolve(home) ? [] : [here]
 }
 
 /** The real path of root when it lies inside an allowed root; throws otherwise. */
@@ -27,7 +47,11 @@ export async function confineRoot(root: string, allowed: readonly string[]): Pro
     const base = await realpath(candidate).catch(() => undefined)
     if (!base) continue
     const rel = path.relative(base, real)
-    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) return real
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+      // The secret filter judges paths below the root, so the root itself must not sit in a secret folder.
+      if (hasSecretSegment(rel)) throw new CodebaseRefused(`codebase root ${root} is inside a secret folder`)
+      return real
+    }
   }
   throw new CodebaseRefused(
     `codebase root ${root} is outside the codebases froom was given (${allowed.join(', ')}); start froom with --codebase DIR or FROOM_CODEBASES`,

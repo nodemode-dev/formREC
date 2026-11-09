@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { allowedRoots, codebaseContext, confineRoot, CodebaseRefused } from '../src/anchors/codebase.js'
+import { allowedRoots, codebaseContext, confineRoot, CodebaseRefused, hasSecretSegment } from '../src/anchors/codebase.js'
 import { looksSecret, resolveAnchor } from '../src/anchors/resolve.js'
 import { captionsVtt } from '../src/captions/vtt.js'
 import { Library } from '../src/store/library.js'
 import { recordWalkthrough, withDeadline } from '../src/runner/headless.js'
-import { validateTool } from '../src/mcp/tools.js'
+import { loadWalkthrough, validateTool } from '../src/mcp/tools.js'
 import { parseWalkthrough, type Walkthrough } from '../src/model/walkthrough.js'
 import { froom } from './captions-library.test.js'
 import { fixtureRepo, tempDir, walk } from './helpers.js'
@@ -16,8 +17,20 @@ describe('codebase confinement', () => {
   it('takes flags, then FROOM_CODEBASES, then the working folder', () => {
     expect(allowedRoots(['a'], { FROOM_CODEBASES: '/x' }, '/w')).toEqual(['/w/a'])
     expect(allowedRoots([], { FROOM_CODEBASES: `/x${path.delimiter}/y` }, '/w')).toEqual(['/x', '/y'])
-    expect(allowedRoots([], {}, '/w')).toEqual(['/w'])
+    expect(allowedRoots([], {}, '/w', '/home/x')).toEqual(['/w'])
   })
+
+  it('allows nothing by default from the home folder or the file system root', () => {
+    expect(allowedRoots([], {}, '/home/x', '/home/x')).toEqual([])
+    expect(allowedRoots([], {}, '/', '/home/x')).toEqual([])
+    expect(allowedRoots(['/home/x/repo'], {}, '/', '/home/x')).toEqual(['/home/x/repo'])
+  })
+
+  it('does not hang on a FIFO named as an anchor', async () => {
+    const repo = await fixtureRepo()
+    execFileSync('mkfifo', [path.join(repo.root, 'pipe.ts')])
+    expect((await resolveAnchor({ path: 'pipe.ts' }, { root: repo.root })).status).toBe('missing-file')
+  }, 5_000)
 
   it('allows roots inside an allowed root and refuses the rest, also through links', async () => {
     const repo = await fixtureRepo()
@@ -37,6 +50,17 @@ describe('codebase confinement', () => {
     expect(await codebaseContext(undefined, [])).toEqual({})
   })
 
+  it('refuses a codebase root inside a secret folder', async () => {
+    const repo = await fixtureRepo()
+    await mkdir(path.join(repo.root, '.ssh'))
+    await mkdir(path.join(repo.root, 'a', '.AWS', 'b'), { recursive: true })
+    await expect(confineRoot(path.join(repo.root, '.ssh'), [repo.root])).rejects.toThrow('inside a secret folder')
+    await expect(confineRoot(path.join(repo.root, '.git'), [repo.root])).rejects.toThrow('inside a secret folder')
+    await expect(confineRoot(path.join(repo.root, 'a', '.AWS', 'b'), [repo.root])).rejects.toThrow('inside a secret folder')
+    await expect(loadWalkthrough({ file: path.join(repo.root, '.env') }, [repo.root])).rejects.toThrow('not a walkthrough')
+    expect(hasSecretSegment('src/config')).toBe(false)
+  })
+
   it('refuses secret-looking files inside the codebase', async () => {
     const repo = await fixtureRepo()
     await writeFile(path.join(repo.root, '.env'), 'TOKEN=abc\n')
@@ -51,6 +75,10 @@ describe('codebase confinement', () => {
     expect(looksSecret('docs/.environment.md')).toBe(false)
     expect(looksSecret('a/.env.local')).toBe(true)
     expect(looksSecret('home/id_ed25519')).toBe(true)
+    for (const p of ['.ssh/config', '.aws/credentials', '.envrc', 'deploy/gcp-credentials.json', 'k/.kube/config', 'x/service-secret.yaml']) {
+      expect(looksSecret(p), p).toBe(true)
+    }
+    expect(looksSecret('src/config/app.ts')).toBe(false)
   })
 })
 
