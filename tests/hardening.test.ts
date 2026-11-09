@@ -3,12 +3,12 @@ import { mkdir, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { chromium } from 'playwright'
-import { allowedRoots, codebaseContext, confineRoot, CodebaseRefused } from '../src/anchors/codebase.js'
+import { allowedRoots, codebaseContext, confineRoot, CodebaseRefused, hasSecretSegment } from '../src/anchors/codebase.js'
 import { looksSecret, resolveAnchor } from '../src/anchors/resolve.js'
 import { captionsVtt } from '../src/captions/vtt.js'
 import { Library } from '../src/store/library.js'
 import { recordWalkthrough, withDeadline } from '../src/runner/headless.js'
-import { validateTool } from '../src/mcp/tools.js'
+import { loadWalkthrough, validateTool } from '../src/mcp/tools.js'
 import { parseWalkthrough, type Walkthrough } from '../src/model/walkthrough.js'
 import { froom } from './captions-library.test.js'
 import { fixtureRepo, tempDir, walk } from './helpers.js'
@@ -48,6 +48,17 @@ describe('codebase confinement', () => {
     const w = walk({ codebase: { root: path.dirname(repo.root) }, steps: [{ id: 'a', title: 'A', code: [{ path: 'x' }] }] })
     await expect(validateTool({ allowedRoots: [repo.root] }, { walkthrough: w })).rejects.toThrow('outside the codebases')
     expect(await codebaseContext(undefined, [])).toEqual({})
+  })
+
+  it('refuses a codebase root inside a secret folder', async () => {
+    const repo = await fixtureRepo()
+    await mkdir(path.join(repo.root, '.ssh'))
+    await mkdir(path.join(repo.root, 'a', '.AWS', 'b'), { recursive: true })
+    await expect(confineRoot(path.join(repo.root, '.ssh'), [repo.root])).rejects.toThrow('inside a secret folder')
+    await expect(confineRoot(path.join(repo.root, '.git'), [repo.root])).rejects.toThrow('inside a secret folder')
+    await expect(confineRoot(path.join(repo.root, 'a', '.AWS', 'b'), [repo.root])).rejects.toThrow('inside a secret folder')
+    await expect(loadWalkthrough({ file: path.join(repo.root, '.env') }, [repo.root])).rejects.toThrow('not a walkthrough')
+    expect(hasSecretSegment('src/config')).toBe(false)
   })
 
   it('refuses secret-looking files inside the codebase', async () => {

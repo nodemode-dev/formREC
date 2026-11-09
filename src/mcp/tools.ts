@@ -7,7 +7,7 @@ import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { parseWalkthrough, type Walkthrough } from '../model/walkthrough.js'
 import type { Froom } from '../model/froom.js'
-import { resolveAnchors } from '../anchors/resolve.js'
+import { looksSecret, resolveAnchors } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext, confineRoot } from '../anchors/codebase.js'
 import type { Library } from '../store/library.js'
 import { recordWalkthrough } from '../runner/headless.js'
@@ -40,6 +40,7 @@ export async function loadWalkthrough(
 
 async function confineFile(file: string, roots: readonly string[]): Promise<string> {
   const dir = await confineRoot(path.dirname(path.resolve(file)), roots)
+  if (looksSecret(path.basename(file))) throw new Error(`${file} is not a walkthrough froom will read`)
   return path.join(dir, path.basename(file))
 }
 
