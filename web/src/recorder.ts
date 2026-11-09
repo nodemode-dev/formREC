@@ -1,6 +1,6 @@
 /**
  * The person's recorder: share a screen (and a microphone), talk, drop marks
- * at each step, stop, and the recording becomes a froom.
+ * at each step, stop, and the recording becomes a recording.
  */
 import { api, type MarkInput } from './api.js'
 import { clock, h } from './dom.js'
@@ -15,7 +15,7 @@ interface Session {
   t0: number
 }
 
-const LEAVE = 'froom:leave'
+const LEAVE = 'formrec:leave'
 
 export function recorderView(): HTMLElement {
   let session: Session | undefined
@@ -72,7 +72,7 @@ export function recorderView(): HTMLElement {
       const href = URL.createObjectURL(pending.blob)
       retry.replaceChildren(
         h('button', { onclick: () => void save() }, 'Try again'),
-        h('a', { href, download: 'froom-recording.webm' }, 'Download the video'),
+        h('a', { href, download: 'formrec-recording.webm' }, 'Download the video'),
       )
     }
   }

@@ -10,19 +10,19 @@ import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
 import { allowedRoots } from './anchors/codebase.js'
 
-const HELP = `froom ${version()}: walkthrough videos linked to the UI and the code.
+const HELP = `recording ${version()}: walkthrough videos linked to the UI and the code.
 
-  froom serve [--codebase DIR] [--repo-url URL] [--open]   the recorder, library and player
-  froom record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
-                                                           make a froom without a person
-  froom validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
-  froom list                                               saved frooms
-  froom url                                                the player's address with its token
-  froom mcp [--codebase DIR]                               MCP server on stdio
-  froom version | help
+  formrec serve [--codebase DIR] [--repo-url URL] [--open]   the recorder, library and player
+  formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
+                                                           make a recording without a person
+  formrec validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
+  formrec list                                               saved recordings
+  formrec url                                                the player's address with its token
+  formrec mcp [--codebase DIR]                               MCP server on stdio
+  formrec version | help
 
-Settings: FROOM_DATA (default ~/froom), FROOM_PORT (default 8770), FROOM_TOKEN,
-FROOM_CODEBASES (folders code anchors may be read from; default: --codebase, else the current folder).`
+Settings: FORMREC_DATA (default ~/formrec), FORMREC_PORT (default 8770), FORMREC_TOKEN,
+FORMREC_CODEBASES (folders code anchors may be read from; default: --codebase, else the current folder).`
 
 function stringFlag(args: Args, name: string): string | undefined {
   const value = args.flags[name]
@@ -52,7 +52,7 @@ async function serve(args: Args): Promise<void> {
   const address = server.address()
   const port = typeof address === 'object' && address ? address.port : config.port
   const url = `http://${config.host}:${port}/?token=${token}`
-  print(`froom ready ${url}`)
+  print(`formrec ready ${url}`)
   if (args.flags.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => undefined)
 }
 
@@ -66,10 +66,10 @@ async function main(argv: readonly string[]): Promise<void> {
     case 'serve':
       return serve(args)
     case 'record':
-      if (!file) throw new Error('froom record needs a walkthrough file')
+      if (!file) throw new Error('formrec record needs a walkthrough file')
       return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
     case 'validate':
-      if (!file) throw new Error('froom validate needs a walkthrough file')
+      if (!file) throw new Error('formrec validate needs a walkthrough file')
       return print(await validateTool({ allowedRoots: roots }, { file }))
     case 'list':
       return print(await listTool({ library: library() }))
@@ -85,6 +85,6 @@ async function main(argv: readonly string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
-  process.stderr.write(`froom: ${(error as Error).message}\n`)
+  process.stderr.write(`formrec: ${(error as Error).message}\n`)
   process.exitCode = 1
 })

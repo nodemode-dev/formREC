@@ -5,12 +5,12 @@
  * exactly as it would for a person.
  */
 export const OVERLAY_SCRIPT = String.raw`(() => {
-  if (window.__froom) return
+  if (window.__formrec) return
   let host, cursor, ring, caption
   const mount = () => {
     if (host && host.isConnected) return true
     if (!document.documentElement) return false
-    host = document.createElement('froom-overlay')
+    host = document.createElement('formrec-overlay')
     host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647'
     const root = host.attachShadow({ mode: 'closed' })
     root.innerHTML = '<style>' +
@@ -27,7 +27,7 @@ export const OVERLAY_SCRIPT = String.raw`(() => {
     document.documentElement.appendChild(host)
     return true
   }
-  window.__froom = {
+  window.__formrec = {
     cursor(x, y, ms) { if (!mount()) return; cursor.style.setProperty('--t', ms + 'ms'); cursor.style.transform = 'translate(' + x + 'px,' + y + 'px)' },
     press() { if (!mount()) return; cursor.classList.remove('press'); void cursor.offsetWidth; cursor.classList.add('press') },
     ring(r) {

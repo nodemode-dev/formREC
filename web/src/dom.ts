@@ -22,7 +22,7 @@ export function clock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-/** Only http(s) links from a froom are rendered as links. */
+/** Only http(s) links from a recording are rendered as links. */
 export function safeHref(url: string | undefined): string | undefined {
   if (!url) return undefined
   try {

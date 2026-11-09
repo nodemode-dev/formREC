@@ -3,12 +3,12 @@
  * Routes (every /api route needs the run's token as a bearer header, or as
  * ?token= for media the <video> element fetches itself):
  *   GET  /                          the client
- *   GET  /api/frooms                list
- *   GET  /api/frooms/:id            one froom
- *   GET  /api/frooms/:id/:file      video.webm, captions.vtt, chapters.vtt
- *   POST /api/recordings            body = webm from the recorder; returns { id }
- *   PUT  /api/recordings/:id        body = PersonRecording JSON; saves the froom
- *   DELETE /api/frooms/:id
+ *   GET  /api/recordings                list
+ *   GET  /api/recordings/:id            one recording
+ *   GET  /api/recordings/:id/:file      video.webm, captions.vtt, chapters.vtt
+ *   POST /api/uploads            body = webm from the recorder; returns { id }
+ *   PUT  /api/uploads/:id        body = PersonRecording JSON; saves the recording
+ *   DELETE /api/recordings/:id
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -53,18 +53,18 @@ export function createServer(opts: ServerOptions): http.Server {
 
 async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOptions, webDir: string): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-  if (!hostAllowed(req.headers.host)) return sendJson(res, 421, { error: 'froom answers on loopback names only' })
+  if (!hostAllowed(req.headers.host)) return sendJson(res, 421, { error: 'formrec answers on loopback names only' })
   const parts = url.pathname.split('/').filter(Boolean)
   if (parts[0] !== 'api') return serveClient(req, res, webDir, parts)
   if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
-  if (kind === 'frooms' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
-  if (kind === 'frooms' && id && !file && method === 'GET') return getFroom(res, opts, id)
-  if (kind === 'frooms' && id && !file && method === 'DELETE') return deleteFroom(res, opts, id)
-  if (kind === 'frooms' && id && file && method === 'GET' && MEDIA.has(file)) return media(req, res, opts, id, file)
-  if (kind === 'recordings' && !id && method === 'POST') return startRecording(req, res, opts, url)
-  if (kind === 'recordings' && id && method === 'PUT') return finishRecording(req, res, opts, id)
+  if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
+  if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
+  if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
+  if (kind === 'recordings' && id && file && method === 'GET' && MEDIA.has(file)) return media(req, res, opts, id, file)
+  if (kind === 'uploads' && !id && method === 'POST') return startRecording(req, res, opts, url)
+  if (kind === 'uploads' && id && method === 'PUT') return finishRecording(req, res, opts, id)
   return sendJson(res, 404, { error: 'no such route' })
 }
 
@@ -88,13 +88,13 @@ async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: st
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
 }
 
-async function getFroom(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {
-  const froom = await safeGet(opts, id)
-  return froom ? sendJson(res, 200, froom) : sendJson(res, 404, { error: `no froom ${id}` })
+async function getRecording(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {
+  const rec = await safeGet(opts, id)
+  return rec ? sendJson(res, 200, rec) : sendJson(res, 404, { error: `no recording ${id}` })
 }
 
-async function deleteFroom(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {
-  if (!(await safeGet(opts, id))) return sendJson(res, 404, { error: `no froom ${id}` })
+async function deleteRecording(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {
+  if (!(await safeGet(opts, id))) return sendJson(res, 404, { error: `no recording ${id}` })
   await opts.library.remove(id)
   return sendJson(res, 200, { deleted: id })
 }
@@ -108,7 +108,7 @@ async function safeGet(opts: ServerOptions, id: string) {
 }
 
 async function media(req: IncomingMessage, res: ServerResponse, opts: ServerOptions, id: string, file: string): Promise<void> {
-  if (!(await safeGet(opts, id))) return sendJson(res, 404, { error: `no froom ${id}` })
+  if (!(await safeGet(opts, id))) return sendJson(res, 404, { error: `no recording ${id}` })
   const full = opts.library.file(id, file as 'video.webm')
   return sendFile(req, res, full, TYPES[path.extname(file)] ?? 'application/octet-stream')
 }
@@ -135,20 +135,20 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
   } catch {
     return sendJson(res, 404, { error: `no recording ${id}` })
   }
-  // A froom is written once: an existing one (agent-made or not) is never replaced.
-  if (await opts.library.exists(id)) return sendJson(res, 409, { error: `froom ${id} is already saved` })
+  // A recording is written once: an existing one (agent-made or not) is never replaced.
+  if (await opts.library.exists(id)) return sendJson(res, 409, { error: `recording ${id} is already saved` })
   const parsed = PersonRecordingSchema.safeParse(await readJsonBody(req).catch(() => undefined))
   if (!parsed.success) {
     // The client keeps its copy of the video and can upload again.
     await opts.library.remove(id)
     return sendJson(res, 400, { error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) })
   }
-  const rec = parsed.data
+  const input = parsed.data
   const ctx = opts.codebase ? await codebaseContext(opts.codebase, [opts.codebase.root]) : {}
   // One mark at a time: a request naming one large file thousands of times
   // must not read it thousands of times at once.
   const chapters = []
-  for (const span of markSpans(rec)) {
+  for (const span of markSpans(input)) {
     chapters.push({
       stepId: stepIdFor(span),
       title: span.mark.title,
@@ -159,19 +159,19 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
       code: await resolveAnchors(span.mark.code, ctx),
     })
   }
-  const froom = await opts.library.save({
-    froom: 1,
+  const saved = await opts.library.save({
+    formrec: 1,
     id,
-    title: rec.title,
-    summary: rec.summary,
+    title: input.title,
+    summary: input.summary,
     source: 'person',
     createdAt: (opts.now?.() ?? new Date()).toISOString(),
     video: 'video.webm',
-    durationMs: rec.durationMs,
+    durationMs: input.durationMs,
     codebase: ctx.root ? { root: ctx.root, commit: ctx.commit, repoUrl: ctx.repoUrl } : undefined,
     chapters,
   })
-  return sendJson(res, 200, froom)
+  return sendJson(res, 200, saved)
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {

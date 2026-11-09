@@ -1,5 +1,5 @@
 /**
- * A froom: a recorded walkthrough. One video, chapters on its timeline, and
+ * A recording: a recorded walkthrough. One video, chapters on its timeline, and
  * for each chapter the UI and the resolved code it is about.
  */
 import { z } from 'zod'
@@ -29,8 +29,8 @@ export const ChapterSchema = z.object({
   error: z.string().optional(),
 })
 
-export const FroomSchema = z.object({
-  froom: z.literal(1),
+export const RecordingSchema = z.object({
+  formrec: z.literal(1),
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/),
   title: z.string(),
   summary: z.string(),
@@ -47,4 +47,4 @@ export const FroomSchema = z.object({
 
 export type ResolvedAnchor = z.infer<typeof ResolvedAnchorSchema>
 export type Chapter = z.infer<typeof ChapterSchema>
-export type Froom = z.infer<typeof FroomSchema>
+export type Recording = z.infer<typeof RecordingSchema>

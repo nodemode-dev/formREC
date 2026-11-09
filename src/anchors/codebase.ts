@@ -1,8 +1,8 @@
 /**
- * Which codebases froom may read. The walkthrough names its codebase root,
+ * Which codebases formrec may read. The walkthrough names its codebase root,
  * and walkthroughs come from agents, so the root alone proves nothing: it
- * must sit inside a root the operator gave (--codebase, FROOM_CODEBASES, or
- * by default the folder froom was started in).
+ * must sit inside a root the operator gave (--codebase, FORMREC_CODEBASES, or
+ * by default the folder formrec was started in).
  */
 import { realpath } from 'node:fs/promises'
 import os from 'node:os'
@@ -20,7 +20,7 @@ export function hasSecretSegment(rel: string): boolean {
 }
 
 /**
- * Allowed roots from flags, then FROOM_CODEBASES, else the working folder,
+ * Allowed roots from flags, then FORMREC_CODEBASES, else the working folder,
  * except when that folder is the file system root or the home folder: then
  * nothing is allowed until a root is given.
  */
@@ -30,7 +30,7 @@ export function allowedRoots(
   cwd = process.cwd(),
   home = os.homedir(),
 ): string[] {
-  const fromEnv = (env.FROOM_CODEBASES ?? '').split(path.delimiter).filter(Boolean)
+  const fromEnv = (env.FORMREC_CODEBASES ?? '').split(path.delimiter).filter(Boolean)
   if (flags.length > 0 || fromEnv.length > 0) {
     return (flags.length > 0 ? flags : fromEnv).map((r) => path.resolve(cwd, r))
   }
@@ -54,7 +54,7 @@ export async function confineRoot(root: string, allowed: readonly string[]): Pro
     }
   }
   throw new CodebaseRefused(
-    `codebase root ${root} is outside the codebases froom was given (${allowed.join(', ')}); start froom with --codebase DIR or FROOM_CODEBASES`,
+    `codebase root ${root} is outside the codebases formrec was given (${allowed.join(', ')}); start formrec with --codebase DIR or FORMREC_CODEBASES`,
   )
 }
 

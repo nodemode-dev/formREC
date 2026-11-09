@@ -6,7 +6,7 @@ import path from 'node:path'
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { parseWalkthrough, type Walkthrough } from '../model/walkthrough.js'
-import type { Froom } from '../model/froom.js'
+import type { Recording } from '../model/recording.js'
 import { looksSecret, resolveAnchors } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext, confineRoot } from '../anchors/codebase.js'
 import type { Library } from '../store/library.js'
@@ -40,7 +40,7 @@ export async function loadWalkthrough(
 
 async function confineFile(file: string, roots: readonly string[]): Promise<string> {
   const dir = await confineRoot(path.dirname(path.resolve(file)), roots)
-  if (looksSecret(path.basename(file))) throw new Error(`${file} is not a walkthrough froom will read`)
+  if (looksSecret(path.basename(file))) throw new Error(`${file} is not a walkthrough formrec will read`)
   return path.join(dir, path.basename(file))
 }
 
@@ -78,13 +78,13 @@ export async function recordTool(
   const loaded = await loadWalkthrough(input, deps.allowedRoots ?? allowedRoots([]))
   const walk = input.baseUrl ? await loadWalkthrough({ walkthrough: { ...loaded, baseUrl: input.baseUrl } }) : loaded
   const record = deps.record ?? recordWalkthrough
-  const froom = await record(walk, { library: deps.library, headed: input.headed, allowedRoots: deps.allowedRoots })
-  return summarize(deps, froom)
+  const rec = await record(walk, { library: deps.library, headed: input.headed, allowedRoots: deps.allowedRoots })
+  return summarize(deps, rec)
 }
 
 export async function listTool(deps: ToolDeps) {
-  const frooms = await deps.library.list()
-  return frooms.map((f) => ({
+  const recordings = await deps.library.list()
+  return recordings.map((f) => ({
     id: f.id,
     title: f.title,
     source: f.source,
@@ -95,26 +95,26 @@ export async function listTool(deps: ToolDeps) {
 }
 
 export async function getTool(deps: ToolDeps, input: { id: string }) {
-  const froom = await deps.library.get(input.id)
-  if (!froom) throw new Error(`no froom ${input.id}`)
-  return { ...froom, files: files(deps, froom), player: player(deps, froom) }
+  const rec = await deps.library.get(input.id)
+  if (!rec) throw new Error(`no recording ${input.id}`)
+  return { ...rec, files: files(deps, rec), player: player(deps, rec) }
 }
 
-function summarize(deps: ToolDeps, froom: Froom) {
+function summarize(deps: ToolDeps, rec: Recording) {
   return {
-    id: froom.id,
-    title: froom.title,
-    durationMs: froom.durationMs,
-    files: files(deps, froom),
-    player: player(deps, froom),
-    chapters: froom.chapters.map((c) => ({
+    id: rec.id,
+    title: rec.title,
+    durationMs: rec.durationMs,
+    files: files(deps, rec),
+    player: player(deps, rec),
+    chapters: rec.chapters.map((c) => ({
       stepId: c.stepId,
       startMs: c.startMs,
       endMs: c.endMs,
       error: c.error,
       code: c.code.map((a) => `${a.path}${a.line ? `:${a.line}` : ''} ${a.status}`),
     })),
-    failedSteps: froom.chapters.filter((c) => c.error).map((c) => c.stepId),
+    failedSteps: rec.chapters.filter((c) => c.error).map((c) => c.stepId),
   }
 }
 
@@ -131,15 +131,15 @@ async function readSmallFile(file: string): Promise<string> {
   }
 }
 
-function files(deps: ToolDeps, froom: Froom) {
+function files(deps: ToolDeps, rec: Recording) {
   return {
-    folder: deps.library.folder(froom.id),
-    video: deps.library.file(froom.id, 'video.webm'),
-    captions: deps.library.file(froom.id, 'captions.vtt'),
-    chapters: deps.library.file(froom.id, 'chapters.vtt'),
+    folder: deps.library.folder(rec.id),
+    video: deps.library.file(rec.id, 'video.webm'),
+    captions: deps.library.file(rec.id, 'captions.vtt'),
+    chapters: deps.library.file(rec.id, 'chapters.vtt'),
   }
 }
 
-function player(deps: ToolDeps, froom: Froom): string | undefined {
-  return deps.playerBase ? `${deps.playerBase}#/f/${froom.id}` : undefined
+function player(deps: ToolDeps, rec: Recording): string | undefined {
+  return deps.playerBase ? `${deps.playerBase}#/f/${rec.id}` : undefined
 }

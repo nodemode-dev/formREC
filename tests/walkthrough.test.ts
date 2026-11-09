@@ -46,7 +46,7 @@ describe('parseWalkthrough', () => {
 
   it('rejects bad ids, versions and empty steps', () => {
     expect(parseWalkthrough(walk({ steps: [{ id: 'Bad Id', title: 'A' }] })).ok).toBe(false)
-    expect(parseWalkthrough(walk({ froom: 2 })).ok).toBe(false)
+    expect(parseWalkthrough(walk({ formrec: 2 })).ok).toBe(false)
     expect(parseWalkthrough(walk({ steps: [] })).ok).toBe(false)
     expect(parseWalkthrough('nope')).toMatchObject({ ok: false, errors: [expect.stringContaining('(root)')] })
   })

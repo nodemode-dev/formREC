@@ -3,13 +3,13 @@ import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 
-export async function tempDir(prefix = 'froom-'): Promise<string> {
+export async function tempDir(prefix = 'formrec-'): Promise<string> {
   return mkdtemp(path.join(os.tmpdir(), prefix))
 }
 
 /** A small git repo with two source files, committed. */
 export async function fixtureRepo(): Promise<{ root: string; commit: string }> {
-  const root = await tempDir('froom-repo-')
+  const root = await tempDir('formrec-repo-')
   await mkdir(path.join(root, 'src'), { recursive: true })
   await writeFile(
     path.join(root, 'src', 'app.ts'),
@@ -26,7 +26,7 @@ export async function fixtureRepo(): Promise<{ root: string; commit: string }> {
 
 export function walk(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    froom: 1,
+    formrec: 1,
     title: 'Tour',
     steps: [{ id: 'one', title: 'One', say: 'Hello there' }],
     ...overrides,

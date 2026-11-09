@@ -5,7 +5,7 @@ import { playerView } from './player.js'
 import { recorderView } from './recorder.js'
 
 /** Fired on window before a view is replaced; views release what they hold. */
-export const LEAVE = 'froom:leave'
+export const LEAVE = 'formrec:leave'
 
 let generation = 0
 

@@ -1,4 +1,4 @@
-import type { Chapter } from '../model/froom.js'
+import type { Chapter } from '../model/recording.js'
 
 /** mm:ss.mmm or hh:mm:ss.mmm as WebVTT wants it. */
 export function vttTime(ms: number): string {

@@ -5,7 +5,7 @@ import { GUIDE } from './guide.js'
 import { getTool, listTool, recordTool, validateTool, type ToolDeps } from './tools.js'
 
 const walkInput = {
-  walkthrough: z.record(z.string(), z.unknown()).optional().describe('the walkthrough object (see froom_guide)'),
+  walkthrough: z.record(z.string(), z.unknown()).optional().describe('the walkthrough object (see formrec_guide)'),
   file: z.string().optional().describe('or a path to a walkthrough JSON file'),
 }
 
@@ -22,24 +22,24 @@ async function reply(work: () => Promise<unknown>): Promise<Result> {
 }
 
 export function buildServer(deps: ToolDeps, version: string): McpServer {
-  const server = new McpServer({ name: 'froom', version })
+  const server = new McpServer({ name: 'formrec', version })
   server.registerTool(
-    'froom_guide',
-    { description: 'How to write a froom walkthrough. Read this first.', inputSchema: {} },
+    'formrec_guide',
+    { description: 'How to write a recording walkthrough. Read this first.', inputSchema: {} },
     () => reply(async () => GUIDE),
   )
   server.registerTool(
-    'froom_validate',
+    'formrec_validate',
     {
-      description: 'Check a walkthrough and resolve its code anchors without recording. Fix every problem before froom_record.',
+      description: 'Check a walkthrough and resolve its code anchors without recording. Fix every problem before formrec_record.',
       inputSchema: walkInput,
     },
     (input) => reply(() => validateTool(deps, input)),
   )
   server.registerTool(
-    'froom_record',
+    'formrec_record',
     {
-      description: 'Record a walkthrough in a headless browser and save it as a froom: video, captions, chapters linked to UI and code.',
+      description: 'Record a walkthrough in a headless browser and save it as a recording: video, captions, chapters linked to UI and code.',
       inputSchema: {
         ...walkInput,
         headed: z.boolean().optional().describe('show the browser window while recording'),
@@ -49,15 +49,15 @@ export function buildServer(deps: ToolDeps, version: string): McpServer {
     (input) => reply(() => recordTool(deps, input)),
   )
   server.registerTool(
-    'froom_list',
-    { description: 'The saved frooms, newest first.', inputSchema: {} },
+    'formrec_list',
+    { description: 'The saved recordings, newest first.', inputSchema: {} },
     () => reply(() => listTool(deps)),
   )
   server.registerTool(
-    'froom_get',
+    'formrec_get',
     {
-      description: 'One froom: chapters with timestamps, captions, UI anchors and resolved code (path, line, snippet, commit, link).',
-      inputSchema: { id: z.string().describe('froom id from froom_list or froom_record') },
+      description: 'One recording: chapters with timestamps, captions, UI anchors and resolved code (path, line, snippet, commit, link).',
+      inputSchema: { id: z.string().describe('recording id from formrec_list or formrec_record') },
     },
     (input) => reply(() => getTool(deps, input)),
   )

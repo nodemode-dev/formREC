@@ -1,12 +1,12 @@
 /**
- * Make a froom without a person: drive a headless browser through a
+ * Make a recording without a person: drive a headless browser through a
  * walkthrough, record the page, and write chapters with their anchors.
  */
 import { chmod, copyFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import type { Step, Walkthrough } from '../model/walkthrough.js'
-import type { Chapter, Froom } from '../model/froom.js'
+import type { Chapter, Recording } from '../model/recording.js'
 import { resolveAnchors, type CodebaseContext } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext } from '../anchors/codebase.js'
 import { atomicWrite, newId, type Library } from '../store/library.js'
@@ -32,7 +32,7 @@ export interface RecordOptions {
   now?: () => Date
 }
 
-export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions): Promise<Froom> {
+export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions): Promise<Recording> {
   const createdAt = (opts.now ?? (() => new Date()))()
   const id = newId(walk.title, createdAt)
   // Refuse a codebase outside the allowed roots before anything is written.
@@ -59,7 +59,7 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
     await rm(path.join(dir, 'raw'), { recursive: true, force: true })
     await atomicWrite(path.join(dir, 'walkthrough.json'), `${JSON.stringify(walk, null, 2)}\n`)
     return await opts.library.save({
-      froom: 1,
+      formrec: 1,
       id,
       title: walk.title,
       summary: walk.summary,
@@ -117,7 +117,7 @@ type OverlayCall =
  */
 function overlay(page: Page, ...call: OverlayCall): Promise<void> {
   const run = page.evaluate(([name, ...args]) => {
-    const api = (window as unknown as { __froom?: Record<string, (...a: unknown[]) => unknown> }).__froom
+    const api = (window as unknown as { __formrec?: Record<string, (...a: unknown[]) => unknown> }).__formrec
     const fn = api?.[name as string]
     if (typeof fn === 'function') fn(...args)
   }, call as unknown[])

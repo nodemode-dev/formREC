@@ -1,14 +1,14 @@
 {
-  "froom": 1,
-  "title": "A tour of froom, made by froom",
-  "summary": "The library, the recorder and the player, each linked to the code that draws it. Record from the repo root with: froom record examples/froom-self-tour.json --base-url \"$(froom url)\"",
+  "formrec": 1,
+  "title": "A tour of formrec, made by formrec",
+  "summary": "The library, the recorder and the player, each linked to the code that draws it. Record from the repo root with: formrec record examples/formrec-self-tour.json --base-url \"$(formrec url)\"",
   "viewport": { "width": 1280, "height": 800 },
-  "codebase": { "root": ".", "repoUrl": "https://github.com/nodemode-dev/froom" },
+  "codebase": { "root": ".", "repoUrl": "https://github.com/nodemode-dev/formrec" },
   "steps": [
     {
       "id": "library",
       "title": "The library",
-      "say": "Every froom lands in the library, newest first, whether a person recorded it or an agent made it.",
+      "say": "Every recording lands in the library, newest first, whether a person recorded it or an agent made it.",
       "action": { "kind": "goto", "url": "" },
       "ui": { "route": "#/", "label": "Library" },
       "code": [
@@ -27,7 +27,7 @@
     {
       "id": "code-field",
       "title": "Marks carry code",
-      "say": "Each mark can point at code: a path, a line range or a symbol. froom checks them against the codebase when you save.",
+      "say": "Each mark can point at code: a path, a line range or a symbol. formrec checks them against the codebase when you save.",
       "action": { "kind": "fill", "target": { "selector": "textarea" }, "value": "src/server/http.ts#finishRecording" },
       "code": [
         { "path": "src/model/anchor-text.ts", "symbol": "parseAnchorText" },
@@ -37,7 +37,7 @@
     {
       "id": "agents",
       "title": "Made by an agent",
-      "say": "This video had no person behind it. An agent wrote a walkthrough and froom played it in a headless browser.",
+      "say": "This video had no person behind it. An agent wrote a walkthrough and formrec played it in a headless browser.",
       "action": { "kind": "click", "target": { "role": "link", "name": "Library" } },
       "code": [
         { "path": "src/runner/headless.ts", "symbol": "recordWalkthrough" },
@@ -47,7 +47,7 @@
     {
       "id": "player",
       "title": "The player",
-      "say": "Open a froom: chapters on the right, captions on the video, and the code for each chapter one click away.",
+      "say": "Open a recording: chapters on the right, captions on the video, and the code for each chapter one click away.",
       "action": { "kind": "click", "target": { "selector": ".card" } },
       "ui": { "route": "#/f/:id", "label": "Player" },
       "code": [{ "path": "web/src/player.ts", "symbol": "playerView" }],

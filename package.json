@@ -1,11 +1,11 @@
 {
-  "name": "froom",
+  "name": "formrec",
   "version": "0.1.0",
-  "description": "Walkthrough videos of a UI, recorded by a person or made by an agent over MCP, with every step linked to the UI and the code behind it.",
+  "description": "Recording for walkthroughs, podcasts, corporate messages and live feeds, by a person or by an agent over MCP; walkthrough steps link to the UI and the code behind them.",
   "license": "Apache-2.0",
   "type": "module",
   "private": true,
-  "bin": { "froom": "dist/src/cli.js" },
+  "bin": { "formrec": "dist/src/cli.js" },
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",

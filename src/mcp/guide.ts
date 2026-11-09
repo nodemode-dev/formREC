@@ -1,14 +1,14 @@
-/** What froom_guide returns: enough for an agent to write a walkthrough first time. */
-export const GUIDE = `froom makes walkthrough videos of a web UI. You write a walkthrough (JSON), froom drives a
+/** What formrec_guide returns: enough for an agent to write a walkthrough first time. */
+export const GUIDE = `formrec makes walkthrough videos of a web UI. You write a walkthrough (JSON), formrec drives a
 headless browser through it, records the page with a cursor, a highlight ring and captions,
 and links every chapter to the UI and the code it is about.
 
-Order: read the code and the UI first, write the walkthrough, call froom_validate until every
-code anchor says "ok", then froom_record. froom_get returns chapters with resolved code.
+Order: read the code and the UI first, write the walkthrough, call formrec_validate until every
+code anchor says "ok", then formrec_record. formrec_get returns chapters with resolved code.
 
 Walkthrough:
 {
-  "froom": 1,
+  "formrec": 1,
   "title": "Sign in and create a project",
   "summary": "optional, what the viewer will learn",
   "baseUrl": "http://localhost:5173",            // relative goto urls resolve against it
@@ -37,4 +37,4 @@ Actions: goto {url, empty = baseUrl} | click {target} | hover {target} | fill {t
 | scroll {target} | wait {ms}. A target is {selector} or {role, name?} or {text}. "highlight"
 (a target) rings an element without acting on it. "holdMs" holds a step longer.
 Code anchors: {path (relative to codebase.root), line?, endLine?, symbol?, note?}. With a symbol
-and no line, froom finds the definition. Anchors outside the root are refused.`
+and no line, formrec finds the definition. Anchors outside the root are refused.`
