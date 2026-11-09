@@ -42,3 +42,6 @@ video { width: 100%; background: #000; border-radius: var(--radius); }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .marks { margin-top: 12px; }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); display: inline-block; }
+input.check { width: auto; }
+.gap-top { margin-top: 12px; }
+.error { color: var(--bad); }

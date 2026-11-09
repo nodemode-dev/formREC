@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import http from 'node:http'
-import { readFile, stat, readdir } from 'node:fs/promises'
+import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { chromium, type Browser } from 'playwright'
@@ -58,9 +58,9 @@ describe('recordWalkthrough', () => {
         { id: 'settings', title: 'Settings', action: { kind: 'goto', url: '/settings.html' } },
       ],
     })
-    const froom = await recordWalkthrough(walk, { library, browser })
+    const froom = await recordWalkthrough(walk, { library, browser, allowedRoots: [repo.root] })
     expect(froom.source).toBe('agent')
-    expect(froom.codebase).toMatchObject({ commit: repo.commit, root: repo.root })
+    expect(froom.codebase).toMatchObject({ commit: repo.commit, root: await realpath(repo.root) })
     expect(froom.chapters.map((c) => c.stepId)).toEqual(['home', 'name', 'save', 'look', 'missing', 'settings'])
     expect(froom.chapters[0]?.code[0]).toMatchObject({ status: 'ok', line: 4 })
     expect(froom.chapters[0]!.endMs - froom.chapters[0]!.startMs).toBeGreaterThanOrEqual(MIN_HOLD_MS)
@@ -77,14 +77,15 @@ describe('recordWalkthrough', () => {
     expect(await readFile(path.join(dir, 'captions.vtt'), 'utf8')).toContain('Save keeps it.')
   }, 120_000)
 
-  it('opens baseUrl when the first step is not a goto, and cleans up after a failure', async () => {
+  it('opens baseUrl when the first step is not a goto, and records an unreachable page as a failed step', async () => {
     const library = new Library(await tempDir())
     const ok = await recordWalkthrough(parse({ froom: 1, title: 'Base', baseUrl, steps: [{ id: 'a', title: 'A', holdMs: 50 }] }), { library, browser })
     expect(ok.chapters[0]?.pageUrl).toBe(`${baseUrl}/`)
     const bad = parse({ froom: 1, title: 'Bad', steps: [{ id: 'a', title: 'A', action: { kind: 'goto', url: 'http://127.0.0.1:1/' } }] })
-    await expect(recordWalkthrough(bad, { library, browser })).rejects.toThrow('recording "Bad" failed')
-    expect((await library.list()).map((f) => f.title)).toEqual(['Base'])
-    expect((await readdir(library.root)).length).toBe(1)
+    const failed = await recordWalkthrough(bad, { library, browser })
+    expect(failed.chapters[0]?.error).toMatch(/^page.goto: net::ERR_/)
+    expect((await library.list()).map((f) => f.title).sort()).toEqual(['Bad', 'Base'])
+    expect((await readdir(library.root)).length).toBe(2)
   }, 60_000)
 })
 

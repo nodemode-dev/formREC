@@ -11,7 +11,7 @@ export const ResolvedAnchorSchema = z.object({
   endLine: z.number().int().min(1).optional(),
   symbol: z.string().optional(),
   note: z.string().optional(),
-  status: z.enum(['ok', 'missing-file', 'line-out-of-range', 'symbol-not-found', 'outside-root', 'no-codebase']),
+  status: z.enum(['ok', 'missing-file', 'line-out-of-range', 'symbol-not-found', 'outside-root', 'refused', 'no-codebase']),
   snippet: z.string().optional(),
   commit: z.string().optional(),
   url: z.string().optional(),

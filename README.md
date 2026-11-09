@@ -27,14 +27,16 @@ That example tours froom's own UI with anchors into this repo (run `serve` first
 ## MCP
 
 ```json
-{ "mcpServers": { "froom": { "command": "node", "args": ["/path/to/froom/dist/src/cli.js", "mcp"] } } }
+{ "mcpServers": { "froom": { "command": "node", "args": ["/path/to/froom/dist/src/cli.js", "mcp", "--codebase", "/path/to/your/repo"] } } }
 ```
+
+Code anchors are read only inside the codebases froom was given (`--codebase`, `FROOM_CODEBASES`, else the folder it started in); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, `.git/`) are never shown.
 
 Tools: `froom_guide` (the walkthrough format; read it first), `froom_validate` (checks steps and resolves code anchors without recording), `froom_record` (records; `headed` shows the browser, `baseUrl` points at a dev server), `froom_list`, `froom_get` (chapters with timestamps, captions, UI anchors and resolved code).
 
 ## What it writes
 
-`~/froom/frooms/<id>/` (or `FROOM_DATA`): `froom.json`, `video.webm`, `captions.vtt`, `chapters.vtt` and, for agent-made frooms, `walkthrough.json`. The video and the tracks open in formcut for editing.
+`~/froom/frooms/<id>/` (or `FROOM_DATA`, folders 0700, files 0600): `froom.json`, `video.webm`, `captions.vtt`, `chapters.vtt` and, for agent-made frooms, `walkthrough.json`. The video and the tracks open in formcut for editing.
 
 ## Settings
 
@@ -43,6 +45,7 @@ Tools: `froom_guide` (the walkthrough format; read it first), `froom_validate` (
 | `FROOM_DATA` | `~/froom` | library and token |
 | `FROOM_PORT` | `8770` | loopback only |
 | `FROOM_TOKEN` | made once in `<data>/token` (0600) | the API's session token |
+| `FROOM_CODEBASES` | `--codebase`, else the current folder | folders code anchors may be read from (path-list) |
 
 ## Develop
 

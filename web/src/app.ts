@@ -4,17 +4,26 @@ import { libraryView } from './library.js'
 import { playerView } from './player.js'
 import { recorderView } from './recorder.js'
 
+/** Fired on window before a view is replaced; views release what they hold. */
+export const LEAVE = 'froom:leave'
+
+let generation = 0
+
 async function route(): Promise<void> {
   const view = document.getElementById('view')
   if (!view) return
+  window.dispatchEvent(new Event(LEAVE))
+  const mine = ++generation
   const hash = location.hash.replace(/^#/, '') || '/'
+  let next: HTMLElement
   try {
     const player = /^\/f\/([a-z0-9-]+)$/.exec(hash)
-    const next = player?.[1] ? await playerView(player[1]) : hash === '/record' ? recorderView() : await libraryView()
-    view.replaceChildren(next)
+    next = player?.[1] ? await playerView(player[1]) : hash === '/record' ? recorderView() : await libraryView()
   } catch (error) {
-    view.replaceChildren(h('p', { class: 'error' }, (error as Error).message))
+    next = h('p', { class: 'error' }, (error as Error).message)
   }
+  // A slower, older route must not replace the view a newer one drew.
+  if (mine === generation) view.replaceChildren(next)
 }
 
 token()

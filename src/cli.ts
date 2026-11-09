@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { readFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
@@ -9,18 +8,21 @@ import { createServer } from './server/http.js'
 import { serveMcp } from './mcp/server.js'
 import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
+import { allowedRoots } from './anchors/codebase.js'
 
 const HELP = `froom ${version()}: walkthrough videos linked to the UI and the code.
 
   froom serve [--codebase DIR] [--repo-url URL] [--open]   the recorder, library and player
-  froom record WALKTHROUGH.json [--headed] [--base-url URL] make a froom without a person
-  froom validate WALKTHROUGH.json                          check steps and code anchors
+  froom record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
+                                                           make a froom without a person
+  froom validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
   froom list                                               saved frooms
   froom url                                                the player's address with its token
-  froom mcp                                                MCP server on stdio
+  froom mcp [--codebase DIR]                               MCP server on stdio
   froom version | help
 
-Settings: FROOM_DATA (default ~/froom), FROOM_PORT (default 8770), FROOM_TOKEN.`
+Settings: FROOM_DATA (default ~/froom), FROOM_PORT (default 8770), FROOM_TOKEN,
+FROOM_CODEBASES (folders code anchors may be read from; default: --codebase, else the current folder).`
 
 function stringFlag(args: Args, name: string): string | undefined {
   const value = args.flags[name]
@@ -58,21 +60,23 @@ async function main(argv: readonly string[]): Promise<void> {
   const args = parseArgs(argv)
   const library = (): Library => new Library(loadConfig().dataDir)
   const file = args.positional[0]
+  const codebase = stringFlag(args, 'codebase')
+  const roots = allowedRoots(codebase ? [codebase] : [])
   switch (args.command) {
     case 'serve':
       return serve(args)
     case 'record':
       if (!file) throw new Error('froom record needs a walkthrough file')
-      return print(await recordTool({ library: library(), playerBase: await playerBase() }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
+      return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
     case 'validate':
       if (!file) throw new Error('froom validate needs a walkthrough file')
-      return print(await validateTool({ walkthrough: JSON.parse(await readFile(file, 'utf8')) }))
+      return print(await validateTool({ allowedRoots: roots }, { file }))
     case 'list':
       return print(await listTool({ library: library() }))
     case 'url':
       return print(await playerBase())
     case 'mcp':
-      return serveMcp({ library: library(), playerBase: await playerBase() }, version())
+      return serveMcp({ library: library(), playerBase: await playerBase(), allowedRoots: roots }, version())
     case 'version':
       return print(version())
     default:

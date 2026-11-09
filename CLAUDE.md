@@ -20,7 +20,9 @@ Walkthrough videos of a UI: recorded by a person in the browser, or made by an a
 ## Rules
 
 - The server listens on 127.0.0.1 only and answers only loopback host names (DNS rebinding). Every `/api` route needs the run's token; media take it as `?token=` because the video element fetches them itself. No cookies.
-- Code anchors are untrusted input from agents and people: never read a file outside the codebase root, including through symlinks, and never serve a file by a name the request chose (library files come from a fixed list).
+- Code anchors and walkthroughs are untrusted input from agents and people. The codebase root a walkthrough names must sit inside a root the operator gave (`anchors/codebase.ts`); never read a file outside it, including through symlinks; never show secret-looking files (`looksSecret`); never serve a file by a name the request chose (library files come from a fixed list).
+- Recordings are private: data folders 0700, files 0600. A saved froom is never overwritten by an upload.
+- A recording has a deadline and every overlay call is bounded: the toured page can tamper with the overlay, so its calls never fail or hang a step.
 - The headless runner opens http and https only.
 - Frooms are values: build a new object and save it; never edit one in place. Writes are atomic.
 - The client builds DOM with `h()`; text is never parsed as HTML. Links from a froom are rendered only when they are http(s).

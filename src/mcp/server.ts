@@ -34,7 +34,7 @@ export function buildServer(deps: ToolDeps, version: string): McpServer {
       description: 'Check a walkthrough and resolve its code anchors without recording. Fix every problem before froom_record.',
       inputSchema: walkInput,
     },
-    (input) => reply(() => validateTool(input)),
+    (input) => reply(() => validateTool(deps, input)),
   )
   server.registerTool(
     'froom_record',

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type http from 'node:http'
@@ -127,5 +127,24 @@ describe('parseRange', () => {
     expect(parseRange('bytes=-', 10)).toBe('invalid')
     expect(parseRange('bytes=8-2', 10)).toBe('invalid')
     expect(parseRange('items=0-1', 10)).toBe('invalid')
+  })
+})
+
+describe('server hardening', () => {
+  it('sends nosniff and a frame-ancestors CSP', async () => {
+    const res = await fetch(`${base}/`)
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+  })
+
+  it('never replaces a saved froom and drops an upload whose details are bad', async () => {
+    const id = await record('Once')
+    const again = await fetch(`${base}/api/recordings/${id}`, { method: 'PUT', headers: auth, body: JSON.stringify({ title: 'x', durationMs: 1 }) })
+    expect(again.status).toBe(409)
+    const up = await fetch(`${base}/api/recordings`, { method: 'POST', headers: auth, body: 'x' })
+    const { id: orphan } = (await up.json()) as { id: string }
+    await fetch(`${base}/api/recordings/${orphan}`, { method: 'PUT', headers: auth, body: '{}' })
+    expect(await library.exists(orphan)).toBe(false)
+    await expect(stat(library.folder(orphan))).rejects.toThrow()
   })
 })

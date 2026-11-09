@@ -14,14 +14,16 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { access } from 'node:fs/promises'
-import { headCommit } from '../anchors/git.js'
-import { resolveAnchors, type CodebaseContext } from '../anchors/resolve.js'
+import { codebaseContext } from '../anchors/codebase.js'
+import { resolveAnchors } from '../anchors/resolve.js'
 import { PersonRecordingSchema, markSpans, stepIdFor } from '../model/person.js'
 import { newId, type Library } from '../store/library.js'
-import { readJsonBody, receiveFile, sendFile, TYPES } from './files.js'
+import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './files.js'
 import { tokenMatches } from './token.js'
 
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
+/** Uploads whose details never arrive are swept after this long. */
+export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 const MEDIA = new Set(['video.webm', 'captions.vtt', 'chapters.vtt'])
 const CLIENT_FILE = /^[a-z0-9-]+\.(html|js|css)$/
 
@@ -39,7 +41,9 @@ export function defaultWebDir(): string {
 
 export function createServer(opts: ServerOptions): http.Server {
   const webDir = opts.webDir ?? defaultWebDir()
+  void opts.library.sweepOrphans(ORPHAN_AGE_MS).catch(() => undefined)
   return http.createServer((req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
     handle(req, res, opts, webDir).catch((error: unknown) => {
       if (!res.headersSent) sendJson(res, 500, { error: (error as Error).message })
       else res.destroy()
@@ -79,7 +83,7 @@ function authorized(req: IncomingMessage, url: URL, token: string): boolean {
 async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
   const name = parts.length === 0 ? 'index.html' : parts.join('/')
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
-  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
 }
@@ -118,7 +122,8 @@ async function startRecording(req: IncomingMessage, res: ServerResponse, opts: S
     return sendJson(res, 201, { id, bytes })
   } catch (error) {
     await opts.library.remove(id)
-    return sendJson(res, 413, { error: (error as Error).message })
+    const status = error instanceof UploadTooLarge ? 413 : 400
+    return sendJson(res, status, { error: (error as Error).message })
   }
 }
 
@@ -130,14 +135,21 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
   } catch {
     return sendJson(res, 404, { error: `no recording ${id}` })
   }
+  // A froom is written once: an existing one (agent-made or not) is never replaced.
+  if (await opts.library.exists(id)) return sendJson(res, 409, { error: `froom ${id} is already saved` })
   const parsed = PersonRecordingSchema.safeParse(await readJsonBody(req).catch(() => undefined))
   if (!parsed.success) {
+    // The client keeps its copy of the video and can upload again.
+    await opts.library.remove(id)
     return sendJson(res, 400, { error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) })
   }
   const rec = parsed.data
-  const ctx = await codebaseContext(opts)
-  const chapters = await Promise.all(
-    markSpans(rec).map(async (span) => ({
+  const ctx = opts.codebase ? await codebaseContext(opts.codebase, [opts.codebase.root]) : {}
+  // One mark at a time: a request naming one large file thousands of times
+  // must not read it thousands of times at once.
+  const chapters = []
+  for (const span of markSpans(rec)) {
+    chapters.push({
       stepId: stepIdFor(span),
       title: span.mark.title,
       say: span.mark.say,
@@ -145,8 +157,8 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
       endMs: span.endMs,
       ui: span.mark.ui,
       code: await resolveAnchors(span.mark.code, ctx),
-    })),
-  )
+    })
+  }
   const froom = await opts.library.save({
     froom: 1,
     id,
@@ -160,12 +172,6 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
     chapters,
   })
   return sendJson(res, 200, froom)
-}
-
-async function codebaseContext(opts: ServerOptions): Promise<CodebaseContext> {
-  if (!opts.codebase) return {}
-  const root = path.resolve(opts.codebase.root)
-  return { root, commit: await headCommit(root), repoUrl: opts.codebase.repoUrl }
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {

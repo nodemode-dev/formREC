@@ -3,7 +3,8 @@
  * find a symbol's line, check the range, and cut a short snippet. Anchors are
  * never trusted: an agent can name any path, so nothing outside root is read.
  */
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { CodeAnchor } from '../model/walkthrough.js'
 import type { ResolvedAnchor } from '../model/froom.js'
@@ -17,6 +18,13 @@ export interface CodebaseContext {
   root?: string
   commit?: string
   repoUrl?: string
+}
+
+/** Files an anchor may never show, even inside the codebase. */
+const SECRET = /(^|\/)(\.env(\..*)?|\.git\/.*|\.npmrc|\.netrc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx|keystore))$/i
+
+export function looksSecret(rel: string): boolean {
+  return SECRET.test(rel.split(path.sep).join('/').replace(/^\.\//, ''))
 }
 
 const DEFINITION = /\b(function|class|const|let|var|def|type|interface|enum|struct|func|fn|impl|trait|export)\b/
@@ -64,6 +72,7 @@ export async function resolveAnchor(anchor: CodeAnchor, ctx: CodebaseContext): P
   if (!ctx.root) return { ...base, status: 'no-codebase' }
   const file = await insideRoot(ctx.root, anchor.path)
   if (!file) return { ...base, status: 'outside-root' }
+  if (looksSecret(path.relative(await realpath(ctx.root), file))) return { ...base, status: 'refused' }
   const lines = await readLines(file)
   if (!lines) return { ...base, status: 'missing-file' }
   const line = anchor.line ?? (anchor.symbol ? findSymbolLine(lines, anchor.symbol) : undefined)
@@ -83,9 +92,15 @@ export function resolveAnchors(anchors: readonly CodeAnchor[], ctx: CodebaseCont
 
 async function readLines(file: string): Promise<string[] | undefined> {
   try {
-    const info = await stat(file)
-    if (!info.isFile() || info.size > MAX_FILE_BYTES) return undefined
-    return (await readFile(file, 'utf8')).split(/\r?\n/)
+    // O_NOFOLLOW: a link swapped in after the root check is not followed.
+    const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+    try {
+      const info = await handle.stat()
+      if (!info.isFile() || info.size > MAX_FILE_BYTES) return undefined
+      return (await handle.readFile('utf8')).split(/\r?\n/)
+    } finally {
+      await handle.close()
+    }
   } catch {
     return undefined
   }

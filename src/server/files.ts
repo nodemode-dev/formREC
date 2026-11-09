@@ -47,17 +47,19 @@ export function parseRange(header: string | undefined, size: number): { start: n
 }
 
 /** Stream the request body to file, refusing anything over limit bytes. */
+export class UploadTooLarge extends Error {}
+
 export async function receiveFile(req: IncomingMessage, file: string, limit: number): Promise<number> {
   let received = 0
   const counter = new Transform({
     transform(chunk: Buffer, _enc, done) {
       received += chunk.length
-      done(received > limit ? new Error(`upload is larger than ${limit} bytes`) : null, chunk)
+      done(received > limit ? new UploadTooLarge(`upload is larger than ${limit} bytes`) : null, chunk)
     },
   })
   const tmp = `${file}.part`
   try {
-    await pipeline(req, counter, createWriteStream(tmp))
+    await pipeline(req, counter, createWriteStream(tmp, { mode: 0o600 }))
     await rename(tmp, file)
     return received
   } catch (error) {

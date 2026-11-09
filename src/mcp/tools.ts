@@ -7,12 +7,14 @@ import { readFile } from 'node:fs/promises'
 import { parseWalkthrough, type Walkthrough } from '../model/walkthrough.js'
 import type { Froom } from '../model/froom.js'
 import { resolveAnchors } from '../anchors/resolve.js'
-import { headCommit } from '../anchors/git.js'
+import { allowedRoots, codebaseContext } from '../anchors/codebase.js'
 import type { Library } from '../store/library.js'
 import { recordWalkthrough } from '../runner/headless.js'
 
 export interface ToolDeps {
   library: Library
+  /** Codebases anchors may be read from (see anchors/codebase.ts). */
+  allowedRoots?: readonly string[]
   /** The player's base URL when the server is running, for links. */
   playerBase?: string
   record?: typeof recordWalkthrough
@@ -28,17 +30,20 @@ export async function loadWalkthrough(input: { walkthrough?: unknown; file?: str
 }
 
 async function readJson(file: string): Promise<unknown> {
+  const text = await readFile(path.resolve(file), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    throw new Error(`cannot read ${file}: ${error.code ?? 'error'}`)
+  })
   try {
-    return JSON.parse(await readFile(path.resolve(file), 'utf8'))
-  } catch (error) {
-    throw new Error(`cannot read ${file}: ${(error as Error).message}`)
+    return JSON.parse(text)
+  } catch {
+    // Never echo the parser's message: it quotes the file's contents.
+    throw new Error(`${file} is not JSON`)
   }
 }
 
-export async function validateTool(input: { walkthrough?: unknown; file?: string }) {
+export async function validateTool(deps: Pick<ToolDeps, 'allowedRoots'>, input: { walkthrough?: unknown; file?: string }) {
   const walk = await loadWalkthrough(input)
-  const root = walk.codebase ? path.resolve(walk.codebase.root) : undefined
-  const ctx = { root, commit: root ? await headCommit(root) : undefined, repoUrl: walk.codebase?.repoUrl }
+  const ctx = await codebaseContext(walk.codebase, deps.allowedRoots ?? allowedRoots([]))
   const steps = await Promise.all(
     walk.steps.map(async (s) => ({
       id: s.id,
@@ -57,7 +62,7 @@ export async function recordTool(
   const loaded = await loadWalkthrough(input)
   const walk = input.baseUrl ? await loadWalkthrough({ walkthrough: { ...loaded, baseUrl: input.baseUrl } }) : loaded
   const record = deps.record ?? recordWalkthrough
-  const froom = await record(walk, { library: deps.library, headed: input.headed })
+  const froom = await record(walk, { library: deps.library, headed: input.headed, allowedRoots: deps.allowedRoots })
   return summarize(deps, froom)
 }
 

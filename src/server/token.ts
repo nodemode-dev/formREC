@@ -21,7 +21,7 @@ export async function loadToken(dataDir: string, env: NodeJS.ProcessEnv = proces
   } catch {
     // no token yet: make one below
   }
-  await mkdir(dataDir, { recursive: true })
+  await mkdir(dataDir, { recursive: true, mode: 0o700 })
   const token = randomBytes(32).toString('base64url')
   await writeFile(file, `${token}\n`, { mode: 0o600 })
   await chmod(file, 0o600)

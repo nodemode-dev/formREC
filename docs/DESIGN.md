@@ -25,6 +25,11 @@ The agent path records the page only, not the desktop: it is reproducible, needs
 6. **Camera bubble and trimming** in the person recorder; seekable WebM (MediaRecorder output has no duration index).
 7. **Sharing.** Frooms are local files today. Publishing one (a link others can open) is an owner decision: where it is hosted and who can see it.
 
+## Known limits
+
+- The headless runner opens any http(s) address the walkthrough names, including loopback and private ones: touring a local dev server is the point. Run froom where the agent driving it is trusted to browse.
+- Code anchors are resolved at the commit checked out when recording; an uncommitted change shows in the snippet but not in the commit.
+
 ## Owner decisions
 
 - Licence (Apache-2.0 assumed, like most of the family).

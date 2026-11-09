@@ -15,11 +15,15 @@ interface Session {
   t0: number
 }
 
+const LEAVE = 'froom:leave'
+
 export function recorderView(): HTMLElement {
   let session: Session | undefined
   let marks: MarkInput[] = []
+  let unsaved: { blob: Blob; durationMs: number; marks: MarkInput[] } | undefined
+  const life = new AbortController()
   const title = h('input', { placeholder: 'What this walkthrough shows', value: '' }) as HTMLInputElement
-  const useMic = h('input', { type: 'checkbox', checked: true, style: 'width:auto' }) as HTMLInputElement
+  const useMic = h('input', { type: 'checkbox', checked: true, class: 'check' }) as HTMLInputElement
   const status = h('span', { class: 'muted' }, 'Ready.')
   const markTitle = h('input', { placeholder: 'Step title' }) as HTMLInputElement
   const markSay = h('input', { placeholder: 'What you are pointing at (optional)' }) as HTMLInputElement
@@ -29,6 +33,7 @@ export function recorderView(): HTMLElement {
   const start = h('button', { class: 'primary' }, 'Share screen and record') as HTMLButtonElement
   const mark = h('button', { disabled: true }, 'Mark step (M)') as HTMLButtonElement
   const stop = h('button', { disabled: true }, 'Stop and save') as HTMLButtonElement
+  const retry = h('div', { class: 'row gap-top' })
 
   const setRecording = (on: boolean): void => {
     start.disabled = on
@@ -50,9 +55,31 @@ export function recorderView(): HTMLElement {
     for (const input of [markTitle, markSay, markRoute, markCode]) input.value = ''
   }
 
+  const save = async (): Promise<void> => {
+    const pending = unsaved
+    if (!pending) return
+    status.textContent = 'Saving...'
+    retry.replaceChildren()
+    try {
+      const name = title.value.trim() || 'Recording'
+      const { id } = await api.upload(name, pending.blob)
+      await api.finish(id, { title: name, summary: '', durationMs: pending.durationMs, marks: pending.marks })
+      unsaved = undefined
+      location.hash = `#/f/${id}`
+    } catch (error) {
+      // Keep the video: the person can try again or save it to disk.
+      status.textContent = `Saving failed: ${(error as Error).message}`
+      const href = URL.createObjectURL(pending.blob)
+      retry.replaceChildren(
+        h('button', { onclick: () => void save() }, 'Try again'),
+        h('a', { href, download: 'froom-recording.webm' }, 'Download the video'),
+      )
+    }
+  }
+
   start.addEventListener('click', async () => {
     try {
-      session = await begin(useMic.checked, () => stop.click())
+      session = await begin(useMic.checked, () => { if (!life.signal.aborted) stop.click() })
       marks = []
       list.replaceChildren()
       setRecording(true)
@@ -67,30 +94,33 @@ export function recorderView(): HTMLElement {
     if (!current) return
     session = undefined
     setRecording(false)
-    status.textContent = 'Saving...'
-    try {
-      const { blob, durationMs } = await finish(current)
-      const name = title.value.trim() || 'Recording'
-      const { id } = await api.upload(name, blob)
-      await api.finish(id, { title: name, summary: '', durationMs, marks })
-      location.hash = `#/f/${id}`
-    } catch (error) {
-      status.textContent = `Saving failed: ${(error as Error).message}`
-    }
+    const { blob, durationMs } = await finish(current)
+    unsaved = { blob, durationMs, marks }
+    await save()
   })
   document.addEventListener('keydown', (e) => {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
-    if (start.isConnected && session && !typing && e.key.toLowerCase() === 'm') addMark()
-  })
+    if (session && !typing && e.key.toLowerCase() === 'm') addMark()
+  }, { signal: life.signal })
+  // Leaving the recorder ends the capture and drops anything unsaved.
+  window.addEventListener(LEAVE, () => {
+    life.abort()
+    if (session) release(session)
+    session = undefined
+  }, { signal: life.signal })
+  window.addEventListener('beforeunload', (e) => {
+    if (session || unsaved) e.preventDefault()
+  }, { signal: life.signal })
 
   return h('section', {},
     h('h1', {}, 'Record a walkthrough'),
     h('div', { class: 'panel' },
       h('label', {}, 'Title'), title,
-      h('div', { class: 'row', style: 'margin-top:10px' }, useMic, h('span', {}, 'Record my microphone')),
-      h('div', { class: 'row', style: 'margin-top:12px' }, start, mark, stop, status),
+      h('div', { class: 'row gap-top' }, useMic, h('span', {}, 'Record my microphone')),
+      h('div', { class: 'row gap-top' }, start, mark, stop, status),
+      retry,
     ),
-    h('div', { class: 'panel', style: 'margin-top:12px' },
+    h('div', { class: 'panel gap-top' },
       h('strong', {}, 'Next mark'),
       h('p', { class: 'muted' }, 'Fill these in before you press Mark step; they attach to the moment you press it.'),
       h('label', {}, 'Step'), markTitle,
@@ -105,24 +135,37 @@ export function recorderView(): HTMLElement {
 async function begin(withMic: boolean, onEnded: () => void): Promise<Session> {
   const screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true })
   const streams = [screen]
-  const tracks: MediaStreamTrack[] = [...screen.getVideoTracks()]
   let audio: AudioContext | undefined
-  const mic = withMic ? await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined) : undefined
-  if (mic) streams.push(mic)
-  const sources = streams.filter((s) => s.getAudioTracks().length > 0)
-  if (sources.length > 0) {
-    audio = new AudioContext()
-    const mix = audio.createMediaStreamDestination()
-    for (const s of sources) audio.createMediaStreamSource(s).connect(mix)
-    tracks.push(...mix.stream.getAudioTracks())
+  try {
+    const tracks: MediaStreamTrack[] = [...screen.getVideoTracks()]
+    const mic = withMic ? await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined) : undefined
+    if (mic) streams.push(mic)
+    const sources = streams.filter((s) => s.getAudioTracks().length > 0)
+    if (sources.length > 0) {
+      audio = new AudioContext()
+      const mix = audio.createMediaStreamDestination()
+      for (const s of sources) audio.createMediaStreamSource(s).connect(mix)
+      tracks.push(...mix.stream.getAudioTracks())
+    }
+    screen.getVideoTracks()[0]?.addEventListener('ended', onEnded)
+    const mimeType = MIME.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
+    const recorder = new MediaRecorder(new MediaStream(tracks), mimeType ? { mimeType } : {})
+    const chunks: Blob[] = []
+    recorder.addEventListener('dataavailable', (e) => { if (e.data.size > 0) chunks.push(e.data) })
+    recorder.start(1000)
+    return { recorder, chunks, streams, audio, t0: performance.now() }
+  } catch (error) {
+    // Never leave a capture running behind a failed start.
+    for (const stream of streams) stream.getTracks().forEach((t) => t.stop())
+    void audio?.close()
+    throw error
   }
-  screen.getVideoTracks()[0]?.addEventListener('ended', onEnded)
-  const mimeType = MIME.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
-  const recorder = new MediaRecorder(new MediaStream(tracks), mimeType ? { mimeType } : {})
-  const chunks: Blob[] = []
-  recorder.addEventListener('dataavailable', (e) => { if (e.data.size > 0) chunks.push(e.data) })
-  recorder.start(1000)
-  return { recorder, chunks, streams, audio, t0: performance.now() }
+}
+
+function release(s: Session): void {
+  if (s.recorder.state !== 'inactive') s.recorder.stop()
+  for (const stream of s.streams) stream.getTracks().forEach((t) => t.stop())
+  void s.audio?.close()
 }
 
 function finish(s: Session): Promise<{ blob: Blob; durationMs: number }> {

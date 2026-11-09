@@ -30,7 +30,7 @@ describe('mcp server', () => {
 
   it('validates and reports anchor problems', async () => {
     const repo = await fixtureRepo()
-    const client = await connect({ library: new Library(await tempDir()) })
+    const client = await connect({ library: new Library(await tempDir()), allowedRoots: [repo.root] })
     const w = walk({ codebase: { root: repo.root }, steps: [{ id: 'a', title: 'A', code: [{ path: 'src/app.ts', symbol: 'handleSave' }, { path: 'nope.ts' }] }] })
     const result = JSON.parse(text(await client.callTool({ name: 'froom_validate', arguments: { walkthrough: w } })))
     expect(result).toMatchObject({ valid: true, steps: 1, commit: repo.commit, problems: ['a: nope.ts missing-file'] })
@@ -65,7 +65,10 @@ describe('mcp server', () => {
     expect((await loadWalkthrough({ file })).title).toBe('From file')
     await expect(loadWalkthrough({ file: path.join(dir, 'missing.json') })).rejects.toThrow('cannot read')
     await expect(loadWalkthrough({})).rejects.toThrow('pass a walkthrough')
-    expect((await validateTool({ walkthrough: walk() })).commit).toBeUndefined()
+    expect((await validateTool({}, { walkthrough: walk() })).commit).toBeUndefined()
+    await writeFile(file, '{"secret": "hunter2"')
+    const error = await loadWalkthrough({ file }).catch((e: Error) => e.message)
+    expect(error).toBe(`${file} is not JSON`)
   })
 })
 

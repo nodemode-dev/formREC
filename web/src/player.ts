@@ -7,6 +7,17 @@ export async function playerView(id: string): Promise<HTMLElement> {
   video.append(h('track', { kind: 'captions', label: 'Captions', srclang: 'en', src: api.media(id, 'captions.vtt'), default: true }))
   video.append(h('track', { kind: 'chapters', label: 'Chapters', srclang: 'en', src: api.media(id, 'chapters.vtt') }))
   const items = froom.chapters.map((c) => chapterItem(froom, c, video))
+  // Browser-recorded WebM has no duration index, so seeking fails until the
+  // browser has scanned to the end once. Force that scan, then go back.
+  video.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(video.duration)) return
+    const back = (): void => {
+      video.removeEventListener('durationchange', back)
+      video.currentTime = 0
+    }
+    video.addEventListener('durationchange', back)
+    video.currentTime = 1e9
+  }, { once: true })
   video.addEventListener('timeupdate', () => {
     const ms = video.currentTime * 1000
     froom.chapters.forEach((c, i) => items[i]?.classList.toggle('now', ms >= c.startMs && ms < c.endMs))

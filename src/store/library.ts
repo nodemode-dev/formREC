@@ -3,7 +3,7 @@
  * froom.json, the video, captions.vtt, chapters.vtt and (for agent-made
  * frooms) the walkthrough it was made from.
  */
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { FroomSchema, type Froom } from '../model/froom.js'
@@ -42,8 +42,33 @@ export class Library {
 
   async prepare(id: string): Promise<string> {
     const dir = this.folder(id)
-    await mkdir(dir, { recursive: true })
+    // Recordings are private to the person running froom: 0700 folders, 0600 files.
+    await mkdir(this.dataDir, { recursive: true, mode: 0o700 })
+    await mkdir(dir, { recursive: true, mode: 0o700 })
     return dir
+  }
+
+  /** Whether id has a saved froom.json (an upload alone does not count). */
+  async exists(id: string): Promise<boolean> {
+    return stat(path.join(this.folder(id), 'froom.json')).then(() => true, () => false)
+  }
+
+  /**
+   * Remove folders that never became a froom (an upload whose details never
+   * arrived) once they are older than maxAgeMs. Returns the removed ids.
+   */
+  async sweepOrphans(maxAgeMs: number, now = Date.now()): Promise<string[]> {
+    const names = await readdir(this.root).catch(() => [] as string[])
+    const removed: string[] = []
+    for (const name of names.filter((n) => ID.test(n))) {
+      if (await this.exists(name)) continue
+      const info = await stat(path.join(this.root, name)).catch(() => undefined)
+      if (info && now - info.mtimeMs > maxAgeMs) {
+        await this.remove(name)
+        removed.push(name)
+      }
+    }
+    return removed
   }
 
   /** Write froom.json and both tracks, each atomically. */
@@ -92,7 +117,7 @@ export class Library {
 
 export async function atomicWrite(file: string, data: string | Uint8Array): Promise<void> {
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-  await writeFile(tmp, data)
+  await writeFile(tmp, data, { mode: 0o600 })
   await rename(tmp, file)
 }
 

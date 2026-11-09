@@ -12,7 +12,7 @@ export function vttTime(ms: number): string {
 }
 
 function cueText(text: string): string {
-  return text.replace(/-->/g, '->').replace(/\n{2,}/g, '\n').trim()
+  return text.replace(/\r\n?/g, '\n').replace(/-->/g, '->').replace(/\n\s*\n+/g, '\n').trim()
 }
 
 /** Captions: one cue per chapter that says something. */
