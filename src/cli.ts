@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+import { readFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { parseArgs, type Args } from './args.js'
+import { loadConfig } from './store/config.js'
+import { Library } from './store/library.js'
+import { loadToken } from './server/token.js'
+import { createServer } from './server/http.js'
+import { serveMcp } from './mcp/server.js'
+import { listTool, recordTool, validateTool } from './mcp/tools.js'
+import { version } from './version.js'
+
+const HELP = `froom ${version()}: walkthrough videos linked to the UI and the code.
+
+  froom serve [--codebase DIR] [--repo-url URL] [--open]   the recorder, library and player
+  froom record WALKTHROUGH.json [--headed] [--base-url URL] make a froom without a person
+  froom validate WALKTHROUGH.json                          check steps and code anchors
+  froom list                                               saved frooms
+  froom url                                                the player's address with its token
+  froom mcp                                                MCP server on stdio
+  froom version | help
+
+Settings: FROOM_DATA (default ~/froom), FROOM_PORT (default 8770), FROOM_TOKEN.`
+
+function stringFlag(args: Args, name: string): string | undefined {
+  const value = args.flags[name]
+  return typeof value === 'string' ? value : undefined
+}
+
+function print(value: unknown): void {
+  process.stdout.write(`${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}\n`)
+}
+
+async function playerBase(): Promise<string> {
+  const config = loadConfig()
+  const token = await loadToken(config.dataDir)
+  return `http://${config.host}:${config.port}/?token=${token}`
+}
+
+async function serve(args: Args): Promise<void> {
+  const config = loadConfig()
+  const token = await loadToken(config.dataDir)
+  const root = typeof args.flags.codebase === 'string' ? args.flags.codebase : undefined
+  const repoUrl = typeof args.flags['repo-url'] === 'string' ? args.flags['repo-url'] : undefined
+  const server = createServer({ library: new Library(config.dataDir), token, codebase: root ? { root, repoUrl } : undefined })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(config.port, config.host, resolve)
+  })
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : config.port
+  const url = `http://${config.host}:${port}/?token=${token}`
+  print(`froom ready ${url}`)
+  if (args.flags.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => undefined)
+}
+
+async function main(argv: readonly string[]): Promise<void> {
+  const args = parseArgs(argv)
+  const library = (): Library => new Library(loadConfig().dataDir)
+  const file = args.positional[0]
+  switch (args.command) {
+    case 'serve':
+      return serve(args)
+    case 'record':
+      if (!file) throw new Error('froom record needs a walkthrough file')
+      return print(await recordTool({ library: library(), playerBase: await playerBase() }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
+    case 'validate':
+      if (!file) throw new Error('froom validate needs a walkthrough file')
+      return print(await validateTool({ walkthrough: JSON.parse(await readFile(file, 'utf8')) }))
+    case 'list':
+      return print(await listTool({ library: library() }))
+    case 'url':
+      return print(await playerBase())
+    case 'mcp':
+      return serveMcp({ library: library(), playerBase: await playerBase() }, version())
+    case 'version':
+      return print(version())
+    default:
+      return print(HELP)
+  }
+}
+
+main(process.argv.slice(2)).catch((error: unknown) => {
+  process.stderr.write(`froom: ${(error as Error).message}\n`)
+  process.exitCode = 1
+})

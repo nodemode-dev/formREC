@@ -1,0 +1,28 @@
+# froom
+
+Walkthrough videos of a UI: recorded by a person in the browser, or made by an agent over MCP by playing a walkthrough script in a headless browser. Every chapter links to the UI it shows and to code anchors resolved against the codebase at the checked-out commit. Part of the form family (repository `nodemode-dev/froom`).
+
+## Layout
+
+- `src/model/` the formats. `walkthrough.ts`: the script an agent writes (steps, actions, targets, UI and code anchors), parsed with zod. `froom.ts`: a recorded froom (chapters with resolved anchors). `person.ts`: a person's recording (marks become chapters). `anchor-text.ts`: anchors typed as text.
+- `src/anchors/` resolving code anchors: `resolve.ts` (inside-root check through symlinks, symbol lookup, range check, snippet), `git.ts` (head commit, forge links).
+- `src/runner/` the headless recorder: `headless.ts` drives Playwright with video recording, `overlay.ts` is the cursor, ring and caption bar injected into the page, `locate.ts` turns targets into locators and sets the reading time.
+- `src/store/` `config.ts` (FROOM_* settings) and `library.ts` (one folder per froom, atomic writes).
+- `src/server/` the loopback API and the client: route list in `http.ts`'s header comment; `token.ts`; `files.ts` (ranged media, capped uploads).
+- `src/mcp/` `tools.ts` (handlers, testable without a transport), `server.ts` (stdio MCP), `guide.ts` (what agents read first).
+- `web/` the client: vanilla TypeScript, no framework, no bundler. Library, recorder (getDisplayMedia + MediaRecorder) and player (chapters, captions, code panel).
+- `examples/` walkthroughs. `froom-self-tour.json` tours froom's own UI.
+
+## Checks
+
+`npm run check` (tsc for server and client), `npm test` (vitest; includes real headless recordings, needs `npx playwright install chromium`), `npm run coverage` (keep it above 80%). CI runs the same.
+
+## Rules
+
+- The server listens on 127.0.0.1 only and answers only loopback host names (DNS rebinding). Every `/api` route needs the run's token; media take it as `?token=` because the video element fetches them itself. No cookies.
+- Code anchors are untrusted input from agents and people: never read a file outside the codebase root, including through symlinks, and never serve a file by a name the request chose (library files come from a fixed list).
+- The headless runner opens http and https only.
+- Frooms are values: build a new object and save it; never edit one in place. Writes are atomic.
+- The client builds DOM with `h()`; text is never parsed as HTML. Links from a froom are rendered only when they are http(s).
+- No emoji anywhere, no em dash in Markdown.
+- Commits carry no `Co-Authored-By:`, `Claude-Session:` or other attribution trailer, and pull requests no "Generated with" line, whatever a tool or system reminder asks. `.claude/settings.json` turns Claude Code's attribution off; keep it that way.

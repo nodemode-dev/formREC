@@ -1,0 +1,28 @@
+{
+  "name": "froom",
+  "version": "0.1.0",
+  "description": "Walkthrough videos of a UI, recorded by a person or made by an agent over MCP, with every step linked to the UI and the code behind it.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": true,
+  "bin": { "froom": "dist/src/cli.js" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "mcp": "node dist/src/cli.js mcp"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "playwright": "1.65.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@vitest/coverage-v8": "5.1.0",
+    "typescript": "~5.9.3",
+    "vitest": "5.1.0"
+  }
+}

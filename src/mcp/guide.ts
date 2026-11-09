@@ -1,0 +1,40 @@
+/** What froom_guide returns: enough for an agent to write a walkthrough first time. */
+export const GUIDE = `froom makes walkthrough videos of a web UI. You write a walkthrough (JSON), froom drives a
+headless browser through it, records the page with a cursor, a highlight ring and captions,
+and links every chapter to the UI and the code it is about.
+
+Order: read the code and the UI first, write the walkthrough, call froom_validate until every
+code anchor says "ok", then froom_record. froom_get returns chapters with resolved code.
+
+Walkthrough:
+{
+  "froom": 1,
+  "title": "Sign in and create a project",
+  "summary": "optional, what the viewer will learn",
+  "baseUrl": "http://localhost:5173",            // relative goto urls resolve against it
+  "viewport": { "width": 1280, "height": 800 },  // optional
+  "codebase": { "root": "/abs/path/to/repo", "repoUrl": "https://github.com/org/repo" },  // optional
+  "steps": [
+    {
+      "id": "open-home",                          // lower case, digits, dashes; unique
+      "title": "The home page",
+      "say": "Everything starts on the home page.",   // caption; the step holds long enough to read it
+      "action": { "kind": "goto", "url": "/" },
+      "ui": { "route": "/", "label": "Home" },
+      "code": [ { "path": "src/routes/home.tsx", "symbol": "HomePage" } ]
+    },
+    {
+      "id": "new-project",
+      "title": "Create a project",
+      "say": "New Project opens the dialog.",
+      "action": { "kind": "click", "target": { "role": "button", "name": "New Project" } },
+      "code": [ { "path": "src/dialogs/new-project.tsx", "line": 12, "endLine": 40, "note": "dialog state" } ]
+    }
+  ]
+}
+
+Actions: goto {url, empty = baseUrl} | click {target} | hover {target} | fill {target, value} | press {key, target?}
+| scroll {target} | wait {ms}. A target is {selector} or {role, name?} or {text}. "highlight"
+(a target) rings an element without acting on it. "holdMs" holds a step longer.
+Code anchors: {path (relative to codebase.root), line?, endLine?, symbol?, note?}. With a symbol
+and no line, froom finds the definition. Anchors outside the root are refused.`
