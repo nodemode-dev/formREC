@@ -154,7 +154,10 @@ async function guestsRoute(deps: StudioDeps, req: IncomingMessage, res: ServerRe
   if (!sub && method === 'PUT') {
     const { enabled } = await json(req, EnableSchema)
     if (enabled) await deps.guests.start()
-    else await deps.guests.stop()
+    else {
+      await deps.guests.stop()
+      deps.room.forgetAll()
+    }
     sendJson(res, 200, deps.guests.status())
     return true
   }

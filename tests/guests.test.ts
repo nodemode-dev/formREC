@@ -193,6 +193,18 @@ describe('pairing rules', () => {
     expect((await devices.pair(next.code, 'M', 'mallory')).device.name).toBe('M')
   })
 
+  it('counts failures in their own window, so slow guessing still gets blocked', async () => {
+    let now = 0
+    const devices = new Devices(await tempDir(), () => now)
+    const { code } = devices.newCode()
+    const wrong = code === '000000' ? '111111' : '000000'
+    for (let i = 0; i < FAILURES; i += 1) {
+      await expect(devices.pair(wrong, 'x', 'slow')).rejects.toThrow('wrong')
+      now += 60_000
+    }
+    await expect(devices.pair(code, 'x', 'slow')).rejects.toThrow('wait ten minutes')
+  })
+
   it('keeps one code at a time, expires it, and limits attempts overall', async () => {
     let now = 0
     const devices = new Devices(await tempDir(), () => now)
@@ -202,6 +214,7 @@ describe('pairing rules', () => {
     now += 5 * 60_000 + 1
     await expect(devices.pair(fresh.code, 'x', 'b')).rejects.toThrow('expired')
     for (let i = 0; i < PAIR_RATE; i += 1) await devices.pair('999999', 'x', `ip${i}`).catch(() => undefined)
+    // a blocked address is refused before it can spend the shared budget
     await expect(devices.pair('999999', 'x', 'last')).rejects.toThrow('too many attempts')
   })
 
@@ -263,6 +276,17 @@ describe('room', () => {
     expect(all.at(-1)?.data).toBe('offer')
     expect(room.receive('host', all.at(-1)!.n)).toEqual([])
     expect(() => room.send('spam', 'host', 'now there is room')).not.toThrow()
+  })
+
+  it('tells the host to hang up on a forgotten guest, and on everyone when guests go off', () => {
+    const room = new Room()
+    room.checkIn('a', 'Ada')
+    room.checkIn('b', 'Bo')
+    room.forget('a')
+    expect(room.receive('host', 0).map((s) => [s.from, s.data])).toEqual([['a', { type: 'bye' }]])
+    room.forgetAll()
+    expect(room.receive('host', 1).map((s) => s.from)).toEqual(['b'])
+    expect(room.guests()).toEqual([])
   })
 })
 

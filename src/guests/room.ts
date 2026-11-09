@@ -62,9 +62,18 @@ export class Room {
     return [...this.people.values()].map((p) => ({ ...p, online: now - p.seen < ONLINE_MS }))
   }
 
+  /** Remove a guest, and tell the host to hang up its call (a removed device must not stay on the line). */
   forget(id: string): void {
     this.people = new Map([...this.people].filter(([k]) => k !== id))
     this.queues = new Map([...this.queues].filter(([k]) => k !== id).map(([k, q]) => [k, q.filter((s) => s.from !== id)]))
+    this.counter += 1
+    const bye: Signal = { n: this.counter, from: id, to: 'host', data: { type: 'bye' } }
+    this.queues = new Map([...this.queues, ['host', [...(this.queues.get('host') ?? []), bye].slice(-MAX_QUEUE)]])
+  }
+
+  /** Everyone leaves (guests turned off). */
+  forgetAll(): void {
+    for (const id of [...this.people.keys()]) this.forget(id)
   }
 
   /**

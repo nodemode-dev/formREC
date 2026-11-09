@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { Library } from '../src/store/library.js'
-import { EBML_MAGIC, Sessions, SessionError, takeTime } from '../src/store/sessions.js'
+import { EBML_MAGIC, GUEST_TRACKS, MAX_WAITING, Sessions, SessionError, takeTime } from '../src/store/sessions.js'
 import { finishSession, mainPicture, placeTracks, takeDurationMs } from '../src/studio/finish.js'
 import { PersonRecordingSchema } from '../src/model/person.js'
 import { tempDir } from './helpers.js'
@@ -77,10 +77,11 @@ describe('sessions', () => {
     const s = await sessions.create('T', 'audio')
     await sessions.control(s.id, 'start')
     await sessions.addTrack(s.id, track('mic'))
-    const results = await Promise.allSettled([0, 1, 2, 3].map((n) => sessions.appendChunk(s.id, 'host-mic', 'host', n, n === 0 ? first('0') : body(String(n)))))
-    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'rejected'])
-    expect((results[3] as PromiseRejectedResult).reason).toMatchObject({ status: 429 })
-    expect((await readFile(sessions.library.trackFile(s.id, 'host-mic'))).subarray(4).toString()).toBe('012')
+    const seqs = Array.from({ length: MAX_WAITING + 1 }, (_, n) => n)
+    const results = await Promise.allSettled(seqs.map((n) => sessions.appendChunk(s.id, 'host-mic', 'host', n, n === 0 ? first('0') : body(String(n)))))
+    expect(results.map((r) => r.status)).toEqual([...seqs.slice(0, -1).map(() => 'fulfilled'), 'rejected'])
+    expect((results.at(-1) as PromiseRejectedResult).reason).toMatchObject({ status: 429 })
+    expect((await readFile(sessions.library.trackFile(s.id, 'host-mic'))).subarray(4).toString()).toBe(seqs.slice(0, -1).join(''))
   })
 
   it('gives a second recording of the same source its own track (a guest who reloaded)', async () => {
@@ -137,6 +138,34 @@ describe('finishing a session', () => {
     const s = await sessions.create('T', 'audio')
     await sessions.control(s.id, 'start')
     await expect(finishSession({ session: await sessions.get(s.id), details: PersonRecordingSchema.parse({ title: 'T', durationMs: 0 }), library: sessions.library, codebase: {}, now: 0 })).rejects.toThrow('stop the take')
+  })
+})
+
+describe('guest limits', () => {
+  it('caps the tracks one guest may register and keeps slots for the host', async () => {
+    const { sessions } = await setup()
+    const s = await sessions.create('T', 'camera')
+    await sessions.control(s.id, 'start')
+    for (let i = 0; i < GUEST_TRACKS; i += 1) await sessions.addTrack(s.id, { ...track('mic', 'abc'), nonce: `n${i}` })
+    await expect(sessions.addTrack(s.id, { ...track('mic', 'abc'), nonce: 'more' })).rejects.toMatchObject({ status: 429 })
+    for (let g = 0; g < 4; g += 1) {
+      for (let i = 0; i < GUEST_TRACKS; i += 1) await sessions.addTrack(s.id, { ...track('mic', `g${g}`), nonce: `n${i}` }).catch(() => undefined)
+    }
+    await expect(sessions.addTrack(s.id, { ...track('mic', 'late'), nonce: 'x' })).rejects.toThrow('the guests have used every track')
+    expect((await sessions.addTrack(s.id, track('camera'))).id).toBe('host-camera')
+  })
+
+  it('checks a guest\'s bytes across its tracks in one step', async () => {
+    const { sessions } = await setup()
+    const s = await sessions.create('T', 'camera')
+    await sessions.control(s.id, 'start')
+    await sessions.addTrack(s.id, track('mic', 'abc'))
+    await sessions.addTrack(s.id, track('camera', 'abc'))
+    const both = await Promise.all([
+      sessions.appendChunk(s.id, 'gabc-mic', 'abc', 0, first('m')),
+      sessions.appendChunk(s.id, 'gabc-camera', 'abc', 0, first('c')),
+    ])
+    expect(both.map((r) => r.accepted)).toEqual([true, true])
   })
 })
 

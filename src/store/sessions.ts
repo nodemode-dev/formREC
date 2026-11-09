@@ -15,7 +15,11 @@ export const CHUNK_LIMIT = 16 * 1024 * 1024
 /** What one guest may send into one session, all tracks together. */
 export const GUEST_LIMIT = 6 * 1024 * 1024 * 1024
 /** Requests waiting on one track before more are refused. */
-export const MAX_WAITING = 3
+export const MAX_WAITING = 6
+/** Tracks one guest may register in a session (three sources, a couple of reloads each). */
+export const GUEST_TRACKS = 9
+/** Track slots only the host may use. */
+export const HOST_RESERVED = 6
 export const TRACK_LIMIT = 16 * 1024 * 1024 * 1024
 export const MAX_TRACKS = 48
 
@@ -101,6 +105,10 @@ export class Sessions {
       const clash = s.tracks.find((t) => t.id === track.id)
       if (clash && clash.owner !== track.owner) throw new SessionError(403, 'that track belongs to someone else')
       if (s.tracks.length >= MAX_TRACKS) throw new SessionError(409, 'this session has as many tracks as it can hold')
+      if (track.owner !== 'host') {
+        if (s.tracks.filter((t) => t.owner === track.owner).length >= GUEST_TRACKS) throw new SessionError(429, 'this guest has as many tracks as it may have')
+        if (s.tracks.filter((t) => t.owner !== 'host').length >= MAX_TRACKS - HOST_RESERVED) throw new SessionError(409, 'the guests have used every track this session allows')
+      }
       let trackId = track.id
       for (let n = 2; s.tracks.some((t) => t.id === trackId); n += 1) trackId = `${track.id}-${n}`
       added = { ...track, id: trackId, takeOffsetMs: takeTime(s.take!, track.startedAt), chunks: 0, bytes: 0, ended: false }
@@ -118,7 +126,8 @@ export class Sessions {
       if (s.state !== 'stopped') throw new SessionError(409, s.state === 'saving' || s.state === 'saved' ? 'this session is already being saved' : `stop the take before saving (it is ${s.state})`)
       return { ...s, state: 'saving' }
     })
-    await Promise.all(session.tracks.map((t) => this.locks.get(`${id}/${t.id}`)?.catch(() => undefined)))
+    const writes = [...this.locks].filter(([key]) => key.startsWith(`${id}/`) && key !== `${id}/session`).map(([, p]) => p.catch(() => undefined))
+    await Promise.all(writes)
     return session
   }
 
@@ -133,7 +142,7 @@ export class Sessions {
    * is refused with the number expected.
    */
   appendChunk(id: string, trackId: string, owner: string, seq: number, body: Readable): Promise<ChunkResult> {
-    const key = `${id}/${trackId}`
+    const key = writeKey(id, trackId, owner)
     const waiting = this.waiting.get(key) ?? 0
     if (waiting >= MAX_WAITING) {
       body.resume()
@@ -172,7 +181,7 @@ export class Sessions {
   }
 
   async endTrack(id: string, trackId: string, owner: string, durationMs: number): Promise<SessionTrack> {
-    return this.serial(`${id}/${trackId}`, async () => {
+    return this.serial(writeKey(id, trackId, owner), async () => {
       const current = await this.get(id)
       writable(current)
       const track = this.ownTrack(current, trackId, owner)
@@ -220,6 +229,14 @@ export class Sessions {
     })
     return run
   }
+}
+
+/**
+ * Writes are serialised per host track, and per guest across all its tracks,
+ * so a guest's byte allowance is checked and spent in one step.
+ */
+function writeKey(id: string, trackId: string, owner: string): string {
+  return owner === 'host' ? `${id}/${trackId}` : `${id}/guest/${owner}`
 }
 
 /**

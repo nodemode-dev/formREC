@@ -45,7 +45,7 @@ const hash = (token: string): string => createHash('sha256').update(token).diges
 
 export class Devices {
   private code: { code: string; expiresAt: number } | undefined
-  private failures = new Map<string, { count: number; until: number }>()
+  private failures = new Map<string, { count: number; firstAt: number; until: number }>()
   private attempts: number[] = []
   private cache: Device[] | undefined
   private writing: Promise<unknown> = Promise.resolve()
@@ -75,8 +75,11 @@ export class Devices {
     if (this.attempts.length > PAIR_RATE) throw new PairingError(429, 'too many attempts; wait a minute')
     const live = this.code && this.code.expiresAt > now ? this.code.code : undefined
     if (!live || !safeEqual(code.replace(/\s+/g, ''), live)) {
-      const count = (blocked && blocked.until > now - BLOCK_MS ? blocked.count : 0) + 1
-      this.failures = new Map([...this.failures, [from, { count, until: count >= FAILURES ? now + BLOCK_MS : 0 }]])
+      // Failures count within a window of their own, apart from the block that follows.
+      const fresh = !blocked || now - blocked.firstAt > BLOCK_MS
+      const count = fresh ? 1 : blocked.count + 1
+      const firstAt = fresh ? now : blocked.firstAt
+      this.failures = new Map([...this.failures, [from, { count, firstAt, until: count >= FAILURES ? now + BLOCK_MS : 0 }]])
       throw new PairingError(403, 'that code is wrong or has expired; ask the host for a new one')
     }
     this.code = undefined
