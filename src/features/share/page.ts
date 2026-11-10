@@ -316,16 +316,18 @@ export interface FrontRow { title: string; shareId: string; group: 'listed' | 'm
  * Sign out), or the sign-in controls for a viewer who is not; the shares listed for everyone; watch later. Every
  * block is drawn in the first frame, so signing in or out replaces the page and nothing moves while it loads.
  */
-export function frontBody(o: { rows: FrontRow[]; as?: string; name?: string; signin: SignInOptions }): string {
+export function frontBody(o: { rows: FrontRow[]; as?: string; name?: string; signin: SignInOptions; publicServer?: boolean }): string {
   const list = (group: FrontRow['group']): string => o.rows.filter((r) => r.group === group).map((r) => `<li><a class="sv-row" href="/v/${r.shareId}" data-sv-listed="${r.shareId}"><span class="sv-row-text">${esc(r.title)}</span></a></li>`).join('')
   const methods = o.signin.email || o.signin.providers.length > 0
   const mine = o.as
     ? `<div class="sv-account" data-sv-account="in"><p class="sv-meta">Signed in as <strong data-sv-as>${esc(o.name ? `${o.name} (${o.as})` : o.as)}</strong></p><button type="button" class="sv-btn" data-sv-signout>Sign out</button></div>`
     : `<div class="sv-account" data-sv-account="out">${methods ? `<p class="sv-meta">Sign in to see the recordings shared with you here.</p>${signInForms(o.signin)}<p class="sv-gate-note" data-sv-note role="status"></p>` : '<p class="sv-meta">Open a link shared with your email and verify it once to see them all here.</p>'}</div>`
-  return `<main class="sv sv-index" data-share-view data-mode="index">
-<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">Recordings on this network</h1><p class="sv-meta">Shared from FormRec.</p></div></header>
-<section class="sv-section" data-sv-gate-zone><h2 class="sv-h2">Shared with me</h2>${mine}<ol class="sv-list sv-box" data-sv-index="mine">${list('mine')}</ol></section>
-<section class="sv-section"><h2 class="sv-h2">Shared with everyone here</h2><ol class="sv-list sv-box" data-sv-index="listed">${list('listed')}</ol></section>
+  // A server open to the internet (the tunnel, the relay) lists nothing for everyone: only the shares the signed-in
+  // viewer may open, and the sign-in controls. The shares listed for everyone are the local network's alone.
+  const everyone = o.publicServer ? '' : `\n<section class="sv-section"><h2 class="sv-h2">Shared with everyone here</h2><ol class="sv-list sv-box" data-sv-index="listed">${list('listed')}</ol></section>`
+  return `<main class="sv sv-index" data-share-view data-mode="index"${o.publicServer ? ' data-sv-public' : ''}>
+<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">${o.publicServer ? 'FormRec' : 'Recordings on this network'}</h1><p class="sv-meta">${o.publicServer ? 'Recordings are shared here by link, or with the people they are shared with.' : 'Shared from FormRec.'}</p></div></header>
+<section class="sv-section" data-sv-gate-zone><h2 class="sv-h2">Shared with me</h2>${mine}<ol class="sv-list sv-box" data-sv-index="mine">${list('mine')}</ol></section>${everyone}
 <section class="sv-section"><h2 class="sv-h2">Watch later</h2><ol class="sv-list sv-box" data-sv-later-list></ol></section>
 <script type="application/json" data-sv-boot>{"mode":"index"}</script>
 </main>`

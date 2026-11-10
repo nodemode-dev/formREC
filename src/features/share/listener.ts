@@ -640,11 +640,6 @@ async function oembed(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
 async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   pageHeaders(res, 'network')
   const tpl = await loadTemplate(deps.webDir)
-  if (deps.hardened) {
-    // The internet sees no list: the LAN's listed shares and a person's own are for the LAN.
-    const plain = '<main class="sv sv-index" data-share-view data-mode="index" data-sv-public><header class="sv-head"><div class="sv-titles"><h1 class="sv-title">FormRec</h1><p class="sv-meta">Recordings are shared here by link only.</p></div></header></main>'
-    return sendHtml(res, 200, fill(tpl, { title: 'FormRec', description: 'Recordings shared with FormRec' }, plain, '/s/'))
-  }
   const now = deps.now()
   const signed = await viewerFrom(deps, req)
   const legacy = deps.access.identity(parseCookies(req.headers.cookie))
@@ -654,11 +649,15 @@ async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: Incomin
   for (const { recordingId, share } of await listShares(deps.library)) {
     if (share.expiresAt !== null && Date.parse(share.expiresAt) <= now.getTime()) continue
     const forMe = Boolean(email && mayOpen(share, settings, email))
-    if (!forMe && !(share.listed && share.privacy === 'link')) continue
+    // The shares listed for everyone are the local network's alone: a server open to the internet shows a viewer only
+    // their own.
+    if (!forMe && !(share.listed && share.privacy === 'link' && !deps.hardened)) continue
     const rec = await deps.library.get(recordingId).catch(() => undefined)
     if (rec) rows.push({ title: rec.title, shareId: share.shareId, group: forMe ? 'mine' : 'listed' })
   }
   const signin = await signInOptions(deps, safeReturn(url.searchParams.get('return')))
-  const body = frontBody({ rows, as: email, name: signed?.name, signin })
-  return sendHtml(res, 200, fill(tpl, { title: 'FormRec recordings', description: 'Recordings shared on this network' }, body, '/s/'))
+  const body = frontBody({ rows, as: email, name: signed?.name, signin, publicServer: deps.hardened })
+  return sendHtml(res, 200, deps.hardened
+    ? fill(tpl, { title: 'FormRec', description: 'Recordings shared with FormRec' }, body, '/s/')
+    : fill(tpl, { title: 'FormRec recordings', description: 'Recordings shared on this network' }, body, '/s/'))
 }

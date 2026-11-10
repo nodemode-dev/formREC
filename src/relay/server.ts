@@ -105,7 +105,7 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   engage.events.on('notification', onNotify)
 
   const server = new PublicShareServer(
-    { library, dataDir: o.dataDir, webDir: o.webDir ?? defaultWebDir(), access, now, engage, clientIp: (req) => forwardedIp(req, o.trustProxy === true) },
+    { library, dataDir: o.dataDir, webDir: o.webDir ?? defaultWebDir(), access, now, engage, hardened: true, clientIp: (req) => forwardedIp(req, o.trustProxy === true) },
     {
       origin,
       async before(req, res, url) {

@@ -145,6 +145,27 @@ describe('the public origin', () => {
     expect(lanFront.text).toContain(`data-sv-listed="${alpha}"`)
   })
 
+  it('shows a signed-in viewer only their own shares on the front page, never the LAN\'s listed ones', async () => {
+    await recording('delta', 'Delta tour')
+    const delta = (await owner('/api/share/recordings/delta', 'PUT', { privacy: 'people', people: ['ana@example.com'], listed: true })).body.share.shareId
+    const stranger = await viaTunnel('/')
+    expect(stranger.text).not.toContain('Delta tour')
+    expect(stranger.text).not.toContain(delta)
+    await viaTunnel('/s-api/verify/start', 'POST', { shareId: delta, email: 'ana@example.com' })
+    const codes = (await owner('/api/share/recordings/delta/codes')).body.codes
+    expect(codes).toHaveLength(1)
+    const fin = await viaTunnel('/s-api/verify/finish', 'POST', { email: 'ana@example.com', code: codes[0].code })
+    expect(fin.status).toBe(200)
+    const cookie = String(fin.headers['set-cookie']?.[0]).split(';')[0]!
+    const mine = await viaTunnel('/', 'GET', undefined, { Cookie: cookie })
+    expect(mine.text).toContain('data-sv-public')
+    expect(mine.text).toContain('Delta tour')
+    expect(mine.text).toContain(`data-sv-listed="${delta}"`)
+    // Alpha is listed for everyone on the LAN, and is not this viewer's own.
+    expect(mine.text).not.toContain('Alpha tour')
+    expect((await onLan('/')).text).toContain('Alpha tour')
+  })
+
   it('answers only the share routes: no owner API, no token, no recordings list', async () => {
     for (const p of ['/api/recordings', '/api/tunnel', '/api/share/shares', '/index.html', '/s-api/brand/../../x']) {
       const r = await viaTunnel(p, 'GET', undefined, { Authorization: `Bearer ${TOKEN}` })

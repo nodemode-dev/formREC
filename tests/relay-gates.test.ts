@@ -68,12 +68,13 @@ describe('gates on the relay', () => {
     expect((await viewer('/s-api/verify/finish', 'POST', { email: 'ana@example.com', code: codes[0].code })).status).toBe(401)
   })
 
-  it('the front page lists only listed link shares', async () => {
+  it('the front page lists no recording to a stranger, listed or not: listed shares stay on the LAN', async () => {
     const id = 'gate-bravo-2026-11-10-aaaaaa'
     await t.owner(`/api/share/recordings/${id}`, 'PUT', { privacy: 'link', listed: true })
     await t.owner(`/api/relay/recordings/${id}`, 'PUT')
     const front = (await viewer('/')).text
-    expect(front).toContain('Bravo tour')
+    expect(front).toContain('data-sv-public')
+    expect(front).not.toContain('Bravo tour')
     expect(front).not.toContain('Charlie tour')
   })
 })
