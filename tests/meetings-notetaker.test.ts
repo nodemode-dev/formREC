@@ -11,14 +11,15 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { createApp, type App } from '../src/app.js'
-import { setMailModule } from '../src/features/meetings/recap.js'
 import { fakeMeeting, type FakeMeeting } from './meetings-fake.js'
+import { startSmtp, type SmtpServer } from './mail-helpers.js'
 import { tempDir } from './helpers.js'
 
 const TOKEN = 'n'.repeat(40)
 let app: App
 let base: string
 let dataDir: string
+let smtp: SmtpServer
 
 async function api(method: string, p: string, body?: unknown): Promise<{ status: number; body: any }> {
   const res = await fetch(`${base}/api/${p}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -53,10 +54,13 @@ beforeAll(async () => {
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   await api('PUT', 'meetings/settings', { notetaker: { admitMinutes: 1 } })
+  // The recap email goes through the real src/mail to a local SMTP server.
+  smtp = await startSmtp({ mode: 'plain' })
+  await api('PUT', 'mail/settings', { provider: 'smtp', from: 'Notetaker <notes@example.com>', smtp: { host: '127.0.0.1', port: smtp.port, security: 'none' } })
 }, 60_000)
 afterAll(async () => {
-  setMailModule(null)
   await app?.close()
+  await smtp?.close()
 })
 
 describe('FormRec Notetaker on a fake meeting', () => {
@@ -65,8 +69,6 @@ describe('FormRec Notetaker on a fake meeting', () => {
 
   it('joins by name, waits in the lobby, posts the consent message, records picture and sound, leaves when the meeting ends', async () => {
     meeting = await fakeMeeting({ endAfterMs: 6000, lobby: true })
-    const sent: any[] = []
-    setMailModule({ mailStatus: () => ({ configured: true }), sendMail: async (_dir, m) => { sent.push(m); return { id: 'x1', via: 'smtp' } } })
     const started = await api('POST', 'meetings/notetaker', { url: meeting.url, title: 'Weekly sync', meeting: { attendees: ['ada@example.com', 'bob@example.com'], organizer: 'Ada' } })
     expect(started.status).toBe(202)
     // It is held in the lobby: nobody was admitted yet, and it asked with its name.
@@ -103,7 +105,8 @@ describe('FormRec Notetaker on a fake meeting', () => {
     expect(recap).toMatch(/Attendees: ada@example.com, bob@example.com/)
     const emailed = await api('POST', `meetings/recordings/${run.recording}/email`, {})
     expect(emailed.body).toMatchObject({ sent: true, via: 'smtp' })
-    expect(sent[0]).toMatchObject({ to: ['ada@example.com', 'bob@example.com'], subject: 'Recap: Weekly sync' })
+    expect(smtp.messages[0]).toMatchObject({ from: 'notes@example.com', to: ['ada@example.com', 'bob@example.com'] })
+    expect(smtp.messages[0]!.raw).toContain('Subject: Recap: Weekly sync')
   }, 120_000)
 
   it('leaves when it is alone, and says plainly when the host never admits it', async () => {

@@ -3,12 +3,12 @@
  * - The recap is the ai feature's meeting notes (attendees, recap, highlights with times, action items) with a header,
  *   written to <recording>/meeting-recap.md (served to the player and the share page like any recording file) after the
  *   ai feature makes the summary, the tasks and the notes with the provider the person chose (local rules by default).
- * - The email goes through src/mail's sendMail when that module exists and is set up. src/mail is built separately, so
- *   this file reaches it only through `mailSeam`: it imports the module by name at run time, asks mailStatus(dataDir)
- *   whether a way to send is configured, and says plainly when it is not. Nothing is sent without the person's say
- *   (the recap.email setting, or the Email recap button).
+ * - The email goes through src/mail's sendMail when mail is set up: `mailSeam` asks mailStatus(dataDir) (its
+ *   `configured` and `problem`) and says plainly when it is not. Nothing is sent without the person's say (the
+ *   recap.email setting, or the Email recap button).
  */
 import path from 'node:path'
+import { mailStatus, sendMail, type MailMessage, type MailStatus, type Via } from '../../mail/index.js'
 import { atomicWrite, type Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { readSidecar, writeSidecar } from '../store.js'
@@ -50,44 +50,13 @@ export async function makeRecap(d: RecapDeps, id: string): Promise<string> {
 
 // --- the mail seam ---
 
-export interface MailMessage { to: string[]; subject: string; text: string; html?: string }
-export interface MailModule {
-  mailStatus(dataDir: string): Promise<unknown> | unknown
-  sendMail(dataDir: string, message: MailMessage): Promise<{ id: string; via: string }>
-}
+export type Mail = { ok: true; send(message: MailMessage): Promise<{ id: string; via: Via }> } | { ok: false; reason: string }
 
-let injected: MailModule | undefined | null = null
-
-/** Tests (and nothing else) put a module in place of src/mail; null puts the real lookup back. */
-export function setMailModule(module: MailModule | undefined | null): void {
-  injected = module
-}
-
-/** The module is looked up by a name built at run time, so this file builds whether or not src/mail exists yet. */
-const MAIL_MODULE = ['..', '..', 'mail', 'index.js'].join('/')
-
-export type Mail = { ok: true; send(message: MailMessage): Promise<{ id: string; via: string }> } | { ok: false; reason: string }
-
-/** Whether a way to send mail is configured: mailStatus' answer is read for `configured`, `ready` or a chosen `via`. */
-export function mailConfigured(status: unknown): boolean {
-  if (!status || typeof status !== 'object') return false
-  const s = status as Record<string, unknown>
-  return s['configured'] === true || s['ready'] === true || typeof s['via'] === 'string'
-}
-
+/** src/mail as it is: its status says whether a way to send is set up (`configured`), and what is missing when not. */
 export async function mailSeam(dataDir: string): Promise<Mail> {
-  let mod: MailModule | undefined = injected === null ? undefined : injected
-  if (injected === null) {
-    try {
-      mod = (await import(/* @vite-ignore */ MAIL_MODULE)) as MailModule
-    } catch {
-      return { ok: false, reason: 'sending mail is not part of this build yet (src/mail is missing)' }
-    }
-  }
-  if (!mod || typeof mod.sendMail !== 'function' || typeof mod.mailStatus !== 'function') return { ok: false, reason: 'mail is not available in this build' }
-  const status = await Promise.resolve(mod.mailStatus(dataDir)).catch(() => undefined)
-  if (!mailConfigured(status)) return { ok: false, reason: 'mail is not set up: add SMTP or a Gmail or Outlook sign-in in Settings, Mail' }
-  return { ok: true, send: (message) => mod!.sendMail(dataDir, message) }
+  const status = await mailStatus(dataDir).catch((): MailStatus | undefined => undefined)
+  if (!status?.configured) return { ok: false, reason: `mail is not set up: ${status?.problem ?? 'add SMTP or a Gmail or Outlook sign-in in Settings, Email'}` }
+  return { ok: true, send: (message) => sendMail(dataDir, message) }
 }
 
 export interface EmailResult { sent: boolean; to: string[]; via?: string; note?: string }

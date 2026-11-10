@@ -69,7 +69,7 @@ export interface World {
   close(): Promise<void>
 }
 
-export async function world(options: { fetch?: (input: string, init?: RequestInit) => Promise<Response>; noMail?: boolean } = {}): Promise<World> {
+export async function world(options: { fetch?: (input: string, init?: RequestInit) => Promise<Response>; noMail?: boolean; realMail?: boolean } = {}): Promise<World> {
   const dataDir = await tempDir('formrec-viewer-auth-')
   // The clock starts at the real time: ID tokens are minted by the fake with it. Tests move it forward to expire things.
   const clock = { now: Date.now() }
@@ -85,7 +85,7 @@ export async function world(options: { fetch?: (input: string, init?: RequestIni
   let origin = ''
   const access = new Access(() => clock.now)
   const server = new PublicShareServer(
-    { library: app.features.library, dataDir, webDir: WEB, access, now: () => new Date(clock.now), engage: engageStore(app.features), viewerAuth: { mail: options.noMail ? undefined : mailer, fetch: options.fetch } },
+    { library: app.features.library, dataDir, webDir: WEB, access, now: () => new Date(clock.now), engage: engageStore(app.features), viewerAuth: { ...(options.realMail ? {} : { mail: options.noMail ? undefined : mailer }), fetch: options.fetch } },
     { origin: () => origin },
   )
   const status = await server.start('127.0.0.1', 0)

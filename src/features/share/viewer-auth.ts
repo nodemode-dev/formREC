@@ -9,15 +9,17 @@
  *   GET  /s-api/auth/me                    { viewer, signin } for the page
  * A session is an HttpOnly, Secure, SameSite=Lax cookie (frs_sess) holding a random id; the server keeps only its hash
  * (auth-store.ts) and slides its 30 days at each visit. The email link is only mailed for an address that could open
- * something here, so the form cannot be used to send mail to strangers. Mail is reached through a seam: a dynamic
- * import of ../../mail/index.js (sendMail, mailStatus); absent or not set up, email sign-in answers "email sign-in is
- * not set up" and people shares fall back to the owner-read one-time code.
+ * something here, so the form cannot be used to send mail to strangers. Mail is src/mail's own (sendMail, and
+ * mailStatus(dataDir).configured) in the data folder of the server that answers: the LAN listener mails from the
+ * owner's settings, the relay from the mail settings the owner pushed to it. Not set up, email sign-in answers "email
+ * sign-in is not set up" and people shares fall back to the owner-read one-time code.
  * viewerFrom(deps, req) is the one question other features ask: who is signed in on this request.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import { sendJson } from '../../server/http.js'
 import { readJsonBody } from '../../server/files.js'
+import { mailStatus, sendMail, type MailMessage } from '../../mail/index.js'
 import type { Library } from '../../store/library.js'
 import { cookie, mayOpen, parseCookies, type Access, type Who } from './access.js'
 import { consumeMagic, createSession, endSession, findSession, issueMagic, readAuthSettings, type Provider } from './auth-store.js'
@@ -27,7 +29,7 @@ import { fill, loadTemplate, noticeBody } from './page.js'
 import { listShares, readSettings } from './store.js'
 import { pageHeaders, sendHtml } from './listener.js'
 
-export interface MailMessage { to: string[]; subject: string; text: string; html?: string }
+export type { MailMessage }
 /** What email sign-in needs from src/mail: whether it is set up, and to send one message. */
 export interface Mailer {
   ready(dataDir: string): Promise<boolean>
@@ -95,39 +97,27 @@ function stateOf(deps: AuthDeps): State {
   return s
 }
 
-/** src/mail through its public contract, when it is on this build and set up; undefined otherwise. */
-async function realMailer(): Promise<Mailer | undefined> {
-  try {
-    const spec = '../../mail/index.js'
-    const mod = (await import(/* @vite-ignore */ spec)) as { sendMail?: Mailer['send']; mailStatus?: (dataDir: string) => Promise<unknown> | unknown }
-    const { sendMail, mailStatus } = mod
-    if (typeof sendMail !== 'function') return undefined
-    return {
-      async ready(dataDir) {
-        if (typeof mailStatus !== 'function') return false
-        const s = (await mailStatus(dataDir)) as Record<string, unknown> | undefined | null
-        return Boolean(s) && s!['configured'] !== false && s!['enabled'] !== false && s!['ready'] !== false && s!['ok'] !== false
-      },
-      send: (dataDir, message) => sendMail(dataDir, message),
-    }
-  } catch {
-    return undefined
-  }
+/** src/mail as it is: ready when its status says a way to send is configured (in the data folder of this server). */
+const realMailer: Mailer = {
+  async ready(dataDir) {
+    return (await mailStatus(dataDir)).configured
+  },
+  send: (dataDir, message) => sendMail(dataDir, message),
 }
 
-async function mailer(deps: AuthDeps): Promise<Mailer | undefined> {
-  return deps.viewerAuth?.mail ?? realMailer()
+/** A test passes its own sender; otherwise the mail of this server's own data folder (the relay mails from the relay). */
+function mailer(deps: AuthDeps): Mailer | undefined {
+  return deps.viewerAuth && 'mail' in deps.viewerAuth ? deps.viewerAuth.mail : realMailer
 }
 
 async function mailReady(deps: AuthDeps): Promise<boolean> {
-  const m = await mailer(deps)
+  const m = mailer(deps)
   return Boolean(m) && (await m!.ready(deps.dataDir).catch(() => false))
 }
 
-/** Whether src/mail is on this build and set up (the owner's Settings shows it next to the email-link switch). */
+/** Whether mail is set up in this data folder (the owner's Settings shows it next to the email-link switch). */
 export async function mailIsSetUp(dataDir: string): Promise<boolean> {
-  const m = await realMailer()
-  return Boolean(m) && (await m!.ready(dataDir).catch(() => false))
+  return realMailer.ready(dataDir).catch(() => false)
 }
 
 /** The ways to sign in on this server now (what the page offers); empty when neither is set up. */

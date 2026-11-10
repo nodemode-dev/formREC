@@ -1,7 +1,7 @@
 /**
  * The meetings feature's pure parts: auto-record rules over sample events, meeting detection (window lists and links),
- * the guest join addresses, the consent message, iCalendar attendees, the recap document, and the mail seam (with
- * src/mail absent, present but not set up, and present and set up).
+ * the guest join addresses, the consent message, iCalendar attendees and the recap document. The recap's mail seam is
+ * tested against the real src/mail and a local SMTP server in mail-seams.test.ts.
  */
 import { describe, expect, it } from 'vitest'
 import { meetingsFrom } from '../src/features/integrations/calendar.js'
@@ -10,7 +10,7 @@ import { consentInfo, consentMessage } from '../src/features/meetings/consent.js
 import { answerNow, detectedApps, parseTabLines, parseWmctrl, productOfUrl, productOfWindow } from '../src/features/meetings/detect.js'
 import { zoomWebClient } from '../src/features/meetings/joiners.js'
 import { closeChapters, httpsOrLoopback } from '../src/features/meetings/notetaker.js'
-import { mailConfigured, mailSeam, recapDocument, setMailModule } from '../src/features/meetings/recap.js'
+import { recapDocument } from '../src/features/meetings/recap.js'
 import { decide, isInternal, isOneToOne, ownerDomains } from '../src/features/meetings/rules.js'
 import { DEFAULT_SETTINGS, SettingsPatchSchema } from '../src/features/meetings/settings.js'
 
@@ -152,21 +152,5 @@ describe('consent and the recap', () => {
     expect(doc).toContain('## Action items')
     expect(doc).toContain('31 min, Zoom, recorded by FormRec Notetaker (recording)')
     expect(doc).not.toMatch(/# Sync: notes/)
-  })
-})
-
-describe('the mail seam', () => {
-  it('says plainly when src/mail is missing or not set up, and sends when it is', async () => {
-    setMailModule(null)
-    const absent = await mailSeam('/tmp/none')
-    if (!absent.ok) expect(absent.reason).toMatch(/src\/mail is missing/)
-    setMailModule({ mailStatus: () => ({ configured: false }), sendMail: async () => ({ id: '1', via: 'smtp' }) })
-    expect(await mailSeam('/tmp/none')).toMatchObject({ ok: false, reason: expect.stringMatching(/mail is not set up/) })
-    setMailModule({ mailStatus: async () => ({ via: 'gmail' }), sendMail: async (_d, m) => ({ id: m.subject, via: 'gmail' }) })
-    const ready = await mailSeam('/tmp/none')
-    expect(ready.ok).toBe(true)
-    if (ready.ok) expect(await ready.send({ to: ['a@b.co'], subject: 'S', text: 't' })).toEqual({ id: 'S', via: 'gmail' })
-    expect([mailConfigured(undefined), mailConfigured({ configured: true }), mailConfigured({ ready: true }), mailConfigured({ via: 'smtp' }), mailConfigured({})]).toEqual([false, true, true, true, false])
-    setMailModule(null)
   })
 })
