@@ -27,7 +27,7 @@ import { loadTls } from './tls.js'
 import type { Room } from './room.js'
 
 export const DEFAULT_GUEST_PORT = 8771
-const GUEST_FILES = new Set(['guest.js', 'dom.js', 'uploader.js', 'rtc.js', 'capture.js', 'app.css'])
+const GUEST_FILES = new Set(['guest.js', 'dom.js', 'uploader.js', 'rtc.js', 'capture.js', 'app.css', 'views.css'])
 const PairSchema = z.object({ code: z.string().min(6).max(12), name: z.string().max(60).default('Guest') })
 const SignalSchema = z.object({ data: z.unknown() })
 

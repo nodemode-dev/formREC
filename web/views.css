@@ -32,8 +32,18 @@
   --z-above: 1;
   --pulse: 1.2s;
 }
+/* Light follows the shell: html[data-theme] when Settings set it (prepaint.js), the system's otherwise (the guest page). */
+:root[data-theme="light"] .rv {
+  --bg-hover: rgb(0 0 0 / .05);
+  --group-head: var(--bg-tertiary);
+  --line-0: var(--border-color);
+  --surface-raised: color-mix(in srgb, var(--bg-node) 88%, var(--text-primary) 8%);
+  --cta-bg: var(--text-primary); --cta-bg-hover: color-mix(in srgb, var(--text-primary) 85%, var(--bg-primary)); --cta-text: var(--bg-secondary);
+  --meter-track: rgb(0 0 0 / .12);
+  --shadow-sm: 0 2px 8px rgb(96 90 70 / .16);
+}
 @media (prefers-color-scheme: light) {
-  .rv {
+  :root:not([data-theme]) .rv {
     --bg-hover: rgb(0 0 0 / .05);
     --group-head: var(--bg-tertiary);
     --line-0: var(--border-color);

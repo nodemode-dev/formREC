@@ -17,7 +17,10 @@
     "check": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "npm run build && vitest run",
     "coverage": "npm run build && vitest run --coverage",
-    "mcp": "node dist/src/cli.js mcp"
+    "mcp": "node dist/src/cli.js mcp",
+    "agents": "node scripts/agents.mjs",
+    "agents:sync": "npm run build && node scripts/agents.mjs sync",
+    "agents:check": "node scripts/agents.mjs sync --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

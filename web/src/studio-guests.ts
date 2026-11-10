@@ -13,11 +13,14 @@ export function guestsPanel(): GuestsPanel {
   const info = h('div', { class: 'guest-info', 'data-guests-info': '' })
   const people = h('ul', { class: 'people rv-people', 'data-guests-people': '' })
   const note = h('p', { class: 'rv-note', 'data-guests-note': '' })
+  // Guests are off until the server says otherwise, so the off hint is there from the first frame and the panel keeps its height.
+  const offHint = h('p', { class: 'rv-hint' }, 'Guests on the same Wi-Fi join from a phone or computer. Nothing leaves this network.')
+  info.append(offHint)
 
   const render = (state: GuestsState): void => {
     toggle.checked = state.enabled
     if (!state.enabled) {
-      info.replaceChildren(h('p', { class: 'rv-hint' }, 'Guests on the same Wi-Fi join from a phone or computer. Nothing leaves this network.'))
+      if (info.firstChild !== offHint || info.childNodes.length !== 1) info.replaceChildren(offHint)
       return
     }
     const code = h('div', { class: 'code rv-code', 'data-guests-code': '' }, '--- ---')
