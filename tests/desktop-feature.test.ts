@@ -252,6 +252,7 @@ describe('floating pages', () => {
 
 describe('Settings, Desktop app', () => {
   it('draws in the first frame, saves, and moves nothing (4x CPU throttling)', async () => {
+    await call('/api/desktop/settings', 'PUT', { ...defaultSettings(), bubble: false, shortcuts: { ...DEFAULT_SHORTCUTS, draw: 'Ctrl+Shift+D' } })
     const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 })
     const page = await context.newPage()
     const cdp = await context.newCDPSession(page)
@@ -259,7 +260,14 @@ describe('Settings, Desktop app', () => {
     await page.addInitScript(() => {
       const w = window as any
       w.__shift = 0
-      new PerformanceObserver((list) => { for (const e of list.getEntries() as any[]) if (!e.hadRecentInput) w.__shift += e.value }).observe({ type: 'layout-shift', buffered: true })
+      w.__sources = []
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as any[]) {
+          if (e.hadRecentInput) continue
+          w.__shift += e.value
+          for (const s of e.sources) w.__sources.push(`${s.node?.nodeName}.${s.node?.className ?? ''} ${JSON.stringify(s.previousRect)} -> ${JSON.stringify(s.currentRect)}`)
+        }
+      }).observe({ type: 'layout-shift', buffered: true })
     })
     await page.goto(`${base}/?token=${TOKEN}#/`)
     await page.locator('[data-settings-tab="desktop"]').waitFor({ state: 'attached' })
@@ -272,7 +280,7 @@ describe('Settings, Desktop app', () => {
     await page.waitForTimeout(400)
     await page.screenshot({ path: path.join(SHOTS, 'settings-desktop.png') })
     const shift = await page.evaluate(() => (window as any).__shift as number)
-    console.log(`desktop settings layout shift: ${shift}`)
+    console.log(`desktop settings layout shift: ${shift}`, await page.evaluate(() => (window as any).__sources))
     expect(shift).toBe(0)
     await context.close()
   })
