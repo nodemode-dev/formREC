@@ -1,0 +1,18 @@
+/*
+ * Runs as a classic script in <head>, before the stylesheet and the first paint: it reads the stored theme
+ * (Settings > Appearance: system, dark or light) and sets html[data-theme] so the first frame is already the
+ * right one. No imports or exports, so tsc emits a plain script; theme.ts owns the same key afterwards.
+ */
+;(() => {
+  const root = document.documentElement
+  let mode = 'system'
+  try {
+    const stored = localStorage.getItem('formrec.theme')
+    if (stored === 'dark' || stored === 'light' || stored === 'system') mode = stored
+  } catch {
+    // Storage refused: follow the system.
+  }
+  const light = mode === 'light' || (mode === 'system' && matchMedia('(prefers-color-scheme: light)').matches)
+  root.setAttribute('data-theme', light ? 'light' : 'dark')
+  root.setAttribute('data-theme-mode', mode)
+})()
