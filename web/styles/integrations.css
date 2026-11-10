@@ -41,7 +41,7 @@
 /* The player's Send to menu. */
 [data-integrations-send] {
   --ig-menu-w: 280px;
-  --ig-menu-h: 420px;
+  --ig-menu-h: 560px;
   --ig-status-h: 34px;
 }
 [data-integrations-send] > summary { list-style: none; }
