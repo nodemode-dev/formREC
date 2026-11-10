@@ -27,11 +27,19 @@ type State = z.infer<typeof StateSchema>
 
 const lockKey = (dataDir: string): string => `${dataDir}#saml-state`
 
+/** The sign-in records are there but cannot be read: SAML sign-in stops until the owner repairs or removes the file. */
+export class SamlStateError extends Error {}
+
+/**
+ * The stored state; nothing yet when there is no file. A file that is there but cannot be read (damaged, or not valid)
+ * refuses the sign-in instead of starting from nothing, which would forget the assertions already used (so one could be
+ * replayed) and then write over the file the owner needs to look at.
+ */
 async function load(dataDir: string): Promise<State> {
   try {
     return (await readFeatureJson(dataDir, SSO_FEATURE, 'saml-state', StateSchema)) ?? StateSchema.parse({})
-  } catch {
-    return StateSchema.parse({})
+  } catch (error) {
+    throw new SamlStateError(`the sign-in records cannot be read (${(error as Error).message}); repair or remove the file to sign people in again`)
   }
 }
 

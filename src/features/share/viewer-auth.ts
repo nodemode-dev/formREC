@@ -49,7 +49,7 @@ import { completeSso, enforcedFor, ssoForEmail, ssoProviderFor, type SsoConnecti
 import { providerIdFor, readSso } from '../sso/model.js'
 import { beginLogin, contextFor, isUnsolicited, readResponse, readUnsolicited, SamlError, spMetadata, type SamlContext, type SamlSessionInfo } from '../sso/saml.js'
 import { logoutUrlFor, readLogout, type LogoutMessage } from '../sso/saml-logout.js'
-import { takeLogin } from '../sso/saml-state.js'
+import { SamlStateError, takeLogin } from '../sso/saml-state.js'
 
 export type { MailMessage }
 /** What email sign-in needs from src/mail: whether it is set up, and to send one message. */
@@ -361,7 +361,13 @@ async function samlLogin(deps: AuthDeps, origin: string, ip: string, res: Server
   const conn = await ssoProviderFor(deps.dataDir, id)
   if (!conn?.saml) return notice(deps, res, 404, 'Sign-in is not available', 'This sign-in method is not set up on this server.')
   if (!deps.access.allow(`saml:${ip}`, 60)) return notice(deps, res, 429, 'Too many tries', 'Wait a minute and try again.')
-  const login = await beginLogin(samlContext(deps, origin, conn), safeReturn(url.searchParams.get('return')), () => deps.now().getTime())
+  let login: Awaited<ReturnType<typeof beginLogin>>
+  try {
+    login = await beginLogin(samlContext(deps, origin, conn), safeReturn(url.searchParams.get('return')), () => deps.now().getTime())
+  } catch (error) {
+    if (error instanceof SamlStateError) return samlPaused(deps, res, error)
+    throw error
+  }
   // The RelayState is also in a cookie, so only the browser that began the sign-in can finish it.
   res.setHeader('Set-Cookie', `${SAML_COOKIE}=${login.relayState}; Path=/s-api/auth/saml; Max-Age=300; HttpOnly; Secure; SameSite=None`)
   return redirect(res, login.url)
@@ -399,7 +405,13 @@ async function samlAcs(deps: AuthDeps, origin: string, ip: string, req: Incoming
   // taken only when the owner turned that on for this connection, and only if it answers no request at all.
   if (conn.saml.idpInitiated && (await isUnsolicited(response))) return samlUnsolicited(deps, origin, res, conn, response, relayState)
   if (!relayState || parseCookies(req.headers.cookie)[SAML_COOKIE] !== relayState) return notice(deps, res, 400, 'That sign-in did not match', 'Start again from the page you were opening, in the same browser. Sign-in that starts at the identity provider is not accepted.')
-  const login = await takeLogin(deps.dataDir, () => deps.now().getTime(), relayState, conn.domain.domain)
+  let login: Awaited<ReturnType<typeof takeLogin>>
+  try {
+    login = await takeLogin(deps.dataDir, () => deps.now().getTime(), relayState, conn.domain.domain)
+  } catch (error) {
+    if (error instanceof SamlStateError) return samlPaused(deps, res, error)
+    throw error
+  }
   if (!login) return notice(deps, res, 400, 'That sign-in did not match', 'The sign-in expired or was already used. Start again from the page you were opening.')
   try {
     const who = await readResponse(samlContext(deps, origin, conn), response)
@@ -409,6 +421,7 @@ async function samlAcs(deps: AuthDeps, origin: string, ip: string, req: Incoming
     res.setHeader('Set-Cookie', [clearSamlCookie, sessionCookie(done.sid)])
     return redirect(res, login.ret, 303)
   } catch (error) {
+    if (error instanceof SamlStateError) return samlPaused(deps, res, error)
     if (!(error instanceof SamlError)) throw error
     return notice(deps, res, 403, 'The identity provider did not sign you in', `The response was refused: ${error.message}.`)
   }
@@ -427,12 +440,22 @@ async function samlUnsolicited(deps: AuthDeps, origin: string, res: ServerRespon
     res.setHeader('Set-Cookie', [clearSamlCookie, sessionCookie(done.sid)])
     return redirect(res, safeReturn(relayState), 303)
   } catch (error) {
+    if (error instanceof SamlStateError) return samlPaused(deps, res, error)
     if (!(error instanceof SamlError)) throw error
     return notice(deps, res, 403, 'The identity provider did not sign you in', `The response was refused: ${error.message}.`)
   }
 }
 
 const clearSamlCookie = `${SAML_COOKIE}=; Path=/s-api/auth/saml; Max-Age=0; HttpOnly; Secure; SameSite=None`
+
+/**
+ * The sign-in records cannot be read (saml-state.ts): no one is let in, or signed out, by SAML until the owner repairs or
+ * removes the file, which the server's log names. The person sees why, never the file's path.
+ */
+function samlPaused(deps: AuthDeps, res: ServerResponse, error: SamlStateError): Promise<void> {
+  process.stderr.write(`formrec relay: SAML sign-in refused: ${error.message}\n`)
+  return notice(deps, res, 503, 'Single sign-on is paused', 'This server cannot read its sign-in records, so it lets no one in by single sign-on until its owner repairs them. Try again later, or tell the owner.')
+}
 
 /** The page text for a logout message that was refused: what was wrong, never the XML. */
 const refusedLogout = (error: SamlError): string => `The logout message was refused: ${error.message}.`
@@ -466,6 +489,7 @@ async function samlSlo(deps: AuthDeps, origin: string, ip: string, req: Incoming
     }
     return redirect(res, safeReturn(out.relayState), 303)
   } catch (error) {
+    if (error instanceof SamlStateError) return samlPaused(deps, res, error)
     if (!(error instanceof SamlError)) throw error
     return notice(deps, res, 400, 'Sign-out did not match', refusedLogout(error))
   }

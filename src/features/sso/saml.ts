@@ -23,7 +23,7 @@ import { parseDomFromString, xpath } from '@node-saml/node-saml/lib/xml.js'
 import { allowedUrl, type Fetch } from '../share/oidc.js'
 import { providerIdFor, type DomainSaml } from './model.js'
 import { ensureSpKey } from './saml-keys.js'
-import { rememberLogin, REQUEST_MS, SamlCache } from './saml-state.js'
+import { rememberLogin, REQUEST_MS, SamlCache, SamlStateError } from './saml-state.js'
 
 export class SamlError extends Error {}
 
@@ -31,6 +31,12 @@ export const EMAIL_FORMAT = 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddr
 const BEARER = 'urn:oasis:names:tc:SAML:2.0:cm:bearer'
 const REDIRECT = 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect'
 export const CLOCK_SKEW_MS = 60_000
+/**
+ * The oldest a sign-in the identity provider started may be (its IssueInstant), whatever NotOnOrAfter the provider gave:
+ * a tile sign-in answers no request of ours, so nothing else bounds how long a captured one could be posted. The same
+ * five minutes a request of ours lives.
+ */
+export const UNSOLICITED_MAX_AGE_MS = REQUEST_MS
 const MAX_RESPONSE = 512 * 1024
 const MAX_METADATA = 512 * 1024
 
@@ -75,6 +81,7 @@ export function samlEngine(ctx: SamlContext, unsolicited = false, extra: Partial
     cacheProvider: new SamlCache(ctx.dataDir, ctx.domain),
     rejectReplayedAssertions: true,
     acceptedClockSkewMs: CLOCK_SKEW_MS,
+    ...(unsolicited ? { maxAssertionAgeMs: UNSOLICITED_MAX_AGE_MS } : {}),
     signatureAlgorithm: 'sha256',
     digestAlgorithm: 'sha256',
     disableRequestedAuthnContext: true,
@@ -247,6 +254,7 @@ export async function verifyResponse(ctx: SamlContext, samlResponse: string, uns
   try {
     profile = (await samlEngine(ctx, unsolicited).validatePostResponseAsync({ SAMLResponse: samlResponse })).profile
   } catch (error) {
+    if (error instanceof SamlStateError) throw error
     throw new SamlError(reasonOf(error))
   }
   if (!profile?.getAssertionXml || (!unsolicited && !profile.inResponseTo)) throw new SamlError('the identity provider did not sign you in')
