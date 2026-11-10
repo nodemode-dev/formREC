@@ -4,7 +4,7 @@
   "title": "A studio take with a guest",
   "summary": "Mara records from this computer and Ada joins from a phone or laptop on the same Wi-Fi. Each camera and microphone is its own track, recorded where it was captured and sent while the take runs.",
   "source": "person",
-  "createdAt": "2026-11-10T02:26:29.472Z",
+  "createdAt": "2026-11-10T02:33:06.087Z",
   "mode": "camera",
   "video": "track-host-camera.webm",
   "tracks": [
@@ -14,9 +14,9 @@
       "person": "Host",
       "host": true,
       "file": "track-host-camera.webm",
-      "offsetMs": 67,
-      "durationMs": 20678,
-      "bytes": 50507,
+      "offsetMs": 51,
+      "durationMs": 20679,
+      "bytes": 50808,
       "complete": true
     },
     {
@@ -25,51 +25,51 @@
       "person": "Host",
       "host": true,
       "file": "track-host-mic.webm",
-      "offsetMs": 68,
-      "durationMs": 20681,
-      "bytes": 185583,
+      "offsetMs": 67,
+      "durationMs": 20666,
+      "bytes": 187015,
       "complete": true
     },
     {
-      "id": "g172db292c203b29b-mic",
+      "id": "g7b2d163000d5a5b1-mic",
       "kind": "mic",
       "person": "Ada",
       "host": false,
-      "file": "track-g172db292c203b29b-mic.webm",
-      "offsetMs": 198,
-      "durationMs": 20702,
-      "bytes": 210885,
+      "file": "track-g7b2d163000d5a5b1-mic.webm",
+      "offsetMs": 186,
+      "durationMs": 20660,
+      "bytes": 211366,
       "complete": true
     },
     {
-      "id": "g172db292c203b29b-camera",
+      "id": "g7b2d163000d5a5b1-camera",
       "kind": "camera",
       "person": "Ada",
       "host": false,
-      "file": "track-g172db292c203b29b-camera.webm",
-      "offsetMs": 216,
-      "durationMs": 20681,
-      "bytes": 57744,
+      "file": "track-g7b2d163000d5a5b1-camera.webm",
+      "offsetMs": 218,
+      "durationMs": 20626,
+      "bytes": 57709,
       "complete": true
     }
   ],
   "pauses": [],
-  "durationMs": 20900,
+  "durationMs": 20846,
   "chapters": [
     {
       "stepId": "opening",
       "title": "Mara opens the show",
       "say": "",
       "startMs": 0,
-      "endMs": 8689,
+      "endMs": 8682,
       "code": []
     },
     {
       "stepId": "mark-1",
       "title": "Ada answers",
       "say": "",
-      "startMs": 8689,
-      "endMs": 20900,
+      "startMs": 8682,
+      "endMs": 20846,
       "code": []
     }
   ]
