@@ -479,6 +479,9 @@ From `src/features/share/viewer-auth.ts`:
 | GET | `/s-api/auth/oidc/:provider/start?return=` | authorization code flow with PKCE, state and nonce |
 | GET | `/s-api/auth/oidc/:provider/callback` | the provider comes back here (oidc.ts checks the ID token) |
 | GET | `/s-api/auth/sso?email=&return=` | { sso, start?, enforced? } the domain's SSO connection for an address (src/features/sso) |
+| GET | `/s-api/auth/saml/sso-<id>/metadata` | the SP metadata of a verified domain (entity id, Assertion Consumer Service) |
+| GET | `/s-api/auth/saml/sso-<id>/login?return=` | SAML 2.0 SP-initiated sign-in: an AuthnRequest over the HTTP-Redirect binding |
+| POST | `/s-api/auth/saml/sso-<id>/acs` | the Assertion Consumer Service (HTTP-POST binding, form SAMLResponse and RelayState); |
 | POST | `/s-api/auth/signout` | ends this browser's session |
 | GET | `/s-api/auth/me` | { viewer, signin } for the page |
 
@@ -566,7 +569,7 @@ From `src/features/workspace/index.ts`:
 | POST | `/api/workspace/profiles` | { name, dir? } add one (a new or existing folder) |
 | PATCH | `/api/workspace/profiles/:id` | { name } |
 | DELETE | `/api/workspace/profiles/:id` | take it off the list (its folder stays) |
-| POST | `/api/workspace/profiles/:id/switch` | remember it as active; { restart } says the app must reopen |
+| POST | `/api/workspace/profiles/:id/switch` | make it active; live under formrec serve: { profile, restart: false, live: true, url } (409 while a take records), else { profile, restart } |
 | POST | `/api/workspace/transfer` | { ids, to } move recordings to another profile |
 | GET | `/api/workspace/people` | people (with roles), groups, seats, invitations, join requests |
 | POST | `/api/workspace/people` | { name, email, groups?, role? } |
@@ -697,7 +700,8 @@ From `src/relay/sso-api.ts`:
 | POST | `/relay-api/sso/domains/:domain/verify` | { method: "dns" } check the record now; { method: "email", address: "admin" } mail a link |
 | DELETE | `/relay-api/sso/domains/:domain` | forget the domain and its SSO connection |
 | PUT | `/relay-api/sso/domains/:domain/sso` | the OpenID Connect connection of a verified domain (an empty clientSecret keeps the stored one) |
-| DELETE | `/relay-api/sso/domains/:domain/sso` | remove the connection |
+| PUT | `/relay-api/sso/domains/:domain/saml` | the SAML 2.0 connection instead (a domain has one): the provider by metadataUrl or metadataXml, |
+| DELETE | `/relay-api/sso/domains/:domain/sso` | (or /saml)    remove the connection, whichever kind |
 | PUT | `/relay-api/sso/scim` | { defaultRole, groupRoles } how SCIM-provisioned people get their role |
 | POST | `/relay-api/sso/scim/token` | make or rotate the SCIM bearer token; answered once, kept only as a hash |
 | DELETE | `/relay-api/sso/scim/token` | turn SCIM off |

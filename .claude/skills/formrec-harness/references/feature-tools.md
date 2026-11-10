@@ -501,7 +501,7 @@ Returns structured content: `removed`.
 ### formrec_set_bubble_layout
 
 - `id`: string. recording id from formrec_list
-- `shape` (optional): circle|rounded|square|portrait. bubble shape
+- `shape` (optional): circle|rounded|square|portrait|landscape. bubble shape
 - `size` (optional): integer. 1 smallest to 5 largest
 - `corner` (optional): top-left|top-right|bottom-left|bottom-right. put the bubble in a corner
 - `at` (optional): object. or put its centre here, as fractions of the picture
