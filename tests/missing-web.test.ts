@@ -1,7 +1,7 @@
 /** The client logic behind the Bug report panel and the avatar layer, in node (no DOM). */
 import { describe, expect, it } from 'vitest'
 import { counts, deviceLine, markAt, rows, type BugReport } from '../web/src/bugreport-logic.js'
-import { avatarReady, levelAt, mouthShape } from '../web/src/avatar-logic.js'
+import { avatarReady, levelAt, mouthShape } from '../shared/avatar-logic.js'
 
 const report: BugReport = {
   version: 1, source: 'extension', startedAt: 0, device: { browser: 'Chrome 131', platform: 'Windows', viewport: { width: 800, height: 600 }, online: false }, page: {},

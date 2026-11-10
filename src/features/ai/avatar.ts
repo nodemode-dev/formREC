@@ -1,13 +1,13 @@
 /**
  * AI avatar (Loom R2-45), the honest local kind: a face whose mouth moves with the voice-over. No generated likeness of
  * a person, no model, no network. The voice-over WAV (a local engine's, or the person's own TTS service, tts.ts) is read
- * here and its lip sync estimated from the audio itself (web/src/avatar-visemes.ts: energy, zero-crossing rate and
+ * here and its lip sync estimated from the audio itself (shared/avatar-visemes.ts: energy, zero-crossing rate and
  * formant-band centroids per 10 ms frame, mapped to seven visemes and smoothed), kept in ai.json as a string with one
  * character a frame. The older loudness levels (25 a second, 0 to 3) are still made, for the files and tests of 0.4.0.
  * The avatar is drawn by the player, by share pages and embeds, and burnt into MP4 exports (avatar-raster.ts), always
  * labelled "AI avatar".
  */
-import { encode, estimateVisemes } from '../../../web/src/avatar-visemes.js'
+import { encode, estimateVisemes } from '../../../shared/avatar-visemes.js'
 
 export const AVATAR_FPS = 25
 

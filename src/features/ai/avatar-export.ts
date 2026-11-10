@@ -10,7 +10,7 @@ import { readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Recording } from '../../model/recording.js'
 import { atomicWrite, type Library } from '../../store/library.js'
-import { seedOf } from '../../../web/src/avatar-motion.js'
+import { seedOf } from '../../../shared/avatar-motion.js'
 import { avatarOn, aiFile } from './avatar-view.js'
 import { decodePhoto, renderAvatarVideo, TILE, type RasterInput } from './avatar-raster.js'
 

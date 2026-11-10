@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto'
 import { readSidecar, writeSidecar } from '../store.js'
 import type { Library } from '../../store/library.js'
-import { autoZoom, clicksFromLog, type Item as MathItem } from '../../../web/src/annotate-math.js'
+import { autoZoom, clicksFromLog, type Item as MathItem } from '../../../shared/annotate-math.js'
 import { ClickLogSchema, ItemSchema, MAX_ITEMS, TrackSchema, emptyTrack, type Item, type Track } from './schema.js'
 
 export const FEATURE_ID = 'annotate'

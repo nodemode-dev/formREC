@@ -6,7 +6,7 @@ import {
 } from '../web/src/effects-pipeline.js'
 import { GATE, gateStep, type GateState } from '../web/src/effects-gate.js'
 import { loudness, micConstraints } from '../web/src/effects-audio.js'
-import { bubbleVars, DEFAULT_BUBBLE, DEFAULT_PREFS, dropPosition, initials, parsePrefs, SpanClock } from '../web/src/effects-layout.js'
+import { bubbleVars, DEFAULT_BUBBLE, DEFAULT_PREFS, dropPosition, initials, parsePrefs, SpanClock } from '../shared/effects-layout.js'
 
 describe('colour filters', () => {
   it('leaves colours alone with None, and Mono makes every channel equal', () => {

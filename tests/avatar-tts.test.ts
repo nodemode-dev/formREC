@@ -16,7 +16,7 @@ import { readWav, wavDurationMs } from '../src/features/ai/avatar.js'
 import { chunks, elevenlabsEndpoint, openaiEndpoint, speak, speakElevenLabs, speakOpenAi } from '../src/features/ai/tts.js'
 import { ProviderError } from '../src/features/ai/provider.js'
 import { has } from '../src/features/ai/media.js'
-import { decode } from '../web/src/avatar-visemes.js'
+import { decode } from '../shared/avatar-visemes.js'
 import { pcm16, speech, wavOf } from './avatar-helpers.js'
 import { tempDir } from './helpers.js'
 

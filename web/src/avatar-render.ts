@@ -12,6 +12,7 @@
  * Text and attributes are set with the DOM's own setters; nothing here parses HTML, and no inline style attribute is
  * written (a page's CSP forbids them), so everything is attributes and CSS classes.
  */
+import type { PhotoSource, StageData } from './avatar-logic.js'
 import { AvatarMotion, NEUTRAL_POSE, type Pose } from './avatar-motion.js'
 import { DEFAULT_LANDMARKS, MESH, meshTriangles, PALETTES, photoMouth, scene, triAffine, warpMesh, type Landmarks, type Look, type Role, type Shape } from './avatar-draw.js'
 
@@ -79,7 +80,7 @@ export class SvgFace implements Face {
   }
 }
 
-export interface PhotoSource { src: string; landmarks?: Landmarks }
+export type { PhotoSource, StageData }
 
 /** Canvas size in pixels: sharp on a retina bubble, small enough to redraw 60 times a second. */
 const PHOTO_PX = 384
@@ -237,15 +238,6 @@ export class CanvasPhoto implements Face {
 
 export function reducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-export interface StageData {
-  look: Look | 'photo'
-  seed: number
-  durationMs: number
-  /** The encoded viseme track (avatar-visemes.ts). */
-  visemes: string
-  photo?: PhotoSource
 }
 
 /**

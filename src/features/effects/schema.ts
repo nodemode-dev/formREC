@@ -4,21 +4,19 @@
  * layout (docs/parity/effects.md documents every field). Positions and sizes are fractions of the picture, so the
  * layout is the same at any resolution; `bubbleRect` is the one geometry both sides use.
  *
- * The client keeps a copy of the geometry in web/src/effects-layout.ts (the client cannot import server files);
- * tests/effects-schema.test.ts checks the two agree.
+ * The geometry (sizes, margin, bubbleRect, spanAt) lives once in shared/effects-layout.ts, which the client is built
+ * from too; this file re-exports it for the server.
  */
 import { z } from 'zod'
+import { bubbleRect, MARGIN, SIZE_STEPS, spanAt, type Rect } from '../../../shared/effects-layout.js'
+
+export { bubbleRect, MARGIN, SIZE_STEPS, spanAt, type Rect }
 
 export const SHAPES = ['circle', 'rounded', 'square', 'portrait'] as const
 export const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 export const FRAMES = ['none', 'ring', 'thick', 'glow', 'double'] as const
 export const FILTERS = ['none', 'vivid', 'mono', 'chrome', 'warm', 'vibey', 'rainbow'] as const
 export const BACKGROUNDS = ['none', 'blur', 'color', 'preset', 'image'] as const
-
-/** The five sizes: the bubble's width as a fraction of the picture's width (portrait bubbles are 3:4 at this width). */
-export const SIZE_STEPS = [0.12, 0.16, 0.2, 0.26, 0.34] as const
-/** The gap between a corner bubble and the picture's edges, as a fraction of the picture's width. */
-export const MARGIN = 0.025
 
 const HEX = /^#[0-9a-f]{6}$/i
 
@@ -113,33 +111,6 @@ export function normalizeSpans(spans: readonly Span[]): Span[] {
     out.push({ ...s })
   }
   return out
-}
-
-/** The span in force at ms, if any. */
-export function spanAt(spans: readonly Span[], ms: number): Span | undefined {
-  return spans.find((s) => ms >= s.startMs && ms < s.endMs)
-}
-
-export interface Rect { x: number; y: number; width: number; height: number }
-
-/** Where the bubble sits in a picture of width x height pixels (top-left origin), for the player and the export. */
-export function bubbleRect(bubble: Bubble, width: number, height: number): Rect {
-  const w = Math.round(width * SIZE_STEPS[bubble.size - 1]!)
-  const h = Math.round(bubble.shape === 'portrait' ? w * 4 / 3 : w)
-  const m = Math.round(width * MARGIN)
-  const p = bubble.position
-  let x: number
-  let y: number
-  if ('corner' in p) {
-    x = p.corner.endsWith('left') ? m : width - m - w
-    y = p.corner.startsWith('top') ? m : height - m - h
-  } else {
-    x = Math.round(p.x * width - w / 2)
-    y = Math.round(p.y * height - h / 2)
-  }
-  x = Math.max(0, Math.min(width - w, x))
-  y = Math.max(0, Math.min(height - h, y))
-  return { x, y, width: w, height: h }
 }
 
 /** The corner radius of a shape at a bubble width, in pixels. */

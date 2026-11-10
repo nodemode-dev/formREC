@@ -1,7 +1,7 @@
-/** The avatar's life (web/src/avatar-motion.ts): blink schedule bounds, coarticulation, head and gaze, breathing, reduced motion. */
+/** The avatar's life (shared/avatar-motion.ts): blink schedule bounds, coarticulation, head and gaze, breathing, reduced motion. */
 import { describe, expect, it } from 'vitest'
-import { encode, type VisemeFrame } from '../web/src/avatar-visemes.js'
-import { AvatarMotion, blinkAt, blinkSchedule, BLINK_FIRST_MS, BLINK_GAP_MS, BLINK_MS, MOUTHS, rng, seedOf } from '../web/src/avatar-motion.js'
+import { encode, type VisemeFrame } from '../shared/avatar-visemes.js'
+import { AvatarMotion, blinkAt, blinkSchedule, BLINK_FIRST_MS, BLINK_GAP_MS, BLINK_MS, MOUTHS, rng, seedOf } from '../shared/avatar-motion.js'
 
 const run = (viseme: VisemeFrame['viseme'], level: number, frames: number): VisemeFrame[] => Array.from({ length: frames }, () => ({ viseme, level }))
 

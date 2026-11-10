@@ -21,7 +21,7 @@ import { readTrack } from '../annotate/track.js'
 import {
   bubbleRadius, bubbleRect, DEFAULT_BUBBLE as EFFECTS_DEFAULT_BUBBLE, EffectsSchema, type Bubble as EffectsBubble, type Rect,
 } from '../effects/schema.js'
-import type { Track as AnnotateTrack } from '../../../web/src/annotate-math.js'
+import type { Track as AnnotateTrack } from '../../../shared/annotate-math.js'
 import { TranscriptSchema, type Transcript } from './schema.js'
 import type { Segment } from './schema.js'
 

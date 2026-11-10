@@ -1,17 +1,17 @@
 /**
  * The AI avatar drawn without a browser, for MP4 exports (edit's exporter draws it where the camera bubble would be).
- * The same geometry the page draws (web/src/avatar-draw.ts: a look's shapes, or the photo puppet's mesh), the same pose
- * for the same moment (web/src/avatar-motion.ts), rasterised here with 4x vertical anti-aliasing into raw RGBA frames
+ * The same geometry the page draws (shared/avatar-draw.ts: a look's shapes, or the photo puppet's mesh), the same pose
+ * for the same moment (shared/avatar-motion.ts), rasterised here with 4x vertical anti-aliasing into raw RGBA frames
  * that FFmpeg encodes to H.264. The "AI avatar" label is drawn into every frame with a built-in 5x7 bitmap font, so
  * the export is labelled whatever FFmpeg's build can do (no drawtext, no fonts). No dependency, no network.
  */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { ffmpegPath } from '../../studio/remux.js'
-import { AvatarMotion, type Pose } from '../../../web/src/avatar-motion.js'
+import { AvatarMotion, type Pose } from '../../../shared/avatar-motion.js'
 import {
   DEFAULT_LANDMARKS, hexOf, MESH, meshTriangles, PALETTES, photoMouth, scene, warpMesh, type Landmarks, type Look, type Role, type Shape,
-} from '../../../web/src/avatar-draw.js'
+} from '../../../shared/avatar-draw.js'
 
 export const TILE = 240
 export const FPS = 25

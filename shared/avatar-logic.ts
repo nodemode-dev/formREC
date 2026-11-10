@@ -6,7 +6,19 @@
 import { fromLevels } from './avatar-visemes.js'
 import type { Look } from './avatar-draw.js'
 import type { Landmarks } from './avatar-draw.js'
-import type { StageData } from './avatar-render.js'
+
+/** A photo for the photo look: where the page fetches it from, and where its eyes and mouth are. */
+export interface PhotoSource { src: string; landmarks?: Landmarks }
+
+/** What the avatar's drawing needs (avatar-render.ts AvatarStage). */
+export interface StageData {
+  look: Look | 'photo'
+  seed: number
+  durationMs: number
+  /** The encoded viseme track (avatar-visemes.ts). */
+  visemes: string
+  photo?: PhotoSource
+}
 
 export interface AvatarData { on: boolean; fps: number; levels: string; voiceAt: string; at: string; visemes?: string; look?: Look | 'photo'; seed?: number }
 

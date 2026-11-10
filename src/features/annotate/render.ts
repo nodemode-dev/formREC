@@ -10,7 +10,7 @@
  *   overlay, timed with enable), lays the PNG overlay on, writes the text callouts (drawtext from text files, never
  *   from text pasted into the graph) and zooms (zoompan with the same easing as the player).
  *
- * The frame math is web/src/annotate-math.ts, the file the player and studio draw with, so the export matches.
+ * The frame math is shared/annotate-math.ts, the file the player and studio draw with, so the export matches.
  */
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -18,7 +18,7 @@ import path from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import {
   CONFETTI_COLORS, alpha, arrowHead, confetti, drawnAt, ripple, strokeCount, type Item, type Track, type Zoom,
-} from '../../../web/src/annotate-math.js'
+} from '../../../shared/annotate-math.js'
 
 export interface RenderOptions {
   /** The export's picture size in pixels. */

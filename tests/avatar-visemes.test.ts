@@ -1,8 +1,8 @@
-/** Lip sync from the audio itself (web/src/avatar-visemes.ts): vowel-like signals, silence, noise, the codec and the live estimator. */
+/** Lip sync from the audio itself (shared/avatar-visemes.ts): vowel-like signals, silence, noise, the codec and the live estimator. */
 import { describe, expect, it } from 'vitest'
 import {
   analyseBlock, classify, decode, decodeFrame, encode, encodeFrame, estimateVisemes, fromLevels, LiveVisemes, VISEMES, type Viseme,
-} from '../web/src/avatar-visemes.js'
+} from '../shared/avatar-visemes.js'
 
 const RATE = 16000
 

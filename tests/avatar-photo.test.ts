@@ -1,7 +1,7 @@
-/** The photo puppet (web/src/avatar-draw.ts): the mesh warps the mouth and eyelids and never leaves the picture. */
+/** The photo puppet (shared/avatar-draw.ts): the mesh warps the mouth and eyelids and never leaves the picture. */
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LANDMARKS, gridMesh, LOOKS, MESH, meshTriangles, PALETTES, photoMouth, ROLES, scene, warpMesh, type Landmarks } from '../web/src/avatar-draw.js'
-import { MOUTHS, NEUTRAL_POSE, type Pose } from '../web/src/avatar-motion.js'
+import { DEFAULT_LANDMARKS, gridMesh, LOOKS, MESH, meshTriangles, PALETTES, photoMouth, ROLES, scene, warpMesh, type Landmarks } from '../shared/avatar-draw.js'
+import { MOUTHS, NEUTRAL_POSE, type Pose } from '../shared/avatar-motion.js'
 import { readFileSync } from 'node:fs'
 
 const pose = (over: Partial<Pose>): Pose => ({ ...NEUTRAL_POSE, ...over })

@@ -1,5 +1,5 @@
 /**
- * What a page needs to draw one recording's AI avatar (web/src/avatar-logic.ts AvatarView): the viseme track, the look,
+ * What a page needs to draw one recording's AI avatar (shared/avatar-logic.ts AvatarView): the viseme track, the look,
  * the seed that makes it blink the same way every time, the box where the camera bubble would be (effects' bubble
  * geometry for this recording, as CSS custom property values) and, for the photo look, the photo's name and landmarks.
  * Used by the owner's API (GET /api/ai/recordings/:id/avatar), by the share listener (media/avatar.json, behind the
@@ -9,9 +9,9 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
-import { seedOf } from '../../../web/src/avatar-motion.js'
-import { bubbleVars, DEFAULT_BUBBLE } from '../../../web/src/effects-layout.js'
-import { legacyVisemes, type AvatarView } from '../../../web/src/avatar-logic.js'
+import { seedOf } from '../../../shared/avatar-motion.js'
+import { bubbleVars, DEFAULT_BUBBLE } from '../../../shared/effects-layout.js'
+import { legacyVisemes, type AvatarView } from '../../../shared/avatar-logic.js'
 import { EffectsSchema } from '../effects/schema.js'
 import { AiFileSchema, type AiFile } from './schema.js'
 

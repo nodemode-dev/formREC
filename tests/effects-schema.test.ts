@@ -4,7 +4,7 @@ import {
   applyPatch, bubbleRadius, bubbleRect, defaultEffects, EffectsPatchSchema, EffectsSchema, normalizeSpans, spanAt, SIZE_STEPS,
   type Bubble,
 } from '../src/features/effects/schema.js'
-import * as client from '../web/src/effects-layout.js'
+import * as client from '../shared/effects-layout.js'
 
 const NOW = new Date('2026-11-10T12:00:00Z')
 

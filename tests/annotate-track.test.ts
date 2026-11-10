@@ -10,7 +10,7 @@ import { Canvas, drawFrame, encodePng, filterScript, prepareExport, renderOverla
 import {
   FULL, TakeClock, alpha, autoZoom, clicksFromLog, confetti, contentRect, drawnAt, project, ripple, strokeCount, unproject, viewAt,
   type Item, type Track,
-} from '../web/src/annotate-math.js'
+} from '../shared/annotate-math.js'
 import { TakeDrawing } from '../web/src/annotate-studio.js'
 import { tempDir } from './helpers.js'
 
