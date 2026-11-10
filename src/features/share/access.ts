@@ -1,0 +1,151 @@
+/**
+ * Who may watch a share, decided per request from the share's settings and the viewer's cookies (R3-03, R3-10,
+ * R3-12, R3-13, R3-14). Kept in memory for the life of the listener: a restart asks viewers again, which is the safe
+ * direction. The cookies are HttpOnly, Secure and SameSite=Lax (an embed in a page on another site cannot use them,
+ * so protected shares do not play in third-party embeds, as Loom's do not without sign-in).
+ *   frs_id         the viewer's email: verified with a one-time code (people shares) or only given (the email gate)
+ *   frs_pw_<share> the password of that share was given
+ *   frs_ok_<share> the viewer skipped an "ask for email" gate
+ * One-time codes are shown to the owner in the Share modal (GET /api/share/recordings/:id/codes) and announced on
+ * `codes` so another feature (integrations) can email them.
+ */
+import { EventEmitter } from 'node:events'
+import { randomBytes, randomInt } from 'node:crypto'
+import type { Settings, Share } from './model.js'
+import { expired } from './store.js'
+import type { Gate } from './page.js'
+
+const DAY = 86_400_000
+const CODE_TTL = 15 * 60_000
+const MAX_TRIES = 5
+
+interface Identity { email: string; verified: boolean; until: number }
+interface Grant { shareId: string; until: number }
+export interface PendingCode { email: string; code: string; shareId: string; until: number; tries: number }
+
+export class Access {
+  private identities = new Map<string, Identity>()
+  private grants = new Map<string, Grant>()
+  private skips = new Map<string, Grant>()
+  private codes = new Map<string, PendingCode>()
+  private attempts = new Map<string, { n: number; reset: number }>()
+  /** 'code' (a PendingCode) whenever a viewer asks for one. */
+  readonly events = new EventEmitter<{ code: [PendingCode] }>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** At most `limit` tries per key per minute (passwords, codes, events). */
+  allow(key: string, limit: number): boolean {
+    const t = this.now()
+    const a = this.attempts.get(key)
+    if (!a || a.reset <= t) {
+      this.attempts.set(key, { n: 1, reset: t + 60_000 })
+      if (this.attempts.size > 10_000) this.attempts.clear()
+      return true
+    }
+    a.n += 1
+    return a.n <= limit
+  }
+
+  identity(cookies: Record<string, string>): Identity | undefined {
+    const id = this.identities.get(cookies['frs_id'] ?? '')
+    return id && id.until > this.now() ? id : undefined
+  }
+
+  setIdentity(email: string, verified: boolean): string {
+    const token = randomBytes(24).toString('base64url')
+    this.identities.set(token, { email, verified, until: this.now() + 30 * DAY })
+    return token
+  }
+
+  grantPassword(shareId: string): string {
+    const token = randomBytes(24).toString('base64url')
+    this.grants.set(token, { shareId, until: this.now() + 7 * DAY })
+    return token
+  }
+
+  hasPassword(cookies: Record<string, string>, shareId: string): boolean {
+    const g = this.grants.get(cookies[`frs_pw_${shareId}`] ?? '')
+    return Boolean(g && g.shareId === shareId && g.until > this.now())
+  }
+
+  skip(shareId: string): string {
+    const token = randomBytes(18).toString('base64url')
+    this.skips.set(token, { shareId, until: this.now() + 30 * DAY })
+    return token
+  }
+
+  skipped(cookies: Record<string, string>, shareId: string): boolean {
+    const g = this.skips.get(cookies[`frs_ok_${shareId}`] ?? '')
+    return Boolean(g && g.shareId === shareId && g.until > this.now())
+  }
+
+  /** A one-time code for an email that may watch the share; undefined (and nothing stored) otherwise. */
+  startCode(share: Share, settings: Settings, email: string): PendingCode | undefined {
+    if (!mayWatch(share, settings, email)) return undefined
+    const pending: PendingCode = { email, code: String(randomInt(0, 1_000_000)).padStart(6, '0'), shareId: share.shareId, until: this.now() + CODE_TTL, tries: 0 }
+    this.codes.set(email, pending)
+    try {
+      this.events.emit('code', pending)
+    } catch {
+      // a listener's failure never fails the viewer
+    }
+    return pending
+  }
+
+  finishCode(email: string, code: string): boolean {
+    const p = this.codes.get(email)
+    if (!p || p.until <= this.now()) return false
+    p.tries += 1
+    if (p.tries > MAX_TRIES) {
+      this.codes.delete(email)
+      return false
+    }
+    if (p.code !== code) return false
+    this.codes.delete(email)
+    return true
+  }
+
+  pending(shareId: string): { email: string; code: string; expiresAt: string }[] {
+    const t = this.now()
+    return [...this.codes.values()].filter((p) => p.shareId === shareId && p.until > t).map((p) => ({ email: p.email, code: p.code, expiresAt: new Date(p.until).toISOString() }))
+  }
+}
+
+export function mayWatch(share: Share, settings: Settings, email: string): boolean {
+  const e = email.toLowerCase()
+  const domain = e.split('@')[1] ?? ''
+  return share.people.includes(e) || share.domains.includes(domain) || settings.policy.domains.includes(domain)
+}
+
+export function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const part of (header ?? '').split(';')) {
+    const at = part.indexOf('=')
+    if (at < 0) continue
+    const k = part.slice(0, at).trim()
+    if (/^frs_[A-Za-z0-9_-]{1,40}$/.test(k)) out[k] = part.slice(at + 1).trim()
+  }
+  return out
+}
+
+export function cookie(name: string, value: string, days: number): string {
+  return `${name}=${value}; Path=/; Max-Age=${days * 86_400}; HttpOnly; Secure; SameSite=Lax`
+}
+
+/** What stands between this viewer and the recording, or undefined when they may watch. */
+export function gateFor(access: Access, share: Share, settings: Settings, cookies: Record<string, string>, now: Date): Gate | undefined {
+  if (expired(share, now)) return 'expired'
+  const who = access.identity(cookies)
+  if (share.privacy === 'password' && !access.hasPassword(cookies, share.shareId)) return 'password'
+  if (share.privacy === 'people' && !(who?.verified && mayWatch(share, settings, who.email))) return 'people'
+  if (share.requireEmail === 'require' && !who) return 'email'
+  if (share.requireEmail === 'ask' && !who && !access.skipped(cookies, share.shareId)) return 'email'
+  return undefined
+}
+
+/** Whether previews (Open Graph, oEmbed, the poster) may show the title and picture without access (R3-24, R4-36). */
+export function mayPreview(share: Share, settings: Settings, now: Date): boolean {
+  if (expired(share, now)) return false
+  return share.privacy === 'link' || settings.policy.privatePreview
+}

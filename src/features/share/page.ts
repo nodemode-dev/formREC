@@ -1,0 +1,199 @@
+/**
+ * The share page's HTML, rendered on the server from web/share.html so everything it shows is in the first frame:
+ * the title, the summary, chapters, the transcript and the controls, with the picture's box reserved (zero layout
+ * shift), and the Open Graph and oEmbed tags link previews read (R3-22, R3-23, R3-25). Every value is escaped; the
+ * client (web/src/share-view.ts) only wires the controls, and fills the same skeleton in place for an encrypted export.
+ */
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { timeParam } from './model.js'
+import type { ViewData } from './content.js'
+
+export type Mode = 'network' | 'embed' | 'static'
+export type Gate = 'password' | 'people' | 'email' | 'expired' | 'encrypted'
+
+export function esc(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+
+/** JSON inside a script element: "<" is escaped so the text can never close the element. */
+export function jsonScript(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replaceAll(String.fromCharCode(0x2028), '\\u2028').replaceAll(String.fromCharCode(0x2029), '\\u2029')
+}
+
+function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`
+}
+
+const ICON: Record<string, string> = {
+  play: '<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>',
+  volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  cc: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M16 10.5a2 2 0 1 0 0 3"/>',
+  theatre: '<rect x="3" y="6" width="18" height="12" rx="1.5"/>',
+  pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  later: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  chapters: '<path d="M9 6h11M9 12h11M9 18h11"/>',
+}
+
+export function svg(name: keyof typeof ICON, size = 16): string {
+  return `<svg class="sv-ic" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`
+}
+
+let template: string | undefined
+export async function loadTemplate(webDir: string): Promise<string> {
+  template ??= await readFile(path.join(webDir, 'share.html'), 'utf8')
+  return template
+}
+
+export interface Head {
+  title: string
+  description: string
+  url?: string
+  image?: string
+  oembed?: string
+  accent?: string
+}
+
+export function headHtml(head: Head): string {
+  const tags = [
+    `<title>${esc(head.title)}</title>`,
+    `<meta name="description" content="${esc(head.description)}">`,
+    `<meta property="og:type" content="video.other">`,
+    `<meta property="og:site_name" content="FormRec">`,
+    `<meta property="og:title" content="${esc(head.title)}">`,
+    `<meta property="og:description" content="${esc(head.description)}">`,
+    `<meta name="twitter:card" content="${head.image ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:title" content="${esc(head.title)}">`,
+    head.url ? `<meta property="og:url" content="${esc(head.url)}">` : '',
+    head.image ? `<meta property="og:image" content="${esc(head.image)}">` : '',
+    head.oembed ? `<link rel="alternate" type="application/json+oembed" href="${esc(head.oembed)}" title="${esc(head.title)}">` : '',
+  ]
+  return tags.filter(Boolean).join('\n')
+}
+
+export interface PageOptions {
+  mode: Mode
+  assets: string
+  /** Where media come from: '/s-api/<id>/media/' on the listener, 'media/' in an export. */
+  media: string
+  hideTitle?: boolean
+  hideSpeed?: boolean
+  /** Comments and reactions mount points (only when engage's widgets ship with this client). */
+  engage?: boolean
+  logo?: string
+  /** An encrypted export: the skeleton is rendered empty and hidden until the page decrypts it. */
+  encrypted?: boolean
+  posterFile?: string
+  videoFile?: string
+  downloadHref?: string
+  /** Data the client reads (JSON in a script element). */
+  boot: Record<string, unknown>
+}
+
+export function fill(tpl: string, head: Head, body: string, assets: string): string {
+  return tpl.replace('<!--share:head-->', () => headHtml(head)).replace('<!--share:body-->', () => body).replaceAll('%ASSETS%', assets)
+}
+
+function styleFor(accent: string | undefined): string {
+  // The accent is validated as #rrggbb by the settings schema; it is set as a data attribute the CSS cannot read, so
+  // the page applies it from the boot data (no inline style, the CSP forbids them).
+  return accent && /^#[0-9a-fA-F]{6}$/.test(accent) ? ` data-accent="${accent}"` : ''
+}
+
+/** The page of a recording someone may watch (or the skeleton of an encrypted export). */
+export function viewerBody(d: ViewData, o: PageOptions): string {
+  const blank = o.encrypted === true
+  const t = (value: string): string => (blank ? '' : esc(value))
+  const meta = blank ? '' : esc([new Date(d.createdAt).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }), clock(d.durationMs), d.views === null ? '' : `${d.views} ${d.views === 1 ? 'view' : 'views'}`].filter(Boolean).join(' . '))
+  const speeds = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
+  const chapters = blank ? '' : d.chapters.map((c, i) =>
+    `<li><button type="button" class="sv-row" data-sv-seek="${c.startMs}" data-sv-chapter="${i}"><span class="sv-time">${clock(c.startMs)}</span><span class="sv-row-text">${esc(c.title)}</span></button></li>`).join('')
+  const transcript = blank ? '' : d.transcript.map((c) =>
+    `<li><button type="button" class="sv-row" data-sv-seek="${c.startMs}" data-sv-cue><span class="sv-time">${clock(c.startMs)}</span><span class="sv-row-text">${esc(c.text)}</span></button></li>`).join('')
+  const ctas = blank ? '' : d.ctas.map((c, i) => `<a class="sv-cta" data-sv-cta="${i}" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}</a>`).join('')
+  const hideBrand = d.brand.hideBranding
+  const logo = d.brand.logo && o.logo ? `<img class="sv-logo" data-sv-logo src="${esc(o.logo)}" width="28" height="28" alt="">` : ''
+  const mediaBase = o.media
+  const video = o.videoFile ?? 'video'
+  return `<main class="sv${o.mode === 'embed' ? ' is-embed' : ''}" data-share-view data-mode="${o.mode}" data-share-id="${esc(d.shareId)}"${styleFor(d.brand.accent)}${blank ? ' data-locked="encrypted" hidden' : ''}>
+${o.hideTitle ? '' : `<header class="sv-head" data-sv-head>
+<div class="sv-brand">${logo}<span class="sv-brand-name" data-sv-brand-name>${t(d.brand.name)}</span></div>
+<div class="sv-titles"><h1 class="sv-title" data-sv-title>${t(d.title)}</h1><p class="sv-meta" data-sv-meta>${meta}</p></div>
+<div class="sv-head-actions">
+<button type="button" class="sv-btn" data-sv-later aria-pressed="false">${svg('later', 14)}<span data-sv-later-label>Watch later</span></button>
+<a class="sv-btn" data-sv-download href="${esc(o.downloadHref ?? `${mediaBase}download`)}" download${d.download ? '' : ' hidden'}>${svg('download', 14)}<span>Download</span></a>
+</div>
+</header>`}
+${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : ' hidden'}>${t(d.message)}</p>` : ''}
+<div class="sv-grid" data-sv-grid>
+<div class="sv-main">
+<div class="sv-stage" data-sv-stage>
+<video class="sv-video" data-sv-video playsinline preload="metadata"${blank ? '' : ` src="${esc(mediaBase)}${video}"`}${d.hasPoster && !blank ? ` poster="${esc(mediaBase)}${o.posterFile ?? 'poster'}"` : ''}>${d.hasCaptions && !blank ? `<track kind="captions" label="Captions" srclang="en" src="${esc(mediaBase)}captions.vtt" data-sv-track>` : ''}</video>
+<button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
+</div>
+<div class="sv-bar" data-sv-bar role="group" aria-label="Player controls">
+<button type="button" class="sv-ctl" data-sv-play aria-label="Play (K)">${svg('play')}</button>
+<span class="sv-clock" data-sv-clock>0:00 / ${blank ? '0:00' : clock(d.durationMs)}</span>
+<input class="sv-seek" data-sv-progress type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
+<button type="button" class="sv-ctl" data-sv-mute aria-label="Mute (M)" aria-pressed="false">${svg('volume')}</button>
+${o.hideSpeed ? '' : `<select class="sv-select" data-sv-speed aria-label="Playback speed">${speeds.map((s) => `<option value="${s}"${s === d.speed ? ' selected' : ''}>${s}x</option>`).join('')}</select>`}
+<select class="sv-select" data-sv-quality aria-label="Quality"${d.hasProxy && !blank ? '' : ' hidden'}><option value="original">Original</option><option value="proxy">Smaller</option></select>
+<button type="button" class="sv-ctl" data-sv-cc aria-label="Captions (C)" aria-pressed="true"${d.hasCaptions || blank ? '' : ' hidden'}>${svg('cc')}</button>
+<button type="button" class="sv-ctl" data-sv-theatre aria-label="Theatre mode (T)" aria-pressed="false">${svg('theatre')}</button>
+<button type="button" class="sv-ctl" data-sv-pip aria-label="Picture in picture (P)">${svg('pip')}</button>
+<button type="button" class="sv-ctl" data-sv-full aria-label="Fullscreen (F)">${svg('full')}</button>
+</div>
+<p class="sv-summary" data-sv-summary${d.summary || blank ? '' : ' hidden'}>${t(d.summary)}</p>
+<div class="sv-ctas" data-sv-ctas${d.ctas.length || blank ? '' : ' hidden'}>${ctas}</div>
+${o.engage ? '<div class="sv-mount" data-sv-reactions></div><div class="sv-mount sv-mount-tall" data-sv-comments></div>' : ''}
+</div>
+<aside class="sv-side" data-sv-side>
+<div class="sv-tabs" role="tablist" data-sv-tabs>
+<button type="button" role="tab" class="sv-tab" data-sv-tab="chapters" aria-selected="true">Chapters</button>
+<button type="button" role="tab" class="sv-tab" data-sv-tab="transcript" aria-selected="false">Transcript</button>
+</div>
+<ol class="sv-list" data-sv-page="chapters">${chapters}</ol>
+<ol class="sv-list" data-sv-page="transcript" hidden>${transcript}</ol>
+<p class="sv-empty" data-sv-empty="chapters"${d.chapters.length === 0 && !blank ? '' : ' hidden'}>No chapters.</p>
+</aside>
+</div>
+<footer class="sv-foot" data-sv-made${hideBrand ? ' hidden' : ''}>Made with FormRec, a local, open recorder</footer>
+<script type="application/json" data-sv-boot>${jsonScript(o.boot)}</script>
+</main>`
+}
+
+/** A gate: the page someone sees before they may watch. Nothing about the recording is shown but what previews may. */
+export function gateBody(gate: Gate, o: { shareId: string; mode: Mode; title?: string; ask?: boolean; message?: string; boot?: Record<string, unknown> }): string {
+  const heading = o.title ? esc(o.title) : 'A FormRec recording'
+  const forms: Record<Gate, string> = {
+    password: `<p class="sv-gate-text">This recording is protected with a password.</p>
+<form class="sv-form" data-sv-form="password"><label class="sv-label">Password<input class="sv-input" data-sv-input="password" type="password" autocomplete="current-password" required maxlength="200"></label><button class="sv-btn is-primary" type="submit">Watch</button></form>`,
+    people: `<p class="sv-gate-text">This recording is shared with specific people. Enter your email; the person who shared it gives you a one-time code.</p>
+<form class="sv-form" data-sv-form="people-start"><label class="sv-label">Email<input class="sv-input" data-sv-input="email" type="email" autocomplete="email" required maxlength="254"></label><button class="sv-btn is-primary" type="submit">Get a code</button></form>
+<form class="sv-form" data-sv-form="people-finish"><label class="sv-label">Code<input class="sv-input" data-sv-input="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label><button class="sv-btn" type="submit">Verify</button></form>`,
+    email: `<p class="sv-gate-text">${o.ask ? 'The person who shared this would like to know who is watching.' : 'Enter your email to watch this recording.'}</p>
+<form class="sv-form" data-sv-form="email"><label class="sv-label">Email<input class="sv-input" data-sv-input="email" type="email" autocomplete="email" required maxlength="254"></label><button class="sv-btn is-primary" type="submit">Watch</button>${o.ask ? '<button class="sv-btn" type="button" data-sv-skip>Skip</button>' : ''}</form>`,
+    expired: '<p class="sv-gate-text">This link has expired or was stopped. Ask the person who shared it for a new one.</p>',
+    encrypted: `<p class="sv-gate-text">This page is encrypted. Enter the password you were given.</p>
+<form class="sv-form" data-sv-form="decrypt"><label class="sv-label">Password<input class="sv-input" data-sv-input="password" type="password" autocomplete="current-password" required maxlength="200"></label><button class="sv-btn is-primary" type="submit">Open</button></form>`,
+  }
+  return `<div class="sv-gate" data-sv-gate="${gate}" data-share-id="${esc(o.shareId)}" data-mode="${o.mode}">
+<div class="sv-gate-card">
+<span class="sv-gate-icon">${svg('lock', 22)}</span>
+<h1 class="sv-gate-title">${heading}</h1>
+${o.message ? `<p class="sv-message">${esc(o.message)}</p>` : ''}
+${forms[gate]}
+<p class="sv-gate-note" data-sv-note role="status"></p>
+</div>
+${o.boot ? `<script type="application/json" data-sv-boot>${jsonScript(o.boot)}</script>` : ''}
+</div>`
+}
+
+export { clock, timeParam }

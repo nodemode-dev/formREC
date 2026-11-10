@@ -1,0 +1,403 @@
+/**
+ * The share listener: HTTPS on every interface (default port 8772), on only while sharing on this network is turned
+ * on. It serves shared recordings and nothing else: no library, no token, no owner controls. Its only routes:
+ *   GET  /                               the shares listed on this network, and those shared with a verified viewer
+ *   GET  /v/:shareId[?t=&speed=&anon_email=]   the share page (or its gate)
+ *   GET  /e/:shareId[?autoplay=1&t=&muted=1&hide_title=1&speed=&hide_speed=1]   the embeddable player
+ *   GET  /oembed?url=&format=json&maxwidth=&maxheight=   oEmbed for /v/ and /e/ links
+ *   GET  /s/:file                        the page's script and styles (a fixed list)
+ *   GET  /s-api/brand/logo               the uploaded logo
+ *   GET  /s-api/:shareId/brand.css       the share's accent colour
+ *   GET  /s-api/:shareId/media/:kind     video | proxy | poster | gif | captions.vtt | chapters.vtt | download
+ *   POST /s-api/:shareId/unlock          { password }
+ *   POST /s-api/:shareId/identify        { email } | { skip: true }   (the email gate)
+ *   POST /s-api/:shareId/events          a view event, appended to the recording's share-events.jsonl
+ *   POST /s-api/verify/start             { shareId, email }   a one-time code the owner sees
+ *   POST /s-api/verify/finish            { email, code }
+ *   GET  /robots.txt
+ * Files come from the recording's data and fixed patterns (content.ts), never from a name in the request.
+ */
+import https from 'node:https'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { access as fsAccess } from 'node:fs/promises'
+import path from 'node:path'
+import { z } from 'zod'
+import { sendJson } from '../../server/http.js'
+import { readJsonBody, sendFile, TYPES } from '../../server/files.js'
+import { loadTls, lanAddresses } from '../../guests/tls.js'
+import { sameOrigin } from '../../guests/server.js'
+import type { Library } from '../../store/library.js'
+import type { Recording } from '../../model/recording.js'
+import { Access, cookie, gateFor, mayPreview, mayWatch, parseCookies } from './access.js'
+import { mediaFiles, mimeOf, MP4, viewData } from './content.js'
+import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
+import { esc, fill, gateBody, loadTemplate, viewerBody, type Head, type Mode } from './page.js'
+import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
+
+const STATIC: Record<string, string> = {
+  'share-view.js': 'share-view.js',
+  'share-embed.js': 'share-embed.js',
+  'engage-widgets.js': 'engage-widgets.js',
+  'dom.js': 'dom.js',
+  'app.css': 'app.css',
+  'share.css': 'styles/share.css',
+}
+const EmailBody = z.object({ email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/) })
+const IdentifyBody = z.union([EmailBody, z.object({ skip: z.literal(true) })])
+const UnlockBody = z.object({ password: z.string().min(1).max(200) })
+const StartBody = EmailBody.extend({ shareId: z.string().regex(SHARE_ID) })
+const FinishBody = EmailBody.extend({ code: z.string().regex(/^\d{6}$/) })
+
+export interface ListenerStatus {
+  enabled: boolean
+  port?: number
+  addresses: string[]
+  fingerprint?: string
+}
+
+export interface ListenerDeps {
+  library: Library
+  dataDir: string
+  webDir: string
+  access: Access
+  now: () => Date
+}
+
+export class ShareListener {
+  private server: https.Server | undefined
+  private info: ListenerStatus = { enabled: false, addresses: [] }
+
+  constructor(private readonly deps: ListenerDeps, private readonly options: { host?: string; addresses?: () => string[] } = {}) {}
+
+  status(): ListenerStatus {
+    return this.info
+  }
+
+  async start(port: number): Promise<ListenerStatus> {
+    if (this.server) return this.info
+    const lan = this.options.addresses?.() ?? lanAddresses()
+    const addresses = lan.length > 0 ? lan : ['127.0.0.1']
+    const tls = await loadTls(this.deps.dataDir, addresses)
+    const server = https.createServer({ key: tls.key, cert: tls.cert }, (req, res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Strict-Transport-Security', 'max-age=300')
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+      handle(this.deps, this.info, req, res).catch((error: unknown) => {
+        const status = error instanceof ShareError ? error.status : error instanceof z.ZodError || error instanceof SyntaxError ? 400 : 500
+        if (!res.headersSent) sendJson(res, status, { error: status >= 500 ? 'something went wrong on the host' : status === 400 && !(error instanceof ShareError) ? 'that request is not valid' : (error as Error).message })
+        else res.destroy()
+      })
+    })
+    server.requestTimeout = 120_000
+    server.headersTimeout = 20_000
+    server.keepAliveTimeout = 10_000
+    server.maxConnections = 128
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, this.options.host ?? '0.0.0.0', resolve)
+    })
+    this.server = server
+    this.info = { enabled: true, port: (server.address() as AddressInfo).port, addresses: tls.addresses, fingerprint: tls.fingerprint }
+    return this.info
+  }
+
+  async stop(): Promise<void> {
+    const server = this.server
+    this.server = undefined
+    this.info = { enabled: false, addresses: [] }
+    if (server) {
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
+
+/** The origin links and previews use: the request's own host when it is one of ours, else the first address. */
+function originFor(info: ListenerStatus, host: string | undefined): string {
+  const ours = info.addresses.map((a) => `${a}:${info.port}`)
+  const pick = host && (ours.includes(host) || host === `localhost:${info.port}`) ? host : ours[0]
+  return `https://${pick}`
+}
+
+async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? '/', 'https://share.invalid')
+  const parts = url.pathname.split('/').filter(Boolean)
+  const method = req.method ?? 'GET'
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' })
+  if (method === 'POST' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
+  if (method !== 'POST') {
+    if (parts.length === 0) return frontPage(deps, info, req, res)
+    if (parts.length === 1 && parts[0] === 'robots.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('User-agent: *\nDisallow: /\n')
+      return
+    }
+    if (parts.length === 1 && parts[0] === 'oembed') return oembed(deps, info, req, res, url)
+    if (parts.length === 2 && (parts[0] === 'v' || parts[0] === 'e')) return sharePage(deps, info, req, res, parts[1]!, parts[0] === 'e' ? 'embed' : 'network', url)
+    if (parts.length === 2 && parts[0] === 's') return staticFile(deps, req, res, parts[1]!)
+    if (parts.length === 3 && parts[0] === 's-api' && parts[1] === 'brand' && parts[2] === 'logo') return logo(deps, req, res)
+    if (parts.length === 3 && parts[0] === 's-api' && parts[2] === 'brand.css') return brandCss(deps, res, parts[1]!)
+    if (parts.length === 4 && parts[0] === 's-api' && parts[2] === 'media') return media(deps, req, res, parts[1]!, parts[3]!)
+    return sendJson(res, 404, { error: 'not found' })
+  }
+  if (parts[0] !== 's-api' || parts.length !== 3) return sendJson(res, 404, { error: 'not found' })
+  if (parts[1] === 'verify' && parts[2] === 'start') return verifyStart(deps, req, res)
+  if (parts[1] === 'verify' && parts[2] === 'finish') return verifyFinish(deps, req, res)
+  if (parts[2] === 'unlock') return unlock(deps, req, res, parts[1]!)
+  if (parts[2] === 'identify') return identify(deps, req, res, parts[1]!)
+  if (parts[2] === 'events') return events(deps, req, res, parts[1]!)
+  return sendJson(res, 404, { error: 'not found' })
+}
+
+interface Found { recordingId: string; share: Share; rec: Recording; settings: Settings }
+
+async function load(deps: ListenerDeps, shareId: string): Promise<Found | undefined> {
+  const found = await findShare(deps.library, shareId)
+  if (!found) return undefined
+  const rec = await deps.library.get(found.recordingId).catch(() => undefined)
+  if (!rec) return undefined
+  return { ...found, rec, settings: await readSettings(deps.dataDir) }
+}
+
+function pageHeaders(res: ServerResponse, mode: Mode): void {
+  res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors ${mode === 'embed' ? '*' : "'self'"}`)
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), display-capture=(), geolocation=()')
+  res.setHeader('Cache-Control', 'no-store')
+}
+
+function sendHtml(res: ServerResponse, status: number, html: string): void {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' }).end(html)
+}
+
+async function engageShipped(webDir: string): Promise<boolean> {
+  return fsAccess(path.join(webDir, 'engage-widgets.js')).then(() => true, () => false)
+}
+
+async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: IncomingMessage, res: ServerResponse, shareId: string, mode: Mode, url: URL): Promise<void> {
+  pageHeaders(res, mode)
+  const tpl = await loadTemplate(deps.webDir)
+  const found = SHARE_ID.test(shareId) ? await load(deps, shareId) : undefined
+  const origin = originFor(info, req.headers.host)
+  const head = (title: string, description: string, extra: Partial<Head> = {}): Head => ({ title, description, ...extra })
+  if (!found) {
+    return sendHtml(res, 404, fill(tpl, head('Not found', 'This link does not open a recording.'), gateBody('expired', { shareId: '', mode }), '/s/'))
+  }
+  const { share, rec, settings } = found
+  const now = deps.now()
+  let cookies = parseCookies(req.headers.cookie)
+  // ?anon_email= names the viewer for the email gate, so a link sent to one person skips it (R3-13).
+  const anon = EmailBody.safeParse({ email: url.searchParams.get('anon_email') ?? '' })
+  if (anon.success && share.requireEmail !== 'off' && !deps.access.identity(cookies)) {
+    const token = deps.access.setIdentity(anon.data.email, false)
+    res.setHeader('Set-Cookie', cookie('frs_id', token, 30))
+    cookies = { ...cookies, frs_id: token }
+  }
+  const preview = mayPreview(share, settings, now)
+  const pageUrl = `${origin}/v/${share.shareId}`
+  const ogHead = head(preview ? rec.title : 'A FormRec recording', preview ? (rec.summary || 'A recording shared with FormRec').slice(0, 300) : 'A protected recording shared with FormRec', {
+    url: pageUrl,
+    image: preview && (await mediaFiles(deps.library, rec)).poster ? `${origin}/s-api/${share.shareId}/media/poster` : undefined,
+    oembed: `${origin}/oembed?format=json&url=${encodeURIComponent(pageUrl)}`,
+  })
+  const gate = gateFor(deps.access, share, settings, cookies, now)
+  if (gate) {
+    const body = gateBody(gate, { shareId: share.shareId, mode, title: preview ? rec.title : undefined, ask: share.requireEmail === 'ask', message: gate === 'people' ? share.message : undefined })
+    return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, ogHead, body, '/s/'))
+  }
+  const views = await viewCount(deps.library, rec.id, share.shareId)
+  const data = await viewData(deps.library, rec, share, settings.branding, { downloadsAllowed: settings.policy.downloads, views })
+  const media = `/s-api/${share.shareId}/media/`
+  const t = parseTime(url.searchParams.get('t'))
+  const speedParam = Number(url.searchParams.get('speed'))
+  const body = viewerBody(data, {
+    mode,
+    assets: '/s/',
+    media,
+    hideTitle: mode === 'embed' && url.searchParams.get('hide_title') === '1',
+    hideSpeed: url.searchParams.get('hide_speed') === '1',
+    engage: await engageShipped(deps.webDir),
+    logo: '/s-api/brand/logo',
+    boot: {
+      mode,
+      shareId: share.shareId,
+      api: `/s-api/${share.shareId}/`,
+      speed: speedParam >= 0.5 && speedParam <= 2.5 ? speedParam : data.speed,
+      startMs: t ?? 0,
+      autoplay: url.searchParams.get('autoplay') === '1',
+      muted: url.searchParams.get('muted') === '1',
+      title: data.title,
+      url: pageUrl,
+      chapters: data.chapters,
+      viewer: deps.access.identity(cookies)?.email ?? null,
+    },
+  })
+  const html = fill(tpl, ogHead, body, '/s/').replace('</head>', data.brand.accent ? `<link rel="stylesheet" href="/s-api/${share.shareId}/brand.css">\n</head>` : '</head>')
+  return sendHtml(res, 200, html)
+}
+
+async function staticFile(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, name: string): Promise<void> {
+  const file = Object.hasOwn(STATIC, name) ? STATIC[name] : undefined
+  if (!file) return sendJson(res, 404, { error: 'not found' })
+  return sendFile(req, res, path.join(deps.webDir, file), TYPES[path.extname(name)] ?? 'application/octet-stream')
+}
+
+async function logo(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const settings = await readSettings(deps.dataDir)
+  if (!settings.branding.logo) return sendJson(res, 404, { error: 'not found' })
+  return sendFile(req, res, await logoFile(deps.dataDir), 'image/png')
+}
+
+async function brandCss(deps: ListenerDeps, res: ServerResponse, shareId: string): Promise<void> {
+  const found = await load(deps, shareId)
+  const accent = found ? found.share.branding.accent || found.settings.branding.accent : ''
+  res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(/^#[0-9a-fA-F]{6}$/.test(accent) ? `html:root { --accent-color: ${accent}; }\n` : '')
+}
+
+const KINDS = new Set(['video', 'proxy', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download'])
+
+async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, kind: string): Promise<void> {
+  if (!KINDS.has(kind)) return sendJson(res, 404, { error: 'not found' })
+  const found = await load(deps, shareId)
+  if (!found) return sendJson(res, 404, { error: 'not found' })
+  const { share, rec, settings } = found
+  const now = deps.now()
+  const open = !gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), now)
+  const previewable = (kind === 'poster' || kind === 'gif') && mayPreview(share, settings, now)
+  if (!open && !previewable) return sendJson(res, 403, { error: 'this recording is protected' })
+  const files = await mediaFiles(deps.library, rec)
+  const dir = deps.library.folder(rec.id)
+  if (kind === 'download') {
+    if (!share.download || !settings.policy.downloads) return sendJson(res, 403, { error: 'downloads are turned off for this recording' })
+    const name = (await fsAccess(path.join(dir, MP4)).then(() => MP4, () => undefined)) ?? files.video
+    if (!name) return sendJson(res, 404, { error: 'not found' })
+    const slug = rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'recording'
+    res.setHeader('Content-Disposition', `attachment; filename="${slug}${path.extname(name)}"`)
+    return sendFile(req, res, path.join(dir, name), mimeOf(name))
+  }
+  const pick: Record<string, string | undefined> = {
+    video: files.video,
+    proxy: files.proxy,
+    poster: files.poster,
+    gif: files.gif,
+    'captions.vtt': 'captions.vtt',
+    'chapters.vtt': 'chapters.vtt',
+  }
+  const name = pick[kind]
+  if (!name) return sendJson(res, 404, { error: 'not found' })
+  return sendFile(req, res, path.join(dir, name), mimeOf(name))
+}
+
+async function unlock(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string): Promise<void> {
+  const { password } = UnlockBody.parse(await readJsonBody(req, 4096))
+  const found = await load(deps, shareId)
+  if (!found || found.share.privacy !== 'password') return sendJson(res, 404, { error: 'not found' })
+  if (!deps.access.allow(`pw:${shareId}:${req.socket.remoteAddress}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!(await checkPassword(found.share.password, password))) return sendJson(res, 401, { error: 'that password is not right' })
+  res.setHeader('Set-Cookie', cookie(`frs_pw_${shareId}`, deps.access.grantPassword(shareId), 7))
+  return sendJson(res, 200, { ok: true })
+}
+
+async function identify(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string): Promise<void> {
+  const body = IdentifyBody.parse(await readJsonBody(req, 4096))
+  const found = await load(deps, shareId)
+  if (!found || found.share.requireEmail === 'off') return sendJson(res, 404, { error: 'not found' })
+  if ('skip' in body) {
+    if (found.share.requireEmail !== 'ask') return sendJson(res, 403, { error: 'this recording needs an email' })
+    res.setHeader('Set-Cookie', cookie(`frs_ok_${shareId}`, deps.access.skip(shareId), 30))
+    return sendJson(res, 200, { ok: true })
+  }
+  res.setHeader('Set-Cookie', cookie('frs_id', deps.access.setIdentity(body.email, false), 30))
+  return sendJson(res, 200, { ok: true })
+}
+
+async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { shareId, email } = StartBody.parse(await readJsonBody(req, 4096))
+  if (!deps.access.allow(`code:${req.socket.remoteAddress}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  const found = await load(deps, shareId)
+  if (found?.share.privacy === 'people') deps.access.startCode(found.share, found.settings, email)
+  // The same answer whether or not the email may watch: the page never tells who is on the list.
+  return sendJson(res, 200, { ok: true, note: 'If this email may watch, the person who shared it now has a code for you.' })
+}
+
+async function verifyFinish(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { email, code } = FinishBody.parse(await readJsonBody(req, 4096))
+  if (!deps.access.allow(`finish:${req.socket.remoteAddress}`, 20)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.finishCode(email, code)) return sendJson(res, 401, { error: 'that code is not right or has expired' })
+  res.setHeader('Set-Cookie', cookie('frs_id', deps.access.setIdentity(email, true), 30))
+  return sendJson(res, 200, { ok: true })
+}
+
+async function events(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string): Promise<void> {
+  const input = EventInputSchema.parse(await readJsonBody(req, 4096))
+  const found = await load(deps, shareId)
+  if (!found) return sendJson(res, 404, { error: 'not found' })
+  const cookies = parseCookies(req.headers.cookie)
+  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now())) return sendJson(res, 403, { error: 'this recording is protected' })
+  if (!deps.access.allow(`ev:${input.visit}`, 120)) return sendJson(res, 429, { error: 'too many events' })
+  const email = deps.access.identity(cookies)?.email
+  const ok = await appendEvent(deps.library, found.recordingId, { ...input, ts: deps.now().toISOString(), shareId, ...(email ? { email } : {}) })
+  return sendJson(res, ok ? 201 : 507, { ok })
+}
+
+async function oembed(deps: ListenerDeps, info: ListenerStatus, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  const format = url.searchParams.get('format') ?? 'json'
+  if (format !== 'json') return sendJson(res, 501, { error: 'only json' })
+  let target: URL
+  try {
+    target = new URL(url.searchParams.get('url') ?? '')
+  } catch {
+    return sendJson(res, 404, { error: 'not a share link' })
+  }
+  const m = /^\/(?:v|e)\/([A-Za-z0-9_-]{22})$/.exec(target.pathname)
+  const found = m ? await load(deps, m[1]!) : undefined
+  if (!found) return sendJson(res, 404, { error: 'not a share link' })
+  const { share, rec, settings } = found
+  if (!mayPreview(share, settings, deps.now())) return sendJson(res, 401, { error: 'this recording is protected' })
+  const origin = originFor(info, target.host)
+  const maxW = Number(url.searchParams.get('maxwidth')) || 960
+  const width = Math.max(200, Math.min(1920, Math.round(maxW)))
+  const height = Math.round((width * 9) / 16)
+  const poster = (await mediaFiles(deps.library, rec)).poster
+  const src = `${origin}/e/${share.shareId}`
+  return sendJson(res, 200, {
+    version: '1.0',
+    type: 'video',
+    provider_name: 'FormRec',
+    provider_url: origin,
+    title: rec.title,
+    width,
+    height,
+    html: `<iframe src="${esc(src)}" width="${width}" height="${height}" frameborder="0" allow="fullscreen; picture-in-picture" allowfullscreen title="${esc(rec.title)}"></iframe>`,
+    ...(poster ? { thumbnail_url: `${origin}/s-api/${share.shareId}/media/poster`, thumbnail_width: 1280, thumbnail_height: 720 } : {}),
+    duration: Math.round(rec.durationMs / 1000),
+  })
+}
+
+/** The network's front page: listed shares (the local "all-company space", R3-05) and those shared with the viewer (R3-06). */
+async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  pageHeaders(res, 'network')
+  const tpl = await loadTemplate(deps.webDir)
+  const now = deps.now()
+  const who = deps.access.identity(parseCookies(req.headers.cookie))
+  const settings = await readSettings(deps.dataDir)
+  const all = await listShares(deps.library)
+  const rows: { title: string; shareId: string; group: 'listed' | 'mine' }[] = []
+  for (const { recordingId, share } of all) {
+    if (share.expiresAt !== null && Date.parse(share.expiresAt) <= now.getTime()) continue
+    const forMe = Boolean(who?.verified && share.privacy === 'people' && mayWatch(share, settings, who.email))
+    if (!forMe && !(share.listed && share.privacy === 'link')) continue
+    const rec = await deps.library.get(recordingId).catch(() => undefined)
+    if (rec) rows.push({ title: rec.title, shareId: share.shareId, group: forMe ? 'mine' : 'listed' })
+  }
+  const list = (group: 'listed' | 'mine'): string => rows.filter((r) => r.group === group).map((r) => `<li><a class="sv-row" href="/v/${r.shareId}" data-sv-listed="${r.shareId}"><span class="sv-row-text">${esc(r.title)}</span></a></li>`).join('')
+  const body = `<main class="sv sv-index" data-share-view data-mode="index">
+<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">Recordings on this network</h1><p class="sv-meta">Shared from FormRec on this computer.</p></div></header>
+<section class="sv-section"><h2 class="sv-h2">Shared with everyone here</h2><ol class="sv-list sv-box" data-sv-index="listed">${list('listed')}</ol></section>
+<section class="sv-section"><h2 class="sv-h2">Shared with you</h2>${who?.verified ? `<p class="sv-meta">As ${esc(who.email)}</p>` : '<p class="sv-meta">Open a link shared with your email and verify it once to see them all here.</p>'}<ol class="sv-list sv-box" data-sv-index="mine">${list('mine')}</ol></section>
+<section class="sv-section"><h2 class="sv-h2">Watch later</h2><ol class="sv-list sv-box" data-sv-later-list></ol></section>
+<script type="application/json" data-sv-boot>{"mode":"index"}</script>
+</main>`
+  return sendHtml(res, 200, fill(tpl, { title: 'FormRec recordings', description: 'Recordings shared on this network' }, body, '/s/'))
+}
