@@ -1,10 +1,20 @@
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
+import { afterAll } from 'vitest'
 
+/** Every folder tempDir made in this test file, removed when the file's tests are done. */
+const made: string[] = []
+afterAll(async () => {
+  await Promise.all(made.splice(0).map((dir) => rm(dir, { recursive: true, force: true }).catch(() => undefined)))
+})
+
+/** A fresh folder under the system temp folder, removed after this test file's last test. */
 export async function tempDir(prefix = 'formrec-'): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), prefix))
+  const dir = await mkdtemp(path.join(os.tmpdir(), prefix))
+  made.push(dir)
+  return dir
 }
 
 /** A small git repo with two source files, committed. */
