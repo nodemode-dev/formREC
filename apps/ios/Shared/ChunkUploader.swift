@@ -34,7 +34,7 @@ actor ChunkUploader {
         self.folder = spool.appendingPathComponent(id, isDirectory: true)
         self.state = State(localID: id, title: title, mode: mode)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try save()
+        try Self.write(state, in: folder)
     }
 
     /// An upload left in the spool by an earlier run.
@@ -57,7 +57,13 @@ actor ChunkUploader {
 
     /// Keep the next chunk (the bytes in order) and start sending if nothing is.
     func enqueue(_ data: Data) throws {
-        try data.write(to: chunkURL(state.count), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #if os(iOS)
+        // Readable after the first unlock, so the extension can spool while the phone is locked.
+        let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        #else
+        let options: Data.WritingOptions = [.atomic]
+        #endif
+        try data.write(to: chunkURL(state.count), options: options)
         state.count += 1
         try save()
         kick()
@@ -169,6 +175,10 @@ actor ChunkUploader {
 
     private func save() throws {
         state.touched = Date()
+        try Self.write(state, in: folder)
+    }
+
+    private static func write(_ state: State, in folder: URL) throws {
         try JSONEncoder().encode(state).write(to: folder.appendingPathComponent("state.json"), options: .atomic)
     }
 }

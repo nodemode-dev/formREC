@@ -43,7 +43,12 @@ enum SharedSettings {
 
     /// The group's container folder (nil only when the App Group entitlement is missing).
     static var container: URL? {
+        #if canImport(Darwin)
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
+        #else
+        // No App Groups outside Apple platforms: the folder FORMREC_IOS_CONTAINER names (the tests set it), else none.
+        ProcessInfo.processInfo.environment["FORMREC_IOS_CONTAINER"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        #endif
     }
 
     /// Where unsent chunks wait: private to the app and its extension.

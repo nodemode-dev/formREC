@@ -115,7 +115,7 @@ broadcast extension spools in its App Group container; the Android app queues in
 
 ## 6. Building the apps (not built here)
 
-The iOS app could not be built on the machine that made it. The Android app was built, linted and unit-tested (see
+The iOS app could not be built on the machine that made it (no Xcode); its platform-independent Shared code builds and is tested with Swift on Linux (`apps/ios/README.md`). The Android app was built, linted and unit-tested (see
 `apps/android/README.md`); neither app has been run on a device.
 
 * iOS: `brew install xcodegen`, then in `apps/ios` run `xcodegen generate` and open `FormRec.xcodeproj` with Xcode 16 or

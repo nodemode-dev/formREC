@@ -2,9 +2,17 @@
 // The computer's certificate is self-signed, so the client trusts exactly the certificate whose SHA-256 the person
 // confirmed at pairing and nothing else. Used by the app and by the broadcast extension.
 
-import CryptoKit
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
+#if canImport(Security)
 import Security
+#endif
+#if canImport(FoundationNetworking)
+// On Linux URLSession lives in its own module.
+import FoundationNetworking
+#endif
 
 enum FormRecError: Error, LocalizedError {
     case setup(String)
@@ -48,30 +56,64 @@ struct CompletedRecording: Decodable {
 }
 
 /// "AA:BB:..." of the SHA-256 of a certificate's DER bytes: how FormRec prints its fingerprint.
-func fingerprint(of certificate: SecCertificate) -> String {
-    let der = SecCertificateCopyData(certificate) as Data
-    return SHA256.hash(data: der).map { String(format: "%02X", $0) }.joined(separator: ":")
+func fingerprint(ofDER der: Data) -> String {
+    #if canImport(CryptoKit)
+    let digest = Array(SHA256.hash(data: der))
+    #else
+    let digest = PortableSHA256.hash(der)
+    #endif
+    return digest.map { String(format: "%02X", $0) }.joined(separator: ":")
 }
 
-final class FormRecClient: NSObject, URLSessionDelegate {
+#if canImport(Security)
+func fingerprint(of certificate: SecCertificate) -> String {
+    fingerprint(ofDER: SecCertificateCopyData(certificate) as Data)
+}
+#endif
+
+/// The pinning rule, apart from any TLS stack so it can be tested everywhere: with a pin, only a certificate whose
+/// fingerprint equals it (case aside) is accepted, whatever the host name or the system store say; with no pin
+/// (the one request that observes the certificate for the pairing screen) any certificate is accepted.
+enum PinPolicy {
+    static func accepts(seen: String, pinned: String?) -> Bool {
+        guard let pinned else { return true }
+        return seen.caseInsensitiveCompare(pinned) == .orderedSame
+    }
+}
+
+final class FormRecClient: NSObject, URLSessionDelegate, @unchecked Sendable {
     private let base: URL
     private let pinned: String?
     private let cookie: String?
     /// While pairing, the fingerprint the server presented (nothing is trusted yet: only observed).
-    private(set) var observed: String?
+    /// Written on the session's delegate queue, read by the caller: the lock makes that safe.
+    var observed: String? {
+        observedLock.lock()
+        defer { observedLock.unlock() }
+        return observedValue
+    }
+    private let observedLock = NSLock()
+    private var observedValue: String?
+    private let protocolClasses: [AnyClass]?
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
         config.httpShouldSetCookies = false
+        #if !canImport(FoundationNetworking)
+        // Not settable in swift-corelibs-foundation, where it is always false.
         config.waitsForConnectivity = false
+        #endif
+        if let protocolClasses { config.protocolClasses = protocolClasses }
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
     /// `pinned == nil` only for the one request that observes the certificate before the person has confirmed it.
-    init(base: URL, pinned: String?, cookie: String? = nil) {
+    /// `protocolClasses` is for tests: URLProtocol classes that answer in place of the network.
+    init(base: URL, pinned: String?, cookie: String? = nil, protocolClasses: [AnyClass]? = nil) {
         self.base = base
         self.pinned = pinned
         self.cookie = cookie
+        self.protocolClasses = protocolClasses
     }
 
     convenience init(_ pairing: Pairing) {
@@ -80,6 +122,9 @@ final class FormRecClient: NSObject, URLSessionDelegate {
 
     // MARK: Trust
 
+    // swift-corelibs-foundation (Linux) offers no server trust object to a delegate, so the certificate pin cannot be
+    // enforced there: PinPolicy and fingerprint(ofDER:) hold the rule and are tested directly (apps/ios/README.md).
+    #if canImport(Security)
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
@@ -90,19 +135,18 @@ final class FormRecClient: NSObject, URLSessionDelegate {
             return
         }
         let seen = fingerprint(of: leaf)
-        observed = seen
-        if let pinned {
-            // Pinned: only the certificate the person confirmed, whatever the host name or the system store say.
-            if seen.caseInsensitiveCompare(pinned) == .orderedSame {
-                completionHandler(.useCredential, URLCredential(trust: trust))
-            } else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
-            }
-        } else {
-            // Observing for the pairing screen: the request carries nothing secret (GET /phone/api/me).
+        observedLock.lock()
+        observedValue = seen
+        observedLock.unlock()
+        // Pinned: only the certificate the person confirmed, whatever the host name or the system store say.
+        // Unpinned: observing for the pairing screen; the request carries nothing secret (GET /phone/api/me).
+        if PinPolicy.accepts(seen: seen, pinned: pinned) {
             completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
         }
     }
+    #endif
 
     // MARK: Requests
 
@@ -119,13 +163,21 @@ final class FormRecClient: NSObject, URLSessionDelegate {
             request.httpBody = try JSONEncoder().encode(AnyEncodable(json))
         } else if body != nil {
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            #if canImport(FoundationNetworking)
+            // swift-corelibs-foundation shows a URLProtocol only the request's own body, not an upload's `from:` data.
+            request.httpBody = body
+            #endif
         }
         return request
     }
 
     private func send(_ request: URLRequest, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
         do {
+            #if canImport(FoundationNetworking)
+            let (data, response) = try await session.data(for: request)
+            #else
             let (data, response) = body != nil ? try await session.upload(for: request, from: body!) : try await session.data(for: request)
+            #endif
             guard let http = response as? HTTPURLResponse else { throw FormRecError.network("The computer sent something that is not HTTP.") }
             return (data, http)
         } catch let error as FormRecError {

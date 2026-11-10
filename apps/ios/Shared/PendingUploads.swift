@@ -8,7 +8,13 @@ enum PendingUploads {
     @discardableResult
     static func resume() async -> Int {
         guard let pairing = SharedSettings.loadPairing(), let spool = try? SharedSettings.spoolRoot() else { return 0 }
-        let uploaders = ChunkUploader.pending(spool: spool, client: FormRecClient(pairing))
+        return await resume(spool: spool, client: FormRecClient(pairing))
+    }
+
+    /// The same for a given spool folder and client (what `resume()` does once the App Group and the pairing are known).
+    @discardableResult
+    static func resume(spool: URL, client: FormRecClient) async -> Int {
+        let uploaders = ChunkUploader.pending(spool: spool, client: client)
         for uploader in uploaders { await uploader.resume() }
         return uploaders.count
     }

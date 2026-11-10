@@ -1,5 +1,10 @@
 import XCTest
+// The Xcode project compiles Shared/ into the FormRec app; Package.swift compiles the same files as FormRecShared.
+#if canImport(FormRecShared)
+@testable import FormRecShared
+#else
 @testable import FormRec
+#endif
 
 final class PairingLinkTests: XCTestCase {
     func testQRLinkGivesAddressPortAndCode() {
