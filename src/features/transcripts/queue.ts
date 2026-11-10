@@ -6,7 +6,7 @@ import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
-import { downloadModel, whisperEngine, type Engine, type ModelName } from './engine.js'
+import { downloadModel, keptWordsOf, whisperEngine, type Engine, type ModelName } from './engine.js'
 import type { Word } from './schema.js'
 import { finish, fromCaptions, readSettings, readTranscript, writeTranscript } from './store.js'
 
@@ -100,7 +100,7 @@ export class Queue {
       const t = finish({
         language: language === 'auto' ? detected ?? 'en' : language,
         engine: `${this.engine.name} ${model}`,
-        words,
+        words: await keptWordsOf(this.library, rec, words),
         edited: false,
         durationMs: rec.durationMs,
       })
