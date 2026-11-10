@@ -440,8 +440,8 @@ function settingsPage(): HTMLElement {
     ),
     h('h4', { class: 'sh-subhead' }, 'Policy and branding'),
     h('div', { class: 'settings-group' },
-      row('Sharing policy', 'Who may make open links, passcodes, link expiry, downloads, link previews, allowed domains and view counts.', h('button', { type: 'button', class: 'btn', 'data-settings-tab': 'policies', 'data-share-goto': 'policies' }, 'Open Policies')),
-      row('Branding', 'The logo, name, accent and "Made with FormRec" on share pages.', h('button', { type: 'button', class: 'btn', 'data-settings-tab': 'branding', 'data-share-goto': 'branding' }, 'Open Branding')),
+      row('Sharing policy', 'Who may make open links, passcodes, link expiry, downloads, link previews, allowed domains and view counts.', h('button', { type: 'button', class: 'btn', 'data-share-goto': 'policies' }, 'Open Policies')),
+      row('Branding', 'The logo, name, accent and "Made with FormRec" on share pages.', h('button', { type: 'button', class: 'btn', 'data-share-goto': 'branding' }, 'Open Branding')),
     ),
     h('div', { class: 'sh-row' },
       h('button', { type: 'button', class: 'btn primary', 'data-share-settings-save': '' }, 'Save sharing settings'),
@@ -472,6 +472,9 @@ function settingsPage(): HTMLElement {
   const load = (): void => { void shareApi.settings().then((r) => fill(r.settings, r.listener), () => { note.textContent = 'Sharing settings are not available.' }) }
   page.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
+    // The policy and branding are the workspace's sections: go to them through the dialog's own tab.
+    const goto = t.closest<HTMLElement>('[data-share-goto]')?.dataset['shareGoto']
+    if (goto) page.closest('[data-settings]')?.querySelector<HTMLElement>(`[data-settings-tab="${goto}"]`)?.click()
     if (t.closest('[data-share-settings-save]')) {
       note.textContent = 'Saving...'
       void shareApi.setSettings(collect()).then((r) => { fill(r.settings, r.listener); note.textContent = 'Saved.' }, (err: Error) => { note.textContent = err.message })

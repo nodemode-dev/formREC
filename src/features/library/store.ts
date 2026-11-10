@@ -6,6 +6,7 @@
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
+import { logActivity } from '../workspace/activity.js'
 import type { Events } from '../types.js'
 import { newId, type Library } from '../../store/library.js'
 import { RecordingSchema, type Recording } from '../../model/recording.js'
@@ -28,9 +29,16 @@ const NOT_DUPLICATED = /^(engage|share)[a-z0-9-]*\.json$|\.part$|\.tmp$/
 
 export interface TrashEntry { recording: Recording; trashedAt: string }
 
-export class LibraryStore {
-  private chain: Promise<unknown> = Promise.resolve()
+/** Who did a change and why, for its line in the activity log (the retention sweep logs as 'system'). */
+export interface ActivityNote { actor: string; action?: string; detail?: string }
 
+/**
+ * One chain of changes per data folder, shared by every LibraryStore in this process (the feature's, its MCP tools',
+ * and the workspace retention sweep's through the functions at the end of this file), so none loses another's write.
+ */
+const chains = new Map<string, Promise<unknown>>()
+
+export class LibraryStore {
   constructor(readonly library: Library, readonly dataDir: string, readonly events?: Events, readonly now: () => Date = () => new Date()) {}
 
   get trashRoot(): string {
@@ -39,9 +47,15 @@ export class LibraryStore {
 
   /** One change at a time: each runs after the previous one finished, whatever it returned. */
   private serial<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.chain.then(work, work)
-    this.chain = next.catch(() => undefined)
+    const key = path.resolve(this.dataDir)
+    const next = (chains.get(key) ?? Promise.resolve()).then(work, work)
+    chains.set(key, next.catch(() => undefined))
     return next
+  }
+
+  /** Each change to recordings goes in the workspace's one activity log (it never fails the change). */
+  private async log(action: string, ids: readonly string[], detail?: string, by?: ActivityNote): Promise<void> {
+    for (const id of ids) await logActivity(this.dataDir, { actor: by?.actor ?? 'owner', action: by?.action ?? action, target: id, detail: by?.detail ?? detail }, this.now())
   }
 
   async org(): Promise<Org> {
@@ -256,12 +270,14 @@ export class LibraryStore {
     })
   }
 
-  async archive(ids: string[], archived: boolean): Promise<string[]> {
+  async archive(ids: string[], archived: boolean, by?: ActivityNote): Promise<string[]> {
     for (const id of ids) await this.mustExist(id)
-    return this.changeOrg((org) => {
+    const done = await this.changeOrg((org) => {
       for (const id of ids) LibraryStore.place(org, id).archivedAt = archived ? this.now().toISOString() : undefined
       return ids
     })
+    await this.log(archived ? 'archived' : 'unarchived', done, undefined, by)
+    return done
   }
 
   // Trash --------------------------------------------------------------------------------------------------------
@@ -272,10 +288,10 @@ export class LibraryStore {
   }
 
   /** Move recordings to <data>/trash/<id>; their folder, files and every feature's sidecar go with them. */
-  async trash(ids: string[]): Promise<string[]> {
+  async trash(ids: string[], by?: ActivityNote): Promise<string[]> {
     for (const id of ids) await this.mustExist(id)
     await mkdir(this.trashRoot, { recursive: true, mode: 0o700 })
-    return this.changeOrg(async (org) => {
+    const done = await this.changeOrg(async (org) => {
       for (const id of ids) {
         await rm(this.trashFolder(id), { recursive: true, force: true })
         await rename(this.library.folder(id), this.trashFolder(id))
@@ -283,6 +299,8 @@ export class LibraryStore {
       }
       return ids
     })
+    await this.log('trashed', done, undefined, by)
+    return done
   }
 
   /** Move recordings back from the Trash to where they were (their folder and spaces were kept). */
@@ -299,7 +317,7 @@ export class LibraryStore {
         p.trashedAt = undefined
       }
       return ids
-    })
+    }).then(async (done) => { await this.log('restored', done); return done })
   }
 
   async trashList(): Promise<TrashEntry[]> {
@@ -333,7 +351,7 @@ export class LibraryStore {
       }
       await this.dropFromPlaylists(gone)
       return gone
-    })
+    }).then(async (gone) => { await this.log('deleted', gone, 'emptied from the Trash'); return gone })
   }
 
   /** Empty what has been in the Trash longer than the setting allows. */
@@ -364,6 +382,7 @@ export class LibraryStore {
       const p = org.placements[id]
       if (p) org.placements[copyId] = { ...p, spaces: [...p.spaces], tags: [...p.tags], archivedAt: undefined, trashedAt: undefined }
     })
+    await this.log('duplicated', [copyId], `copy of ${id}`)
     return saved
   }
 
@@ -373,7 +392,9 @@ export class LibraryStore {
     if (!rec) throw new LibraryError(404, `no recording ${id}`)
     const clean = title.trim().slice(0, 200)
     if (!clean) throw new LibraryError(400, 'a title cannot be empty')
-    return this.library.save({ ...rec, title: clean })
+    const saved = await this.library.save({ ...rec, title: clean })
+    await this.log('renamed', [id], clean)
+    return saved
   }
 
   // Playlists ----------------------------------------------------------------------------------------------------
@@ -467,6 +488,39 @@ export class LibraryStore {
     if (!org.placements[id] || org.placements[id]!.trashedAt) return
     await this.changeOrg((o) => { delete o.placements[id] })
   }
+}
+
+// The small read and write API other features use (the workspace's retention sweep and its Trash routes), so the
+// library's organisation.json stays the one record of folders, archive marks and the Trash. ---------------------
+
+/** The folder a recording is placed in (the library's folder id), or undefined when it is at the top. */
+export async function folderOf(library: Library, dataDir: string, id: string): Promise<string | undefined> {
+  return (await new LibraryStore(library, dataDir).org()).placements[id]?.folderId
+}
+
+/** When a recording was archived in the library (its Archive tab), or undefined. */
+export async function archivedAt(library: Library, dataDir: string, id: string): Promise<string | undefined> {
+  return (await new LibraryStore(library, dataDir).org()).placements[id]?.archivedAt
+}
+
+/** Archive (or unarchive) recordings: they move to the library's Archive tab. */
+export function archive(library: Library, dataDir: string, ids: string[], archived = true, now: () => Date = () => new Date(), by?: ActivityNote): Promise<string[]> {
+  return new LibraryStore(library, dataDir, library.events, now).archive(ids, archived, by)
+}
+
+/** Move recordings to the library's one Trash (restorable from its Trash tab). */
+export function trash(library: Library, dataDir: string, ids: string[], now: () => Date = () => new Date(), by?: ActivityNote): Promise<string[]> {
+  return new LibraryStore(library, dataDir, library.events, now).trash(ids, by)
+}
+
+/** Bring recordings back from the Trash, to where they were. */
+export function restore(library: Library, dataDir: string, ids: string[]): Promise<string[]> {
+  return new LibraryStore(library, dataDir, library.events).restore(ids)
+}
+
+/** What is in the Trash, newest first. */
+export function trashList(library: Library, dataDir: string): Promise<TrashEntry[]> {
+  return new LibraryStore(library, dataDir).trashList()
 }
 
 /** An existing directory, given as an absolute path; "~/" means the home folder. */

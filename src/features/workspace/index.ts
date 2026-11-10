@@ -43,6 +43,7 @@ import { activityCsv, logActivity, readActivity } from './activity.js'
 import { insights, privacyCheck, usage } from './insights.js'
 import { DAY_MS, listTrash, planSweep, restoreRecording, setArchived, sweep } from './retention.js'
 import { registerTools } from './mcp.js'
+import { LibraryError } from '../library/store.js'
 
 export { policy, branding, PolicySchema, BrandingSchema, mayCreateLink, clampExpiry, passcodeAllowed, gatedEmailAllowed } from './policy.js'
 export { logActivity } from './activity.js'
@@ -63,7 +64,7 @@ async function readRaw(req: IncomingMessage, limit: number): Promise<Buffer> {
 }
 
 function statusOf(error: unknown): number {
-  if (error instanceof ProfileError || error instanceof PeopleError) return error.status
+  if (error instanceof ProfileError || error instanceof PeopleError || error instanceof LibraryError) return error.status
   if (error instanceof z.ZodError || error instanceof SyntaxError || error instanceof BadId) return 400
   if (/^no (trashed )?recording/.test((error as Error).message)) return 404
   if (/already has/.test((error as Error).message)) return 409
@@ -192,18 +193,16 @@ function routes(ctx: FeatureContext): FeatureRoutes {
         if (id === 'sweep' && method === 'POST') return done(res, { done: await sweep(ctx.library, data, ctx.now()) })
       }
       if (kind === 'trash') {
-        if (!id && method === 'GET') return done(res, { items: await listTrash(data) })
+        // The library's one Trash; the library store logs the restore.
+        if (!id && method === 'GET') return done(res, { items: await listTrash(ctx.library, data) })
         if (id && sub === 'restore' && method === 'POST') {
           const rec = await restoreRecording(ctx.library, data, id)
-          await log('restored', id)
           return done(res, { id: rec.id })
         }
       }
       if (kind === 'archive' && id && method === 'POST') {
         const archived = z.object({ archived: z.boolean() }).strict().parse(await body()).archived
-        const state = await setArchived(ctx.library, id, archived, ctx.now())
-        await log(archived ? 'archived' : 'unarchived', id)
-        return done(res, state)
+        return done(res, await setArchived(ctx.library, id, archived, ctx.now()))
       }
       if (kind === 'privacy' && !id && method === 'GET') return done(res, await privacyCheck(data))
       sendJson(res, 404, { error: 'not found' })

@@ -16,6 +16,7 @@ import { activityCsv, csvField, logActivity, readActivity } from '../src/feature
 import { addPeople, deletePerson, knownEmail, parseContacts, updatePerson } from '../src/features/workspace/people.js'
 import { DAY_MS, listTrash, planSweep, recordingState, restoreRecording, sweep } from '../src/features/workspace/retention.js'
 import { scheduleSweeps } from '../src/features/workspace/index.js'
+import { LibraryStore } from '../src/features/library/store.js'
 import { insights, usage } from '../src/features/workspace/insights.js'
 import { tempDir } from './helpers.js'
 
@@ -163,30 +164,39 @@ describe('retention sweep', () => {
     await lib.save(rec('old', '2026-01-01T00:00:00.000Z'))
     await lib.save(rec('new', '2026-03-25T00:00:00.000Z'))
     await lib.save(rec('kept', '2026-01-01T00:00:00.000Z'))
-    await writeFile(path.join(lib.folder('kept'), 'library.json'), JSON.stringify({ folderId: 'keepers' }))
+    // The folder comes from the library's own organisation (its store), not a sidecar.
+    const store = new LibraryStore(lib, dir)
+    const keepers = await store.createFolder('Keepers')
+    await store.place(['kept'], { folderId: keepers.id, mode: 'move' })
     const now = new Date('2026-04-01T00:00:00.000Z')
     expect(await planSweep(lib, dir, now)).toEqual([])
-    await setPolicy(dir, { retention: { library: { action: 'archive', days: 30 }, folders: { keepers: { action: 'keep', days: 1 } } } })
+    await setPolicy(dir, { retention: { library: { action: 'archive', days: 30 }, folders: { [keepers.id]: { action: 'keep', days: 1 } } } })
     const plan = await planSweep(lib, dir, now)
     expect(plan.map((p) => [p.id, p.action])).toEqual([['old', 'archive']])
     await sweep(lib, dir, now)
     expect((await recordingState(lib, 'old')).archivedAt).toBe(now.toISOString())
+    // The library's Archive tab reads the same mark.
+    expect((await store.org()).placements['old']?.archivedAt).toBe(now.toISOString())
     expect(await planSweep(lib, dir, now)).toEqual([])
     await setPolicy(dir, { retention: { library: { action: 'trash', days: 60 } } })
-    const removed: string[] = []
-    lib.events.on('removed', (id) => removed.push(id))
     expect(await planSweep(lib, dir, now)).toHaveLength(1)
     const later = new Date(now.getTime() + 10 * DAY_MS)
     expect((await sweep(lib, dir, later)).map((p) => p.id)).toEqual(['old'])
-    expect(removed).toEqual(['old'])
     expect(await lib.exists('old')).toBe(false)
     expect(await lib.exists('kept')).toBe(true)
-    expect((await listTrash(dir)).map((i) => i.id)).toEqual(['old'])
+    // One Trash index: the library's Trash tab lists it, and so does the workspace's view of it.
+    expect((await store.trashList()).map((t) => t.recording.id)).toEqual(['old'])
+    expect((await listTrash(lib, dir)).map((i) => i.id)).toEqual(['old'])
     const log = await readActivity(dir)
-    expect(log.entries.map((e) => e.action)).toEqual(['retention-trashed', 'retention-archived'])
-    await restoreRecording(lib, dir, 'old')
+    expect(log.entries.map((e) => [e.action, e.actor])).toEqual([['retention-trashed', 'system'], ['retention-archived', 'system']])
+    // Restoring from the library's Trash clears the workspace's view too (nothing left behind in another index).
+    await store.restore(['old'])
     expect(await lib.exists('old')).toBe(true)
-    expect(await listTrash(dir)).toEqual([])
+    expect(await listTrash(lib, dir)).toEqual([])
+    await sweep(lib, dir, later)
+    await restoreRecording(lib, dir, 'old')
+    expect((await store.trashList())).toEqual([])
+    expect((await readActivity(dir, { action: 'restored' })).total).toBe(2)
   })
 
   it('schedules a first sweep and a daily one on the timers it is given', () => {
