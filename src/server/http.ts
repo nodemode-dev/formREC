@@ -126,7 +126,7 @@ async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: st
   if (name === VENDOR_WASM && req.method === 'GET') return sendFile(req, res, path.join(webDir, 'vendor', 'rnnoise', 'rnnoise.wasm'), TYPES['.wasm']!)
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
   // 'wasm-unsafe-eval' lets the page compile the vendored RNNoise WebAssembly module; it does not allow eval of text.
-  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
 }

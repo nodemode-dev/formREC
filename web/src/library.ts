@@ -225,6 +225,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     ...fixed,
     section('Folders', 'folder', folderList),
     section('Spaces', 'space', spaceList),
+    h('a', { class: 'lib-rail-item', href: '#/library/team', 'data-library-link': 'team' }, libIcon('space', 15), h('span', { class: 'lib-rail-label' }, 'Team')),
     section('Playlists', 'playlist', playlistList),
     section('Tags', '', tagList),
     h('div', { class: 'lib-rail-section' }, h('div', { class: 'lib-rail-head' }, h('span', {}, 'For you')),
