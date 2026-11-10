@@ -23,7 +23,7 @@ Fixed:
 - Settings tabs: feature sections' icons came at different sizes and colours; every tab icon is now one size in the accent.
 - Home's Recent cards: fixed size, poster, date on one line, tag and chapters on another (the meta line overflowed).
 
-Measured layout shift: 0 on every view and state except the walkthrough player (and the self-tour demo): 0.0016 at 1440, 0.0014 at 1280, the same before these changes. Its sources are nodes inside the video element's own shadow DOM (Chromium's native controls and caption box resizing when the caption track loads), not page layout; it is `web/src/player.ts` territory.
+Measured layout shift: 0 on every view and state except the walkthrough player (and the self-tour demo): 0.0016 at 1440, 0.0014 at 1280, the same in the first review run before the review fixes (the base commit was not measured). Its sources are nodes inside the video element's own shadow DOM (Chromium's native controls and caption box resizing when the caption track loads), not page layout; it is `web/src/player.ts` territory.
 
 Seen, not fixed (not this fix's files): the editor's side panel cuts its last button at the panel's bottom edge; the annotate and Ask views use a 16 px wider page gutter than the other views; the player's actions row is long (ten buttons), so Delete wraps to a second row at both sizes; Download MP4 (edit) and Export (documents) side by side are item 24.
 

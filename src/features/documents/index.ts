@@ -7,8 +7,7 @@
  * Routes (behind the run's token, like every /api route):
  *   GET    /api/documents/info                 { ffmpeg, extension, mime, schemes }
  *   GET    /api/documents/package/:id          the recording as a .frec download
- *   POST   /api/documents/import?name=<file>   body = a .frec or a video; a NEW recording { recording, kind }. Videos go
- *                                              through the library's importer (the one importer, WMV and AVI included)
+ *   POST   /api/documents/import?name=<file>   body = a .frec or a video (videos through the library importer) { recording, kind }
  *   POST   /api/documents/open                 { path } a .frec or video on this computer (File > Open, the file association)
  *   GET    /api/documents/recent               the recent list, newest first
  *   POST   /api/documents/recent               { id } mark a recording opened
