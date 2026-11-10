@@ -93,7 +93,10 @@ async function captured(): Promise<{ entries: unknown[]; device: Record<string, 
     setTimeout(() => { throw new TypeError('total is undefined') }, 0)
     Promise.reject(new Error('payment refused'))
     const img = document.createElement('img'); img.src = 'https://down.example/logo.png'; document.body.append(img)
-    await new Promise((r) => setTimeout(r, 400))
+    // The picture fails when its host does not resolve, which can take longer than a moment on a loaded machine or
+    // behind a proxy: wait for its error (up to 5 s) rather than a fixed 400 ms.
+    await new Promise((r) => { img.addEventListener('error', r, { once: true }); setTimeout(r, 5000) })
+    await new Promise((r) => setTimeout(r, 200))
   })()`)
   const entries = (await page.evaluate('window.__got')) as unknown[]
   const device = (await page.evaluate(`(${ext.deviceInfo.toString()})()`)) as Record<string, unknown>
