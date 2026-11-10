@@ -12,6 +12,9 @@ const SITES: [string, RegExp][] = [
   ['README.md', /alt="version v(\d+\.\d+\.\d+)"/],
   ['README.md', /badge\/version-v(\d+\.\d+\.\d+)-/],
   ['CHANGELOG.md', /^## v(\d+\.\d+\.\d+)/m],
+  // The desktop app: FormCompiler reads tauri.conf.json's version; Cargo.toml's is the binary's.
+  ['src-tauri/tauri.conf.json', /^ {2}"version": "([^"]+)"/m],
+  ['src-tauri/Cargo.toml', /^\[package\][^[]*?^version = "([^"]+)"/m],
 ]
 
 describe('version sites', () => {

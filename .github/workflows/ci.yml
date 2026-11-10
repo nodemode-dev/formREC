@@ -29,3 +29,40 @@ jobs:
       - run: npm run check
       - run: npm run build
       - run: npm run coverage
+
+  # The desktop shell compiles (as formcut's checks.yml does): FormCompiler builds the real app from
+  # setup/build_release; this only proves src-tauri still compiles, is formatted and passes its unit test.
+  desktop:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Tauri's Linux packages
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      # tauri::generate_context! and the build step read the sidecar (externalBin) and the resources (app/) when the
+      # crate compiles; setup/stage_desktop makes the real ones. Stand-ins are enough here and never leave the runner.
+      - name: stub the Node sidecar and the app's files
+        run: |
+          triple=$(rustc -vV | awk '/^host:/ {print $2}')
+          mkdir -p src-tauri/binaries src-tauri/app
+          printf '#!/bin/sh\necho "stub for cargo check"\n' > "src-tauri/binaries/formrec-node-$triple"
+          chmod +x "src-tauri/binaries/formrec-node-$triple"
+          printf 'stub\n' > src-tauri/app/README
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml --all-targets
+      # Advisory until it has been seen to pass on a runner (formcut's rule): each Rust release can add lints.
+      - name: clippy
+        continue-on-error: true
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: the desktop scripts parse
+        run: |
+          for f in setup/build_release setup/stage_desktop; do bash -n "$f"; done
