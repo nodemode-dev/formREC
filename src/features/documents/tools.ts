@@ -101,11 +101,12 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
         format: z.enum(['mp4', 'webm', 'm4a', 'wav']).optional(),
         layout: z.enum(['bubble', 'screen', 'camera', 'side']).optional(),
         captions: z.enum(['none', 'sidecar', 'burn']).optional(),
+        noiseFilter: z.boolean().optional().describe('clean the microphone sound with the noise filter; the file is named ...-clean'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     (input) => reply(async () => {
-      const options = ExportSchema.parse({ format: input.format, layout: input.layout, captions: input.captions })
+      const options = ExportSchema.parse({ format: input.format, layout: input.layout, captions: input.captions, noiseFilter: input.noiseFilter })
       const started = await startExport(deps.library, input.id, options)
       const done = await started.done
       if (done.state !== 'done' || !done.file) throw new Error(done.error ?? 'the export failed')

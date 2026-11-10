@@ -64,14 +64,14 @@ export type ExportCaptions = 'none' | 'sidecar' | 'burn'
  * the edit list (cuts, clips, Live Rewind trims), the annotate track, effects' camera bubble, the frame and music.
  * Documents passes what its dialog asks for: the format, the studio layout and the captions (burn is edit's burnt
  * captions; sidecar writes edit's captions for the edited timeline as `srtName` beside the file). Resolves with the
- * file edit wrote (edit-v<version>-720p[-<layout>].<ext>) and the captions file, if any.
+ * file edit wrote (edit-v<version>-720p[-<layout>][-clean].<ext>) and the captions file, if any.
  */
 export async function renderExport(
-  library: Library, id: string, options: { format: ExportFormat; layout: ExportLayout; captions: ExportCaptions },
+  library: Library, id: string, options: { format: ExportFormat; layout: ExportLayout; captions: ExportCaptions; noiseFilter?: boolean },
   srtName: string, onProgress: (p: number) => void, signal?: AbortSignal,
 ): Promise<{ file: string; captionsFile?: string }> {
   const svc = serviceFor(library)
-  const { done } = await svc.startExport(id, { format: options.format, height: 720, captions: options.captions === 'burn', layout: options.layout }, (j) => onProgress(Math.min(0.99, j.percent / 100)), signal)
+  const { done } = await svc.startExport(id, { format: options.format, height: 720, captions: options.captions === 'burn', layout: options.layout, ...(options.noiseFilter ? { noiseFilter: true } : {}) }, (j) => onProgress(Math.min(0.99, j.percent / 100)), signal)
   const job = await done
   if (job.state !== 'done' || !job.file) throw new Error(job.error ?? 'the export failed')
   if (options.captions !== 'sidecar') return { file: job.file }

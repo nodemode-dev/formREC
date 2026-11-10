@@ -193,6 +193,7 @@ export async function exportDialog(id: string, preset?: { format: string }): Pro
   const layout = select('layout', [['bubble', 'Screen with the camera in a corner'], ['screen', 'Screen only'], ['camera', 'Camera only'], ['side', 'Screen and camera side by side']])
   const captions = select('captions', [['none', 'No captions'], ['sidecar', 'Captions as an .srt file'], ['burn', 'Captions burnt into the picture']])
   if (preset) format.value = preset.format
+  const noise = h('input', { type: 'checkbox', 'data-documents-field': 'noiseFilter' }) as HTMLInputElement
   const bar = h('progress', { class: 'documents-progress', max: '1', value: '0', 'data-documents-progress': '' }) as HTMLProgressElement
   const status = h('p', { class: 'documents-status', 'data-documents-status': '' }, info.ffmpeg ? 'Ready.' : 'Video export needs FFmpeg on this computer (FORMREC_FFMPEG or the PATH). The package below always works.')
   const links = h('div', { class: 'documents-links', 'data-documents-links': '' })
@@ -204,6 +205,7 @@ export async function exportDialog(id: string, preset?: { format: string }): Pro
     row('Format', format),
     studio ? row('Layout', layout) : h('span', { hidden: true }),
     row('Captions', captions),
+    row('Apply noise filter', noise),
     bar, status, links,
   ], [pkg, h('span', { class: 'documents-grow' }), start])
   start.addEventListener('click', async () => {
@@ -211,7 +213,7 @@ export async function exportDialog(id: string, preset?: { format: string }): Pro
     status.textContent = 'Exporting...'
     bar.value = 0
     try {
-      let job = await post<Job>(`/api/documents/export/${encodeURIComponent(id)}`, { format: format.value, layout: layout.value, captions: captions.value })
+      let job = await post<Job>(`/api/documents/export/${encodeURIComponent(id)}`, { format: format.value, layout: layout.value, captions: captions.value, noiseFilter: noise.checked })
       while (job.state === 'running' && box.open) {
         await new Promise((r) => setTimeout(r, 400))
         job = await call<Job>(`/api/documents/jobs/${job.job}`)

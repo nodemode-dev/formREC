@@ -160,6 +160,8 @@ export const ExportSchema = z.object({
   format: z.enum(['mp4', 'webm', 'm4a', 'wav']).default('mp4'),
   layout: z.enum(['bubble', 'screen', 'camera', 'side']).default('bubble'),
   captions: z.enum(['none', 'sidecar', 'burn']).default('none'),
+  /** The noise filter applied to the sound (the file is named ...-clean); the recording's own setting is the player's. */
+  noiseFilter: z.boolean().default(false),
 })
 
 export interface Job {
@@ -186,7 +188,7 @@ export function stopJobs(): void {
 }
 
 /** Start an export; resolves with the job at once, `done` settles when FFmpeg finishes. */
-export async function startExport(library: Library, id: string, options: { format: ExportFormat; layout: ExportLayout; captions: ExportCaptions }): Promise<{ job: Job; done: Promise<Job> }> {
+export async function startExport(library: Library, id: string, options: { format: ExportFormat; layout: ExportLayout; captions: ExportCaptions; noiseFilter?: boolean }): Promise<{ job: Job; done: Promise<Job> }> {
   const rec = await library.get(id)
   if (!rec) throw new PackageError(`no recording ${id}`)
   if (!(await hasFfmpeg())) throw new PackageError('Export needs FFmpeg. Install it (for example `brew install ffmpeg`, `apt install ffmpeg` or ffmpeg.org) or set FORMREC_FFMPEG to its path.')
@@ -217,5 +219,5 @@ export async function startExport(library: Library, id: string, options: { forma
 
 /** The exports a recording has (newest name order is not meaningful; the client lists them). */
 export async function exportsOf(library: Library, id: string): Promise<string[]> {
-  return (await readdir(library.folder(id)).catch(() => [] as string[])).filter((n) => /^(documents-export-[a-z0-9]{8}\.(mp4|webm|m4a|wav|srt)|edit-v\d+(-\d+p)?(-(screen|camera|side))?\.(mp4|webm|m4a|wav))$/.test(n))
+  return (await readdir(library.folder(id)).catch(() => [] as string[])).filter((n) => /^(documents-export-[a-z0-9]{8}\.(mp4|webm|m4a|wav|srt)|edit-v\d+(-\d+p)?(-(screen|camera|side))?(-clean)?\.(mp4|webm|m4a|wav))$/.test(n))
 }
