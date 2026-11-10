@@ -332,7 +332,18 @@ export interface Filter {
   textFiles: { name: string; text: string }[]
 }
 
-const fontOpt = (f: string | undefined): string => (f ? `:fontfile='${f.replace(/[\\':]/g, (c) => `\\${c}`)}'` : '')
+/**
+ * drawtext's alpha (it covers the plate too) as the player's `alpha` for a text item: up over fadeMs after the start,
+ * down over fadeMs before the end, whichever is lower. Nothing when the item has no fade.
+ */
+function textAlpha(t: { startMs: number; endMs: number; fadeMs?: number }): string {
+  const fade = t.fadeMs ?? 0
+  if (fade <= 0) return ''
+  const f = num(fade / 1000)
+  return `:alpha='min(clip((t-${sec(t.startMs)})/${f}\\,0\\,1)\\,clip((${sec(t.endMs)}-t)/${f}\\,0\\,1))'`
+}
+
+const fontOpt =(f: string | undefined): string => (f ? `:fontfile='${f.replace(/[\\':]/g, (c) => `\\${c}`)}'` : '')
 
 /** The FFmpeg filter graph for the track. Text files are referenced by bare name: run FFmpeg with outDir as its cwd. */
 export function filterScript(track: Track, options: FilterOptions): Filter {
@@ -366,7 +377,7 @@ export function filterScript(track: Track, options: FilterOptions): Filter {
     const size = Math.max(8, Math.round((t.size ?? 0.045) * H))
     const plate = t.plate === false ? '' : `:box=1:boxcolor=0x000000@0.62:boxborderw=${Math.round(size * 0.35)}`
     const out = next()
-    steps.push(`[${cur}]drawtext=textfile=${name}:expansion=none${fontOpt(opts.fontFile)}:fontsize=${size}:fontcolor=0x${t.color.slice(1)}:x=${px(t.x, W)}:y=${px(t.y, H)}${plate}:enable='${between(t)}'[${out}]`)
+    steps.push(`[${cur}]drawtext=textfile=${name}:expansion=none${fontOpt(opts.fontFile)}:fontsize=${size}:fontcolor=0x${t.color.slice(1)}:x=${px(t.x, W)}:y=${px(t.y, H)}${plate}${textAlpha(t)}:enable='${between(t)}'[${out}]`)
     cur = out
   }
   const zoom = zoomExpressions(track.items)

@@ -7,7 +7,7 @@
 
 export type Color = string
 export type Point = [number, number, number]
-interface Base { id: string; startMs: number; endMs: number; fadeMs?: number }
+interface Base { id: string; startMs: number; endMs: number; fadeMs?: number; kind?: string }
 export interface Stroke extends Base { kind: 'stroke'; tool: 'pen' | 'highlighter'; color: Color; width: number; points: Point[] }
 export interface Box extends Base { kind: 'box'; x: number; y: number; w: number; h: number; color: Color; width?: number; fill?: boolean }
 export interface Arrow extends Base { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number; color: Color; width?: number }
@@ -33,12 +33,16 @@ export function visible(item: Base, ms: number): boolean {
   return ms >= item.startMs && ms < item.endMs
 }
 
-/** Opacity at ms: 1 while shown, falling to 0 over the item's fadeMs before its end; 0 when not shown. */
+/**
+ * Opacity at ms: 1 while shown, falling to 0 over the item's fadeMs before its end; 0 when not shown. A text callout
+ * also rises from 0 over its fadeMs after its start (the export's drawtext follows the same two lines).
+ */
 export function alpha(item: Base, ms: number): number {
   if (!visible(item, ms)) return 0
   const fade = item.fadeMs ?? 0
   if (fade <= 0) return 1
-  return clamp((item.endMs - ms) / fade, 0, 1)
+  const out = clamp((item.endMs - ms) / fade, 0, 1)
+  return item.kind === 'text' ? Math.min(out, clamp((ms - item.startMs) / fade, 0, 1)) : out
 }
 
 /** The items drawn at ms, zooms excluded (a zoom moves the view, it is not drawn). */
