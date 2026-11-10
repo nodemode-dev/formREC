@@ -14,6 +14,8 @@ export interface Outgoing {
   headers?: Record<string, string>
   json?: unknown
   body?: string
+  /** A multipart form (a file upload); sent as is, with the boundary header fetch makes. */
+  form?: FormData
   timeoutMs?: number
   /** A self-hosted service the person runs (form.md): plain http is allowed to this computer and the local network too. */
   lan?: boolean
@@ -35,7 +37,7 @@ export class OutgoingError extends Error {
 export async function send(call: Outgoing): Promise<Reply> {
   if (call.lan ? !lanUrl(call.url) : !outgoingUrl(call.url)) throw new OutgoingError(call.lan ? 'refused: the address must be https, or http on this computer or the local network' : 'refused: the link must be https (http only to this computer)')
   const headers: Record<string, string> = { 'User-Agent': 'FormRec', ...call.headers }
-  let body = call.body
+  let body: string | FormData | undefined = call.form ?? call.body
   if (call.json !== undefined) {
     body = JSON.stringify(call.json)
     headers['Content-Type'] ??= 'application/json'

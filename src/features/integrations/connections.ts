@@ -69,7 +69,7 @@ export const ServiceSchemas = {
   linear: z.object({ token: Secret, teamId: z.string().min(1).max(80), teamKey: z.string().max(20).optional(), apiBase: Url.optional() }),
   github: z.object({ token: Secret.optional(), repo: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/), apiBase: Url.optional(), labels: z.array(Short).max(10).optional() }),
   gitlab: z.object({ project: z.string().regex(/^[A-Za-z0-9_.\/-]{1,200}$/), site: Url.default('https://gitlab.com') }),
-  formmd: z.object({ address: FormmdAddress, token: Secret, workspaceId: FormmdId, parentPageId: FormmdId.optional(), transcript: z.boolean().default(false) }),
+  formmd: z.object({ address: FormmdAddress, token: Secret, workspaceId: FormmdId, parentPageId: FormmdId.optional(), transcript: z.boolean().default(false), video: z.enum(['card', 'video']).default('card') }),
   confluence: z.object({ site: Url, email: z.string().max(320), token: Secret, spaceKey: z.string().regex(/^[A-Za-z0-9~_]{1,40}$/), parentId: z.string().regex(/^\d{1,20}$/).optional() }),
   calendar: z.object({ url: Url.optional(), file: z.string().max(1000).regex(/\.ics$/i, 'must be an .ics file').optional(), remindMinutes: z.number().int().min(0).max(120).default(2) })
     .refine((c) => Boolean(c.url) !== Boolean(c.file), 'give either a calendar link or an .ics file'),

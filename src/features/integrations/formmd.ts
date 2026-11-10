@@ -15,6 +15,9 @@
  * public addresses. Chapters are links into the share page at their time (?t=), tasks a task list, and, when the person
  * chose, the transcript. Publishing again replaces the body of the same page: the page id is kept in the recording's
  * own folder (formmd.json), with the address and workspace it belongs to; a page the person deleted is made again.
+ *
+ * With the connection's "Video in the page" choice (video: "video"), the page starts with the recording's MP4 instead
+ * of the card, uploaded through POST /api/files (formmd-video.ts); the card stays the default and the fallback.
  */
 import { z } from 'zod'
 import type { Library } from '../../store/library.js'
@@ -23,6 +26,7 @@ import { timeParam } from '../share/model.js'
 import { readTranscript } from '../transcripts/store.js'
 import type { Connections, ServiceConfig } from './connections.js'
 import { service } from './connections.js'
+import { fileStillThere, uploadVideo, videoSource } from './formmd-video.js'
 import { OutgoingError, send, sendOk } from './outgoing.js'
 import type { Subject } from './subject.js'
 import { clock } from './subject.js'
@@ -33,7 +37,12 @@ export const FORMMD_SIDECAR = 'formmd'
 const MAX_TRANSCRIPT_LINES = 3000
 const MAX_BODY = 1_500_000
 
-const PublishedSchema = z.object({ formmd: z.literal(1), pageId: z.string(), workspaceId: z.string(), address: z.string(), at: z.string() })
+/** `video`: the MP4 last uploaded to the page (its sha-256 and form.md's id for the file), so an unchanged one is not sent again. */
+const PublishedSchema = z.object({
+  formmd: z.literal(1), pageId: z.string(), workspaceId: z.string(), address: z.string(), at: z.string(),
+  video: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/), fileId: z.string().min(1).max(80) }).optional(),
+})
+type Published = z.infer<typeof PublishedSchema>
 
 /**
  * One line of ordinary text for a link, a task or a transcript segment. form.md's Markdown reader keeps a backslash
@@ -62,14 +71,21 @@ export function linkAt(link: string, ms: number): string {
 export interface MarkdownOptions {
   /** The transcript's segments to put at the end; none when the person did not choose it. */
   transcript?: { startMs: number; text: string }[]
+  /** form.md's id of the uploaded MP4: the first block is the video itself, with the share link as a plain link. */
+  videoFileId?: string
 }
 
 /**
  * The page body. The first block is the share link alone on a line, as `<link>`: the form form.md itself writes a
- * bookmark card in, so it reads back as the same card.
+ * bookmark card in, so it reads back as the same card. With a video it is `![title](f:<id>)`, which form.md reads as
+ * a video block (its caption is the title), and the link follows as ordinary text.
  */
 export function formmdMarkdown(s: Subject, opts: MarkdownOptions = {}): string {
-  const lines = [`<${s.link}>`, '', `Length ${clock(s.durationMs)}. Recorded ${s.createdAt.slice(0, 10)}.`, '']
+  const caption = plain(s.title) || 'video'
+  const head = opts.videoFileId
+    ? [`![${caption}](f:${opts.videoFileId})`, '', `[Open the recording](${s.link}). Length ${clock(s.durationMs)}. Recorded ${s.createdAt.slice(0, 10)}.`, '']
+    : [`<${s.link}>`, '', `Length ${clock(s.durationMs)}. Recorded ${s.createdAt.slice(0, 10)}.`, '']
+  const lines = head
   if (s.summary) lines.push('## Summary', '', ...s.summary.split(/\n{2,}/).map((p) => `${p.trim()}\n`))
   if (s.chapters.length > 0) lines.push('## Chapters', '', ...s.chapters.map((c) => `- [${clock(c.startMs)} ${plain(c.title)}](${linkAt(s.link, c.startMs)})`), '')
   const tasks = s.tasks ?? []
@@ -129,15 +145,44 @@ export interface FormmdPublished {
   updated: boolean
   /** The share link only opens on this computer, so form.md cannot preview it. */
   local: boolean
+  /** How the video went: `uploaded` (a copy is now in form.md), `unchanged` (the copy there is current), `card` (the share link as a card). */
+  video: 'uploaded' | 'unchanged' | 'card'
+  /** Why the card was written when the person chose the video. */
+  videoNote?: string
 }
 
-async function previous(library: Library, id: string, cfg: Formmd): Promise<string | undefined> {
+async function previous(library: Library, id: string, cfg: Formmd): Promise<Published | undefined> {
   const saved = await readSidecar(library, id, FORMMD_SIDECAR, PublishedSchema).catch(() => undefined)
-  return saved && saved.address === cfg.address && saved.workspaceId === cfg.workspaceId ? saved.pageId : undefined
+  return saved && saved.address === cfg.address && saved.workspaceId === cfg.workspaceId ? saved : undefined
 }
 
-async function remember(library: Library, id: string, cfg: Formmd, pageId: string, now: Date): Promise<void> {
-  await writeSidecar(library, id, FORMMD_SIDECAR, PublishedSchema, { formmd: 1, pageId, workspaceId: cfg.workspaceId, address: cfg.address, at: now.toISOString() })
+async function remember(library: Library, id: string, cfg: Formmd, pageId: string, now: Date, video?: Published['video']): Promise<void> {
+  await writeSidecar(library, id, FORMMD_SIDECAR, PublishedSchema, { formmd: 1, pageId, workspaceId: cfg.workspaceId, address: cfg.address, at: now.toISOString(), ...(video ? { video } : {}) })
+}
+
+/**
+ * The video for the page when the person chose it: the copy form.md already has when the MP4 is unchanged, else a new
+ * upload (the old file is no longer referenced and form.md sweeps it). A refusal or a recording with no picture is a
+ * reason, and the page then gets the card.
+ */
+async function pageVideo(library: Library, cfg: Formmd, s: Subject, pageId: string, kept: Published['video']): Promise<{ video: NonNullable<Published['video']>; state: 'uploaded' | 'unchanged' } | { reason: string }> {
+  const { headers, base } = authed(cfg)
+  let src
+  try {
+    const rec = await library.get(s.id)
+    if (!rec) throw new OutgoingError('the recording is not in the library')
+    src = await videoSource(library, rec)
+  } catch (error) {
+    if (error instanceof OutgoingError) return { reason: `the video was not put in the page: ${error.message}` }
+    throw error
+  }
+  if (kept && kept.sha256 === src.sha256 && await fileStillThere(base, headers, kept.fileId)) return { video: kept, state: 'unchanged' }
+  const sent = await uploadVideo(base, headers, { workspaceId: cfg.workspaceId, pageId }, `${slug(s.title)}.mp4`, src)
+  return 'reason' in sent ? sent : { video: { sha256: src.sha256, fileId: sent.fileId }, state: 'uploaded' }
+}
+
+function slug(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'recording'
 }
 
 /** The segments to publish when the person chose the transcript: the shown language, in order. */
@@ -154,10 +199,10 @@ export async function publishToFormmd(library: Library, c: Connections, s: Subje
   const cfg = service(c, 'formmd')
   if (!cfg) throw new OutgoingError('form.md is not connected: add its address, a personal API token and the workspace in Settings, Integrations')
   const now = opts.now ?? new Date()
-  const markdown = formmdMarkdown(s, { transcript: (opts.transcript ?? cfg.transcript) ? await transcriptLines(library, s.id) : undefined })
   const title = s.title.slice(0, 300)
 
-  let pageId = await previous(library, s.id, cfg)
+  const saved = await previous(library, s.id, cfg)
+  let pageId = saved?.pageId
   let updated = false
   if (pageId) {
     const { headers, lan, base } = authed(cfg)
@@ -173,8 +218,17 @@ export async function publishToFormmd(library: Library, c: Connections, s: Subje
     if (typeof pageId !== 'string' || !pageId) throw new OutgoingError('form.md did not return the new page')
     await remember(library, s.id, cfg, pageId, now)
   }
+  // The file belongs to the page it was uploaded to: a new page (the old one was deleted) uploads again.
+  const placed = cfg.video === 'video' ? await pageVideo(library, cfg, s, pageId, updated ? saved?.video : undefined) : undefined
+  const video = placed && 'video' in placed ? placed.video : undefined
+  const markdown = formmdMarkdown(s, { transcript: (opts.transcript ?? cfg.transcript) ? await transcriptLines(library, s.id) : undefined, videoFileId: video?.fileId })
   await call(cfg, 'PUT', `/api/pages/${pageId}/markdown`, { markdown, mode: 'replace' })
-  return { service: 'formmd', id: pageId, url: `${cfg.address}/p/${pageId}`, updated, local: s.local }
+  await remember(library, s.id, cfg, pageId, now, video)
+  return {
+    service: 'formmd', id: pageId, url: `${cfg.address}/p/${pageId}`, updated, local: s.local,
+    video: placed && 'video' in placed ? placed.state : 'card',
+    ...(placed && 'reason' in placed ? { videoNote: placed.reason } : {}),
+  }
 }
 
 /** A page id from what a person pastes: the id itself, or a form.md page link (<address>/p/<id>). */
