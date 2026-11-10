@@ -115,15 +115,15 @@ broadcast extension spools in its App Group container; the Android app queues in
 
 ## 6. Building the apps (not built here)
 
-Neither app can be built on the machine that made them; they follow the vendors' documentation and have not been run
-on a device.
+The iOS app could not be built on the machine that made it. The Android app was built, linted and unit-tested (see
+`apps/android/README.md`); neither app has been run on a device.
 
 * iOS: `brew install xcodegen`, then in `apps/ios` run `xcodegen generate` and open `FormRec.xcodeproj` with Xcode 16 or
   later. Set `DEVELOPMENT_TEAM` and the bundle identifier prefix in `project.yml` (`options.bundleIdPrefix`, and the App
   Group `group.<prefix>.formrec` in both entitlements files). A Broadcast Upload Extension cannot run in the Simulator
   with real capture; use a device.
-* Android: Android Studio Ladybug or later, JDK 17. In `apps/android` run `gradle wrapper` once (the wrapper jar is not
-  kept in the repository), then `./gradlew :app:assembleDebug`. Minimum Android 10 (API 29, for audio playback capture
+* Android: Android Studio Ladybug or later, JDK 17. In `apps/android` run `./gradlew :app:assembleDebug` (the
+  Gradle wrapper is kept in the repository). Minimum Android 10 (API 29, for audio playback capture
   and `MediaProjection` foreground service rules), target 35.
 
 ## 7. Documentation the apps follow
