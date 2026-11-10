@@ -13,6 +13,7 @@ import { button, icon } from '../view-kit.js'
 import { integrations } from './integrations-api.js'
 import { ws } from '../workspace-api.js'
 import { commands, playerActions, recordingActions, settingsSections, studioPlugins, viewRoutes, type PlayerContext } from './registry.js'
+import { relayShareSection } from './relay.js'
 
 type Privacy = 'link' | 'password' | 'people'
 interface Share {
@@ -163,6 +164,9 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
   const exportOut = h('p', { class: 'sh-note sh-mono', 'data-share-export-out': '' })
   const zipLink = h('a', { class: 'sh-btn', 'data-share-zip': '', href: shareApi.zip(rec.id), download: `${rec.id}-share-page.zip`, hidden: true }, icon('download', 14), 'Download zip')
   const mp4Link = h('a', { class: 'sh-btn', 'data-share-mp4-link': '', href: shareApi.file(rec.id, 'mp4', true), hidden: true }, icon('download', 14), 'Download MP4')
+  // Published to the relay, the public link comes first (the server puts it first in the links) and says so.
+  const relay = relayShareSection(rec.id, rec.title)
+  const linkHeading = h('h3', { class: 'sh-h3', 'data-share-link-heading': '' }, 'Link')
   const dialog = h('dialog', { class: 'sh-modal', 'data-share-modal': '', 'aria-labelledby': `sh-title-${rec.id}` },
     h('form', { method: 'dialog', class: 'sh-frame' },
       h('header', { class: 'sh-head' },
@@ -171,8 +175,9 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
         h('button', { type: 'submit', class: 'sh-x', 'aria-label': 'Close', 'data-share-close': '' }, '×'),
       ),
       h('div', { class: 'sh-body' },
+        relay.el,
         h('section', { class: 'sh-section', 'data-share-section': 'link' },
-          h('h3', { class: 'sh-h3' }, 'Link'),
+          linkHeading,
           h('div', { class: 'sh-row sh-slot', 'data-share-public-slot': '' }),
           h('div', { class: 'sh-row' }, linkBox, h('button', { type: 'button', class: 'sh-btn is-primary', 'data-share-copy': 'link' }, icon('link', 14), 'Copy link')),
           h('label', { class: 'sh-check' }, h('input', { type: 'checkbox', 'data-share-at-time': '' }), h('span', { 'data-share-at-label': '' }, 'Start at the current time')),
@@ -268,6 +273,8 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     emailBox.value = link ? emailHtml(link, rec.title, gif) : ''
     paintSocial(link)
     q('[data-share-at-label]').textContent = `Start at ${clockOf(ctx.now())}`
+    const heading = relay.el.dataset['published'] === 'true' ? 'Share link (public, on your relay)' : 'Link'
+    if (linkHeading.textContent !== heading) linkHeading.textContent = heading
   }
   // While the qualities are being made the dialog asks again every 1.5 s, in place, until they are ready.
   let polling: ReturnType<typeof setTimeout> | undefined
@@ -282,6 +289,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     }
   }
   dialog.addEventListener('close', () => clearTimeout(polling))
+  relay.onChange = () => { void shareApi.get(rec.id).then(paint, (err: Error) => say(err.message)) }
   const paint = (v: ShareView): void => {
     view = v
     watchQualities(v)
@@ -343,10 +351,10 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
       void Promise.all([
         shareApi.save(rec.id, values()),
         ws(`recordings/${rec.id}/settings`, { method: 'PATCH', body: { brandedPlayer: f('brandedPlayer').checked, gifThumbnail: f('gifThumbnail').checked } }),
-      ]).then(([v]) => { paint(v); say('Saved.') }, (err: Error) => say(err.message))
+      ]).then(([v]) => { paint(v); say('Saved.'); void relay.refresh() }, (err: Error) => say(err.message))
     } else if (act('[data-share-stop]')) {
       if (!confirm('Stop sharing? The link stops working for everyone; a new share gets a new link.')) return
-      void shareApi.stop(rec.id).then(() => shareApi.get(rec.id)).then((v) => { paint(v); say('Sharing stopped.') }, (err: Error) => say(err.message))
+      void shareApi.stop(rec.id).then(() => shareApi.get(rec.id)).then((v) => { paint(v); say('Sharing stopped.'); void relay.refresh() }, (err: Error) => say(err.message))
     } else if (act('[data-share-copy]')) {
       const what = act('[data-share-copy]')!.dataset['shareCopy']
       const text = what === 'link' ? currentLink() : what === 'embed' ? embedBox.value : emailBox.value
@@ -375,7 +383,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     if (t.closest('[data-share-at-time], [data-share-embed-size], [data-share-embed-opt]')) paintLinks()
   })
   dialog.addEventListener('formrec:share-open', () => {
-    void shareApi.get(rec.id).then(paint, (err: Error) => say(err.message))
+    void relay.refresh().then(() => shareApi.get(rec.id)).then(paint, (err: Error) => say(err.message))
     void refreshCodes()
   })
   return dialog

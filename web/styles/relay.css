@@ -1,0 +1,34 @@
+/* The relay feature's styles. Tokens only (app.css :root). Scoped under .rl-settings (Settings, Relay) and
+   [data-relay-share] (the "On the internet" section of the Share dialog). Every box that fills later has a fixed height. */
+.rl-settings {
+  --rl-field-w: 280px;
+  --rl-list-h: 216px;
+  --rl-item-h: 52px;
+  --rl-line-h: 20px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.rl-settings .rl-input, [data-relay-share] .rl-input { height: var(--ctl); min-width: 0; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font: var(--fs-13) var(--font); }
+.rl-settings .settings-row .rl-input { flex: none; width: var(--rl-field-w); }
+.rl-settings .rl-input:focus-visible, [data-relay-share] .rl-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rl-settings .rl-input:disabled { color: var(--text-muted); }
+.rl-mono { font-family: var(--mono); }
+.rl-settings .rl-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.rl-settings .rl-note, .rl-settings .rl-error { min-height: var(--rl-line-h); margin: 0; font-size: var(--fs-12); line-height: var(--rl-line-h); overflow-wrap: anywhere; }
+.rl-settings .rl-error[data-tone="bad"] { color: var(--bad); }
+.rl-settings .rl-subhead { margin: var(--space-3) 0 0; font-size: var(--fs-14); font-weight: 600; }
+.rl-settings .rl-list { display: flex; flex-direction: column; height: var(--rl-list-h); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.rl-settings .rl-item { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--rl-item-h); padding: var(--space-2) var(--space-4); }
+.rl-settings .rl-item + .rl-item { border-top: 1px solid var(--border-color); }
+.rl-settings .rl-item-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: var(--fs-13); }
+.rl-settings .rl-item-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-muted); }
+.rl-settings .rl-empty { padding: var(--space-3) var(--space-4); font-size: var(--fs-12); color: var(--text-muted); }
+
+[data-relay-share] {
+  --rl-share-note-h: 36px;
+  --rl-codes-h: 28px;
+}
+[data-relay-share] .sh-row .rl-input { flex: 1 1 auto; }
+[data-relay-share] .rl-share-note { min-height: var(--rl-share-note-h); margin: 0; }
+[data-relay-share] .rl-codes { display: flex; flex-direction: column; gap: var(--space-1); min-height: var(--rl-codes-h); margin: 0; padding: 0; list-style: none; }
+[data-relay-share] .rl-code { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--fs-13); }
+[data-relay-share] [data-relay-share-copy][data-copied="true"] { border-color: var(--ok); }
