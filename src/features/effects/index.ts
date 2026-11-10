@@ -5,6 +5,10 @@
  *   PUT    /api/effects/:id          EffectsPatch JSON -> the stored effects (merged over what is there)
  *   DELETE /api/effects/:id          forget the layout (the player falls back to the default bubble)
  *   PUT    /api/effects/:id/avatar   body = PNG, at most 512 KB -> saved as effects-avatar.png beside the recording
+ *   GET    /api/effects/:id/noise-filter   { recordingId, enabled, setting, default }: the player's Noise filter (noise.ts)
+ *   PUT    /api/effects/:id/noise-filter   { enabled: boolean | null } (null follows the workspace default)
+ *   GET    /api/effects/-/noise      { stored, settings: { playerNoiseFilterDefault } } the workspace default (noise.ts)
+ *   PUT    /api/effects/-/noise      { playerNoiseFilterDefault: boolean }
  *   GET    /api/effects/-/prefs      { stored, prefs: { bubble, mirror } } the viewer's current bubble choices
  *   PUT    /api/effects/-/prefs      { bubble?, mirror? } -> saved by the studio's effects panel; read by the desktop
  *                                    app's bubble window and the browser extension's gate
@@ -21,6 +25,7 @@ import { BadId, atomicWrite } from '../../store/library.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar, removeSidecar } from '../store.js'
 import { readJsonBody } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
+import { changeNoiseSettings, NoiseFilterBodySchema, noiseFilterFor, NoiseSettingsPatchSchema, readNoiseSettings } from './noise.js'
 import { applyPatch, BubbleSchema, DEFAULT_BUBBLE, defaultEffects, EffectsPatchSchema, EffectsSchema, type Bubble, type Effects, type EffectsPatch } from './schema.js'
 
 export const FEATURE_ID = 'effects'
@@ -118,6 +123,24 @@ function routes(ctx: FeatureContext) {
           sendJson(res, 200, { stored: true, prefs: await changePrefs(ctx.dataDir, patch.data, ctx.now()) })
           return true
         }
+      }
+      if (id === PREFS_ID && parts[3] === 'noise' && parts.length === 4) {
+        if (method === 'GET') { sendJson(res, 200, await readNoiseSettings(ctx.dataDir)); return true }
+        if (method === 'PUT') {
+          const patch = NoiseSettingsPatchSchema.safeParse(await readJsonBody(req, 4 * 1024))
+          if (!patch.success) throw new EffectsError(z.prettifyError(patch.error), 400)
+          sendJson(res, 200, { stored: true, settings: await changeNoiseSettings(ctx.dataDir, patch.data, ctx.now()) })
+          return true
+        }
+      }
+      if (parts.length === 4 && parts[3] === 'noise-filter') {
+        await mustExist(ctx.library, id)
+        if (method === 'PUT') {
+          const body = NoiseFilterBodySchema.safeParse(await readJsonBody(req, 4 * 1024))
+          if (!body.success) throw new EffectsError(z.prettifyError(body.error), 400)
+          await changeEffects(ctx.library, id, { noiseFilter: body.data.enabled }, ctx.now())
+        }
+        if (method === 'GET' || method === 'PUT') { sendJson(res, 200, await noiseFilterFor(ctx.library, ctx.dataDir, id)); return true }
       }
       if (parts.length === 3 && method === 'GET') { sendJson(res, 200, await readEffects(ctx.library, id)); return true }
       if (parts.length === 3 && method === 'PUT') {

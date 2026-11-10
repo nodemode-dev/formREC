@@ -13,16 +13,19 @@
 import { token } from '../api.js'
 import { h } from '../dom.js'
 import { peak, toBar } from '../meter.js'
-import { field, icon, panel, toggle } from '../view-kit.js'
-import { commands, playerLayers, studioPlugins, viewRoutes, type PlayerContext, type StudioContext } from './registry.js'
+import { button, field, icon, panel, toggle } from '../view-kit.js'
+import { commands, playerActions, playerLayers, settingsSections, studioPlugins, viewRoutes, type PlayerContext, type StudioContext } from './registry.js'
 import {
-  bubbleVars, CORNERS, dropPosition, FILTERS, initials, loadPrefs, savePrefs, SHAPES, SpanClock, spanAt,
-  type Avatar, type Bubble, type Capture, type Effects, type Prefs, type Span,
+  bubbleVars, CORNERS, dropPosition, FILTERS, initials, loadPrefs, NOISE_MODES, savePrefs, SHAPES, SpanClock, spanAt,
+  type Avatar, type Bubble, type Capture, type Effects, type NoiseMode, type Prefs, type Span,
 } from '../effects-layout.js'
 import { avatarStream, Pipeline, PRESETS, type CameraEffects } from '../effects-pipeline.js'
 import { loudness, processMic, type ProcessedMic } from '../effects-audio.js'
+import { createPlayerFilter } from '../effects-noise-player.js'
 
 let prefs: Prefs = loadPrefs()
+/** True when the microphone could not be processed and the take is recorded as the browser gave it. */
+let micFailed = false
 
 /** What runs now: at most one pipeline, one avatar, one processed microphone, one take's span clock. */
 const live: {
@@ -83,8 +86,10 @@ function update(change: Partial<Prefs>): void {
   savePrefs(prefs)
   if ('bubble' in change || 'mirror' in change) shareBubble()
   if (live.pipeline) live.pipeline.effects = cameraEffects(prefs)
+  if ('noiseStrength' in change) live.mic?.setStrength(prefs.noiseStrength)
   for (const s of live.stages) applyBubble(s, prefs.bubble)
   for (const v of live.views) v.refresh()
+  for (const sync of noiseViews) sync()
 }
 
 function setMode(mode: 'none' | Span['mode']): void {
@@ -150,6 +155,43 @@ function switchRow(label: string, attr: string, on: boolean, onChange: (v: boole
   input.checked = on
   input.addEventListener('change', () => onChange(input.checked))
   return { el: h('label', { class: 'fx-switch-row' }, h('span', { class: 'fx-switch-text' }, h('span', {}, label), hint ? h('span', { class: 'rv-hint' }, hint) : null), toggle(input)), input }
+}
+
+const NOISE_LABEL: Record<NoiseMode, string> = { off: 'Off', gate: 'Light gate', ml: 'ML suppression' }
+const NOISE_NOTE: Record<NoiseMode, string> = {
+  off: 'The voice is recorded as the microphone gives it.',
+  gate: 'Turns the room down between words; steady hiss and hum go.',
+  ml: 'A neural network (RNNoise) clears noise from under the voice.',
+}
+
+/** Where the noise controls live (the studio panel, Settings): all of them follow `prefs`. */
+const noiseViews = new Set<() => void>()
+
+/**
+ * Off, Light gate or ML suppression and, for ML, how much cleaned voice is mixed in. The strength slider and the note
+ * keep their size in every mode (the slider is dimmed when it does not apply), so choosing a mode moves nothing.
+ */
+function noiseControls(): { el: HTMLElement; seg: HTMLElement; strength: HTMLInputElement; note: HTMLElement; sync(): void } {
+  const seg = h('div', { class: 'rv-seg fx-seg fx-noise-seg', role: 'group', 'aria-label': 'Noise suppression', 'data-effects-noise-mode': '' },
+    ...NOISE_MODES.map((m) => h('button', { type: 'button', class: 'rv-seg-item', 'data-value': m, 'aria-pressed': String(prefs.noiseMode === m) }, NOISE_LABEL[m])))
+  seg.addEventListener('click', (e) => {
+    const v = (e.target as HTMLElement).closest<HTMLElement>('[data-value]')?.dataset['value'] as NoiseMode | undefined
+    if (v) update({ noiseMode: v, strongNoiseFilter: v !== 'off' })
+  })
+  const strength = h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(prefs.noiseStrength * 100)), 'data-effects-noise-strength': '', 'aria-label': 'Noise suppression strength' }) as HTMLInputElement
+  strength.addEventListener('input', () => update({ noiseStrength: Number(strength.value) / 100 }))
+  const note = h('p', { class: 'rv-hint fx-noise-note', 'data-effects-noise-note': '' }, NOISE_NOTE[prefs.noiseMode])
+  const sync = (): void => {
+    for (const b of seg.querySelectorAll<HTMLElement>('[data-value]')) b.setAttribute('aria-pressed', String(b.dataset['value'] === prefs.noiseMode))
+    strength.classList.toggle('is-off', prefs.noiseMode !== 'ml')
+    strength.disabled = prefs.noiseMode !== 'ml'
+    const value = String(Math.round(prefs.noiseStrength * 100))
+    if (strength.value !== value) strength.value = value
+    if (note.textContent !== NOISE_NOTE[prefs.noiseMode]) note.textContent = NOISE_NOTE[prefs.noiseMode]
+  }
+  noiseViews.add(sync)
+  sync()
+  return { el: h('div', { class: 'fx-noise', 'data-effects-noise': '' }, field('Noise suppression', seg), field('Strength', strength), note), seg, strength, note, sync }
 }
 
 /** A picture file as a data URL, scaled down to fit width x height (cover for avatars, contain for backgrounds). */
@@ -276,7 +318,7 @@ function effectsPanel(ctx: StudioContext): HTMLElement {
   const ns = switchRow('Noise suppression', 'data-effects-ns', prefs.noiseSuppression, (v) => update({ noiseSuppression: v }), 'The browser\'s own filter, applied while recording')
   const ec = switchRow('Echo cancellation', 'data-effects-ec', prefs.echoCancellation, (v) => update({ echoCancellation: v }), 'Keep on when a call plays through speakers')
   const agc = switchRow('Automatic gain', 'data-effects-agc', prefs.autoGainControl, (v) => update({ autoGainControl: v }))
-  const strong = switchRow('Stronger noise filter', 'data-effects-strong', prefs.strongNoiseFilter, (v) => update({ strongNoiseFilter: v }), 'Cuts rumble and turns the room down between words')
+  const noise = noiseControls()
 
   const refresh = (): void => {
     for (const b of sourceSeg.querySelectorAll<HTMLElement>('[data-value]')) b.setAttribute('aria-pressed', String(b.dataset['value'] === prefs.source))
@@ -296,6 +338,7 @@ function effectsPanel(ctx: StudioContext): HTMLElement {
     applyBubble(previewBox, prefs.bubble)
     setSpan(previewBox, live.mode)
     tryBtn.disabled = Boolean(live.pipeline || live.avatar)
+    noise.sync()
   }
 
   const view = {
@@ -339,6 +382,7 @@ function effectsPanel(ctx: StudioContext): HTMLElement {
   ctx.signal.addEventListener('abort', () => {
     clearInterval(tick)
     meterStop()
+    noiseViews.delete(noise.sync)
     live.views.delete(view)
     stopAll()
   }, { once: true })
@@ -366,7 +410,7 @@ function effectsPanel(ctx: StudioContext): HTMLElement {
     h('div', { class: 'fx-row', 'data-effects-spans': '' }, hideBtn, fillBtn),
     h('h4', { class: 'fx-subhead' }, 'Microphone'),
     h('div', { class: 'fx-row fx-meter-row' }, icon('mic', 14), meter, meterNote),
-    ns.el, ec.el, agc.el, strong.el,
+    ns.el, ec.el, agc.el, noise.el,
   ], { 'data-effects-panel': '' })
 }
 
@@ -423,10 +467,10 @@ async function dataUrlToPng(url: string): Promise<Blob> {
 }
 
 /** The take's layout, as the PUT /api/effects/<id> body. */
-export function layoutPatch(p: Prefs, spans: Span[], segmentation: Capture['segmentation'], avatar: Avatar | undefined): Partial<Effects> {
+export function layoutPatch(p: Prefs, spans: Span[], segmentation: Capture['segmentation'], avatar: Avatar | undefined, noiseMode: NoiseMode = p.noiseMode): Partial<Effects> {
   const capture: Capture = {
     source: p.source, mirror: p.mirror, filter: p.filter, touchUp: p.touchUp, autoLight: p.autoLight, background: p.background,
-    segmentation, noiseSuppression: p.noiseSuppression, strongNoiseFilter: p.strongNoiseFilter,
+    segmentation, noiseSuppression: p.noiseSuppression, strongNoiseFilter: noiseMode !== 'off', noiseMode, noiseStrength: p.noiseStrength,
   }
   return { bubble: p.bubble, spans, capture, ...(avatar ? { avatar } : {}) }
 }
@@ -444,7 +488,8 @@ async function saveLayout(id: string): Promise<void> {
       if (text) avatar = { kind: 'initials', text, color: prefs.avatar.color }
     }
   }
-  await call(base, 'PUT', JSON.stringify(layoutPatch(prefs, spans, live.segmentation, avatar)))
+  // What actually ran: ML suppression that fell back to the gate is stored as the gate.
+  await call(base, 'PUT', JSON.stringify(layoutPatch(prefs, spans, live.segmentation, avatar, live.mic?.applied.noiseMode ?? (micFailed ? 'off' : prefs.noiseMode))))
 }
 
 function onState(state: 'recording' | 'paused' | 'stopped' | 'saved', _ctx: StudioContext, savedId?: string): void {
@@ -467,6 +512,7 @@ studioPlugins.add({
   camera: (stream, ctx) => processCamera(stream, ctx.signal),
   mic: async (stream, ctx) => {
     live.mic?.stop()
+    micFailed = false
     try {
       const mic = await processMic(stream, prefs)
       live.mic = mic
@@ -475,6 +521,7 @@ studioPlugins.add({
       for (const v of live.views) v.setStream(shown, mic.stream)
       return mic.stream
     } catch {
+      micFailed = true
       return stream
     }
   },
@@ -558,3 +605,149 @@ viewRoutes.add({ id: 'effects', pattern: /^\/effects$/, title: 'Camera and effec
 
 commands.add({ id: 'effects.hide-bubble', label: 'Hide or show the camera bubble', run: () => setMode(live.mode === 'hidden' ? 'none' : 'hidden') })
 commands.add({ id: 'effects.fill-bubble', label: 'Fill the screen with the camera', run: () => setMode(live.mode === 'fill' ? 'none' : 'fill') })
+
+// ---------- the player's Noise filter (Loom's R2-15): this recording, played through the suppressor ----------
+
+interface NoiseFilterState { enabled: boolean; setting: boolean | null; default: boolean }
+
+/**
+ * A button in the player's header. The recording's own setting (or the workspace default) decides whether the filter is
+ * on when the player opens; the button changes it for this recording, and the sound changes at once without pausing,
+ * seeking or rebuilding anything (effects-noise-player.ts). The button is the same size in every state.
+ */
+playerActions.add({
+  id: 'effects-noise-filter',
+  order: 40,
+  render(ctx) {
+    const el = button('Noise filter', 'wave', { class: 'rv-ghost fx-noise-filter', 'data-effects-noise-filter': '', 'aria-pressed': 'false', disabled: true, title: 'Play this recording through the noise filter. Downloads keep the original sound.' })
+    el.dataset['state'] = 'loading'
+    const filter = createPlayerFilter(ctx.stage, {
+      elements: () => ctx.media().filter((m) => !m.muted),
+      signal: ctx.signal,
+      onChange: () => { el.dataset['state'] = filter.state() + (filter.fellBack() ? '-gate' : '') },
+    })
+    // Not an attribute (it changes fifteen times a second): tests and the console read the live levels from the element.
+    Object.defineProperty(el, 'noiseLevels', { value: () => filter.levels() })
+    const show = (on: boolean): void => {
+      el.setAttribute('aria-pressed', String(on))
+      filter.setEnabled(on)
+    }
+    const base = `/api/effects/${encodeURIComponent(ctx.rec.id)}/noise-filter`
+    void call(base, 'GET').then((r) => {
+      show((r as NoiseFilterState).enabled)
+      el.disabled = false
+    }).catch(() => { el.dataset['state'] = 'unavailable' })
+    el.addEventListener('click', () => {
+      const next = el.getAttribute('aria-pressed') !== 'true'
+      show(next)
+      void call(base, 'PUT', JSON.stringify({ enabled: next })).catch((error: Error) => {
+        show(!next)
+        console.warn(`formrec effects: the noise filter setting was not saved (${error.message})`)
+      })
+    })
+    return el
+  },
+})
+
+// ---------- Settings, Effects: microphone noise suppression and the playback default ----------
+
+/** Peak level of a stream as a bar, drawn into `fill` once a frame until `stop`. */
+function drawLevel(stream: MediaStream, fill: HTMLElement, ac: AudioContext): () => void {
+  const analyser = ac.createAnalyser()
+  analyser.fftSize = 1024
+  ac.createMediaStreamSource(stream).connect(analyser)
+  const buf = new Float32Array(analyser.fftSize)
+  let shown = 0
+  let frame = 0
+  const draw = (): void => {
+    analyser.getFloatTimeDomainData(buf)
+    shown = Math.max(toBar(peak(buf)), shown * 0.9)
+    fill.style.transform = `scaleX(${shown.toFixed(3)})`
+    frame = requestAnimationFrame(draw)
+  }
+  frame = requestAnimationFrame(draw)
+  return () => { cancelAnimationFrame(frame); fill.style.transform = 'scaleX(0)' }
+}
+
+function effectsSettings(): HTMLElement {
+  const noise = noiseControls()
+  const row = (label: string, detail: HTMLElement | string, control: HTMLElement): HTMLElement =>
+    h('div', { class: 'settings-row' }, h('div', { class: 'settings-label' }, h('strong', {}, label), typeof detail === 'string' ? h('span', {}, detail) : detail), control)
+
+  const defaultInput = h('input', { 'data-effects-noise-default': '', disabled: true }) as HTMLInputElement
+  defaultInput.addEventListener('change', () => {
+    defaultInput.disabled = true
+    void call('/api/effects/-/noise', 'PUT', JSON.stringify({ playerNoiseFilterDefault: defaultInput.checked }))
+      .catch(() => { defaultInput.checked = !defaultInput.checked })
+      .finally(() => { defaultInput.disabled = false })
+  })
+  void call('/api/effects/-/noise', 'GET').then((r) => {
+    defaultInput.checked = (r as { settings: { playerNoiseFilterDefault: boolean } }).settings.playerNoiseFilterDefault
+    defaultInput.disabled = false
+  }).catch(() => undefined)
+
+  // The preview: the microphone before and after, in two bars of fixed size.
+  const fillIn = h('span', { class: 'fx-meter-fill' })
+  const fillOut = h('span', { class: 'fx-meter-fill' })
+  const bar = (name: string, fill: HTMLElement, attr: string): HTMLElement =>
+    h('div', { class: 'fx-prev-row' }, h('span', { class: 'fx-prev-name' }, name), h('div', { class: 'fx-meter', role: 'meter', 'aria-label': `Microphone level ${name.toLowerCase()}`, [attr]: '' }, h('span', { class: 'fx-meter-track' }, fill)))
+  const status = h('span', { class: 'fx-prev-status', 'data-effects-noise-status': '' }, 'Speak to see what the filter takes out.')
+  const test = h('button', { type: 'button', class: 'fx-prev-btn', 'data-effects-noise-test': '', 'aria-pressed': 'false' }, 'Test microphone') as HTMLButtonElement
+  let stopTest: (() => void) | undefined
+  const finish = (): void => {
+    stopTest?.()
+    stopTest = undefined
+    test.setAttribute('aria-pressed', 'false')
+    test.textContent = 'Test microphone'
+  }
+  test.addEventListener('click', () => {
+    if (stopTest) { finish(); status.textContent = 'Speak to see what the filter takes out.'; return }
+    test.disabled = true
+    void (async () => {
+      let raw: MediaStream | undefined
+      let mic: ProcessedMic | undefined
+      let ac: AudioContext | undefined
+      try {
+        raw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: prefs.echoCancellation, noiseSuppression: prefs.noiseSuppression, autoGainControl: prefs.autoGainControl } })
+        mic = await processMic(raw, prefs)
+        const m = mic
+        ac = new AudioContext()
+        const context = ac
+        const stopIn = drawLevel(new MediaStream(raw.getAudioTracks().map((t) => t.clone())), fillIn, context)
+        const stopOut = drawLevel(m.stream, fillOut, context)
+        m.onFallback(() => { status.textContent = 'This computer could not keep up, so the light gate took over.' })
+        status.textContent = m.applied.noiseMode === 'ml' ? 'ML suppression is running.' : m.applied.noiseMode === 'gate' ? 'The light gate is running.' : 'No filter: both bars show the same sound.'
+        const auto = setTimeout(() => { if (stopTest) { finish(); status.textContent = 'Test stopped after a minute.' } }, 60_000)
+        const watch = setInterval(() => { if (!test.isConnected && stopTest) finish() }, 1000)
+        stopTest = () => {
+          clearTimeout(auto)
+          clearInterval(watch)
+          stopIn()
+          stopOut()
+          m.stop()
+          raw?.getTracks().forEach((t) => t.stop())
+          void context.close().catch(() => undefined)
+        }
+        test.setAttribute('aria-pressed', 'true')
+        test.textContent = 'Stop test'
+      } catch (error) {
+        mic?.stop()
+        raw?.getTracks().forEach((t) => t.stop())
+        void ac?.close().catch(() => undefined)
+        status.textContent = `The microphone could not be opened: ${(error as Error).message}`
+      } finally {
+        test.disabled = false
+      }
+    })()
+  })
+  const preview = h('div', { class: 'fx-prev', 'data-effects-noise-preview': '' }, bar('Before', fillIn, 'data-effects-level-in'), bar('After', fillOut, 'data-effects-level-out'), status)
+
+  return h('div', { class: 'settings-group fx-settings', 'data-effects-settings': '' },
+    row('Noise suppression', 'Applied while recording, so the file carries the cleaned voice. Off, Light gate or ML suppression.', noise.seg),
+    row('Strength', noise.note, noise.strength),
+    row('Noise filter on playback', 'The default for a recording that has not chosen: play it through the noise filter in the player and on share pages. Downloads keep the original sound.', toggle(defaultInput)),
+    row('Try it', preview, test),
+  )
+}
+
+settingsSections.add({ id: 'effects', title: 'Effects', order: 15, icon: () => icon('wave', 18), render: effectsSettings })

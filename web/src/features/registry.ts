@@ -29,6 +29,8 @@ export interface PlayerContext {
   onTime(listener: (ms: number) => void): void
   /** The main picture (the lead track), or null for audio-only recordings. */
   video: HTMLVideoElement | null
+  /** Every element that makes sound in this player (the lead video and each track), including ones not in the page. */
+  media(): HTMLMediaElement[]
   /** The picture's box (position: relative, 16:9): overlays are absolutely positioned children of it. */
   stage: HTMLElement
   /** Aborted when the view is replaced. */

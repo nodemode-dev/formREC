@@ -41,6 +41,7 @@ import { sameOrigin } from '../../guests/server.js'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { mailStatus } from '../../mail/index.js'
+import { noiseFilterFor } from '../effects/noise.js'
 import { fulfilRequest, handleEngage, requestInfo } from '../engage/handlers.js'
 import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
@@ -61,6 +62,14 @@ const STATIC: Record<string, string> = {
   'formrec-embed.js': 'formrec-embed.js',
   'engage-widgets.js': 'engage-widgets.js',
   'dom.js': 'dom.js',
+  // The playback noise filter (effects, R2-15): loaded only when a recording's Noise filter is on. The worklet imports
+  // its two siblings by relative name, so all of them sit under /s/ with the vendored RNNoise module.
+  'effects-noise-player.js': 'effects-noise-player.js',
+  'effects-noise-node.js': 'effects-noise-node.js',
+  'effects-noise.js': 'effects-noise.js',
+  'effects-noise-dsp.js': 'effects-noise-dsp.js',
+  'effects-gate.js': 'effects-gate.js',
+  'rnnoise.wasm': 'vendor/rnnoise/rnnoise.wasm',
   'app.css': 'app.css',
   'share.css': 'styles/share.css',
   'engage.css': 'styles/engage.css',
@@ -364,7 +373,8 @@ async function load(deps: ListenerDeps, shareId: string): Promise<Found | undefi
 }
 
 export function pageHeaders(res: ServerResponse, mode: Mode): void {
-  res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors ${mode === 'embed' ? '*' : "'self'"}`)
+  // 'wasm-unsafe-eval' is for the playback noise filter's RNNoise module; it does not allow eval of text.
+  res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors ${mode === 'embed' ? '*' : "'self'"}`)
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), display-capture=(), geolocation=()')
   res.setHeader('Cache-Control', 'no-store')
 }
@@ -443,6 +453,8 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
       chapters: data.chapters,
       qualities: data.qualities,
       viewer: signed?.email ?? deps.access.identity(cookies)?.email ?? null,
+      // The recording's Noise filter (effects, R2-15): the page plays it through the suppressor when true.
+      noiseFilter: (await noiseFilterFor(deps.library, deps.dataDir, rec.id)).enabled,
     },
   })
   const links = [engageOn ? '<link rel="stylesheet" href="/s/engage.css">' : '', data.brand.accent ? `<link rel="stylesheet" href="/s-api/${share.shareId}/brand.css">` : ''].filter(Boolean)

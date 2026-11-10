@@ -464,6 +464,8 @@ export async function editView(id: string): Promise<HTMLElement> {
   const fmt = sel_('data-edit-format', [['mp4', 'MP4 video'], ['webm', 'WebM video'], ['gif', 'GIF'], ['m4a', 'Audio (M4A)'], ['wav', 'Audio (WAV)']], 'mp4')
   const res = sel_('data-edit-height', [['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']], '720')
   const exCaps = h('input', { type: 'checkbox', 'data-edit-export-captions': '', checked: info.state.captions }) as HTMLInputElement
+  // Off unless chosen: a download keeps the original sound (Loom's noise filter is a player setting only).
+  const exNoise = h('input', { type: 'checkbox', 'data-edit-export-noise': '' }) as HTMLInputElement
   const progress = h('progress', { class: 'edit-progress', 'data-edit-progress': '', max: '100', value: '0' }) as HTMLProgressElement
   const exState = h('span', { class: 'edit-export-state', 'data-edit-export-state': '' }, 'Not exported yet')
   const download = h('a', { class: 'rv-btn edit-download', 'data-edit-download': '', 'aria-disabled': 'true', href: '#' }, icon('download', 13), 'Download') as HTMLAnchorElement
@@ -476,7 +478,7 @@ export async function editView(id: string): Promise<HTMLElement> {
   const runExport = async (format: string): Promise<string | undefined> => {
     exBtn.disabled = true
     try {
-      const job = await editApi.export(id, { format, height: Number(res.value), captions: exCaps.checked })
+      const job = await editApi.export(id, { format, height: Number(res.value), captions: exCaps.checked, noiseFilter: exNoise.checked })
       const done = await followJob(job, (j) => { progress.value = j.percent; exState.textContent = j.state === 'running' ? `Rendering ${j.percent}%` : j.state })
       if (done.state !== 'done' || !done.file) throw new Error(done.error ?? 'The export failed.')
       exState.textContent = `Done: ${done.file}${done.notes.length ? `. ${done.notes.join(' ')}` : ''}`
@@ -498,8 +500,8 @@ export async function editView(id: string): Promise<HTMLElement> {
   const formcut = button('Open in FormCut', 'scissors', { 'data-edit-send': 'formcut' })
   formcut.addEventListener('click', () => void busy('Opening in FormCut', async () => { const r = await api.formcut(id); say(`In FormCut: project ${r.projectId}, ${r.clips} tracks.`) }))
   const exportPanel = h('div', { class: 'edit-pane', 'data-edit-export-panel': '' },
-    row('Format', fmt), row('Resolution', res), row('Burn in captions', exCaps),
-    h('p', { class: 'rv-hint' }, 'The export uses the frame, music and noise settings from Enhance, and composes a studio take\'s screen and camera bubble into one picture.'),
+    row('Format', fmt), row('Resolution', res), row('Burn in captions', exCaps), row('Apply noise filter', exNoise),
+    h('p', { class: 'rv-hint' }, 'Apply noise filter writes a separate file (named with -clean) with the room noise taken out; without it an export keeps the original sound. The export uses the frame, music and noise settings from Enhance, and composes a studio take\'s screen and camera bubble into one picture.'),
     h('div', { class: 'edit-row' }, exBtn, download), progress, exState,
     h('h3', { class: 'edit-h' }, 'Exports'), outputsList,
     h('h3', { class: 'edit-h' }, 'Send to'),

@@ -66,6 +66,9 @@ export const CaptureSchema = z.object({
   segmentation: z.enum(['none', 'browser', 'builtin']),
   noiseSuppression: z.boolean(),
   strongNoiseFilter: z.boolean(),
+  /** 0.5.0: which cleaner ran on the microphone (strongNoiseFilter is true for 'gate' and 'ml') and how much of it was mixed in. */
+  noiseMode: z.enum(['off', 'gate', 'ml']).optional(),
+  noiseStrength: z.number().min(0).max(1).optional(),
 }).strict()
 
 export const EffectsSchema = z.object({
@@ -76,6 +79,12 @@ export const EffectsSchema = z.object({
   /** Shown as the bubble when the recording has no camera track. */
   avatar: AvatarSchema.optional(),
   capture: CaptureSchema.optional(),
+  /**
+   * The recording's "Noise filter" (Loom's player setting, R2-15): true plays it through the noise suppressor in the
+   * player and on share pages, false plays it as recorded. Absent means the workspace default (noise.ts). It never
+   * changes the files; the edit export's "Apply noise filter" does that.
+   */
+  noiseFilter: z.boolean().optional(),
   updatedAt: z.string(),
 }).strict()
 
@@ -152,6 +161,8 @@ export const EffectsPatchSchema = z.object({
   spans: z.array(SpanSchema).max(500).optional(),
   avatar: AvatarSchema.nullable().optional(),
   capture: CaptureSchema.optional(),
+  /** true or false sets the recording's Noise filter; null goes back to the workspace default. */
+  noiseFilter: z.boolean().nullable().optional(),
 }).strict()
 
 export type EffectsPatch = z.infer<typeof EffectsPatchSchema>
@@ -167,5 +178,7 @@ export function applyPatch(current: Effects, patch: EffectsPatch, now: Date): Ef
   if (avatar) next.avatar = avatar
   const capture = patch.capture ?? current.capture
   if (capture) next.capture = capture
+  const noiseFilter = patch.noiseFilter === null ? undefined : patch.noiseFilter ?? current.noiseFilter
+  if (noiseFilter !== undefined) next.noiseFilter = noiseFilter
   return EffectsSchema.parse(next)
 }

@@ -30,6 +30,11 @@ export class Timeline {
     el.addEventListener('ratechange', () => this.rest.forEach((l) => { l.el.playbackRate = el.playbackRate }))
   }
 
+  /** Every media element on the timeline, the lead first (some, such as a microphone track, are not in the page). */
+  get elements(): HTMLMediaElement[] {
+    return [this.lead.el, ...this.rest.map((l) => l.el)]
+  }
+
   /** Where the timeline is, in ms. */
   get ms(): number {
     return this.lead.el.currentTime * 1000 + this.lead.offsetMs

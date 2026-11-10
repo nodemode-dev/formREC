@@ -52,7 +52,7 @@ export const editApi = {
   gif: (id: string) => post<{ file: string }>(`${enc(id)}/gif`, {}),
   peaks: (id: string) => call<{ peaks: number[] }>(`${enc(id)}/peaks`),
   filmstrip: (id: string) => post<{ file: string; frames: number }>(`${enc(id)}/filmstrip`, {}),
-  export: (id: string, body: { format: string; height: number; captions?: boolean }) => post<Job>(`${enc(id)}/export`, body),
+  export: (id: string, body: { format: string; height: number; captions?: boolean; noiseFilter?: boolean }) => post<Job>(`${enc(id)}/export`, body),
   duplicate: (id: string) => post<{ id: string; title: string }>(`${enc(id)}/duplicate`, {}),
   send: (id: string, to: 'formencoder' | 'formwav') => post<{ file: string; text: string }>(`${enc(id)}/send`, { to }),
 }

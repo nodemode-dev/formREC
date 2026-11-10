@@ -179,6 +179,8 @@ export interface Graph {
   /** The annotate track (adapters.ts annotateFilter), drawn on the self source's picture before the cuts. */
   annotate?: AnnotateRender
   rnnoiseModel?: string
+  /** Apply the noise filter to the sound (the export dialog's "Apply noise filter"). */
+  noiseFilter?: boolean
   /** Extra filters at the end of each chain (for example silencedetect, or a small greyscale for analysis). */
   videoTail?: string
   audioTail?: string
@@ -357,6 +359,12 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
       else if (noise === 'voice') {
         if (g.rnnoiseModel && !/['\\,;[\]]/.test(g.rnnoiseModel)) denoise = `,arnndn=m='${g.rnnoiseModel}'`
         else { denoise = ',afftdn=nr=30:nf=-40'; notes.push('The voice model for arnndn was not found (FORMREC_RNNOISE_MODEL), so strong FFT noise reduction was used.') }
+      }
+      // The export dialog's "Apply noise filter" (effects, R2-15), on top of the edit's own setting: the voice model when
+      // there is one, else the strongest FFT reduction with the noise floor tracked (the room's level is not known).
+      if (g.noiseFilter && !g.bare) {
+        if (g.rnnoiseModel && !/['\\,;[\]]/.test(g.rnnoiseModel)) denoise += `,arnndn=m='${g.rnnoiseModel}'`
+        else { denoise += ',afftdn=nr=97:nf=-25:tn=1:nt=w'; notes.push('Apply noise filter used FFT noise reduction; set FORMREC_RNNOISE_MODEL to an RNNoise model file for the voice model.') }
       }
       f.push(`${mixed}${denoise},apad=whole_dur=${sec(D)},atrim=duration=${sec(D)},asetpts=PTS-STARTPTS${n > 1 ? `,asplit=${n}` : ''}${Array.from({ length: n }, (_, j) => `[${id}x${j}]`).join('')}`)
       for (let j = 0; j < n; j++) a.push(`${id}x${j}`)

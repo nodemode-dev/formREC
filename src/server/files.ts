@@ -18,6 +18,7 @@ export const TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
+  '.wasm': 'application/wasm',
 }
 
 /** A file whose bytes are not the bytes on disk (a relay's sealed media): its plain size and a ranged reader. */

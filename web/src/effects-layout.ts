@@ -2,6 +2,7 @@
  * The camera bubble's layout on the client: the same shape as effects.json (src/features/effects/schema.ts, which the
  * client cannot import) and the same geometry, plus the viewer's remembered choices. Pure, so tests run it in Node.
  */
+export type NoiseMode = 'off' | 'gate' | 'ml'
 export type Shape = 'circle' | 'rounded' | 'square' | 'portrait'
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type FrameStyle = 'none' | 'ring' | 'thick' | 'glow' | 'double'
@@ -15,6 +16,7 @@ export type Avatar = { kind: 'initials'; text: string; color: string } | { kind:
 export interface Capture {
   source: 'camera' | 'avatar'; mirror: boolean; filter: Filter; touchUp: number; autoLight: boolean; background: Background
   segmentation: 'none' | 'browser' | 'builtin'; noiseSuppression: boolean; strongNoiseFilter: boolean
+  noiseMode?: NoiseMode; noiseStrength?: number
 }
 export interface Effects { effects: 1; bubble: Bubble; spans: Span[]; avatar?: Avatar; capture?: Capture; updatedAt: string }
 
@@ -149,8 +151,14 @@ export interface Prefs {
   noiseSuppression: boolean
   echoCancellation: boolean
   autoGainControl: boolean
+  /** True whenever `noiseMode` is not 'off' (the 0.4 field, kept so older readers still see a stronger filter). */
   strongNoiseFilter: boolean
+  /** Off, the light gate, or ML suppression for the next take, and how much cleaned voice ML suppression mixes in. */
+  noiseMode: NoiseMode
+  noiseStrength: number
 }
+
+export const NOISE_MODES: readonly NoiseMode[] = ['off', 'gate', 'ml']
 
 export const DEFAULT_PREFS: Prefs = {
   bubble: DEFAULT_BUBBLE,
@@ -167,6 +175,8 @@ export const DEFAULT_PREFS: Prefs = {
   echoCancellation: true,
   autoGainControl: false,
   strongNoiseFilter: false,
+  noiseMode: 'off',
+  noiseStrength: 1,
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -210,8 +220,13 @@ export function parsePrefs(text: string | null): Prefs {
     noiseSuppression: bool(raw['noiseSuppression'], DEFAULT_PREFS.noiseSuppression),
     echoCancellation: bool(raw['echoCancellation'], DEFAULT_PREFS.echoCancellation),
     autoGainControl: bool(raw['autoGainControl'], DEFAULT_PREFS.autoGainControl),
-    strongNoiseFilter: bool(raw['strongNoiseFilter'], DEFAULT_PREFS.strongNoiseFilter),
+    strongNoiseFilter: false,
+    noiseMode: 'off',
+    noiseStrength: typeof raw['noiseStrength'] === 'number' && Number.isFinite(raw['noiseStrength']) ? Math.max(0, Math.min(1, raw['noiseStrength'])) : DEFAULT_PREFS.noiseStrength,
   }
+  // Choices saved by 0.4 only have the switch: on meant the light gate.
+  prefs.noiseMode = oneOf(NOISE_MODES, raw['noiseMode'], bool(raw['strongNoiseFilter'], false) ? 'gate' : 'off')
+  prefs.strongNoiseFilter = prefs.noiseMode !== 'off'
   const avatarImage = image(a['image'])
   if (avatarImage) prefs.avatar.image = avatarImage
   const bg = image(raw['backgroundImage'])

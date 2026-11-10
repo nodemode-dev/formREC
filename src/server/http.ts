@@ -33,6 +33,7 @@ export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
 /** The client's files: top level, or the features' modules and styles one folder down (fixed folder names). */
 const CLIENT_FILE = /^(?:(?:features|styles)\/)?[a-z0-9-]+\.(html|js|css)$/
+const VENDOR_WASM = 'rnnoise.wasm'
 /** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
 export const DEMO_IDS = new Set(['self-tour', 'studio-guest'])
 const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
@@ -121,8 +122,11 @@ async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: st
   const name = parts.length === 0 ? 'index.html' : parts.join('/')
   if (parts[0] === 'demos' && req.method === 'GET') return serveDemo(req, res, webDir, parts)
   if (parts[0] === 'brand' && req.method === 'GET') return serveBrand(req, res, webDir, parts)
+  // The vendored RNNoise module (web/vendor/rnnoise): one fixed name, read only (the noise suppressor, effects-noise.ts).
+  if (name === VENDOR_WASM && req.method === 'GET') return sendFile(req, res, path.join(webDir, 'vendor', 'rnnoise', 'rnnoise.wasm'), TYPES['.wasm']!)
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
-  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+  // 'wasm-unsafe-eval' lets the page compile the vendored RNNoise WebAssembly module; it does not allow eval of text.
+  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
 }

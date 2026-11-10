@@ -89,6 +89,34 @@
 .rv .fx-meter-note { flex: none; width: 15em; font-size: var(--fs-11); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv .fx-meter[data-level="loud"] + .fx-meter-note { color: var(--bad); }
 
+/* The noise controls (studio panel): the strength slider and the note keep their size in every mode. */
+.rv .fx-noise { display: flex; flex-direction: column; gap: var(--space-2); }
+.rv .fx-noise-seg { flex-wrap: nowrap; }
+.rv .fx-noise-note { margin: 0; height: 4.2em; overflow: hidden; font-size: var(--fs-11); }
+.rv .fx-noise input[type="range"]:disabled { opacity: .4; }
+
+/* Settings, Effects: outside .rv, so the segmented control and the meters are drawn here, at fixed sizes. */
+[data-effects-settings] .rv-seg { display: flex; align-items: center; gap: 2px; flex: none; width: 300px; padding: 2px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+[data-effects-settings] .rv-seg-item { flex: 1 1 0; min-width: 0; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: var(--fs-12); white-space: nowrap; }
+[data-effects-settings] .rv-seg-item:hover { background: var(--bg-hover); color: var(--text); }
+[data-effects-settings] .rv-seg-item[aria-pressed="true"] { background: var(--bg-secondary); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+[data-effects-settings] input[type="range"] { flex: none; width: 260px; }
+[data-effects-settings] input[type="range"]:disabled { opacity: .4; }
+[data-effects-settings] .fx-noise-note { margin: 0; height: 2.7em; overflow: hidden; font-size: var(--fs-12); color: var(--text-muted); }
+[data-effects-settings] .fx-prev { display: flex; flex-direction: column; gap: var(--space-1); }
+[data-effects-settings] .fx-prev-row { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-sm); }
+[data-effects-settings] .fx-prev-name { flex: none; width: 4.5em; font-size: var(--fs-12); color: var(--text-muted); }
+[data-effects-settings] .fx-prev-status { display: block; height: 1.5em; font-size: var(--fs-12); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-effects-settings] .fx-prev-btn { flex: none; width: 9em; height: var(--ctl); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-12); }
+[data-effects-settings] .fx-prev-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+[data-effects-settings] .fx-meter { flex: 1 1 auto; height: 6px; border-radius: var(--radius-pill); background: var(--bg-input); overflow: hidden; }
+[data-effects-settings] .fx-meter-track { display: block; width: 100%; height: 100%; }
+[data-effects-settings] .fx-meter-fill { display: block; width: 100%; height: 100%; background: var(--ok); transform: scaleX(0); transform-origin: left center; }
+
+/* The player's Noise filter button: the same size pressed or not. */
+.rv .fx-noise-filter[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.rv .fx-noise-filter:disabled { opacity: .6; }
+
 /* #/effects: a stand-in screen under the bubble. */
 .rv .fx-check-screen { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6); background: var(--bg-secondary); }
 .rv .fx-check-bar { display: block; height: var(--ctl); border-radius: var(--radius-md); background: var(--bg-tertiary); }

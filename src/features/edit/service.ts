@@ -69,6 +69,12 @@ export const ExportSchema = z.object({
   captions: z.boolean().optional(),
   /** How a studio take's screen and camera are composed (documents' Export dialog): bubble is the default. */
   layout: z.enum(['bubble', 'screen', 'camera', 'side']).default('bubble'),
+  /**
+   * The export dialog's "Apply noise filter" (effects, R2-15). Downloads keep the original audio unless this is true: then
+   * the voice goes through FFmpeg noise reduction (arnndn when FORMREC_RNNOISE_MODEL names a model, else afftdn), on top
+   * of whatever the edit's own noise setting already does.
+   */
+  noiseFilter: z.boolean().optional(),
 })
 export type ExportInput = z.input<typeof ExportSchema>
 
@@ -86,7 +92,7 @@ export interface Job {
   finishedAt?: string
 }
 
-const OUTPUTS = /^edit-(v\d+(-\d+p)?(-(screen|camera|side))?|preview|thumb)\.(mp4|webm|gif|m4a|wav|png)$/
+const OUTPUTS = /^edit-(v\d+(-\d+p)?(-(screen|camera|side))?(-clean)?|preview|thumb)\.(mp4|webm|gif|m4a|wav|png)$/
 const COPYABLE = /^(video\.webm|library-import\.(mp4|mov|m4v)|documents-video\.mp4|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm|transcripts\.json|effects\.json|annotate\.json|edit\.json|edit-[a-z0-9-]{1,40}\.(mp4|webm|gif|m4a|wav|png|jpg|mp3|ogg|mov))$/
 const rand = (): string => randomBytes(5).toString('hex')
 
@@ -350,7 +356,7 @@ export class EditService {
       }
     }
     let annotate: Awaited<ReturnType<typeof annotateFilter>>
-    const name = as ?? `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}${video && opts.layout !== 'bubble' ? `-${opts.layout}` : ''}.${opts.format}`
+    const name = as ?? `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}${video && opts.layout !== 'bubble' ? `-${opts.layout}` : ''}${opts.noiseFilter ? '-clean' : ''}.${opts.format}`
     const part = path.join(folder, `.${name}.${rand()}.part`)
     const muxer: Record<Format, string> = { mp4: 'mp4', webm: 'webm', gif: 'gif', m4a: 'ipod', wav: 'wav' }
     const out = outputArgs(opts.format, part)
@@ -358,7 +364,7 @@ export class EditService {
     try {
       if (video) annotate = await this.annotation(rec, state, opts.layout, width, height)
       const graph = await this.graph(rec, state, {
-        width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate,
+        width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate, noiseFilter: opts.noiseFilter,
         videoTail: opts.format === 'gif' ? gifTail(Math.min(width, 640)) : undefined,
       }, state.segments, opts.layout)
       job.notes.push(...graph.notes)
@@ -641,7 +647,8 @@ export class EditService {
   /** The newest export of the current version in the wanted format, if any. */
   async latestExport(id: string, format: Format): Promise<string | undefined> {
     const info = await this.info(id)
-    const mine = info.outputs.map((o) => o.file).filter((f) => f.startsWith(`edit-v${info.current}`) && f.endsWith(`.${format}`))
+    // A "-clean" export (Apply noise filter) is never the one a share or a download hands out: those keep the original sound.
+    const mine = info.outputs.map((o) => o.file).filter((f) => f.startsWith(`edit-v${info.current}`) && f.endsWith(`.${format}`) && !f.endsWith(`-clean.${format}`))
     return mine[mine.length - 1]
   }
 }

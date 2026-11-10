@@ -78,6 +78,7 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
     pause: () => { box.querySelector<HTMLMediaElement>('video, audio')?.pause() },
     onTime: (listener) => timeline.onTime(listener),
     video: box.querySelector<HTMLVideoElement>('video'),
+    media: () => timeline.elements,
     stage: box,
     signal: leave.signal,
     reload: () => window.dispatchEvent(new HashChangeEvent('hashchange')),

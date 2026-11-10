@@ -24,6 +24,8 @@ interface Boot {
   title?: string
   url?: string | null
   viewer?: string | null
+  /** The recording's Noise filter (effects): play it through the noise suppressor. */
+  noiseFilter?: boolean
   chapters?: { title: string; startMs: number }[]
   /** The renditions the listener has (R3-33), smallest first; none: only the original. */
   qualities?: Quality[]
@@ -657,6 +659,16 @@ function wireViewer(boot: Boot): void {
       mute?.setAttribute('aria-pressed', 'true')
       return video.play().catch(() => undefined)
     })
+  }
+  // The recording's Noise filter (effects, R2-15): loaded only when it is on; the page has no switch, the owner chose.
+  if (boot.noiseFilter && network) {
+    // data-sv-noise says what the filter is doing (idle, starting, on, off, unavailable); an attribute, so nothing moves.
+    root.dataset['svNoise'] = 'starting'
+    void import('./effects-noise-player.js').then((m) => {
+      const filter = m.createPlayerFilter(document, { base: '/s/', elements: () => [video], onChange: () => { root.dataset['svNoise'] = filter.state() } })
+      Object.defineProperty(root, 'noiseLevels', { value: () => filter.levels() })
+      filter.setEnabled(true)
+    }).catch(() => { root.dataset['svNoise'] = 'unavailable' })
   }
   wireLater(boot)
   wireQuality(boot, video, stage, swapping, applyRate)
