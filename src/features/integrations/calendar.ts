@@ -25,6 +25,8 @@ export interface Meeting {
   /** A Zoom, Meet, Teams, Webex or other http(s) meeting link found in the event. */
   joinUrl?: string
   organizer?: string
+  /** Attendee email addresses (lower case), when the calendar lists them: what the meetings feature's rules read. */
+  attendees?: string[]
   /** The studio's Meeting mode for this meeting. */
   record: string
 }
@@ -175,11 +177,15 @@ export function meetingsFrom(text: string, from: Date, to: Date): Meeting[] {
     const description = one('DESCRIPTION') ? unescape(one('DESCRIPTION')!.value) : undefined
     const joinUrl = joinUrlOf(one('URL')?.value, location, one('X-GOOGLE-CONFERENCE')?.value, description)
     const organizer = one('ORGANIZER')?.params['CN'] ?? one('ORGANIZER')?.value.replace(/^mailto:/i, '')
+    const people = [...(ev.props.get('ATTENDEE') ?? []), ...(ev.props.get('ORGANIZER') ?? [])]
+      .map((a) => a.value.replace(/^mailto:/i, '').trim().toLowerCase())
+      .filter((a) => a.includes('@'))
+    const attendees = people.length ? [...new Set(people)].slice(0, 200) : undefined
     for (const at of occurrences(start.date, one('RRULE')?.value, exdates, new Date(from.getTime() - lengthMs), to)) {
       const id = `m-${createHash('sha256').update(`${uid}|${at.getTime()}`).digest('hex').slice(0, 16)}`
       out.push({
         id, uid, title, start: at.toISOString(), end: new Date(at.getTime() + lengthMs).toISOString(), allDay: start.allDay,
-        location, joinUrl, organizer: organizer?.slice(0, 200),
+        location, joinUrl, organizer: organizer?.slice(0, 200), attendees,
         // The studio's Meeting layout (web/src/features/studio.ts studio-layout route), carrying which meeting it is.
         record: `#/record/meeting?meeting=${id}`,
       })

@@ -105,6 +105,8 @@ export const PolicySchema = z.object({
     maxRecordings: z.number().int().min(1).nullable().default(null),
     maxDurationMinutes: z.number().int().min(1).nullable().default(null),
   }).default({ maxBytes: null, maxRecordings: null, maxDurationMinutes: null }),
+  /** Whether the meetings feature may send FormRec Notetaker into meetings (Loom lets admins turn its bot off). */
+  notetaker: z.boolean().default(true),
   /** Per-recording defaults for new recordings (Loom's video settings, defaults apply to new videos only). */
   recordingDefaults: RecordingDefaultsSchema.default(RecordingDefaultsSchema.parse({})),
 })
@@ -124,6 +126,7 @@ export const PolicyPatchSchema = z.object({
   passcodeMinLength: z.number().int().min(4).max(64).optional(),
   commentsNeedEmail: z.boolean().optional(),
   previews: z.enum(PREVIEWS).optional(),
+  notetaker: z.boolean().optional(),
   retention: z.object({
     library: RetentionRuleSchema.nullable().optional(),
     folders: z.record(z.string().regex(FOLDER_ID), RetentionRuleSchema.nullable()).optional(),
