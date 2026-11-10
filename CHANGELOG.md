@@ -2,6 +2,34 @@
 
 FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.7.0 · 2026-11-10
+
+- The player's own control bar: the library player and the demos no longer use the browser's controls. Before, a 16:10 recording spilled out of its 16:9 box, which cut off the bottom of the picture and the controls, pushed the captions high and left Firefox's "Pop out this video" toggle in an odd place.
+  - The picture now fits a box of the recording's shape.
+  - One bar sits under it, the same in Chromium, Firefox and WebKit: play, the time, a scrubber with the chapters marked (hover shows the time and the chapter), volume, captions, speed, picture in picture and full screen.
+  - The bar uses the share page's keys (K or Space, J and L, the arrows, M, C, F, P, < and >).
+  - Captions sit low on the picture and scale with it, and the captions button is in the bar, so demos have it too.
+- form.md replaces Notion. form.md is the Form family's workspace for people and agents.
+  - Settings, Integrations, the Apps list, the Send to menu and the MCP tools offer it where Notion was. The connection is form.md's address (this computer, the local network or https), a write-only personal API token, a workspace chosen from form.md's list and an optional parent page.
+  - Publish to form.md makes a page titled by the recording. The page has the share link as a card, the summary, chapters as timestamped links, tasks and, if chosen, the transcript. Sending again updates the same page, and the page link comes back.
+  - Tested against a real form.md server. The Notion page publisher and the Notion Link Preview app are removed.
+- SAML sign-in from the identity provider's app tile (Okta, Entra), off by default per connection, with every check of the sign-in started here. Single logout both ways: signing out ends the session here, then at the provider; a signed logout request from the provider ends the sessions it names.
+- The Form family's launchers, where the rest of the family keeps them, each with a `.bat` twin for Windows:
+  - `formrec`, `formrec_oc_install` and `build_app` at the root;
+  - `web/boot_frontend` and `web/oc_install` for the client;
+  - `tools/boot_backend` and `tools/oc_install` for the server.
+- Checked on a build machine:
+  - the desktop shell compiles and is clippy clean for Windows, both Macs and Linux;
+  - the Linux controls window opens at its 56-pixel height;
+  - the iOS app's shared code builds and is tested on Linux against a real FormRec;
+  - the browser extension recorded a real tab.
+- Fixed:
+  - a tab recorded by the extension kept only its first second;
+  - the iOS shared code had a data race;
+  - SAML sign-in records that cannot be read now pause single sign-on instead of being taken as empty;
+  - a sign-in from an app tile is refused once it is more than five minutes old;
+  - `docs/api.md` shows the Google and form.md routes whole.
+
 ## v0.6.0 · 2026-11-10
 
 - Three more Loom rows done the way Loom does them, so the parity table has 269 done, 12 local equivalents (each needing hardware or a vendor's approval this project cannot test with, or not applying to a plan-free app), 8 not applicable and none partial or missing. An independent audit checked every row 0.6.0 moved.
