@@ -165,6 +165,20 @@ async function fetchReply(env: RelayEnv, client: RelayClient, recordingId: strin
   await atomicWrite(target, await client.download(`/relay-api/recordings/${encodeURIComponent(recordingId)}/files/${encodeURIComponent(file)}`))
 }
 
+/**
+ * Whether a click the full pull hands over (it carries its time, clickedAt) was heard before this computer's last sync:
+ * it is older than five minutes before that sync began (lastSync is the start of the last pass, and the relay's clock
+ * may differ a little), or this computer already has a notification for that call to action made after the click and
+ * within ten minutes of that start (the journal delivered it in that pass). Clicks made since are news.
+ */
+async function heardBefore(engage: RelayEnv['engage'], recordingId: string, c: Extract<Change, { type: 'cta-click' }>, lastSync: string): Promise<boolean> {
+  const clickedAt = c.clickedAt ?? ''
+  const started = Date.parse(lastSync)
+  if (clickedAt < new Date(started - 300_000).toISOString()) return true
+  const until = new Date(started + 600_000).toISOString()
+  return (await engage.notifications()).items.some((n) => n.kind === 'cta-click' && n.recordingId === recordingId && n.body === c.body && n.at >= clickedAt && n.at <= until)
+}
+
 async function applyOne(env: RelayEnv, client: RelayClient, conn: Connection, c: Change, sides: Sides, seenEvents: Map<string, Set<string>>): Promise<void> {
   const { engage, library } = env
   const id = c.recordingId
@@ -193,6 +207,7 @@ async function applyOne(env: RelayEnv, client: RelayClient, conn: Connection, c:
   }
   if (c.type === 'cta-click') {
     if (conn.applied.includes(c.cursor)) return
+    if (c.clickedAt && conn.lastSync && (await heardBefore(engage, id, c, conn.lastSync))) return
     await engage.notify({ kind: 'cta-click', to: OWNER_ID, recordingId: id, title: c.title, body: c.body })
     conn.applied = [...conn.applied, c.cursor].slice(-5000)
     await writeConnection(env.dataDir, conn)

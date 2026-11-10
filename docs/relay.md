@@ -185,7 +185,9 @@ The journal (`relay/changes.jsonl`) lists what viewers did in order, each entry 
   answered video request and every recorder SDK recording. The cursor of a page is `r<head>.<next>`; the last page hands
   over `c<head>`, the journal's head when the pull began, so what happened meanwhile is read from the journal. FormRec applies
   changes by id, so what it already has changes nothing and nothing is lost. A key that is not the owner's gets the
-  recordings it published. Only call-to-action clicks cannot be rebuilt (they are notifications, not records).
+  recordings it published. Call-to-action clicks come back from the relay's activity log (the newest 50 per recording, as
+  `cta-click` changes with their own cursor `x<hash>` and `clickedAt`); FormRec skips the ones it already heard of (older
+  than five minutes before its last sync began, or already notified between the click and ten minutes after that).
 - **Sealing.** The journal and its state file are sealed like everything else, and stay sealed through compaction.
 
 ## Seams left for later

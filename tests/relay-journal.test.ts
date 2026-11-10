@@ -9,7 +9,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { randomBytes } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { logActivity } from '../src/features/workspace/activity.js'
 import path from 'node:path'
 import { Journal, type Change, type ChangeBody, type Since } from '../src/relay/changes.js'
 import { clientFor } from '../src/features/relay/publish.js'
@@ -141,10 +142,12 @@ describe('a sealed relay with a small journal and two computers', () => {
   }
   /** Comments from the number after the last post up to `to`, then wait until the journal has heard of every one. */
   let posted = 0
+  /** Journal entries that are not comments (call-to-action clicks), which move the head too. */
+  let others = 0
   const post = async (count: number): Promise<void> => {
     for (let n = posted + 1; n <= posted + count; n += 1) expect((await comment(n)).status).toBe(201)
     posted += count
-    await expect.poll(head, { timeout: 30_000 }).toBe(posted)
+    await expect.poll(head, { timeout: 30_000 }).toBe(posted + others)
   }
   const onComputer = async (): Promise<{ id: string; text: string }[]> => (JSON.parse(await readFile(path.join(creator.dataDir, 'recordings', REC, 'engage.json'), 'utf8').catch(() => '{"comments":[]}')) as { comments: { id: string; text: string }[] }).comments
   const stateOf = async (): Promise<{ dropped: number; acks: Record<string, number> }> => JSON.parse(await readText(path.join(r.dataDir, 'relay', 'changes-state.json')))
@@ -216,6 +219,43 @@ describe('a sealed relay with a small journal and two computers', () => {
     for (let n = 1; n <= posted; n += 1) expect(texts.has(`ramp-note-${n}`), `ramp-note-${n}`).toBe(true)
     // after the full pull the cursor is on the journal again and the next pass has nothing new
     expect((await sync(creator)).pulled).toBe(0)
+  }, 180_000)
+
+  it('brings back the call-to-action clicks a computer missed, and not the ones it already heard', async () => {
+    const made = await creator.owner(`/api/engage/rec/${REC}/ctas`, 'POST', { label: 'Book a call', url: 'https://example.com/call' })
+    expect(made.status).toBeLessThan(300)
+    expect((await creator.owner(`/api/relay/recordings/${REC}`, 'PUT')).status).toBe(200)
+    await sync(creator)
+    await sync(owner)
+    const clicks = async (): Promise<{ title: string; body: string }[]> => (await creator.owner('/api/engage/notifications')).body.items.filter((n: { kind: string }) => n.kind === 'cta-click')
+    const click = async (): Promise<void> => {
+      const at = (ip += 1)
+      expect((await request(`${r.base}/s-api/${shareId}/engage/ctas/${made.body.id}/click`, 'POST', {}, { 'X-Forwarded-For': `10.2.${at >> 8}.${at & 255}` })).status).toBe(200)
+    }
+    const logged = async (): Promise<number> => (await readText(path.join(r.dataDir, 'workspace', 'activity.jsonl')).catch(() => '')).split('\n').filter((l) => l.includes('"cta-click"')).length
+    // one click this computer hears of through the journal
+    await click()
+    await expect.poll(logged, { timeout: 30_000 }).toBe(1)
+    await expect.poll(async () => (await sync(creator)) && (await clicks()).length, { timeout: 30_000 }).toBe(1)
+    // one from long ago whose journal entry is gone (written the way the relay writes its own log)
+    await logActivity(r.dataDir, { actor: 'old@acme.test', action: 'cta-click', target: REC, detail: 'Book a call' }, new Date(Date.now() - 3_600_000))
+    // the computer sleeps while one more click and enough comments to compact the journal arrive
+    await click()
+    await expect.poll(logged, { timeout: 30_000 }).toBe(3)
+    others += 2
+    await post(80)
+    const asked = await (await clientFor(runtimeFor(creator.app.features).env)).client.json<{ resync?: boolean }>('GET', '/relay-api/changes?since=c1&limit=5')
+    expect(asked.resync).toBe(true)
+    await sync(creator)
+    const heard = await clicks()
+    // the click made while it slept is news; the one it heard and the old one are not heard twice
+    expect(heard.length).toBe(2)
+    expect(heard.every((n) => n.body === 'https://example.com/call' && n.title.includes('"Book a call"'))).toBe(true)
+    // pulling everything again (a stale cursor) changes nothing
+    const file = path.join(creator.dataDir, 'relay', 'connection.json')
+    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), cursor: 'c1' }))
+    await sync(creator)
+    expect((await clicks()).length).toBe(2)
   }, 180_000)
 
   it('stops being held by a key that was revoked, and stays sealed', async () => {

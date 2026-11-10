@@ -7,6 +7,7 @@
  * The owner's own merges (POST /relay-api/recordings/:id/engage) are captured first and marked seen, so they never
  * come back as news. Idempotent by id on the receiving side (merge.ts).
  */
+import { createHash } from 'node:crypto'
 import { mkdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
@@ -17,6 +18,7 @@ import { readSidecar, writeSidecar } from '../features/store.js'
 import type { EngageStore } from '../features/engage/store.js'
 import type { Share, ShareEvent } from '../features/share/model.js'
 import { getShare, readEvents } from '../features/share/store.js'
+import { readActivity, type Activity } from '../features/workspace/activity.js'
 import { addTombstones, diffAgainst, EMPTY_SNAPSHOT, mergeEngage, snapshotOf, type EngageDelta, type Snapshot, type Tombstone } from './merge.js'
 
 export type ChangeBody =
@@ -26,13 +28,15 @@ export type ChangeBody =
   | { type: 'reaction'; reaction: Reaction }
   | { type: 'follow'; follow: { personId: string; since: string } }
   | { type: 'gone'; tomb: Tombstone }
-  | { type: 'cta-click'; title: string; body: string }
+  | { type: 'cta-click'; title: string; body: string; clickedAt?: string }
   | { type: 'sdk-recording'; appId: string; appName: string; origin: string; guest: string; recording: { title: string; summary: string; createdAt: string; mode: 'walkthrough' | 'screen' | 'camera' | 'audio'; video: string; durationMs: number }; share: Share }
   | { type: 'request-answer'; requestId: string; fulfilledBy: string; fulfilledAt: string; durationMs: number; title: string; note: string }
 
 export type Change = ChangeBody & { seq: number; cursor: string; at: string; recordingId: string }
 
 export const JOURNAL_CAP = 64 * 1024 * 1024
+/** How many of a recording's newest call-to-action clicks the full pull hands over. */
+export const RESYNC_CLICKS = 50
 
 export interface JournalOptions {
   /** The size at which the journal is compacted (default 64 MiB; tests pass a small one). */
@@ -321,9 +325,10 @@ export class Capture {
    * The full pull: for an install whose cursor fell behind the oldest kept journal entry (or that has none and the
    * journal was compacted), the relay's own records as changes, a few recordings at a time. Everything the journal
    * would have said and still holds is in the records: comments, reactions and follows (engage.json), deletions
-   * (tombstones), view events and who identified, answered video requests and recorder SDK recordings. Only
-   * call-to-action clicks are gone for good (they are notifications, not records). The receiving side applies changes
-   * by id, so what it already has changes nothing. The cursor `r<head>.<next>` walks the recordings; the last page
+   * (tombstones), view events and who identified, answered video requests, recorder SDK recordings and call-to-action
+   * clicks (the relay logs each in its activity log; the newest RESYNC_CLICKS per recording come back as cta-click
+   * changes with their own cursor `x<hash>` and `clickedAt`, which the computer uses to skip clicks it already heard
+   * of). The receiving side applies changes by id, so what it already has changes nothing. The cursor `r<head>.<next>` walks the recordings; the last page
    * hands over `c<head>`, the journal's head when the pull began, so what happened meanwhile is read from the journal.
    */
   snapshotPage(entries: readonly { id: string; sdkApp?: string }[], head: number, from: number, limit: number): Promise<Page> {
@@ -332,6 +337,7 @@ export class Capture {
       const changes: Change[] = []
       let index = from
       const requests = (await this.engage.requests()).filter((r) => r.status === 'fulfilled' && r.recordingId)
+      const clicks = (await readActivity(this.dataDir, { action: 'cta-click', limit: 10_000 }).catch(() => ({ entries: [] as Activity[] }))).entries
       for (; index < entries.length && changes.length < Math.max(1, limit); index += 1) {
         const { id, sdkApp } = entries[index]!
         const rec = await this.library.get(id).catch(() => undefined)
@@ -361,6 +367,11 @@ export class Capture {
         }
         const cursor = `r${head}.${index + 1}`
         changes.push(...body.map((b): Change => ({ ...b, seq: 0, cursor, at, recordingId: id })))
+        for (const click of clicks.filter((a) => a.target === id && a.actor !== 'owner').slice(0, RESYNC_CLICKS).reverse()) {
+          const label = click.detail ?? ''
+          const key = createHash('sha256').update(`${id}|${click.at}|${click.actor}|${label}`).digest('hex').slice(0, 24)
+          changes.push({ type: 'cta-click', title: `${click.actor} clicked "${label}" on "${rec.title}"`, body: value.ctas.find((c) => c.label === label)?.url ?? '', clickedAt: click.at, seq: 0, cursor: `x${key}`, at, recordingId: id })
+        }
       }
       const more = index < entries.length
       return { changes, cursor: more ? `r${head}.${index}` : `c${head}`, more, resync: true }
