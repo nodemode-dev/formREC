@@ -75,7 +75,7 @@ function formrecFind(text, options) {
     if (digits.length >= 13 && digits.length <= 19 && formrecLuhn(digits)) found.push({ kind: 'card', start: m.index, end: m.index + m[0].length })
   }
   if (phones) {
-    re = /(?<![\w.])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])\d{3,4}[ .-]?\d{3,5}(?![\w])/g
+    re = /(?<![\w.]|\d[ .-])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])\d{3,4}[ .-]?\d{3,5}(?![\w]|[ .-]\d)/g
     while ((m = re.exec(text))) {
       var d = m[0].replace(/\D/g, '')
       if (d.length >= 9 && d.length <= 15 && !/^(?:19|20)\d\d[ .-]\d\d[ .-]\d\d$/.test(m[0])) found.push({ kind: 'phone', start: m.index, end: m.index + m[0].length })

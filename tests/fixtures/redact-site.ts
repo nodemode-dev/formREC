@@ -22,7 +22,7 @@ input{font:28px system-ui;width:420px;padding:6px;margin:6px 0}label{display:blo
 <div id="late"></div>
 <p>Your API key: <code id="key">${FAKE_KEY}</code></p>
 <p>Billing contact: <span id="mail">${FAKE_EMAIL}</span></p>
-<p id="acct">Account 7314 2209 8851 6407 is on file</p>
+<p id="acct">Account 7314 2209 8851 6408 is on file</p>
 <p id="card">Card on file: ${FAKE_CARD}</p>
 <form onsubmit="return false">
 <label>Password <input id="pw" type="password" name="pw"></label>

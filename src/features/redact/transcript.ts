@@ -10,6 +10,7 @@ import type { Library } from '../../store/library.js'
 import { readSidecar, writeSidecar } from '../store.js'
 import { AiFileSchema, type AiFile } from '../ai/schema.js'
 import { transcriptOf } from '../transcripts/index.js'
+import { segmentsFromWords } from '../transcripts/formats.js'
 import { finish, writeTranscript } from '../transcripts/store.js'
 import type { Segment, Transcript, Word } from '../transcripts/schema.js'
 import { findSecrets, replacementFor, type FindingKind } from './finder.js'
@@ -101,6 +102,12 @@ function attach(
   }
 }
 
+/** Whether the captions are just the words grouped (what finish makes when it is given none). */
+export function derivedSegments(t: Transcript): boolean {
+  const made = segmentsFromWords(t.words)
+  return made.length === t.segments.length && made.every((s, i) => s.text === t.segments[i]!.text && s.startMs === t.segments[i]!.startMs && s.endMs === t.segments[i]!.endMs)
+}
+
 /** Everything that looks secret in the transcript, its captions and the AI outputs. */
 export function plan(t: Transcript | undefined, ai: AiFile | undefined): Planned[] {
   const out: Planned[] = []
@@ -110,7 +117,9 @@ export function plan(t: Transcript | undefined, ai: AiFile | undefined): Planned
     }))
     out.push(...wordFindings)
     const extra: Planned[] = []
-    t.segments.forEach((seg, index) => attach(extra, wordFindings, seg, (s, e) => ({ t: 'segment', index, s, e }), 'captions', 'Captions'))
+    // Captions made from the words are made again from the cleaned words (a secret said across two captions is then in
+    // neither); captions of their own (an imported file's cues) are cleaned one by one.
+    if (!derivedSegments(t)) t.segments.forEach((seg, index) => attach(extra, wordFindings, seg, (s, e) => ({ t: 'segment', index, s, e }), 'captions', 'Captions'))
     for (const [lang, segs] of Object.entries(t.translations ?? {})) {
       segs.forEach((seg, index) => attach(extra, wordFindings, seg, (s, e) => ({ t: 'translation', lang, index, s, e }), 'translation', `Captions (${lang})`))
     }
@@ -232,7 +241,7 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
         language: t.language,
         engine: t.engine,
         words,
-        segments,
+        segments: derivedSegments(t) ? undefined : segments,
         edited: true,
         durationMs: rec.durationMs,
         translations,
