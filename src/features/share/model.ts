@@ -3,13 +3,14 @@
  * - Per recording, <data>/recordings/<id>/share.json: the recording's one share link (Loom gives a video one link too)
  *   and its settings: who may watch (privacy), the password's scrypt hash, the people and email domains allowed, the
  *   expiry, the email gate, downloads, view counts, the recommended speed, listing on this network, branding overrides.
- * - Per feature, <data>/share/settings.json: the defaults new shares start from, the branding, the network listener
- *   (on or off, its port), the profile's policy (who may make link-only shares, downloads, private previews, the email
- *   domains that count as "private"), the address the person hosts exported pages at, and copy-link-after-saving.
+ * - Per feature, <data>/share/settings.json: the defaults new shares start from, the network listener (on or off, its
+ *   port), the address the person hosts exported pages at, and copy-link-after-saving. The policy and the branding
+ *   are the workspace's (src/features/workspace/policy.ts, Settings, Policies and Branding); share reads them.
  * - Per feature, <data>/share/index.json: shareId to recording id, so the listener finds a share without a scan.
  * - Per recording, share-events.jsonl: view events from the share page, one JSON object per line, append only.
  */
 import { z } from 'zod'
+import { DEFAULT_POLICY, PolicySchema as WorkspacePolicySchema } from '../workspace/policy.js'
 
 export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/
 export const PRIVACY = ['link', 'password', 'people'] as const
@@ -22,15 +23,21 @@ const Email = z.string().trim().toLowerCase().max(254).regex(/^[^\s@<>"]+@[^\s@<
 const Domain = z.string().trim().toLowerCase().max(253).regex(/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/, 'not a domain')
 const Colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour like #f97316')
 const Speed = z.number().min(0.5).max(2.5)
+const GroupId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/, 'a group id from Settings, People')
 
+/**
+ * The branding share pages use: a read-only view of the workspace's branding (src/features/workspace/policy.ts,
+ * Settings, Branding), filled by store.ts readSettings; FormRec's own when the workspace's "Branded player" is off.
+ * Share keeps no branding of its own.
+ */
 export const BrandingSchema = z.object({
   /** The play button, progress and link colour on share pages; empty keeps FormRec's accent. */
   accent: z.union([Colour, z.literal('')]).default(''),
   /** The name shown beside the logo (a team or a person). */
-  name: z.string().max(60).default(''),
+  name: z.string().max(80).default(''),
   /** Drop "Made with FormRec" from share pages and embeds (R3-61). */
   hideBranding: z.boolean().default(false),
-  /** Whether a logo has been uploaded (<data>/share/logo.png). */
+  /** Whether the workspace has a logo (served by the listener at /s-api/brand/logo). */
   logo: z.boolean().default(false),
 })
 export type Branding = z.infer<typeof BrandingSchema>
@@ -46,26 +53,43 @@ export const DefaultsSchema = z.object({
   listed: z.boolean().default(false),
 })
 
+/**
+ * The sharing policy as share applies it: a read-only view of the workspace's policy and people (one owner, Settings,
+ * Policies and People), filled by store.ts readSettings. The four short fields keep the names share's API has always
+ * answered with; writing them through PUT /api/share/settings changes the workspace's policy (store.ts writeSettings).
+ */
 export const PolicySchema = z.object({
-  /** Who may make shares anyone with the link can open: everyone (the person and agents), the person only, nobody. */
+  /** From the workspace's networkLinks: anyone is everyone, owner or groups is person, nobody is nobody. */
   linkPrivacy: z.enum(['everyone', 'person', 'nobody']).default('everyone'),
-  /** Off: no share allows downloads, whatever the share says (R3-30). */
+  /** The workspace's downloads: off, no share allows downloads, whatever the share says (R3-30). */
   downloads: z.boolean().default(true),
-  /** On: link previews and oEmbed of protected shares show the title and thumbnail (R3-24, R4-36). */
+  /** The workspace's previews is 'all': link previews and oEmbed of protected shares show the title and picture. */
   privatePreview: z.boolean().default(false),
-  /** Email domains whose people count as allowed in every "people" share (R3-07, R4-32). */
-  domains: z.array(Domain).max(20).default([]),
+  /** The workspace's allowed domains, when email-gated shares open for them (gatedAccess 'domains'). */
+  domains: z.array(Domain).max(50).default([]),
+  /** The whole workspace policy (src/features/workspace/policy.ts). */
+  rules: WorkspacePolicySchema.default(DEFAULT_POLICY),
+  /** The active people the workspace knows (their emails), the deactivated ones, and each group's members. */
+  known: z.array(z.string().max(254)).max(5000).default([]),
+  inactive: z.array(z.string().max(254)).max(5000).default([]),
+  groups: z.record(z.string(), z.array(z.string().max(254)).max(5000)).default({}),
 })
+export type SharePolicy = z.infer<typeof PolicySchema>
 
-export const SettingsSchema = z.object({
+/** What share stores in <data>/share/settings.json: its defaults, the listener, the hosting address, auto-copy. */
+export const StoredSettingsSchema = z.object({
   defaults: DefaultsSchema.default(DefaultsSchema.parse({})),
-  branding: BrandingSchema.default(BrandingSchema.parse({})),
   listener: z.object({ enabled: z.boolean().default(false), port: z.number().int().min(0).max(65535).default(DEFAULT_SHARE_PORT) }).default({ enabled: false, port: DEFAULT_SHARE_PORT }),
-  policy: PolicySchema.default(PolicySchema.parse({})),
   /** Where the person hosts exported pages, for example https://videos.example.com/ (R3-62); empty when unknown. */
   hostedAt: z.union([z.string().url().max(300).regex(/^https?:\/\//), z.literal('')]).default(''),
   /** Copy the share link to the clipboard when a recording is saved (R3-01). */
   autoCopy: z.boolean().default(false),
+})
+
+/** The settings share works with: what it stores, and the workspace's branding and policy as views. */
+export const SettingsSchema = StoredSettingsSchema.extend({
+  branding: BrandingSchema.default(BrandingSchema.parse({})),
+  policy: PolicySchema.default(PolicySchema.parse({})),
 })
 export type Settings = z.infer<typeof SettingsSchema>
 export const defaultSettings = (): Settings => SettingsSchema.parse({})
@@ -81,6 +105,8 @@ export const ShareSchema = z.object({
   password: PasswordSchema.optional(),
   people: z.array(Email).max(200).default([]),
   domains: z.array(Domain).max(20).default([]),
+  /** Workspace groups (Settings, People) whose active members may watch a people share. */
+  groups: z.array(GroupId).max(20).default([]),
   /** A note shown above the recording to the people it is shared with. */
   message: z.string().max(500).default(''),
   expiresAt: z.string().nullable().default(null),
@@ -100,6 +126,7 @@ export const ShareInputSchema = z.object({
   password: z.string().min(4).max(200).optional(),
   people: z.array(Email).max(200).optional(),
   domains: z.array(Domain).max(20).optional(),
+  groups: z.array(GroupId).max(20).optional(),
   message: z.string().max(500).optional(),
   /** Days from now; 0 removes the expiry. */
   expiresInDays: z.number().int().min(0).max(3650).optional(),

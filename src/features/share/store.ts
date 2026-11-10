@@ -12,9 +12,15 @@ import type { Library } from '../../store/library.js'
 import { atomicWrite } from '../../store/library.js'
 import { featureDir, readFeatureJson, readSidecar, removeSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import {
-  defaultSettings, IndexSchema, SettingsSchema, SHARE_ID, ShareSchema,
-  type Settings, type Share, type ShareEvent, type ShareInput,
+  IndexSchema, SettingsSchema, SHARE_ID, ShareSchema, StoredSettingsSchema,
+  type Branding, type Settings, type Share, type ShareEvent, type ShareInput, type SharePolicy,
 } from './model.js'
+import {
+  branding, clampExpiry, mayCreateLink, passcodeAllowed, policy, setBranding, setPolicy,
+  type Branding as WorkspaceBranding, type Policy, type PolicyPatch,
+} from '../workspace/policy.js'
+import { imagePath, readPeople, removeImage, saveImage, type People } from '../workspace/people.js'
+import { logActivity } from '../workspace/activity.js'
 
 export const FEATURE = 'share'
 const scrypt = promisify(scryptCb) as (password: string, salt: string, len: number) => Promise<Buffer>
@@ -28,12 +34,86 @@ export class ShareError extends Error {
   }
 }
 
-export async function readSettings(dataDir: string): Promise<Settings> {
-  return (await readFeatureJson(dataDir, FEATURE, 'settings', SettingsSchema)) ?? defaultSettings()
+const LINK_RULE = { anyone: 'everyone', owner: 'person', groups: 'person', nobody: 'nobody' } as const
+const NETWORK_LINKS = { everyone: 'anyone', person: 'owner', nobody: 'nobody' } as const
+
+/** The workspace's policy and people as share applies them (model.ts PolicySchema). */
+export function policyView(rules: Policy, people: People): SharePolicy {
+  const active = people.people.filter((p) => p.active)
+  const groups: Record<string, string[]> = {}
+  for (const p of active) for (const g of p.groups) (groups[g] ??= []).push(p.email)
+  return {
+    linkPrivacy: LINK_RULE[rules.networkLinks],
+    downloads: rules.downloads,
+    privatePreview: rules.previews === 'all',
+    domains: rules.gatedAccess === 'domains' ? rules.allowedDomains : [],
+    rules,
+    known: active.map((p) => p.email),
+    inactive: people.people.filter((p) => !p.active).map((p) => p.email),
+    groups,
+  }
 }
 
+/** The workspace's branding as share pages show it; FormRec's own when new recordings are not branded. */
+export function brandingView(rules: Policy, b: WorkspaceBranding): Branding {
+  if (!rules.recordingDefaults.brandedPlayer) return { accent: '', name: '', hideBranding: false, logo: false }
+  return { accent: b.accent ?? '', name: b.name, hideBranding: b.hideFormrec, logo: b.logo !== null }
+}
+
+/**
+ * The settings share works with: its own stored part, the workspace's policy and branding as views, and the new-link
+ * defaults the workspace owns (expiry, view counts, and the privacy when the workspace names one).
+ */
+export async function readSettings(dataDir: string): Promise<Settings> {
+  const stored = (await readFeatureJson(dataDir, FEATURE, 'settings', StoredSettingsSchema)) ?? StoredSettingsSchema.parse({})
+  const [rules, brand, people] = await Promise.all([policy(dataDir), branding(dataDir), readPeople(dataDir).catch(() => ({ people: [], groups: [] }))])
+  const privacy = rules.defaultPrivacy === 'network' ? 'link' : rules.defaultPrivacy === 'people' ? 'people' : stored.defaults.privacy
+  return SettingsSchema.parse({
+    ...stored,
+    defaults: { ...stored.defaults, privacy, expiryDays: rules.linkExpiryDefaultDays ?? 0, showViews: rules.recordingDefaults.viewCounts },
+    policy: policyView(rules, people),
+    branding: brandingView(rules, brand),
+  })
+}
+
+/**
+ * Save share's own settings. The policy, branding and workspace-owned defaults in value are views: a field that differs
+ * from what readSettings gave is written to the workspace (its one owner), so older callers of PUT /api/share/settings
+ * still work; unchanged views write nothing.
+ */
 export async function writeSettings(dataDir: string, value: Settings): Promise<Settings> {
-  return writeFeatureJson(dataDir, FEATURE, 'settings', SettingsSchema, value)
+  const now = await readSettings(dataDir)
+  const patch: PolicyPatch = {}
+  const p = value.policy
+  const c = now.policy
+  if (p.linkPrivacy !== c.linkPrivacy) patch.networkLinks = NETWORK_LINKS[p.linkPrivacy]
+  if (p.downloads !== c.downloads) patch.downloads = p.downloads
+  if (p.privatePreview !== c.privatePreview) patch.previews = p.privatePreview ? 'all' : 'public'
+  if (p.domains.join() !== c.domains.join()) {
+    patch.allowedDomains = p.domains
+    if (p.domains.length > 0) patch.gatedAccess = 'domains'
+  }
+  if (value.defaults.expiryDays !== now.defaults.expiryDays) patch.linkExpiryDefaultDays = value.defaults.expiryDays > 0 ? value.defaults.expiryDays : null
+  if (value.defaults.showViews !== now.defaults.showViews) patch.recordingDefaults = { viewCounts: value.defaults.showViews }
+  if (value.defaults.privacy !== now.defaults.privacy && c.rules.defaultPrivacy !== 'private') {
+    patch.defaultPrivacy = value.defaults.privacy === 'link' ? 'network' : value.defaults.privacy === 'people' ? 'people' : 'private'
+  }
+  if (Object.keys(patch).length > 0) {
+    const { changed } = await setPolicy(dataDir, patch)
+    if (changed.length) await logActivity(dataDir, { actor: 'owner', action: 'policy-changed', target: 'policy', detail: `${changed.join(', ')} (from Sharing)` })
+  }
+  const b = value.branding
+  const was = now.branding
+  if (b.accent !== was.accent || b.name !== was.name || b.hideBranding !== was.hideBranding) {
+    await setBranding(dataDir, { accent: b.accent || null, name: b.name, hideFormrec: b.hideBranding })
+    await logActivity(dataDir, { actor: 'owner', action: 'branding-changed', detail: 'from Sharing' })
+  }
+  if (was.logo && !b.logo) {
+    await removeImage(dataDir, 'logo')
+    await setBranding(dataDir, { logo: null })
+  }
+  await writeFeatureJson(dataDir, FEATURE, 'settings', StoredSettingsSchema, StoredSettingsSchema.parse(value))
+  return readSettings(dataDir)
 }
 
 async function readIndex(dataDir: string): Promise<Record<string, string>> {
@@ -84,32 +164,55 @@ export function expired(share: Share, now: Date): boolean {
   return share.expiresAt !== null && Date.parse(share.expiresAt) <= now.getTime()
 }
 
+const DAY_MS = 86_400_000
+
 /**
- * Make or change a recording's share. New shares start from the settings' defaults; the policy can refuse a link-only
- * share (R3-09, R4-33: the local "groups" are the person and agents over MCP).
+ * The expiry a saved share gets under the workspace's rules (clampExpiry): a new share starts from the workspace's
+ * default; a change asks for days or a date; none is ever past the maximum.
+ */
+function expiryFor(rules: Policy, old: Share | undefined, input: ShareInput, now: Date): string | null {
+  const at = (days: number | null): string | null => (days === null ? null : new Date(now.getTime() + days * DAY_MS).toISOString())
+  if (input.expiresAt !== undefined) {
+    if (input.expiresAt === null) return at(clampExpiry(rules, null))
+    const asked = Math.max(1, Math.ceil((Date.parse(input.expiresAt) - now.getTime()) / DAY_MS))
+    return clampExpiry(rules, asked) === asked ? input.expiresAt : at(clampExpiry(rules, asked))
+  }
+  if (input.expiresInDays !== undefined) return at(clampExpiry(rules, input.expiresInDays === 0 ? null : input.expiresInDays))
+  if (old) return old.expiresAt
+  return at(clampExpiry(rules, undefined))
+}
+
+/**
+ * Make or change a recording's share, under the workspace's policy (src/features/workspace/policy.ts, the one owner):
+ * who may make link-only shares (mayCreateLink: the person is the owner, an agent over MCP is an agent; R3-09,
+ * R4-33), the passcode rule for open links (passcodePolicy), the expiry default and maximum (clampExpiry), and the
+ * new-share defaults (privacy, view counts). Each new or changed share is logged in the workspace's activity log.
  */
 export async function saveShare(library: Library, recordingId: string, input: ShareInput, by: 'person' | 'agent', now = new Date()): Promise<Share> {
   if (!(await library.exists(recordingId))) throw new ShareError(404, 'no such recording')
   const settings = await readSettings(library.dataDir)
+  const rules = settings.policy.rules
   const old = await getShare(library, recordingId)
   const d = settings.defaults
   const privacy = input.privacy ?? old?.privacy ?? d.privacy
-  const rule = settings.policy.linkPrivacy
-  if (privacy === 'link' && (rule === 'nobody' || (rule === 'person' && by === 'agent')) && old?.privacy !== 'link') {
-    throw new ShareError(403, rule === 'nobody'
-      ? 'Sharing policy allows no link-only shares; use a password or specific people.'
-      : 'Sharing policy lets only the person make link-only shares; use a password or specific people.')
+  if (privacy === 'link' && old?.privacy !== 'link') {
+    const may = mayCreateLink(rules, 'network', { kind: by === 'person' ? 'owner' : 'agent' })
+    if (!may.ok) throw new ShareError(403, `Sharing policy: ${may.reason}; use a password or specific people.`)
+  }
+  if (privacy === 'link' && rules.requirePasscode) throw new ShareError(403, 'Sharing policy: this library requires a passcode on every open link; use a password share.')
+  if (privacy === 'password' && (input.password || !old?.password)) {
+    const pc = passcodeAllowed(rules, input.password)
+    if (!pc.ok) throw new ShareError(input.password ? 400 : 403, `Sharing policy: ${pc.reason}.`)
   }
   const password = input.password ? await hashPassword(input.password) : old?.password
   if (privacy === 'password' && !password) throw new ShareError(400, 'a password share needs a password')
   const people = input.people ?? old?.people ?? []
   const domains = input.domains ?? old?.domains ?? []
-  if (privacy === 'people' && people.length === 0 && domains.length === 0 && settings.policy.domains.length === 0) {
-    throw new ShareError(400, 'a people share needs at least one email address or domain')
+  const groups = input.groups ?? old?.groups ?? []
+  if (privacy === 'people' && people.length === 0 && domains.length === 0 && groups.length === 0 && settings.policy.domains.length === 0) {
+    throw new ShareError(400, 'a people share needs at least one email address, domain or group')
   }
-  let expiresAt = old?.expiresAt ?? (d.expiryDays > 0 ? new Date(now.getTime() + d.expiryDays * 86_400_000).toISOString() : null)
-  if (input.expiresInDays !== undefined) expiresAt = input.expiresInDays === 0 ? null : new Date(now.getTime() + input.expiresInDays * 86_400_000).toISOString()
-  if (input.expiresAt !== undefined) expiresAt = input.expiresAt
+  const expiresAt = expiryFor(rules, old, input, now)
   const share: Share = ShareSchema.parse({
     shareId: old?.shareId ?? randomBytes(16).toString('base64url').slice(0, 22),
     createdAt: old?.createdAt ?? now.toISOString(),
@@ -119,6 +222,7 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
     password,
     people,
     domains,
+    groups,
     message: input.message ?? old?.message ?? '',
     expiresAt,
     requireEmail: input.requireEmail ?? old?.requireEmail ?? d.requireEmail,
@@ -135,6 +239,7 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
   await writeSidecar(library, recordingId, FEATURE, ShareSchema, share)
   const index = await readIndex(library.dataDir)
   if (index[share.shareId] !== recordingId) await writeIndex(library.dataDir, { ...index, [share.shareId]: recordingId })
+  await logActivity(library.dataDir, { actor: by === 'agent' ? 'agent' : 'owner', action: old ? 'share-changed' : 'shared', target: recordingId, detail: share.privacy }, now)
   return share
 }
 
@@ -154,6 +259,7 @@ export async function stopShare(library: Library, recordingId: string): Promise<
   const ids = Object.entries(index).filter(([id, rec]) => rec === recordingId || id === share?.shareId).map(([id]) => id)
   if (ids.length > 0) await writeIndex(library.dataDir, Object.fromEntries(Object.entries(index).filter(([id]) => !ids.includes(id))))
   await removeSidecar(library, recordingId, FEATURE)
+  if (share) await logActivity(library.dataDir, { actor: 'owner', action: 'unshared', target: recordingId })
   return Boolean(share)
 }
 
@@ -218,17 +324,19 @@ export async function readListener(dataDir: string): Promise<ListenerFile | unde
   }
 }
 
+/** The workspace's logo (Settings, Branding owns it); a path that does not exist when there is none. */
 export async function logoFile(dataDir: string): Promise<string> {
-  return path.join(await featureDir(dataDir, FEATURE), 'logo.png')
+  return (await imagePath(dataDir, 'logo', (await branding(dataDir)).logo)) ?? path.join(await featureDir(dataDir, FEATURE), 'no-logo.png')
 }
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 export const LOGO_LIMIT = 512 * 1024
 
+/** PUT /api/share/logo, kept for older callers: the PNG becomes the workspace's logo. */
 export async function saveLogo(dataDir: string, bytes: Buffer): Promise<void> {
   if (bytes.length > LOGO_LIMIT) throw new ShareError(413, 'the logo is larger than 512 KB')
   if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG)) throw new ShareError(400, 'the logo must be a PNG')
-  await atomicWrite(await logoFile(dataDir), bytes)
+  await setBranding(dataDir, { logo: await saveImage(dataDir, 'logo', bytes) })
 }
 
 /** The links a share has: one per address the listener answers on. */

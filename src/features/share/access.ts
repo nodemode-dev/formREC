@@ -13,6 +13,7 @@ import { EventEmitter } from 'node:events'
 import { randomBytes, randomInt } from 'node:crypto'
 import type { Settings, Share } from './model.js'
 import { expired } from './store.js'
+import { gatedEmailAllowed } from '../workspace/policy.js'
 import type { Gate } from './page.js'
 
 const DAY = 86_400_000
@@ -112,10 +113,31 @@ export class Access {
   }
 }
 
+/**
+ * Whether an email may open a people share: someone the share names (an address, a domain, or a member of one of its
+ * workspace groups), or anyone the workspace's gatedEmailAllowed lets through on its allowed domains. A person the
+ * workspace has deactivated (Settings, People) is let through by none of these.
+ */
 export function mayWatch(share: Share, settings: Settings, email: string): boolean {
-  const e = email.toLowerCase()
+  const e = email.trim().toLowerCase()
+  const p = settings.policy
+  if (p.inactive.includes(e)) return false
   const domain = e.split('@')[1] ?? ''
-  return share.people.includes(e) || share.domains.includes(domain) || settings.policy.domains.includes(domain)
+  if (share.people.includes(e) || share.domains.includes(domain)) return true
+  if ((share.groups ?? []).some((g) => (p.groups[g] ?? []).includes(e))) return true
+  // The workspace's rule, for its allowed domains only: knowing a person does not open every people share.
+  return gatedEmailAllowed(p.rules, e, () => false) && p.domains.includes(domain)
+}
+
+/**
+ * Whether the workspace's policy still lets this share open, whatever it said when it was made: no open links when
+ * network links are turned off or a passcode is required, and never past the longest expiry, counted from its making.
+ */
+export function policyCloses(share: Share, settings: Settings, now: Date): boolean {
+  const rules = settings.policy.rules
+  if (share.privacy === 'link' && (rules.networkLinks === 'nobody' || rules.requirePasscode)) return true
+  if (rules.linkExpiryMaxDays !== null && Date.parse(share.createdAt) + rules.linkExpiryMaxDays * DAY <= now.getTime()) return true
+  return false
 }
 
 export function parseCookies(header: string | undefined): Record<string, string> {
@@ -135,7 +157,7 @@ export function cookie(name: string, value: string, days: number): string {
 
 /** What stands between this viewer and the recording, or undefined when they may watch. */
 export function gateFor(access: Access, share: Share, settings: Settings, cookies: Record<string, string>, now: Date): Gate | undefined {
-  if (expired(share, now)) return 'expired'
+  if (expired(share, now) || policyCloses(share, settings, now)) return 'expired'
   const who = access.identity(cookies)
   if (share.privacy === 'password' && !access.hasPassword(cookies, share.shareId)) return 'password'
   if (share.privacy === 'people' && !(who?.verified && mayWatch(share, settings, who.email))) return 'people'
@@ -144,8 +166,13 @@ export function gateFor(access: Access, share: Share, settings: Settings, cookie
   return undefined
 }
 
-/** Whether previews (Open Graph, oEmbed, the poster) may show the title and picture without access (R3-24, R4-36). */
+/**
+ * Whether previews (Open Graph, oEmbed, the poster) may show the title and picture without access (R3-24, R4-36): the
+ * workspace's one previews switch ('off' none, 'public' link-only shares, 'all' every share).
+ */
 export function mayPreview(share: Share, settings: Settings, now: Date): boolean {
-  if (expired(share, now)) return false
-  return share.privacy === 'link' || settings.policy.privatePreview
+  if (expired(share, now) || policyCloses(share, settings, now)) return false
+  const previews = settings.policy.rules.previews
+  if (previews === 'off') return false
+  return share.privacy === 'link' || previews === 'all'
 }

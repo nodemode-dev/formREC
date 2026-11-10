@@ -16,6 +16,8 @@ export const FEATURE_ID = 'workspace'
 /** A share's audience, from narrowest to widest. */
 export const PRIVACY = ['private', 'people', 'network'] as const
 export type Privacy = (typeof PRIVACY)[number]
+/** What link previews show; see PolicySchema.previews. */
+export const PREVIEWS = ['off', 'public', 'all'] as const
 
 const GROUP_ID = /^[a-z0-9][a-z0-9-]{0,40}$/
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
@@ -51,6 +53,12 @@ export const PolicySchema = z.object({
   passcodeMinLength: z.number().int().min(4).max(64).default(6),
   /** Viewers of a share page must give an email before they comment or react (Loom's sign-in requirement). */
   commentsNeedEmail: z.boolean().default(true),
+  /**
+   * Link previews, the one switch for every preview FormRec makes (R3-24, R4-36): 'public' shows the poster, title and
+   * summary of link-only shares (share pages' Open Graph and oEmbed, integrations' messages and unfurls) and the title
+   * only for protected ones; 'all' also previews password and people shares; 'off' gives the title and link only.
+   */
+  previews: z.enum(PREVIEWS).default('public'),
   /** Retention: the library-wide rule, and per-folder rules (the library feature's folder ids) that override it. */
   retention: z.object({
     library: RetentionRuleSchema.nullable().default(null),
@@ -86,6 +94,7 @@ export const PolicyPatchSchema = z.object({
   requirePasscode: z.boolean().optional(),
   passcodeMinLength: z.number().int().min(4).max(64).optional(),
   commentsNeedEmail: z.boolean().optional(),
+  previews: z.enum(PREVIEWS).optional(),
   retention: z.object({
     library: RetentionRuleSchema.nullable().optional(),
     folders: z.record(z.string().regex(FOLDER_ID), RetentionRuleSchema.nullable()).optional(),

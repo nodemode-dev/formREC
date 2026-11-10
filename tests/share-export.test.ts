@@ -100,7 +100,7 @@ describe('share MCP tools', () => {
     const out = await exportTool(t, { id: 'tour' }, WEB)
     expect(out.files).toContain('index.html')
     await writeSettings(lib.dataDir, { ...defaultSettings(), policy: { ...defaultSettings().policy, linkPrivacy: 'person' } })
-    await expect(shareTool(t, { id: 'tour', privacy: 'link' })).rejects.toThrow(/only the person/)
+    await expect(shareTool(t, { id: 'tour', privacy: 'link' })).rejects.toThrow(/only the library owner/)
     expect((await stopTool(t, { id: 'tour' })).stopped).toBe(true)
     expect((await sharesTool(t, {})).shares).toHaveLength(0)
     await expect(shareTool(t, { id: 'nope' })).rejects.toThrow(/no recording/)

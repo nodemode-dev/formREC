@@ -295,6 +295,8 @@ function policiesSection(): HTMLElement {
   const passcode = check('data-ws-policy'); passcode.dataset.wsPolicy = 'requirePasscode'
   const passLen = input({ 'data-ws-policy': 'passcodeMinLength', type: 'number', min: '4', max: '64', class: 'ws-input ws-num' })
   const commentsEmail = check('data-ws-policy'); commentsEmail.dataset.wsPolicy = 'commentsNeedEmail'
+  const previews = select('data-ws-policy', [['public', 'Open links show the poster and summary'], ['all', 'Every share shows them'], ['off', 'Title and link only']])
+  previews.dataset.wsPolicy = 'previews'
   const retAction = select('data-ws-policy', [['keep', 'Keep forever'], ['archive', 'Archive'], ['trash', 'Move to trash']])
   retAction.dataset.wsPolicy = 'retention-action'
   const retDays = input({ 'data-ws-policy': 'retention-days', type: 'number', min: '1', placeholder: 'Days', class: 'ws-input ws-num' })
@@ -323,6 +325,7 @@ function policiesSection(): HTMLElement {
     passcode.checked = p.requirePasscode
     passLen.value = String(p.passcodeMinLength)
     commentsEmail.checked = p.commentsNeedEmail
+    previews.value = p.previews
     retAction.value = p.retention.library?.action ?? 'keep'
     retDays.value = p.retention.library ? String(p.retention.library.days) : ''
     maxGb.value = p.limits.maxBytes ? String(Math.round(p.limits.maxBytes / GB)) : ''
@@ -353,6 +356,7 @@ function policiesSection(): HTMLElement {
   passcode.addEventListener('change', () => save({ requirePasscode: passcode.checked }))
   passLen.addEventListener('change', () => save({ passcodeMinLength: maybeInt(passLen.value) ?? 6 }))
   commentsEmail.addEventListener('change', () => save({ commentsNeedEmail: commentsEmail.checked }))
+  previews.addEventListener('change', () => save({ previews: previews.value }))
   const saveRetention = (): void => {
     const days = maybeInt(retDays.value)
     if (retAction.value !== 'keep' && !days) { status.say('Give the number of days first.'); return }
@@ -377,7 +381,8 @@ function policiesSection(): HTMLElement {
       row('Link expiry', 'Default and longest, in days. Empty: never, no maximum.', expDefault, expMax),
       row('Downloads', 'Share pages offer the video and transcript for download.', sw(downloads)),
       row('Require a passcode', 'Every new link needs a passcode of at least this many characters.', sw(passcode), passLen),
-      row('Viewers give an email to comment', 'Anyone may watch an open link; commenting and reacting ask for an email.', sw(commentsEmail))),
+      row('Viewers give an email to comment', 'Anyone may watch an open link; commenting and reacting ask for an email.', sw(commentsEmail)),
+      row('Link previews', 'Share pages\' previews and oEmbed, and the poster and summary in Slack and Teams messages.', previews)),
     h('h4', { class: 'ws-sub' }, 'Retention'),
     h('div', { class: 'settings-group' },
       row('Library rule', 'Counted from each recording\'s creation; at most 2000 per daily sweep.', retAction, retDays),

@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { randomBytes } from 'node:crypto'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
+import { policy, setPolicy } from '../workspace/policy.js'
 
 export const FEATURE_ID = 'integrations'
 
@@ -76,12 +77,23 @@ const EMPTY: Connections = { services: {} as Connections['services'], webhooks: 
 /** One writer at a time inside this process, so two saves never lose each other's change. */
 let queue: Promise<unknown> = Promise.resolve()
 
+/**
+ * The saved connections. `previews` is not integrations' own: it is the workspace's one link-previews switch
+ * (src/features/workspace/policy.ts `previews`, Settings, Policies), on unless that says 'off'.
+ */
 export async function readConnections(dataDir: string): Promise<Connections> {
-  return (await readFeatureJson(dataDir, FEATURE_ID, 'connections', ConnectionsSchema)) ?? structuredClone(EMPTY)
+  const saved = (await readFeatureJson(dataDir, FEATURE_ID, 'connections', ConnectionsSchema)) ?? structuredClone(EMPTY)
+  return { ...saved, previews: (await policy(dataDir)).previews !== 'off' }
 }
 
 export function updateConnections(dataDir: string, change: (c: Connections) => Connections | Promise<Connections>): Promise<Connections> {
-  const next = queue.then(async () => writeFeatureJson(dataDir, FEATURE_ID, 'connections', ConnectionsSchema, await change(await readConnections(dataDir))))
+  const next = queue.then(async () => {
+    const before = await readConnections(dataDir)
+    const after = await change(before)
+    // Turning previews on or off here (PUT /api/integrations/options) changes the workspace's switch.
+    if (after.previews !== before.previews) await setPolicy(dataDir, { previews: after.previews ? 'public' : 'off' })
+    return { ...(await writeFeatureJson(dataDir, FEATURE_ID, 'connections', ConnectionsSchema, after)), previews: after.previews }
+  })
   queue = next.catch(() => undefined)
   return next
 }

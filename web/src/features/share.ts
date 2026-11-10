@@ -1,8 +1,9 @@
 /**
  * The share feature's owner side: the player's Share action and its modal (privacy, password, people, expiry, email
  * gate, downloads, view counts, speed, branding, the link, the link at the current time, embed code, the GIF for
- * email, social links, the static page export, one-time codes, the MP4), the Settings section "Sharing" (defaults,
- * branding, the network listener and its port, policy, where exported pages are hosted, copy the link after saving),
+ * email, social links, the static page export, one-time codes, the MP4), the Settings section "Sharing" (defaults, the
+ * network listener and its port, where exported pages are hosted, copy the link after saving; the policy and branding
+ * are the workspace's, in Settings, Policies and Branding, and the section points there),
  * the library-wide "Shared" list (#/shared), and copying the link when a recording is saved.
  * Everything is built when its view is built; values are filled in place afterwards (zero layout shift).
  */
@@ -423,7 +424,6 @@ function settingsPage(): HTMLElement {
   const text = (name: string, placeholder: string): HTMLElement => h('input', { class: 'sh-input sh-set-text', 'data-share-set': name, placeholder })
   const status = h('span', { class: 'settings-value mono', 'data-share-listener-state': '' }, 'Off')
   const note = h('p', { class: 'settings-note', 'data-share-settings-note': '', role: 'status' }, ' ')
-  const logoInput = h('input', { type: 'file', accept: 'image/png', 'data-share-logo-file': '', class: 'sh-file' }) as HTMLInputElement
   const page = h('div', { class: 'sh-settings', 'data-share-settings': '' },
     h('div', { class: 'settings-group' },
       row('Share on this network', 'An HTTPS listener on this computer\'s addresses serving only shared recordings, at unguessable links.', h('span', { class: 'sh-row' }, tog('listener.enabled'), status)),
@@ -434,25 +434,14 @@ function settingsPage(): HTMLElement {
     h('div', { class: 'settings-group' },
       row('Who can watch', 'Each share can change it.', sel('defaults.privacy', ['link', 'Anyone with the link'], ['password', 'People with the password'], ['people', 'Specific people'])),
       row('Ask for email', 'Viewers give their email before watching.', sel('defaults.requireEmail', ['off', 'No'], ['ask', 'Ask'], ['require', 'Require'])),
-      row('Expire links after', 'Days; 0 never.', h('input', { class: 'sh-input sh-port', type: 'number', min: '0', max: '3650', 'data-share-set': 'defaults.expiryDays' })),
       row('Recommended speed', 'What the share page plays at first.', sel('defaults.speed', ...SPEEDS.map((s) => [String(s), `${s}x`] as [string, string]))),
       row('Viewers may download', '', tog('defaults.download')),
-      row('Show view counts', '', tog('defaults.showViews')),
-    ),
-    h('h4', { class: 'sh-subhead' }, 'Branding'),
-    h('div', { class: 'settings-group' },
-      row('Logo', 'A PNG up to 512 KB, shown at the top of share pages.', h('span', { class: 'sh-row' }, logoInput, h('button', { type: 'button', class: 'btn', 'data-share-logo-remove': '' }, 'Remove'))),
-      row('Name', 'Shown beside the logo.', text('branding.name', 'Your team')),
-      row('Accent colour', 'Play button, progress and links on share pages.', text('branding.accent', '#f97316')),
-      row('Hide FormRec branding', 'Drops "Made with FormRec" from share pages and embeds.', tog('branding.hideBranding')),
       row('Where you host exported pages', 'For example https://videos.example.com/ ; exports get links, previews and a CNAME for it.', text('hostedAt', 'https://videos.example.com/')),
     ),
-    h('h4', { class: 'sh-subhead' }, 'Policy'),
+    h('h4', { class: 'sh-subhead' }, 'Policy and branding'),
     h('div', { class: 'settings-group' },
-      row('Link-only shares', 'Who may make shares anyone with the link can open.', sel('policy.linkPrivacy', ['everyone', 'You and agents'], ['person', 'Only you'], ['nobody', 'Nobody'])),
-      row('Allow downloads', 'Off: no share allows downloads, whatever it says.', tog('policy.downloads')),
-      row('Previews of protected shares', 'Link previews and oEmbed show the title and picture of password and people shares.', tog('policy.privatePreview')),
-      row('Private email domains', 'People with these email domains may watch every "specific people" share.', text('policy.domains', 'example.com')),
+      row('Sharing policy', 'Who may make open links, passcodes, link expiry, downloads, link previews, allowed domains and view counts.', h('button', { type: 'button', class: 'btn', 'data-settings-tab': 'policies', 'data-share-goto': 'policies' }, 'Open Policies')),
+      row('Branding', 'The logo, name, accent and "Made with FormRec" on share pages.', h('button', { type: 'button', class: 'btn', 'data-settings-tab': 'branding', 'data-share-goto': 'branding' }, 'Open Branding')),
     ),
     h('div', { class: 'sh-row' },
       h('button', { type: 'button', class: 'btn primary', 'data-share-settings-save': '' }, 'Save sharing settings'),
@@ -475,7 +464,6 @@ function settingsPage(): HTMLElement {
       const [a, b] = el.dataset['shareSet']!.split('.') as [string, string | undefined]
       let v: unknown = el.type === 'checkbox' ? el.checked : el.value
       if (el.type === 'number' || a === 'defaults' && b === 'speed') v = Number(v)
-      if (a === 'policy' && b === 'domains') v = parseList(String(v))
       if (b) out[a] = { ...(out[a] as object ?? {}), [b]: v }
       else out[a] = v
     }
@@ -488,13 +476,6 @@ function settingsPage(): HTMLElement {
       note.textContent = 'Saving...'
       void shareApi.setSettings(collect()).then((r) => { fill(r.settings, r.listener); note.textContent = 'Saved.' }, (err: Error) => { note.textContent = err.message })
     }
-    if (t.closest('[data-share-logo-remove]')) void api.json('/api/share/logo', 'DELETE').then(() => { note.textContent = 'Logo removed.' })
-  })
-  logoInput.addEventListener('change', () => {
-    const file = logoInput.files?.[0]
-    if (!file) return
-    void fetch('/api/share/logo', { method: 'PUT', headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'image/png' }, body: file })
-      .then(async (r) => { note.textContent = r.ok ? 'Logo saved.' : ((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'The logo was refused.' })
   })
   load()
   return page

@@ -15,6 +15,7 @@ export interface Policy {
   defaultPrivacy: 'private' | 'people' | 'network'; gatedAccess: 'people' | 'domains'; allowedDomains: string[]
   linkExpiryDefaultDays: number | null; linkExpiryMaxDays: number | null
   downloads: boolean; requirePasscode: boolean; passcodeMinLength: number; commentsNeedEmail: boolean
+  previews: 'off' | 'public' | 'all'
   retention: { library: Rule | null; folders: Record<string, Rule> }
   limits: { maxBytes: number | null; maxRecordings: number | null; maxDurationMinutes: number | null }
   recordingDefaults: { comments: boolean; reactions: boolean; transcript: boolean; viewCounts: boolean; brandedPlayer: boolean }
