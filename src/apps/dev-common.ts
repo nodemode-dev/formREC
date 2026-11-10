@@ -8,9 +8,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { timeParam } from '../features/share/model.js'
 import type { AppShareInfo } from './types.js'
 
-/** An AppShareInfo that may carry the recording's chapters (the context fills them in when the share allows). */
-export type DevShareInfo = AppShareInfo & { chapters?: { title: string; atMs: number }[] }
-
 /** The most links one event may turn into previews, and the most bytes a webhook body may have. */
 export const MAX_LINKS = 3
 export const BODY_LIMIT = 1024 * 1024
@@ -76,7 +73,7 @@ export type PreviewPicture = 'gif' | 'video'
  * chapters, no summary. Otherwise the picture (the GIF linked to the page, or the MP4 on its own line for GitLab),
  * the title and duration, the summary and the chapters as links that open the page at that moment.
  */
-export function previewMarkdown(info: DevShareInfo, picture: PreviewPicture): string {
+export function previewMarkdown(info: AppShareInfo, picture: PreviewPicture): string {
   if (!info.preview) return info.url
   const title = mdText(info.title, 120) || 'FormRec recording'
   const lines: string[] = []
@@ -94,10 +91,10 @@ export function previewMarkdown(info: DevShareInfo, picture: PreviewPicture): st
 }
 
 /** Look up each link, dropping those that are not shares this server may describe. */
-export async function lookupAll(links: string[], lookup: (link: string) => Promise<AppShareInfo | undefined>): Promise<DevShareInfo[]> {
-  const out: DevShareInfo[] = []
+export async function lookupAll(links: string[], lookup: (link: string) => Promise<AppShareInfo | undefined>): Promise<AppShareInfo[]> {
+  const out: AppShareInfo[] = []
   for (const link of links) {
-    const info = (await lookup(link).catch(() => undefined)) as DevShareInfo | undefined
+    const info = await lookup(link).catch(() => undefined)
     if (info && !out.some((o) => o.shareId === info.shareId)) out.push(info)
   }
   return out

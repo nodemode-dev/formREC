@@ -50,6 +50,12 @@ export interface AppContextOptions {
   /** The apps this server runs (their fields give config its empty defaults); the list in index.ts by default. */
   apps?: readonly IntegrationApp[]
   fetch?: typeof fetch
+  /**
+   * Where this server listens on this computer (http://127.0.0.1:<port>), when its public address goes through a
+   * tunnel: the app's own requests to its public origin (chapters, pictures) are made there directly, with the public
+   * Host, instead of out through the internet and back.
+   */
+  localBase?: () => string | undefined
   now?: () => Date
   log?: (appId: AppId, message: string) => void
 }
@@ -101,6 +107,7 @@ export function createAppContext(o: AppContextOptions): AppContext {
       height: preview ? (rec.viewport?.height ?? 720) : 0,
       ...(preview && files.poster ? { posterUrl: `${shareBase}/poster` } : {}),
       ...(preview && files.gif ? { gifUrl: `${shareBase}/gif` } : {}),
+      ...(preview ? { chapters: rec.chapters.map((c) => ({ title: c.title, atMs: c.startMs })) } : {}),
       ...(open && files.video ? { videoUrl: `${shareBase}/video` } : {}),
       createdAt: rec.createdAt,
     }
@@ -127,8 +134,7 @@ export function createAppContext(o: AppContextOptions): AppContext {
     },
     async config(appId) {
       const fields = (o.apps ?? APPS).find((a) => a.id === appId)?.fields ?? []
-      const saved = await readFile(path.join(appsDir(o.dataDir), `${appId}.json`), 'utf8').then((t) => ConfigSchema.parse(JSON.parse(t)), () => ({}) as Record<string, string>)
-      return { ...Object.fromEntries(fields.map((f) => [f.key, ''])), ...saved }
+      return { ...Object.fromEntries(fields.map((f) => [f.key, ''])), ...(await readAppConfig(o.dataDir, appId)) }
     },
     async readState<T>(appId: AppId, name: string, schema: z.ZodType<T>) {
       if (!STATE_NAME.test(name)) throw new Error(`not a state name: ${name}`)
@@ -146,10 +152,23 @@ export function createAppContext(o: AppContextOptions): AppContext {
       await atomicWrite(path.join(dir, `${name}.json`), `${JSON.stringify(schema.parse(value))}\n`)
     },
     on: (listener) => bus.on(listener),
-    fetch: o.fetch ?? fetch,
+    fetch: (input, init) => {
+      const local = o.localBase?.()
+      const target = typeof input === 'string' ? input : input instanceof URL ? input.href : undefined
+      const publicUrl = new URL(baseOf())
+      if (!local || !target || !target.startsWith(`${publicUrl.origin}/`)) return (o.fetch ?? fetch)(input, init)
+      const headers = new Headers(init?.headers)
+      headers.set('Host', publicUrl.host)
+      return (o.fetch ?? fetch)(`${local.replace(/\/+$/, '')}${target.slice(publicUrl.origin.length)}`, { ...init, headers })
+    },
     now,
     log: o.log ?? ((appId, message) => process.stderr.write(`formrec: app ${appId}: ${message}\n`)),
   }
+}
+
+/** The fields saved for an app (only those set), or none. */
+export async function readAppConfig(dataDir: string, appId: AppId): Promise<Record<string, string>> {
+  return readFile(path.join(appsDir(dataDir), `${appId}.json`), 'utf8').then((t) => ConfigSchema.parse(JSON.parse(t)), () => ({}) as Record<string, string>)
 }
 
 /** Save an app's fields (the relay's PUT /relay-api/apps/:id). */

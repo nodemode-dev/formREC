@@ -102,6 +102,13 @@ export interface News {
   atMs?: number
 }
 
+/** A view, a progress mark or the end of a play as an app's "viewed" news: who is the verified email, detail is "NN%". */
+export function viewedNews(recordingId: string, event: ShareEvent): News | undefined {
+  const percent = event.type === 'view' ? 0 : event.type === 'complete' ? 100 : event.type === 'progress' ? Math.round(event.percent ?? 0) : undefined
+  if (percent === undefined) return undefined
+  return { type: 'viewed', recordingId, who: event.email ?? 'Someone', detail: `${percent}%`, atMs: event.atMs }
+}
+
 export class Capture {
   private chain: Promise<unknown> = Promise.resolve()
 
@@ -201,7 +208,8 @@ export class Capture {
   view(recordingId: string, event: ShareEvent): Promise<void> {
     return this.serial(async () => {
       const bodies: ChangeBody[] = [{ type: 'view', event }]
-      if (event.type === 'view') this.announce({ type: 'viewed', recordingId, who: event.email ?? 'Someone', atMs: event.atMs })
+      const news = viewedNews(recordingId, event)
+      if (news) this.announce(news)
       if (event.email) {
         const seen = await this.readSeen()
         const key = `${event.shareId}|${event.email}`

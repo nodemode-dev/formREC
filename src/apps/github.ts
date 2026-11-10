@@ -145,7 +145,7 @@ export const githubApp: IntegrationApp = {
   folder: 'apps/github',
   fields: [
     { key: 'appId', label: 'App ID', required: true, help: 'From the GitHub App page after the manifest flow.' },
-    { key: 'privateKey', label: 'Private key (PEM)', secret: true, required: true },
+    { key: 'privateKey', label: 'Private key (PEM)', secret: true, multiline: true, required: true },
     { key: 'webhookSecret', label: 'Webhook secret', secret: true, required: true },
     { key: 'apiBase', label: 'API address', help: 'Leave empty for GitHub.com; a GitHub Enterprise Server address ends in /api/v3.' },
   ],

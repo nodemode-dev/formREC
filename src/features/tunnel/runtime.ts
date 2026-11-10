@@ -9,6 +9,8 @@
 import { isIP } from 'node:net'
 import type { IncomingMessage } from 'node:http'
 import type { FeatureContext } from '../types.js'
+import { createAppsHost, type AppsHost } from '../../apps/host.js'
+import { engageStore } from '../engage/index.js'
 import { listenerDepsFor, runtimeFor as shareRuntime } from '../share/runtime.js'
 import { PublicShareServer } from '../share/listener.js'
 import { downloadCloudflared, findCloudflared, version } from './binary.js'
@@ -38,6 +40,7 @@ export interface TunnelOptions {
 
 export class TunnelRuntime {
   readonly server: PublicShareServer
+  readonly apps: AppsHost
   private readonly supervisor: Supervisor
   private port: number | undefined
   private readonly requested: number
@@ -45,7 +48,10 @@ export class TunnelRuntime {
   constructor(private readonly ctx: Pick<FeatureContext, 'library' | 'dataDir' | 'webDir' | 'now'>, private readonly options: TunnelOptions = {}) {
     this.requested = options.port ?? Number(process.env['FORMREC_TUNNEL_PORT'] ?? TUNNEL_PORT)
     const deps = { ...listenerDepsFor(ctx, shareRuntime(ctx).access), hardened: true, clientIp }
-    this.server = new PublicShareServer(deps, { origin: () => this.supervisor.status().url ?? `http://127.0.0.1:${this.port ?? this.requested}` })
+    const origin = (): string => this.supervisor.status().url ?? `http://127.0.0.1:${this.port ?? this.requested}`
+    // The integration apps answer /apps/<id>/ here too, over this computer's data, so they work with no relay.
+    this.apps = createAppsHost({ library: ctx.library, dataDir: ctx.dataDir, engage: engageStore(ctx as FeatureContext), webDir: ctx.webDir, publicBase: origin, localBase: () => (this.port ? `http://127.0.0.1:${this.port}` : undefined), now: ctx.now })
+    this.server = new PublicShareServer(deps, { origin, before: (req, res, url) => this.apps.before(req, res, url) })
     this.supervisor = new Supervisor({
       dataDir: ctx.dataDir,
       backoff: options.backoff,
@@ -80,14 +86,14 @@ export class TunnelRuntime {
     await this.listen(settings)
     const s = await this.supervisor.start()
     if (s.state !== 'error') await writeSettings(this.ctx.dataDir, { ...settings, on: true })
-    else await this.server.stop()
+    else await this.closeServer()
     return this.supervisor.status()
   }
 
   /** The person turns it off: it stays off at the next app start. */
   async stop(): Promise<void> {
     await this.supervisor.stop()
-    await this.server.stop()
+    await this.closeServer()
     this.port = undefined
     const settings = await readSettings(this.ctx.dataDir)
     if (settings.on) await writeSettings(this.ctx.dataDir, { ...settings, on: false })
@@ -96,8 +102,13 @@ export class TunnelRuntime {
   /** The app is closing: stop everything but remember that it was on. */
   async shutdown(): Promise<void> {
     await this.supervisor.stop()
-    await this.server.stop()
+    await this.closeServer()
     this.port = undefined
+  }
+
+  private async closeServer(): Promise<void> {
+    this.apps.stop()
+    await this.server.stop()
   }
 
   async wait(done: (s: SupervisorStatus) => boolean, ms: number): Promise<SupervisorStatus> {
@@ -138,6 +149,8 @@ export class TunnelRuntime {
       // A named tunnel's dashboard points at one port; the others take any.
       if (settings.provider === 'named') throw new Error(`port ${this.requested} is in use; the named tunnel is routed to it. Free it and try again.`)
       this.port = (await this.server.start('127.0.0.1', 0)).port
+    } finally {
+      if (this.server.status().enabled) this.apps.start()
     }
   }
 }

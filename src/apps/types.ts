@@ -34,6 +34,8 @@ export interface AppShareInfo {
   /** The MP4 a product may play itself (Slack's video block, an email client), when the share allows downloads or plays without a gate. */
   videoUrl?: string
   ownerName?: string
+  /** The recording's chapters, filled only when preview is true. */
+  chapters?: { title: string; atMs: number }[]
   createdAt: string
 }
 
@@ -45,7 +47,7 @@ export interface AppEvent {
   title: string
   /** Who did it, as the share page knows them: a verified email, a name, or "Someone". */
   who: string
-  /** The comment's text, the reaction, or the viewer's progress. */
+  /** The comment's text, the reaction, or the viewer's progress as "NN%" (viewed). */
   detail?: string
   atMs?: number
   ts: string
@@ -56,6 +58,8 @@ export interface AppField {
   label: string
   /** Write-only in Settings: shown as set or not set, never read back. */
   secret?: boolean
+  /** Settings shows a box of several lines (a PEM key, one token per line). */
+  multiline?: boolean
   help?: string
   required?: boolean
 }

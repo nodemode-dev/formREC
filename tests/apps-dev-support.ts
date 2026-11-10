@@ -11,7 +11,6 @@ import type { z } from 'zod'
 import { Library } from '../src/store/library.js'
 import { findShare, readSettings, saveShare } from '../src/features/share/store.js'
 import type { AppContext, AppId, AppShareInfo, IntegrationApp } from '../src/apps/types.js'
-import type { DevShareInfo } from '../src/apps/dev-common.js'
 import { tempDir } from './helpers.js'
 
 export const PUBLIC = 'https://formrec.example.com'
@@ -82,7 +81,7 @@ export function testContext(
     const settings = await readSettings(lib.dataDir)
     const open = found.share.privacy === 'link'
     const preview = open || settings.policy.privatePreview
-    const info: DevShareInfo = {
+    const info: AppShareInfo = {
       url: `${PUBLIC}/v/${m[1]}`,
       shareId: m[1]!,
       embedUrl: `${PUBLIC}/e/${m[1]}`,

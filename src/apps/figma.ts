@@ -140,7 +140,7 @@ export const figmaApp: IntegrationApp = {
   description: 'A Figma and FigJam plugin that lists your recordings and places a frame for each step, with its picture, title and timestamped link.',
   folder: 'apps/figma',
   fields: [
-    { key: 'token', label: 'Plugin tokens', secret: true, required: true, help: 'At least 20 random characters; one per designer, on separate lines. Each designer pastes theirs into the plugin once.' },
+    { key: 'token', label: 'Plugin tokens', secret: true, multiline: true, required: true, help: 'At least 20 random characters; one per designer, on separate lines. Each designer pastes theirs into the plugin once.' },
   ],
   async handle(req, res, parts, _url, ctx) {
     const [route, shareId, file] = parts

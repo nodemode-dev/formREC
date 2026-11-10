@@ -7,7 +7,7 @@
  *   is not a share here. A share that hides previews answers only the url and embedUrl.
  */
 import { z } from 'zod'
-import { header, readRaw, safeEqual, sendJson, type DevShareInfo } from './dev-common.js'
+import { header, readRaw, safeEqual, sendJson } from './dev-common.js'
 import type { IntegrationApp } from './types.js'
 
 const Body = z.object({ link: z.string().url().max(2000) })
@@ -41,7 +41,7 @@ export const jiraApp: IntegrationApp = {
       sendJson(res, 400, { error: 'send {"link": ...}' })
       return true
     }
-    const info = (await ctx.lookup(link).catch(() => undefined)) as DevShareInfo | undefined
+    const info = await ctx.lookup(link).catch(() => undefined)
     if (!info) {
       sendJson(res, 404, { error: 'not a share here' })
       return true

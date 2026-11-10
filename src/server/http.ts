@@ -141,7 +141,7 @@ async function serveDemo(req: IncomingMessage, res: ServerResponse, webDir: stri
 }
 
 /** The mark and favicon: only names on BRAND_FILES, never a name the request made up. */
-async function serveBrand(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
+export async function serveBrand(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
   const [, file] = parts
   if (parts.length !== 2 || !file || !BRAND_FILES.has(file)) return sendJson(res, 404, { error: 'not found' })
   res.setHeader('Cache-Control', 'no-cache')

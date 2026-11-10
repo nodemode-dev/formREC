@@ -11,7 +11,7 @@ import path from 'node:path'
 import { AppBus, createAppContext } from '../apps/context.js'
 import { APPS } from '../apps/index.js'
 import type { AppContext, AppEvent, IntegrationApp } from '../apps/types.js'
-import { defaultWebDir } from '../server/http.js'
+import { defaultWebDir, serveBrand } from '../server/http.js'
 import { setFileOpener } from '../server/files.js'
 import { Library } from '../store/library.js'
 import { EngageStore } from '../features/engage/store.js'
@@ -110,6 +110,11 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
       origin,
       async before(req, res, url) {
         if (await api(req, res, url)) return true
+        const parts = url.pathname.split('/').filter(Boolean)
+        if (parts[0] === 'brand' && req.method === 'GET') {
+          await serveBrand(req, res, o.webDir ?? defaultWebDir(), parts)
+          return true
+        }
         watchViewerWrites(req, res, url)
         return false
       },
