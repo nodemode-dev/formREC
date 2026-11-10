@@ -15,7 +15,8 @@ export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/
 export const PRIVACY = ['link', 'password', 'people'] as const
 export const EMAIL_GATE = ['off', 'ask', 'require'] as const
 export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5] as const
-export const DEFAULT_SHARE_PORT = 8772
+/** 8770 is the command line's server, 8771 the guest listener, 8772 the desktop app's server, 8774 the recorder SDK. */
+export const DEFAULT_SHARE_PORT = 8773
 
 const Email = z.string().trim().toLowerCase().max(254).regex(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/, 'not an email address')
 const Domain = z.string().trim().toLowerCase().max(253).regex(/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/, 'not a domain')

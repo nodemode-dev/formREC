@@ -1,11 +1,11 @@
 /**
  * The FormRec recorder SDK (R1-55, R4-81): a web page includes this script and records itself (its tab, a window or
  * the screen, with the microphone if asked) into the FormRec on the same computer, through the recorder SDK listener
- * (Settings, Integrations, Recorder SDK; http://127.0.0.1:8772 by default). The first time, the page pairs: it shows
+ * (Settings, Integrations, Recorder SDK; http://127.0.0.1:8774 by default). The first time, the page pairs: it shows
  * a six-digit code, the person approves the same code in FormRec, and the page keeps the key it gets (localStorage,
  * per FormRec address). Documented in docs/integrations.md.
  *
- *   <script src="http://127.0.0.1:8772/formrec-sdk.js"></script>
+ *   <script src="http://127.0.0.1:8774/formrec-sdk.js"></script>
  *   const rec = FormRec.recorder({ name: 'My app', onCode: (code) => show(code) })
  *   await rec.pair(); await rec.start({ audio: true }); ... const { id, player } = await rec.stop({ title: 'Bug' })
  *
@@ -31,7 +31,7 @@
   }
 
   function recorder(opts: Options = {}) {
-    const server = (opts.server ?? 'http://127.0.0.1:8772').replace(/\/+$/, '')
+    const server = (opts.server ?? 'http://127.0.0.1:8774').replace(/\/+$/, '')
     let state: State = 'idle'
     let key: string | null = null
     try { key = localStorage.getItem(KEY_PREFIX + server) } catch { key = null }

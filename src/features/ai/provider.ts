@@ -84,6 +84,28 @@ export function agentProvider(): Provider {
 }
 
 /** The local provider has no model: generators call the heuristics directly. complete() answers only from retrieval. */
+/**
+ * The transcripts feature's contract (src/features/transcripts/translate.ts): one translated line per input line, in
+ * order, through the provider chosen in Settings, AI. Only the Anthropic provider can translate; with any other (or
+ * no key) it throws an error whose code is 'not-configured', which the transcripts feature turns into a clear message.
+ */
+export async function translate(text: string[], to: string, opts: { dataDir?: string; from?: string } = {}): Promise<string[]> {
+  const notConfigured = (message: string): Error => Object.assign(new Error(message), { code: 'not-configured' })
+  if (!opts.dataDir) throw notConfigured('Translation needs the data folder to find the AI settings.')
+  // Loaded here, not at the top: engine.ts imports this module.
+  const { AiEngine } = await import('./engine.js')
+  const { Library } = await import('../../store/library.js')
+  const engine = new AiEngine({ library: new Library(opts.dataDir), dataDir: opts.dataDir })
+  const settings = await engine.settings()
+  if (settings.provider !== 'anthropic' || !settings.hasKey) {
+    throw notConfigured('Caption translation needs the Anthropic provider with a key (Settings, AI).')
+  }
+  const provider = await engine.provider('anthropic')
+  const out = await provider.translate(text, to)
+  if (out.length !== text.length) throw new ProviderError(`the provider answered ${out.length} lines for ${text.length}`, 502)
+  return out
+}
+
 export function localProvider(): Provider {
   return {
     id: 'local',

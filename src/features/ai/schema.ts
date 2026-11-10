@@ -71,7 +71,7 @@ export function emptyAi(): AiFile {
 
 export const SettingsSchema = z.object({
   provider: ProviderIdSchema.default('local'),
-  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:-]+$/).default('claude-sonnet-4-5'),
+  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:-]+$/).default('claude-sonnet-5-5'),
   /** Made automatically after a recording is saved (with the local provider or the Anthropic API; never the agent). */
   auto: z.array(KindSchema).max(KINDS.length).default(['title', 'summary', 'chapters', 'tasks', 'ctas']),
 })

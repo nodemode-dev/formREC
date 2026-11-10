@@ -7,7 +7,7 @@ import { h } from './dom.js'
 import { ai, LABELS, type AiSettings, type ProviderId } from './ai-client.js'
 
 const AUTO = ['title', 'summary', 'chapters', 'tasks', 'ctas', 'notes', 'agent-prompt', 'doc-guide', 'msg-slack', 'msg-email']
-const MODELS = ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5']
+const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5']
 
 function row(label: string, hint: string, control: HTMLElement, attrs: Record<string, string> = {}): HTMLElement {
   return h('div', { class: 'settings-row', ...attrs }, h('div', { class: 'settings-label' }, h('strong', {}, label), h('span', {}, hint)), control)

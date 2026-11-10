@@ -90,7 +90,8 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps): void {
     return { readingNow: path.resolve(dataDir), changed: result.changed, policy: result.policy }
   }))
 
-  server.registerTool('formrec_insights', {
+  // formrec_insights is engage's (viewer insights per recording); this one is the library-wide admin view.
+  server.registerTool('formrec_library_insights', {
     title: 'Library insights',
     description: 'Counts for this library: recordings, total length, by person or agent, per month, the largest recordings, storage per profile, activity in the last 90 days, and usage against the storage limits.',
     inputSchema: {},

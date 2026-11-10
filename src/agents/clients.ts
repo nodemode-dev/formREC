@@ -334,8 +334,9 @@ export function installClient(id: ClientId, o: InstallOptions): string[] {
       if (!dry) {
         const saved = backup(claudeJson(e))
         if (saved) said.push(`  backup ${saved}`)
-        spawnSync(bin, ['mcp', 'remove', NAME, '--scope', 'user'], { encoding: 'utf8' })
-        const add = spawnSync(bin, ['mcp', 'add', '--scope', 'user', NAME, '--', ...line], { encoding: 'utf8' })
+        // Bounded: Settings' Connect runs this inside the server, which must never hang on a stuck claude command.
+        spawnSync(bin, ['mcp', 'remove', NAME, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 })
+        const add = spawnSync(bin, ['mcp', 'add', '--scope', 'user', NAME, '--', ...line], { encoding: 'utf8', timeout: 15_000 })
         if (add.status !== 0) said.push(`  claude mcp add failed: ${(add.stderr || add.stdout || '').trim()}`)
       }
     }

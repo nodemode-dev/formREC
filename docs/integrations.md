@@ -81,11 +81,11 @@ their first date. Times with a TZID are read in this computer's time zone.
 
 ## Recorder SDK: a web page records itself into FormRec
 
-Turn on Settings, Integrations, Recorder SDK. FormRec then listens on `http://127.0.0.1:8772` (this computer only)
+Turn on Settings, Integrations, Recorder SDK. FormRec then listens on `http://127.0.0.1:8774` (this computer only)
 for pages you pair. In your page:
 
 ```html
-<script src="http://127.0.0.1:8772/formrec-sdk.js"></script>
+<script src="http://127.0.0.1:8774/formrec-sdk.js"></script>
 <script>
   const rec = FormRec.recorder({ name: 'Acme admin', onCode: (code) => showCode(code), onState: (s) => console.log(s) })
   if (FormRec.isSupported()) {

@@ -427,7 +427,7 @@ function settingsPage(): HTMLElement {
   const page = h('div', { class: 'sh-settings', 'data-share-settings': '' },
     h('div', { class: 'settings-group' },
       row('Share on this network', 'An HTTPS listener on this computer\'s addresses serving only shared recordings, at unguessable links.', h('span', { class: 'sh-row' }, tog('listener.enabled'), status)),
-      row('Port', 'The share listener\'s port (8772 unless changed).', h('input', { class: 'sh-input sh-port', type: 'number', min: '1024', max: '65535', 'data-share-set': 'listener.port' })),
+      row('Port', 'The share listener\'s port (8773 unless changed).', h('input', { class: 'sh-input sh-port', type: 'number', min: '1024', max: '65535', 'data-share-set': 'listener.port' })),
       row('Copy link after saving', 'When a recording is saved, share it with the defaults below and copy its link.', tog('autoCopy')),
     ),
     h('h4', { class: 'sh-subhead' }, 'Defaults for new links'),

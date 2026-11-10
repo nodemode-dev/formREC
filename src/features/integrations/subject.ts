@@ -76,7 +76,15 @@ export interface SubjectOptions {
 export async function subjectOf(library: Library, rec: Recording, opts: SubjectOptions = {}): Promise<Subject> {
   const share = await sidecar(library, rec.id, 'share')
   const ai = await sidecar(library, rec.id, 'ai')
-  const shared = firstLink(share, ['url', 'link', 'publicUrl', 'shareUrl'])
+  // The share feature keeps a shareId; its links exist only while its listener runs (src/features/share/store.ts links).
+  let shared = firstLink(share, ['url', 'link', 'publicUrl', 'shareUrl'])
+  if (!shared && share && typeof (share as { shareId?: unknown }).shareId === 'string') {
+    const { links, readListener } = await import('../share/store.js')
+    const { ShareSchema } = await import('../share/model.js')
+    const parsed = ShareSchema.safeParse(share)
+    const listener = await readListener(library.dataDir).catch(() => undefined)
+    if (parsed.success) shared = links(parsed.data, listener)[0]
+  }
   const base = opts.publicBase && outgoingUrl(opts.publicBase) ? opts.publicBase.replace(/\/+$/, '') : undefined
   const link = shared ?? (base ? `${base}/${rec.id}/` : `${(opts.playerBase ?? 'http://127.0.0.1:8770/').replace(/\/?$/, '/')}#/f/${rec.id}`)
   const poster = firstLink(share, ['poster', 'posterUrl', 'image', 'thumbnail']) ?? (base && !shared ? `${base}/${rec.id}/poster.png` : undefined)

@@ -66,12 +66,12 @@ export const ConnectionsSchema = z.object({
   previews: z.boolean().default(true),
   /** Where the person hosts static share pages; links become <publicBase>/<id>/ when the share feature gave none. */
   publicBase: Url.optional(),
-  sdk: z.object({ enabled: z.boolean().default(false), port: z.number().int().min(1024).max(65535).default(8772) }).default({ enabled: false, port: 8772 }),
+  sdk: z.object({ enabled: z.boolean().default(false), port: z.number().int().min(1024).max(65535).default(8774) }).default({ enabled: false, port: 8774 }),
   lastTest: z.record(z.string(), z.object({ ok: z.boolean(), at: z.string(), detail: z.string().max(500) })).default({}),
 })
 export type Connections = z.infer<typeof ConnectionsSchema>
 
-const EMPTY: Connections = { services: {} as Connections['services'], webhooks: [], previews: true, sdk: { enabled: false, port: 8772 }, lastTest: {} }
+const EMPTY: Connections = { services: {} as Connections['services'], webhooks: [], previews: true, sdk: { enabled: false, port: 8774 }, lastTest: {} }
 
 /** One writer at a time inside this process, so two saves never lose each other's change. */
 let queue: Promise<unknown> = Promise.resolve()

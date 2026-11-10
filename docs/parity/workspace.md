@@ -37,7 +37,7 @@ Import from `src/features/workspace/policy.ts` (or the re-exports in `src/featur
 | R4-41 | Custom branding | Accent colour, logo (PNG or JPEG up to 2 MB, checked by its bytes), a name, hide Made with FormRec; a live preview. Stored here, read by the share agent. | `policy.ts` `BrandingSchema`; `/api/workspace/branding`, `/branding/logo`; `[data-ws="branding"]` | `routes and MCP` (bad colour 400, SVG refused 415, PNG saved and served); screenshot `workspace-branding.png` |
 | R4-42 | SSO (SAML) and SCIM | Not applicable: there is no sign-in to a service. Stated on the Privacy and security page; people come from contacts import. | `[data-ws-claims="does-not"]` | screenshot `workspace-privacy-security.png` |
 | R4-43 | Activity logs with CSV export | Append-only JSONL (O_APPEND, one write per line) of who did what: saved, removed, policy-changed, branding-changed, profile-*, person-*, moved, archived, retention-*, exported; other features log shared and exported through `logActivity`. Viewer with a filter; CSV export with formula-looking cells defused; the export is itself logged. | `activity.ts`; `/api/workspace/activity`, `/activity.csv`; `formrec_activity`; `[data-ws-list="activity"]`, `[data-ws-act="export-activity"]` | `activity log > appends lines...`; `routes and MCP`; screenshot `workspace-activity.png` |
-| R4-44 | Admin insights | Recordings, total length, by person or agent, per month (12 bars), the five largest, storage and count per profile, activity counts for 90 days. | `insights.ts`; `/api/workspace/insights`; `formrec_insights`; `[data-ws-stat]`, `[data-ws-bars]` | `insights and usage > counts recordings per month...`; screenshot `workspace-activity.png` |
+| R4-44 | Admin insights | Recordings, total length, by person or agent, per month (12 bars), the five largest, storage and count per profile, activity counts for 90 days. | `insights.ts`; `/api/workspace/insights`; `formrec_library_insights`; `[data-ws-stat]`, `[data-ws-bars]` | `insights and usage > counts recordings per month...`; screenshot `workspace-activity.png` |
 | R4-46 | Data residency | Data stays on this computer; a share reaches only the networks it is on. Stated plainly. | `[data-ws="privacy"]` | screenshot `workspace-privacy-security.png` |
 | R4-47 | SOC 2 Type 2 | No certification is claimed; FormRec is software you run, not a service. Stated plainly. | `[data-ws-claims="does-not"]` | screenshot |
 | R4-48 | GDPR, CCPA, EBA | No compliance claim; nothing is processed outside the computer. Stated plainly. | same | screenshot |
@@ -55,7 +55,7 @@ Import from `src/features/workspace/policy.ts` (or the re-exports in `src/featur
 
 ## MCP tools
 
-`formrec_profiles` (read only), `formrec_profile_switch` (changes which folder the app opens next; never the MCP process's own, which every answer reports as `readingNow`), `formrec_activity` (read only), `formrec_policy_get` (read only), `formrec_policy_set` (destructiveHint true: retention changes can move recordings to the trash), `formrec_insights` (read only).
+`formrec_profiles` (read only), `formrec_profile_switch` (changes which folder the app opens next; never the MCP process's own, which every answer reports as `readingNow`), `formrec_activity` (read only), `formrec_policy_get` (read only), `formrec_policy_set` (destructiveHint true: retention changes can move recordings to the trash), `formrec_library_insights` (read only; `formrec_insights` is engage's per-recording viewer insights).
 
 ## Not done
 

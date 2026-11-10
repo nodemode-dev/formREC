@@ -61,7 +61,7 @@ const LEAVE_EVENT = 'formrec:leave'
 const TITLES: Record<string, string> = { home: 'Home', library: 'Library', record: 'Studio', player: 'Recording', demo: 'Demo' }
 
 export function markRoute(hash: string): void {
-  const name = hash.startsWith('/library') ? 'library' : hash.startsWith('/record') ? 'record' : hash.startsWith('/demo/') ? 'demo' : hash.startsWith('/f/') ? 'player' : 'home'
+  const name = hash.startsWith('/library') ? 'library' : hash.startsWith('/record') ? 'record' : hash.startsWith('/demo/') ? 'demo' : hash.startsWith('/f/') ? 'player' : hash === '/' || hash === '' ? 'home' : 'other'
   const mode = /[?&]mode=([a-z]+)/.exec(hash)?.[1]
   const demo = /^\/demo\/([a-z0-9-]+)/.exec(hash)?.[1]
   const current = (el: HTMLElement, on: boolean): void => {
@@ -71,6 +71,7 @@ export function markRoute(hash: string): void {
   for (const tab of document.querySelectorAll<HTMLElement>('.tabs [data-route]')) current(tab, tab.dataset.route === name && !(name === 'record' && mode))
   for (const item of document.querySelectorAll<HTMLElement>('[data-side-start]')) current(item, name === 'record' && item.dataset.sideStart === mode)
   for (const item of document.querySelectorAll<HTMLElement>('[data-side-demo]')) current(item, item.dataset.sideDemo === demo)
+  for (const item of document.querySelectorAll<HTMLElement>('[data-side-view]')) current(item, hash === `/${item.dataset.sideView}` || hash.startsWith(`/${item.dataset.sideView}/`))
   const own = viewRoutes.all().find((r) => r.pattern.test(hash))
   const title = own?.title ?? TITLES[name] ?? 'Home'
   for (const slot of document.querySelectorAll<HTMLElement>('[data-title], [data-status="view"]')) if (slot.textContent !== title) slot.textContent = title

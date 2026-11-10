@@ -33,7 +33,7 @@ export function browsersFor(dataDir: string): Browsers {
 }
 
 /** Where the share feature makes a link for a recording (its route list); a missing route falls back to the local player. */
-export const SHARE_PATH = (id: string): string => `/api/share/${encodeURIComponent(id)}/links`
+export const SHARE_PATH = (id: string): string => `/api/share/recordings/${encodeURIComponent(id)}`
 
 /** The camera bubble's layout: the effects feature's when it keeps one (<data>/effects/bubble.json), else these. */
 export const BubbleSchema = z.object({
@@ -111,8 +111,10 @@ async function upstreamJson(up: Upstream): Promise<unknown> {
 
 /** The first http(s) link in what the share feature answered. */
 export function linkIn(body: unknown): string | undefined {
-  const o = body as { url?: unknown; link?: { url?: unknown }; links?: { url?: unknown }[] } | undefined
-  for (const candidate of [o?.url, o?.link?.url, o?.links?.[0]?.url]) {
+  // The share feature answers { links: string[] } (src/features/share/routes.ts describe); older shapes are kept.
+  const o = body as { url?: unknown; link?: { url?: unknown }; links?: unknown[] } | undefined
+  const first = o?.links?.[0]
+  for (const candidate of [o?.url, o?.link?.url, typeof first === 'string' ? first : (first as { url?: unknown } | undefined)?.url]) {
     if (typeof candidate === 'string' && /^https?:\/\//.test(candidate)) return candidate
   }
   return undefined
@@ -157,7 +159,8 @@ async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBr
     const rec = await upstream(ctx, 'GET', `/api/recordings/${encodeURIComponent(scope.recording)}`, undefined)
     const recBody = await upstreamJson(rec)
     if (rec.status !== 200) return send(res, rec.status, recBody)
-    const made = await upstream(ctx, 'POST', SHARE_PATH(scope.recording), undefined, '{}')
+    // PUT makes the share with the library's defaults when there is none, and keeps an existing one as it is.
+    const made = await upstream(ctx, 'PUT', SHARE_PATH(scope.recording), undefined, '{}')
     const body = await upstreamJson(made)
     const link = made.status < 300 ? linkIn(body) : undefined
     if (link) return send(res, 201, { url: link, via: 'share' })

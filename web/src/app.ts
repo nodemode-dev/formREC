@@ -20,7 +20,10 @@ export function shortcutMatches(shortcut: string, e: KeyboardEvent): boolean {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   const want = new Set(keys.slice(0, -1))
   const mod = mac ? e.metaKey : e.ctrlKey
-  return e.key.toLowerCase() === key && want.has('mod') === mod && want.has('shift') === e.shiftKey && want.has('alt') === e.altKey
+  // On a Mac, Option changes e.key (Option+Shift+P gives a symbol), so a letter or digit is matched by its key code too.
+  const physical = /^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1]
+  const pressed = e.key.toLowerCase() === key || physical?.toLowerCase() === key
+  return pressed && want.has('mod') === mod && want.has('shift') === e.shiftKey && want.has('alt') === e.altKey
 }
 
 function wireCommands(): void {

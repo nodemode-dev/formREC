@@ -1,6 +1,6 @@
 /**
  * Retention rules (Loom's data retention, made local): after N days from a recording's creation, archive it (it stays,
- * marked archived in its workspace.json sidecar) or move it to the trash (<data>/workspace/trash/<id>/, restorable,
+ * marked archived in its workspace.json sidecar) or move it to the library's Trash (<data>/trash/<id>/, restorable,
  * never deleted by FormRec). A rule on the recording's folder (the library feature's folder, read from its
  * library.json sidecar when there is one) overrides the library-wide rule. The sweep runs when the app starts and then
  * daily, and on demand; at most MAX_PER_SWEEP recordings change per sweep, as Loom caps deletions per day.
@@ -70,8 +70,9 @@ export async function planSweep(library: Library, dataDir: string, now: Date): P
   return plan
 }
 
+/** The library's Trash (<data>/trash, src/features/library/store.ts), so retention's moves show in the one Trash. */
 async function trashDir(dataDir: string): Promise<string> {
-  const dir = path.join(await featureDir(dataDir, FEATURE_ID), 'trash')
+  const dir = path.join(dataDir, 'trash')
   await mkdir(dir, { recursive: true, mode: 0o700 })
   return dir
 }

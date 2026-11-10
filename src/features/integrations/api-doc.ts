@@ -108,7 +108,7 @@ ${table(of('guests'))}
 
 ## The recorder SDK listener
 
-On 127.0.0.1, on only while Settings, Integrations, Recorder SDK is on (port 8772 by default). A web page pairs with a
+On 127.0.0.1, on only while Settings, Integrations, Recorder SDK is on (port 8774 by default). A web page pairs with a
 code the person approves in FormRec and then uses a key bound to its origin. See docs/integrations.md.
 
 ${table(of('sdk'))}

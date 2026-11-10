@@ -1,5 +1,5 @@
 /**
- * The share listener: HTTPS on every interface (default port 8772), on only while sharing on this network is turned
+ * The share listener: HTTPS on every interface (default port 8773), on only while sharing on this network is turned
  * on. It serves shared recordings and nothing else: no library, no token, no owner controls. Its only routes:
  *   GET  /                               the shares listed on this network, and those shared with a verified viewer
  *   GET  /v/:shareId[?t=&speed=&anon_email=]   the share page (or its gate)
