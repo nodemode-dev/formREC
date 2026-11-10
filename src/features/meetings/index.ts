@@ -22,6 +22,7 @@
  * The notetaker joins marked meetings by itself only when Settings, Meetings turns that on (a one-minute check).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import path from 'node:path'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
@@ -195,7 +196,9 @@ function routes(ctx: FeatureContext) {
 // --- the auto-joiner ---
 
 const timers = new Map<FeatureContext, NodeJS.Timeout>()
+/** Meetings the auto-joiner started, per data folder: two workspaces (a live switch) can list the same event id. */
 const launched = new Set<string>()
+const launchKey = (ctx: FeatureContext, id: string): string => `${path.resolve(ctx.dataDir)}\0${id}`
 
 /** One check: start the notetaker in marked meetings that are starting or on, when Settings turned auto-join on. Exported for tests. */
 export async function autoTick(ctx: FeatureContext, now = ctx.now()): Promise<string[]> {
@@ -204,10 +207,10 @@ export async function autoTick(ctx: FeatureContext, now = ctx.now()): Promise<st
   const view = await meetingsView(ctx, now)
   const started: string[] = []
   for (const m of view.meetings) {
-    if (!m.marked || !m.joinUrl || m.allDay || launched.has(m.id)) continue
+    if (!m.marked || !m.joinUrl || m.allDay || launched.has(launchKey(ctx, m.id))) continue
     const t = now.getTime()
     if (new Date(m.start).getTime() - 60_000 > t || new Date(m.end).getTime() <= t) continue
-    launched.add(m.id)
+    launched.add(launchKey(ctx, m.id))
     try {
       await notetakersFor(ctx).start({ url: m.joinUrl, title: m.title, meeting: { id: m.id, attendees: m.attendees, organizer: m.organizer, start: m.start, end: m.end } })
       started.push(m.id)
