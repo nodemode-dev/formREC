@@ -294,7 +294,7 @@ describe('ai MCP tools', () => {
     await client.connect(b)
     const { tools } = await client.listTools()
     const names = tools.map((t) => t.name).sort()
-    expect(names).toEqual(['formrec_agent_prompt', 'formrec_ai_generate', 'formrec_ai_get', 'formrec_ai_material', 'formrec_ai_set', 'formrec_ai_tasks', 'formrec_ask', 'formrec_search'])
+    expect(names).toEqual(['formrec_agent_prompt', 'formrec_ai_generate', 'formrec_ai_get', 'formrec_ai_material', 'formrec_ai_set', 'formrec_ai_tasks', 'formrec_ask', 'formrec_scene_chapters', 'formrec_search'])
     for (const t of tools) {
       expect(t.title, t.name).toBeTruthy()
       expect(typeof t.annotations?.readOnlyHint, t.name).toBe('boolean')
