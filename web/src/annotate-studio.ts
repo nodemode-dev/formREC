@@ -311,7 +311,8 @@ export function hits(item: Item, x: number, y: number): boolean {
 }
 
 const TOOL_TITLE: Record<Tool, string> = {
-  none: 'Stop drawing (Escape)',
+  // Not "Stop ...": the studio's Stop button is found by that name.
+  none: 'Pointer, no tool (Escape)',
   pen: 'Pen (mod+shift+D)',
   highlighter: 'Highlighter (mod+shift+H)',
   arrow: 'Arrow',
