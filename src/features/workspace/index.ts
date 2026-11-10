@@ -47,7 +47,7 @@ import { loadToken } from '../../server/token.js'
 import { BadId, Library } from '../../store/library.js'
 import type { Feature, FeatureContext, FeatureRoutes } from '../types.js'
 import { BrandingPatchSchema, branding, policy, PolicyPatchSchema, setBranding, setPolicy } from './policy.js'
-import { addProfile, findProfile, forgetProfile, moveRecordings, ProfileError, profilesView, renameProfile, switchProfile } from './profiles.js'
+import { addProfile, findProfile, forgetProfile, moveRecordings, ProfileError, profilesView, readProfiles, renameProfile, switchProfile } from './profiles.js'
 import {
   AccountPatchSchema, addGroup, addPeople, imagePath, NewPersonSchema, parseContacts, PeopleError, PersonPatchSchema,
   readAccount, readPeople, removeGroup, removeImage, saveImage, savePeople, setAccount, setAvatar, updatePerson,
@@ -132,15 +132,22 @@ function routes(ctx: FeatureContext): FeatureRoutes {
             const why = await host.blocker?.()
             if (why) throw new ProfileError(409, why)
           }
+          // The other folder's token first: a folder that cannot be read fails here, before it is remembered as active.
+          const nextToken = leaving ? await loadToken(target.dir) : undefined
           const result = await switchProfile(data, id)
           await log('profile-switched', id, result.profile.dir)
           if (!host) return done(res, result)
-          if (!leaving) return done(res, { profile: result.profile, restart: false, live: false })
+          if (!leaving || nextToken === undefined) return done(res, { profile: result.profile, restart: false, live: false })
           // Live: the answer carries the new page address; this app closes after the answer is on its way, and the
           // page moves to the address once the new app answers there (web/src/workspace-live.ts).
-          const url = `http://127.0.0.1:${ctx.port() ?? 0}/?token=${await loadToken(result.profile.dir)}`
+          const url = `http://127.0.0.1:${ctx.port() ?? 0}/?token=${nextToken}`
           res.once('finish', () => setImmediate(() => {
-            host.switchTo(result.profile.dir).catch((error: unknown) => process.stderr.write(`formrec: the switch to ${id} failed: ${(error as Error).message}\n`))
+            host.switchTo(result.profile.dir).catch(async (error: unknown) => {
+              process.stderr.write(`formrec: the switch to ${id} failed: ${(error as Error).message}\n`)
+              // The host put this folder back (src/serve.ts), so it is the active one again for the next start too.
+              const back = (await readProfiles(data).catch(() => undefined))?.list.profiles.find((p) => path.resolve(p.dir) === path.resolve(data))
+              if (back) await switchProfile(data, back.id).catch(() => undefined)
+            })
           }))
           return done(res, { profile: result.profile, restart: false, live: true, url })
         }

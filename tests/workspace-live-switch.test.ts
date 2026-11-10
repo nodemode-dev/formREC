@@ -6,10 +6,10 @@
  * works; switching to the profile already open changes nothing; a take in progress blocks the switch.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { stat } from 'node:fs/promises'
+import { rm, stat, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
-import { addProfile } from '../src/features/workspace/profiles.js'
+import { addProfile, readProfiles } from '../src/features/workspace/profiles.js'
 import { runtimeFor } from '../src/features/share/runtime.js'
 import { tunnelFor } from '../src/features/tunnel/runtime.js'
 import { readState } from '../src/features/tunnel/store.js'
@@ -168,5 +168,20 @@ describe('serve host: the live workspace switch', () => {
     expect(intervals.filter((t) => !cleared.has(t)).length).toBeLessThan(intervals.length)
     await expect(stat(path.join(dirB, 'servers', `${process.pid}.json`))).rejects.toThrow()
     await stat(path.join(dirA, 'servers', `${process.pid}.json`))
+  }, 30_000)
+
+  it('refuses a profile whose folder cannot be read before remembering it, and the open one stays', async () => {
+    const token = serving.app.features.token
+    const broken = path.join(await tempDir('formrec-live-broken-'), 'gone')
+    const added = await addProfile(dirA, { name: 'Broken', dir: broken })
+    // After it was added, something else replaced the folder with a file.
+    await rm(broken, { recursive: true, force: true })
+    await writeFile(broken, 'a file where the profile folder should be')
+    const before = (await readProfiles(dirA)).list.active
+    const res = await post(token, `/api/workspace/profiles/${added.id}/switch`)
+    expect(res.status).toBeGreaterThanOrEqual(400)
+    expect((await readProfiles(dirA)).list.active).toBe(before)
+    expect(path.resolve(serving.dataDir)).toBe(path.resolve(dirA))
+    expect(await titles(token)).toEqual(['rec-a'])
   }, 30_000)
 })
