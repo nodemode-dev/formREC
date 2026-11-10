@@ -156,7 +156,7 @@ export function extensionGate(ctx: FeatureContext) {
       }
       const browser = await browsers.verify(bearer(req, url))
       if (!browser) throw new ExtensionError(401, 'this browser is not paired, or its pairing was revoked')
-      await answer(ctx, browsers, browser, scopeOf(method, parts.slice(3)), req, res)
+      await answer(ctx, browsers, browser, scopeOf(method, parts.slice(3)), req, res, url)
     } catch (error) {
       const status = error instanceof ExtensionError ? error.status : error instanceof z.ZodError || error instanceof SyntaxError ? 400 : 502
       if (!res.headersSent) send(res, status, { error: error instanceof z.ZodError ? 'bad request' : (error as Error).message })
@@ -166,7 +166,15 @@ export function extensionGate(ctx: FeatureContext) {
   }
 }
 
-async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBrowser, scope: Scope, req: IncomingMessage, res: ServerResponse): Promise<void> {
+/** A chunk's place in its track: the studio route reads `?seq=n`, and it is the only query the gate passes on (a whole number). */
+export function chunkPath(path: string, url: URL): string {
+  if (!path.endsWith('/chunks')) return path
+  const seq = Number(url.searchParams.get('seq'))
+  if (!Number.isInteger(seq) || seq < 0) throw new ExtensionError(400, 'seq must be a whole number')
+  return `${path}?seq=${seq}`
+}
+
+async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBrowser, scope: Scope, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   if (scope.kind === 'refused') throw new ExtensionError(scope.status, scope.reason)
   if (scope.kind === 'hello') return send(res, 200, { browser: { id: browser.id, name: browser.name }, port: ctx.port() })
   if (scope.kind === 'bubble') {
@@ -195,7 +203,7 @@ async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBr
     return send(res, 201, { saved: true, ...bugSummary(saved) })
   }
   if (scope.session && !(await browsers.owns(browser.id, scope.session))) throw new ExtensionError(403, 'that session was not started from this browser')
-  const up = await upstream(ctx, scope.method, scope.path, scope.method === 'POST' && !scope.creates ? req : undefined,
+  const up = await upstream(ctx, scope.method, chunkPath(scope.path, url), scope.method === 'POST' && !scope.creates ? req : undefined,
     scope.creates ? JSON.stringify(await readJson(req)) : undefined)
   if (scope.stream && scope.method === 'GET') {
     const headers: http.OutgoingHttpHeaders = { 'Cache-Control': 'no-store' }

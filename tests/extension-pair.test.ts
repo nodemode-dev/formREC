@@ -131,6 +131,26 @@ describe('extension token scope', () => {
     expect((await call(`/api/recordings/${rid}`, TOKEN)).status).toBe(200)
   })
 
+  it('keeps the order of a track: every chunk through the gate lands at its own seq, a bad seq is refused', async () => {
+    const ext = await pair()
+    const s = await call('/api/extension/x/sessions', ext, { method: 'POST', body: JSON.stringify({ title: 'Three chunks', mode: 'screen' }) })
+    const id = s.body.id as string
+    await call(`/api/extension/x/sessions/${id}/control`, ext, { method: 'POST', body: JSON.stringify({ action: 'start' }) })
+    const now = (await call(`/api/extension/x/sessions/${id}`, ext)).body.now as number
+    const track = await call(`/api/extension/x/sessions/${id}/tracks`, ext, { method: 'POST', body: JSON.stringify({ kind: 'screen', mime: 'video/webm', startedAt: now }) })
+    const send = (seq: string, bytes: Buffer): Promise<Response> => fetch(`${base}/api/extension/x/sessions/${id}/tracks/${track.body.id}/chunks?seq=${seq}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${ext}`, 'Content-Type': 'application/octet-stream' }, body: bytes,
+    })
+    const first = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('one')])
+    const replies = []
+    for (const [seq, bytes] of [['0', first], ['1', Buffer.from('two')], ['2', Buffer.from('three')]] as const) replies.push(await (await send(seq, bytes)).json())
+    expect(replies.map((r) => r.accepted)).toEqual([true, true, true])
+    expect(replies.map((r) => r.next)).toEqual([1, 2, 3])
+    expect(replies[2].bytes).toBe(first.length + 3 + 5)
+    expect((await send('x', Buffer.from('no'))).status).toBe(400)
+    expect((await send('-1', Buffer.from('no'))).status).toBe(400)
+  })
+
   it('cannot drive a session it did not start', async () => {
     const ext = await pair()
     const other = await call('/api/sessions', TOKEN, { method: 'POST', body: JSON.stringify({ title: 'Studio take', mode: 'camera' }) })

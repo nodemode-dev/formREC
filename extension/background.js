@@ -226,8 +226,16 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 })
 
 chrome.commands?.onCommand.addListener((command, tab) => {
-  if (command === 'quick-record') void quickRecord(tab).catch(() => undefined)
+  if (command === 'quick-record') void quickRecord(tab).catch(failed)
 })
+
+/** A take that did not start from the keyboard has no popup to say why: the badge shows ERR and the title says what. */
+async function failed(error) {
+  console.error('FormRec:', error?.message ?? error)
+  await chrome.action.setBadgeText({ text: 'ERR' })
+  await chrome.action.setBadgeBackgroundColor({ color: '#d93a3a' })
+  await chrome.action.setTitle({ title: `FormRec: ${error?.message ?? 'the take did not start'}` })
+}
 
 // A navigation in the recorded tab loads a new page without the hook: hook it again (the same site only; activeTab
 // does not reach a page on another site, so that part of the take has no report, which the panel says).
