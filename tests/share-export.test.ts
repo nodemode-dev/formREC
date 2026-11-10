@@ -5,13 +5,15 @@ import path from 'node:path'
 import { Library } from '../src/store/library.js'
 import { crc32, decrypt, deriveKey, exportPage } from '../src/features/share/export.js'
 import { defaultSettings, parseTime, timeParam } from '../src/features/share/model.js'
-import { ctasFrom, parseVtt } from '../src/features/share/content.js'
+import { ctasFrom, ctaVisible, GIF, MP4, parseVtt, POSTER } from '../src/features/share/content.js'
+import { hasFfmpeg, makeGif, makeMp4, makePoster } from '../src/features/share/media.js'
+import { ffmpegPath } from '../src/studio/remux.js'
 import { draftShare, saveShare, readSettings, writeSettings } from '../src/features/share/store.js'
 import { exportTool, shareSettingsTool, shareTool, sharesTool, stopTool } from '../src/features/share/mcp.js'
 import { runtimeFor } from '../src/features/share/runtime.js'
 import { esc, jsonScript } from '../src/features/share/page.js'
 import { embedCode, mergeSettings } from '../src/features/share/routes.js'
-import { keyAction, nextSpeed, reminderIcs } from '../web/src/share-view.js'
+import { ctaOn, embedCommand, keyAction, nextSpeed, reminderIcs, requestUploadUrl } from '../web/src/share-view.js'
 import { embedHtml, emailHtml, linkAt, parseList, socialLinks } from '../web/src/features/share.js'
 import { tempDir } from './helpers.js'
 
@@ -115,7 +117,24 @@ describe('share helpers', () => {
     expect(parseTime('nonsense')).toBeUndefined()
     expect(timeParam(80_500)).toBe('1m20s')
     expect(parseVtt('WEBVTT\n\n00:00:01.500 --> 00:00:03.000\nHello <b>you</b>\n\n2\n00:01:00.000 --> 00:01:02.000\nLater')).toEqual([{ startMs: 1500, text: 'Hello you' }, { startMs: 60_000, text: 'Later' }])
-    expect(ctasFrom({ buttons: [{ text: 'Go', href: 'http://a.example/' }, { label: 'x', url: 'data:text/html,1' }] })).toEqual([{ label: 'Go', url: 'http://a.example/' }])
+    expect(ctasFrom({ buttons: [{ text: 'Go', href: 'http://a.example/' }, { label: 'x', url: 'data:text/html,1' }] })).toEqual([{ label: 'Go', url: 'http://a.example/', show: 'whole' }])
+    // engage's own shape: disabled and suggested CTAs stay off the page; the timing comes along.
+    expect(ctasFrom({ ctas: [
+      { id: 'cta-1', label: 'On', url: 'https://a.example/', show: 'window', startMs: 1000, endMs: 4000, enabled: true, source: 'manual' },
+      { id: 'cta-2', label: 'Off', url: 'https://a.example/off', enabled: false, source: 'manual' },
+      { id: 'cta-3', label: 'Suggested', url: 'https://a.example/s', enabled: true, source: 'suggested' },
+      { id: 'cta-4', label: 'End', url: 'https://a.example/e', show: 'end' },
+    ] })).toEqual([
+      { id: 'cta-1', label: 'On', url: 'https://a.example/', show: 'window', startMs: 1000, endMs: 4000 },
+      { id: 'cta-4', label: 'End', url: 'https://a.example/e', show: 'end' },
+    ])
+    expect([ctaVisible({ show: 'end' }, 16_999, 20_000), ctaVisible({ show: 'end' }, 17_000, 20_000), ctaVisible({ show: 'window', startMs: 1000, endMs: 4000 }, 4000, 20_000), ctaVisible({ show: 'whole' }, 0, 0)]).toEqual([false, true, false, true])
+    expect([ctaOn({ show: 'window', startMs: 1000, endMs: 4000 }, 1000, 20_000), ctaOn({ show: 'end' }, 0, 0)]).toEqual([true, false])
+    expect(embedCommand({ source: 'formrec-embed', command: 'seek', ms: 3000 })).toEqual({ command: 'seek', ms: 3000 })
+    expect(embedCommand({ source: 'formrec-embed', command: 'seek', ms: -1 })).toBeUndefined()
+    expect(embedCommand({ source: 'other', command: 'play' })).toBeUndefined()
+    expect(embedCommand('play')).toBeUndefined()
+    expect(requestUploadUrl('/r/abc', { durationMs: 1500.4, note: ' hi ', name: '' })).toBe('/r/abc?durationMs=1500&note=hi')
     expect(ctasFrom(null)).toEqual([])
     expect(esc('<a href="x">\'&')).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;')
     expect(jsonScript({ t: '</script><script>' })).not.toContain('</script>')
@@ -158,5 +177,41 @@ describe('share helpers', () => {
     expect(socialLinks(link, 'T').map((s) => s.id)).toEqual(['linkedin', 'x', 'facebook', 'gmail', 'email'])
     expect(socialLinks('javascript:x', 'T')).toEqual([])
     expect(parseList('A@x.com, b@y.org;c@z.net')).toEqual(['a@x.com', 'b@y.org', 'c@z.net'])
+  })
+})
+
+/** Share's Make poster, GIF and MP4 (R3-01, R3-26, R3-28) on a two-second clip FFmpeg makes; skipped without FFmpeg. */
+describe('share media made with FFmpeg', async () => {
+  const ffmpeg = ffmpegPath()
+  const present = await hasFfmpeg(ffmpeg)
+  it.skipIf(!present)('makes a poster, a looping GIF and an MP4 the owner can download', async () => {
+    const lib = new Library(await tempDir('formrec-share-ff-'))
+    const dir = await lib.prepare('clip')
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15:duration=2', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+      '-c:v', 'libvpx', '-b:v', '200k', '-c:a', 'libopus', '-shortest', path.join(dir, 'video.webm')])
+    await lib.save({ formrec: 1, id: 'clip', title: 'Clip', summary: '', source: 'person', createdAt: '2026-11-10T10:00:00.000Z', mode: 'camera', video: 'video.webm', durationMs: 2000, chapters: [] })
+    const rec = await lib.get('clip')
+    expect(await makePoster(lib, rec)).toBe(POSTER)
+    expect(await makeGif(lib, rec)).toBe(GIF)
+    expect(await makeMp4(lib, rec)).toBe(MP4)
+    const jpg = await readFile(path.join(dir, POSTER))
+    expect([jpg[0], jpg[1]]).toEqual([0xff, 0xd8])
+    const gif = await readFile(path.join(dir, GIF))
+    expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a')
+    expect(gif.includes(Buffer.from('NETSCAPE2.0'))).toBe(true)
+    const mp4 = await readFile(path.join(dir, MP4))
+    expect(mp4.subarray(4, 8).toString('latin1')).toBe('ftyp')
+    const probe = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', path.join(dir, MP4)], { encoding: 'utf8' })
+    expect(probe.split('\n').filter(Boolean).sort()).toEqual(['aac', 'h264'])
+    // No temporary file is left behind.
+    const { readdir } = await import('node:fs/promises')
+    expect((await readdir(dir)).filter((n) => n.includes('.tmp'))).toEqual([])
+  }, 120_000)
+
+  it.skipIf(!present)('refuses a recording with no picture', async () => {
+    const lib = new Library(await tempDir('formrec-share-ff-'))
+    await lib.prepare('voice')
+    await lib.save({ formrec: 1, id: 'voice', title: 'Voice', summary: '', source: 'person', createdAt: '2026-11-10T10:00:00.000Z', mode: 'audio', video: 'video.webm', durationMs: 2000, chapters: [] })
+    await expect(makePoster(lib, await lib.get('voice'))).rejects.toMatchObject({ status: 409 })
   })
 })

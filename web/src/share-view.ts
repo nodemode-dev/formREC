@@ -1,17 +1,21 @@
 /**
  * The share page's player (web/share.html, rendered by the share listener or written by a static export). The server
  * draws every element in the first frame; this module only wires them: speed (0.5x to 2.5x, the creator's default
- * first), keyboard shortcuts, quality, theatre mode, fullscreen, picture-in-picture, captions, chapters and the
- * transcript, calls to action, watch later, the email and password gates, view events, and the engage feature's
- * comments and reactions when its widgets ship. For an encrypted export it decrypts the text and the media with
+ * first), keyboard shortcuts, theatre mode, fullscreen, picture-in-picture, captions, chapters and the transcript,
+ * calls to action shown on the playhead, watch later, the email and password gates, view events, the engage feature's
+ * comments and reactions (through the listener's /s-api/<shareId>/engage/ forward), the embed message protocol on /e/
+ * pages (formrec-embed.js), and the video request page (/r/<secret>). For an encrypted export it decrypts the text and the media with
  * WebCrypto (AES-GCM, key from the password by PBKDF2) and fills the same skeleton in place.
  * Text is set with textContent; nothing is parsed as HTML.
  */
 import { h } from './dom.js'
 
 interface Boot {
-  mode: 'network' | 'embed' | 'static' | 'index'
+  mode: 'network' | 'embed' | 'static' | 'index' | 'request'
   shareId?: string
+  recordingId?: string
+  /** engage's widgets ship and the listener forwards /s-api/<shareId>/engage/. */
+  engage?: boolean
   api?: string
   speed?: number
   startMs?: number
@@ -27,8 +31,26 @@ interface Boot {
 interface ViewData {
   title: string; summary: string; message: string; createdAt: string; durationMs: number
   chapters: { title: string; startMs: number }[]; transcript: { startMs: number; text: string }[]
-  ctas: { label: string; url: string }[]; speed: number; download: boolean; views: number | null
+  ctas: Cta[]; speed: number; download: boolean; views: number | null
   brand: { name: string }
+}
+
+export interface Cta { id?: string; label: string; url: string; show?: 'whole' | 'end' | 'window'; startMs?: number; endMs?: number }
+
+/** Whether a CTA is on screen at ms: the owner player's rule (whole recording, the last 3 s, or a window). */
+export function ctaOn(c: Pick<Cta, 'show' | 'startMs' | 'endMs'>, ms: number, durationMs: number): boolean {
+  if (c.show === 'end') return durationMs > 0 && ms >= durationMs - 3000
+  if (c.show === 'window') return ms >= (c.startMs ?? 0) && ms < (c.endMs ?? 0)
+  return true
+}
+
+function ctaOf(el: HTMLElement): Cta {
+  const show = el.dataset['svCtaShow']
+  return {
+    label: '', url: '',
+    show: show === 'end' || show === 'window' ? show : 'whole',
+    startMs: Number(el.dataset['svCtaStart'] ?? 0), endMs: Number(el.dataset['svCtaEnd'] ?? 0),
+  }
 }
 
 const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T | null => root.querySelector<T>(sel)
@@ -259,8 +281,14 @@ export function fillView(d: ViewData): void {
   if (empty) empty.hidden = d.chapters.length > 0
   const ctas = $('[data-sv-ctas]')
   if (ctas) {
-    ctas.replaceChildren(...d.ctas.filter((c) => /^https?:\/\//.test(c.url)).map((c, i) =>
-      h('a', { class: 'sv-cta', 'data-sv-cta': String(i), href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.label)))
+    ctas.replaceChildren(...d.ctas.filter((c) => /^https?:\/\//.test(c.url)).map((c, i) => {
+      const attrs: Record<string, string> = { class: 'sv-cta', 'data-sv-cta': String(i), 'data-sv-cta-show': c.show ?? 'whole', href: c.url, target: '_blank', rel: 'noopener noreferrer' }
+      if (c.id) attrs['data-sv-cta-id'] = c.id
+      if (c.show === 'window') { attrs['data-sv-cta-start'] = String(c.startMs ?? 0); attrs['data-sv-cta-end'] = String(c.endMs ?? 0) }
+      const a = h('a', attrs, c.label)
+      a.toggleAttribute('data-sv-cta-off', !ctaOn(c, 0, d.durationMs))
+      return a
+    }))
     ctas.hidden = d.ctas.length === 0
   }
 }
@@ -293,7 +321,6 @@ function wireViewer(boot: Boot): void {
   const clk = $('[data-sv-clock]')
   const progress = $<HTMLInputElement>('[data-sv-progress]')
   const speed = $<HTMLSelectElement>('[data-sv-speed]')
-  const quality = $<HTMLSelectElement>('[data-sv-quality]')
   const cc = $<HTMLButtonElement>('[data-sv-cc]')
   const mute = $<HTMLButtonElement>('[data-sv-mute]')
   const network = boot.mode === 'network' || boot.mode === 'embed'
@@ -328,6 +355,16 @@ function wireViewer(boot: Boot): void {
     root.toggleAttribute('data-playing', playing)
     playBtn?.setAttribute('aria-label', playing ? 'Pause (K)' : 'Play (K)')
     highlight(ms)
+    paintCtas(ms, all)
+  }
+  // CTAs keep their place; only data-sv-cta-off changes (visibility), and only when it differs.
+  const ctaEls = Array.from(document.querySelectorAll<HTMLElement>('[data-sv-cta]'))
+  const ctaRules = ctaEls.map(ctaOf)
+  const paintCtas = (ms: number, all: number): void => {
+    ctaEls.forEach((el, i) => {
+      const off = !ctaOn(ctaRules[i]!, ms, all)
+      if (el.hasAttribute('data-sv-cta-off') !== off) el.toggleAttribute('data-sv-cta-off', off)
+    })
   }
   // Only rows whose state changes are touched.
   const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-sv-chapter]'))
@@ -381,13 +418,6 @@ function wireViewer(boot: Boot): void {
   for (const ev of ['timeupdate', 'play', 'pause', 'seeked', 'durationchange']) video.addEventListener(ev, paint)
   progress?.addEventListener('input', () => { if (total() > 0) video.currentTime = (Number(progress.value) / 1000) * (total() / 1000) })
   speed?.addEventListener('change', () => { applyRate(Number(speed.value)); send('speed', { speed: Number(speed.value) }) })
-  quality?.addEventListener('change', () => {
-    if (!boot.api) return
-    const at = video.currentTime
-    const paused = video.paused
-    video.src = `${boot.api}media/${quality.value === 'proxy' ? 'proxy' : 'video'}`
-    video.addEventListener('loadedmetadata', () => { video.currentTime = at; applyRate(Number(speed?.value ?? rate)); if (!paused) void video.play().catch(() => undefined) }, { once: true })
-  })
   cc?.addEventListener('click', () => captions())
   mute?.addEventListener('click', doMute)
   $('[data-sv-theatre]')?.addEventListener('click', theatre)
@@ -416,7 +446,12 @@ function wireViewer(boot: Boot): void {
       return
     }
     const cta = target.closest<HTMLElement>('[data-sv-cta]')
-    if (cta) send('cta', { label: (cta.textContent ?? '').slice(0, 80) })
+    if (cta) {
+      send('cta', { label: (cta.textContent ?? '').slice(0, 80) })
+      // engage logs the click and tells the owner (its ctas/:id/click), when the listener forwards engage.
+      const id = cta.dataset['svCtaId']
+      if (id && network && boot.engage && boot.api) void fetch(`${boot.api}engage/ctas/${encodeURIComponent(id)}/click`, { method: 'POST', keepalive: true, credentials: 'same-origin' }).catch(() => undefined)
+    }
     if (target.closest('[data-sv-download]')) send('download')
   })
   document.addEventListener('keydown', (e) => {
@@ -464,21 +499,86 @@ function wireViewer(boot: Boot): void {
     })
   }
   wireLater(boot)
-  void mountEngage(boot, video)
+  if (boot.mode === 'embed') wireEmbed(video, toggle)
+  if (boot.engage && boot.mode === 'network') void mountEngage(boot, video)
+}
+
+// ---- the embed protocol (R4-82, R3-21): what formrec-embed.js on the embedding page talks to ----
+
+export type EmbedCommand = { command: 'play' | 'pause' } | { command: 'seek'; ms: number }
+
+/** A message from the embedding page as a command, or undefined when it is not one (any other shape is ignored). */
+export function embedCommand(data: unknown): EmbedCommand | undefined {
+  if (!data || typeof data !== 'object') return undefined
+  const d = data as { source?: unknown; command?: unknown; ms?: unknown }
+  if (d.source !== 'formrec-embed') return undefined
+  if (d.command === 'play' || d.command === 'pause') return { command: d.command }
+  if (d.command === 'seek' && typeof d.ms === 'number' && Number.isFinite(d.ms) && d.ms >= 0) return { command: 'seek', ms: Math.min(d.ms, 24 * 3600_000) }
+  return undefined
+}
+
+/** The embedding page's origin, when the browser tells it (ancestorOrigins, else the referrer). */
+function parentOrigin(): string | undefined {
+  const ancestors = (location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins
+  const first = ancestors && ancestors.length > 0 ? ancestors[0] : undefined
+  const from = first ?? document.referrer
+  try {
+    const u = new URL(from)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Commands are read only from the window that embeds this page (and from its origin once that is known); events
+ * ({ source: 'formrec-player', event, ms, durationMs }) are posted only to that origin, never to '*'. When the
+ * browser does not say who embeds the page, the first command from the parent window names the origin.
+ */
+function wireEmbed(video: HTMLVideoElement, toggle: () => void): void {
+  if (window.parent === window) return
+  let origin = parentOrigin()
+  const post = (event: string): void => {
+    if (!origin) return
+    window.parent.postMessage({ source: 'formrec-player', event, ms: Math.round(video.currentTime * 1000), durationMs: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : undefined }, origin)
+  }
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent) return
+    if (origin && e.origin !== origin) return
+    const cmd = embedCommand(e.data)
+    if (!cmd) return
+    origin ??= e.origin
+    if (cmd.command === 'play') { if (video.paused) toggle() }
+    else if (cmd.command === 'pause') { if (!video.paused) toggle() }
+    else if (cmd.command === 'seek') video.currentTime = cmd.ms / 1000
+  })
+  let last = 0
+  video.addEventListener('timeupdate', () => {
+    const now = performance.now()
+    if (now - last < 250) return
+    last = now
+    post('timeupdate')
+  })
+  for (const ev of ['play', 'pause', 'seeked', 'ended']) video.addEventListener(ev, () => post(ev))
+  if (video.readyState >= 1) post('ready')
+  else video.addEventListener('loadedmetadata', () => post('ready'), { once: true })
 }
 
 /** The engage feature's comments and reactions, when its widgets ship with this client (skipped when absent). */
 async function mountEngage(boot: Boot, video: HTMLVideoElement): Promise<void> {
   const comments = $('[data-sv-comments]')
   const reactions = $('[data-sv-reactions]')
-  if (!comments && !reactions) return
+  if ((!comments && !reactions) || !boot.api || !boot.recordingId) return
   const path = './engage-widgets.js'
+  const base = `${boot.api}engage/`
   try {
     const mod = (await import(path)) as { mountComments?: (el: HTMLElement, ctx: unknown) => void; mountReactions?: (el: HTMLElement, ctx: unknown) => void }
+    // engage-widgets.ts EngageWidgetContext: api(path, init) answers paths relative to this recording.
     const ctx = {
-      shareId: boot.shareId, api: boot.api, viewer: boot.viewer ?? null, title: boot.title,
+      api: (p: string, init?: RequestInit): Promise<Response> => fetch(base + p.replace(/^\/+/, ''), { credentials: 'same-origin', ...init }),
+      recordingId: boot.recordingId,
+      canModerate: false,
       now: () => Math.round(video.currentTime * 1000), seek: (ms: number) => { video.currentTime = ms / 1000 },
-      play: () => void video.play().catch(() => undefined), pause: () => video.pause(),
     }
     if (comments) mod.mountComments?.(comments, ctx)
     if (reactions) mod.mountReactions?.(reactions, ctx)
@@ -487,9 +587,83 @@ async function mountEngage(boot: Boot, video: HTMLVideoElement): Promise<void> {
   }
 }
 
+// ---- the video request page (/r/<secret>): record the camera or the screen, or send a WebM file ----
+
+/** The upload URL for a request: its own path with the length, the note and the name as query values. */
+export function requestUploadUrl(api: string, o: { durationMs: number; note: string; name: string }): string {
+  const q = new URLSearchParams({ durationMs: String(Math.max(0, Math.round(o.durationMs))) })
+  if (o.note.trim()) q.set('note', o.note.trim().slice(0, 2000))
+  if (o.name.trim()) q.set('name', o.name.trim().slice(0, 80))
+  return `${api}?${q.toString()}`
+}
+
+function wireRequest(boot: Boot): void {
+  const root = $('[data-sv-request]')
+  if (!root || !boot.api) return
+  const api = boot.api
+  const note = $('[data-sv-note]', root)
+  const say = (text: string): void => { if (note) note.textContent = text }
+  const preview = $<HTMLVideoElement>('[data-sv-req-preview]', root)
+  const stopBtn = $<HTMLButtonElement>('[data-sv-req-stop]', root)
+  const recordBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sv-req-record]'))
+  const field = (name: string): string => $<HTMLInputElement>(`[data-sv-input="${name}"]`, root)?.value ?? ''
+  const send = async (blob: Blob, durationMs: number): Promise<void> => {
+    say('Sending...')
+    try {
+      const res = await fetch(requestUploadUrl(api, { durationMs, note: field('note'), name: field('name') }), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'video/webm' }, body: blob })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (res.ok) {
+        root.setAttribute('data-sv-sent', '')
+        for (const b of recordBtns) b.disabled = true
+        say('Sent. Thank you: the person who asked has your recording.')
+      } else say(data.error ?? 'That did not work.')
+    } catch {
+      say('The host could not be reached.')
+    }
+  }
+  let recorder: MediaRecorder | undefined
+  let started = 0
+  const chunks: Blob[] = []
+  const record = async (kind: string): Promise<void> => {
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'camera' })
+      const screen = kind === 'screen' ? await navigator.mediaDevices.getDisplayMedia({ video: true }) : undefined
+      const stream = new MediaStream([...(screen?.getVideoTracks() ?? []), ...mic.getTracks()])
+      if (preview) { preview.srcObject = stream; void preview.play().catch(() => undefined) }
+      chunks.length = 0
+      recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '' })
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data) }
+      recorder.onstop = () => {
+        for (const t of stream.getTracks()) t.stop()
+        if (preview) preview.srcObject = null
+        void send(new Blob(chunks, { type: 'video/webm' }), performance.now() - started)
+      }
+      started = performance.now()
+      recorder.start(1000)
+      for (const b of recordBtns) b.disabled = true
+      if (stopBtn) stopBtn.disabled = false
+      say('Recording...')
+    } catch {
+      say('The camera, screen or microphone could not be opened.')
+    }
+  }
+  for (const b of recordBtns) b.addEventListener('click', () => void record(b.dataset['svReqRecord'] ?? 'camera'))
+  stopBtn?.addEventListener('click', () => {
+    stopBtn.disabled = true
+    if (recorder?.state === 'recording') recorder.stop()
+  })
+  const file = $<HTMLInputElement>('[data-sv-req-file]', root)
+  file?.addEventListener('change', () => {
+    const f = file.files?.[0]
+    if (f) void send(f, 0)
+  })
+  root.querySelector('form')?.addEventListener('submit', (e) => e.preventDefault())
+}
+
 function start(): void {
   const boot = readBoot()
   if (boot.mode === 'index') return laterList()
+  if (boot.mode === 'request') return wireRequest(boot)
   wireGates(boot)
   const main = $('[data-share-view]')
   if (main && !main.hidden) wireViewer(boot)

@@ -1,14 +1,26 @@
 /**
  * What a share page shows, built from a recording and its share: the text (title, summary, the owner's message),
- * chapters, the transcript (the captions' cues), the calls to action (the engage feature's engage.json, when present),
- * the player's defaults, and which of the recording's files are the picture, the smaller proxy and the poster.
- * Files are chosen here from the recording's own data and fixed patterns, never from a name a request gave.
+ * chapters, the transcript (the transcripts feature's segments, else the captions' cues, and none when the owner hid
+ * it from viewers), the calls to action (the engage feature's engage.json: enabled, accepted ones with their timing),
+ * the player's defaults, and which of the recording's files are the picture, the captions and the poster.
+ * Files are chosen here from the recording's own data and fixed names, never from a name a request gave.
  */
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
+import { readTranscript, transcriptHidden } from '../transcripts/store.js'
 import type { Branding, Share } from './model.js'
+
+export interface ViewCta {
+  id?: string
+  label: string
+  url: string
+  /** As engage's CTAs: 'whole' recording, the last 3 s ('end'), or between startMs and endMs ('window'). */
+  show: 'whole' | 'end' | 'window'
+  startMs?: number
+  endMs?: number
+}
 
 export interface ViewData {
   shareId: string
@@ -20,29 +32,32 @@ export interface ViewData {
   audioOnly: boolean
   chapters: { title: string; startMs: number }[]
   transcript: { startMs: number; text: string }[]
-  ctas: { label: string; url: string }[]
+  ctas: ViewCta[]
   speed: number
   download: boolean
   views: number | null
-  hasProxy: boolean
   hasPoster: boolean
   hasCaptions: boolean
   brand: { accent: string; name: string; logo: boolean; hideBranding: boolean }
 }
 
-/** Edit's proxy and thumbnail (R3-27, R3-33): looked up by fixed patterns in the recording's folder. */
-const PROXY = /^edit-proxy(?:-[a-z0-9-]{1,30})?\.(webm|mp4)$/
-const THUMB = /^edit-thumbnail(?:-[a-z0-9-]{1,30})?\.(png|jpg|jpeg|webp)$/
 export const POSTER = 'share-poster.jpg'
 export const GIF = 'share-preview.gif'
 export const MP4 = 'share-download.mp4'
+/**
+ * The poster, first found wins (R3-27): edit's custom thumbnail, documents' poster (made on every save), then the one
+ * share makes with FFmpeg. There is no smaller proxy anywhere in FormRec, so share pages have no quality switch (R3-33).
+ */
+export const POSTERS = ['edit-thumb.png', 'documents-poster.png', POSTER] as const
+/** Captions, first found wins: the transcripts feature's transcript.vtt, then the recording's own captions.vtt. */
+export const CAPTIONS = ['transcript.vtt', 'captions.vtt'] as const
 
 export interface MediaFiles {
   video?: string
   mime: string
-  proxy?: string
   poster?: string
   gif?: string
+  captions?: string
 }
 
 export async function mediaFiles(library: Library, rec: Recording): Promise<MediaFiles> {
@@ -50,9 +65,20 @@ export async function mediaFiles(library: Library, rec: Recording): Promise<Medi
   const names = await readdir(dir).catch(() => [] as string[])
   const main = rec.video ?? (rec.tracks.length === 0 ? 'video.webm' : rec.tracks.find((t) => t.kind === 'mic')?.file)
   const video = main && names.includes(main) ? main : undefined
-  const proxy = names.find((n) => PROXY.test(n))
-  const thumb = names.find((n) => THUMB.test(n)) ?? (names.includes(POSTER) ? POSTER : undefined)
-  return { video, mime: video?.endsWith('.mp4') ? 'video/mp4' : 'video/webm', proxy, poster: thumb, gif: names.includes(GIF) ? GIF : undefined }
+  return {
+    video,
+    mime: video?.endsWith('.mp4') ? 'video/mp4' : 'video/webm',
+    poster: POSTERS.find((n) => names.includes(n)),
+    gif: names.includes(GIF) ? GIF : undefined,
+    captions: CAPTIONS.find((n) => names.includes(n)),
+  }
+}
+
+/** Whether a CTA is on screen at ms, by the owner player's rule (web/src/features/engage.ts). */
+export function ctaVisible(c: Pick<ViewCta, 'show' | 'startMs' | 'endMs'>, ms: number, durationMs: number): boolean {
+  if (c.show === 'end') return durationMs > 0 && ms >= durationMs - 3000
+  if (c.show === 'window') return ms >= (c.startMs ?? 0) && ms < (c.endMs ?? 0)
+  return true
 }
 
 export function mimeOf(name: string): string {
@@ -76,30 +102,50 @@ export function parseVtt(text: string): { startMs: number; text: string }[] {
   return out.slice(0, 5000)
 }
 
-/** The engage feature's calls to action, read defensively: any shape it writes, only http(s) links survive. */
-export function ctasFrom(value: unknown): { label: string; url: string }[] {
+/**
+ * The engage feature's calls to action, read defensively: only enabled, accepted (not 'suggested') ones with http(s)
+ * links, with their timing (R3-43). Engage keeps at most 20.
+ */
+export function ctasFrom(value: unknown): ViewCta[] {
   const root = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   const list = [root['ctas'], root['cta'], root['buttons']].find(Array.isArray) as unknown[] | undefined
-  const out: { label: string; url: string }[] = []
+  const out: ViewCta[] = []
+  const ms = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined)
   for (const item of list ?? []) {
     if (!item || typeof item !== 'object') continue
     const o = item as Record<string, unknown>
+    if (o['enabled'] === false || o['source'] === 'suggested') continue
     const label = typeof o['label'] === 'string' ? o['label'] : typeof o['text'] === 'string' ? o['text'] : ''
     const url = typeof o['url'] === 'string' ? o['url'] : typeof o['href'] === 'string' ? o['href'] : ''
+    const show = o['show'] === 'end' || o['show'] === 'window' ? o['show'] : 'whole'
+    const id = typeof o['id'] === 'string' && /^[A-Za-z0-9_-]{1,41}$/.test(o['id']) ? o['id'] : undefined
     try {
       const u = new URL(url)
-      if ((u.protocol === 'https:' || u.protocol === 'http:') && label.trim()) out.push({ label: label.trim().slice(0, 60), url: u.toString() })
+      if (!((u.protocol === 'https:' || u.protocol === 'http:') && label.trim())) continue
+      const cta: ViewCta = { label: label.trim().slice(0, 60), url: u.toString(), show }
+      if (id) cta.id = id
+      if (show === 'window') {
+        cta.startMs = ms(o['startMs']) ?? 0
+        cta.endMs = ms(o['endMs']) ?? 0
+      }
+      out.push(cta)
     } catch {
       // not a link
     }
   }
-  return out.slice(0, 4)
+  return out.slice(0, 20)
 }
 
 export async function viewData(library: Library, rec: Recording, share: Share, branding: Branding, opts: { downloadsAllowed: boolean; views: number }): Promise<ViewData> {
   const dir = library.folder(rec.id)
   const media = await mediaFiles(library, rec)
-  const captions = await readFile(path.join(dir, 'captions.vtt'), 'utf8').catch(() => '')
+  // "Show to viewers" off in the transcripts feature hides the words from viewers: no transcript and no captions.
+  const hidden = await transcriptHidden(library.dataDir, rec.id).catch(() => false)
+  const captions = hidden || !media.captions ? '' : await readFile(path.join(dir, media.captions), 'utf8').catch(() => '')
+  const segments = hidden ? [] : ((await readTranscript(library, rec.id).catch(() => undefined))?.segments ?? [])
+  const transcript = segments.length > 0
+    ? segments.filter((s) => s.text.trim() !== '').slice(0, 5000).map((s) => ({ startMs: Math.round(s.startMs), text: s.text.trim().slice(0, 2000) }))
+    : parseVtt(captions)
   const engage = await readFile(path.join(dir, 'engage.json'), 'utf8').then((t) => JSON.parse(t) as unknown, () => undefined)
   return {
     shareId: share.shareId,
@@ -110,12 +156,11 @@ export async function viewData(library: Library, rec: Recording, share: Share, b
     durationMs: rec.durationMs,
     audioOnly: !rec.video && rec.tracks.length > 0,
     chapters: rec.chapters.map((c) => ({ title: c.title, startMs: c.startMs })),
-    transcript: parseVtt(captions),
+    transcript,
     ctas: ctasFrom(engage),
     speed: share.speed,
     download: share.download && opts.downloadsAllowed,
     views: share.showViews ? opts.views : null,
-    hasProxy: Boolean(media.proxy),
     hasPoster: Boolean(media.poster),
     hasCaptions: captions.includes('-->'),
     brand: {

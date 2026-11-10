@@ -8,15 +8,22 @@
  *   GET  /s/:file                        the page's script and styles (a fixed list)
  *   GET  /s-api/brand/logo               the uploaded logo
  *   GET  /s-api/:shareId/brand.css       the share's accent colour
- *   GET  /s-api/:shareId/media/:kind     video | proxy | poster | gif | captions.vtt | chapters.vtt | download
+ *   GET  /s-api/:shareId/media/:kind     video | poster | gif | captions.vtt | chapters.vtt | download
  *   POST /s-api/:shareId/unlock          { password }
  *   POST /s-api/:shareId/identify        { email } | { skip: true }   (the email gate)
  *   POST /s-api/:shareId/events          a view event, appended to the recording's share-events.jsonl
+ *   *    /s-api/:shareId/engage/...      engage's comments, reactions, replies, follow and mentions (handleEngage),
+ *                                        as the viewer the page identified (an email from the gate, else this browser's
+ *                                        anonymous visitor id), after the share and gate checks
  *   POST /s-api/verify/start             { shareId, email }   a one-time code the owner sees
  *   POST /s-api/verify/finish            { email, code }
+ *   GET  /r/:secret                      engage's video request page (requestInfo; JSON when asked for JSON)
+ *   POST /r/:secret?durationMs=&note=&name=   the requested recording, WebM (fulfilRequest)
  *   GET  /robots.txt
- * Files come from the recording's data and fixed patterns (content.ts), never from a name in the request.
+ * /v/:shareId?embed=1 is the embeddable player too (what formrec-embed.js asks for). Files come from the recording's
+ * data and fixed names (content.ts), never from a name in the request.
  */
+import { randomBytes } from 'node:crypto'
 import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -29,20 +36,33 @@ import { loadTls, lanAddresses } from '../../guests/tls.js'
 import { sameOrigin } from '../../guests/server.js'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
+import { fulfilRequest, handleEngage, requestInfo } from '../engage/handlers.js'
+import { sendResult } from '../engage/routes.js'
+import { transcriptHidden } from '../transcripts/store.js'
+import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
 import { Access, cookie, gateFor, mayPreview, mayWatch, parseCookies } from './access.js'
 import { mediaFiles, mimeOf, MP4, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
-import { esc, fill, gateBody, loadTemplate, viewerBody, type Head, type Mode } from './page.js'
+import { esc, fill, gateBody, loadTemplate, requestBody, viewerBody, type Head, type Mode } from './page.js'
 import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
 
+/**
+ * The page's scripts and styles. formrec-embed.js is the one embed helper (integrations' SDK script): it speaks the
+ * message protocol share-view.ts answers on /e/ pages.
+ */
 const STATIC: Record<string, string> = {
   'share-view.js': 'share-view.js',
-  'share-embed.js': 'share-embed.js',
+  'formrec-embed.js': 'formrec-embed.js',
   'engage-widgets.js': 'engage-widgets.js',
   'dom.js': 'dom.js',
   'app.css': 'app.css',
   'share.css': 'styles/share.css',
+  'engage.css': 'styles/engage.css',
 }
+const SECRET = /^[A-Za-z0-9_-]{20,64}$/
+const VISITOR = /^[A-Za-z0-9_-]{16,40}$/
+/** Methods only engage's forwarded paths take. */
+const ENGAGE_METHODS = new Set(['PUT', 'PATCH', 'DELETE'])
 const EmailBody = z.object({ email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/) })
 const IdentifyBody = z.union([EmailBody, z.object({ skip: z.literal(true) })])
 const UnlockBody = z.object({ password: z.string().min(1).max(200) })
@@ -62,6 +82,8 @@ export interface ListenerDeps {
   webDir: string
   access: Access
   now: () => Date
+  /** The engage store the app runs (comments, reactions, requests); without it those routes answer 404. */
+  engage?: EngageStore
 }
 
 export class ShareListener {
@@ -126,8 +148,11 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   const url = new URL(req.url ?? '/', 'https://share.invalid')
   const parts = url.pathname.split('/').filter(Boolean)
   const method = req.method ?? 'GET'
-  if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' })
-  if (method === 'POST' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
+  const engagePath = parts.length >= 3 && parts[0] === 's-api' && parts[2] === 'engage'
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'POST' && !(engagePath && ENGAGE_METHODS.has(method))) return sendJson(res, 405, { error: 'method not allowed' })
+  if (method !== 'GET' && method !== 'HEAD' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
+  if (engagePath) return engage(deps, req, res, parts[1]!, parts.slice(3), url, method)
+  if (parts.length === 2 && parts[0] === 'r') return request(deps, req, res, parts[1]!, url, method)
   if (method !== 'POST') {
     if (parts.length === 0) return frontPage(deps, info, req, res)
     if (parts.length === 1 && parts[0] === 'robots.txt') {
@@ -135,7 +160,7 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
       return
     }
     if (parts.length === 1 && parts[0] === 'oembed') return oembed(deps, info, req, res, url)
-    if (parts.length === 2 && (parts[0] === 'v' || parts[0] === 'e')) return sharePage(deps, info, req, res, parts[1]!, parts[0] === 'e' ? 'embed' : 'network', url)
+    if (parts.length === 2 && (parts[0] === 'v' || parts[0] === 'e')) return sharePage(deps, info, req, res, parts[1]!, parts[0] === 'e' || url.searchParams.get('embed') === '1' ? 'embed' : 'network', url)
     if (parts.length === 2 && parts[0] === 's') return staticFile(deps, req, res, parts[1]!)
     if (parts.length === 3 && parts[0] === 's-api' && parts[1] === 'brand' && parts[2] === 'logo') return logo(deps, req, res)
     if (parts.length === 3 && parts[0] === 's-api' && parts[2] === 'brand.css') return brandCss(deps, res, parts[1]!)
@@ -149,6 +174,61 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   if (parts[2] === 'identify') return identify(deps, req, res, parts[1]!)
   if (parts[2] === 'events') return events(deps, req, res, parts[1]!)
   return sendJson(res, 404, { error: 'not found' })
+}
+
+/**
+ * Who a share page's visitor is to engage: the email the gate collected (or anon_email named), else this browser's
+ * anonymous visitor id, kept in an HttpOnly cookie made on first use. Names shown to other viewers never carry the
+ * whole email.
+ */
+function viewerOf(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, fallbackName?: string): Viewer {
+  const cookies = parseCookies(req.headers.cookie)
+  const who = deps.access.identity(cookies)
+  if (who) return { id: viewerIdFor({ email: who.email }), name: (fallbackName || who.email.split('@')[0] || 'Viewer').slice(0, 80), email: who.email, owner: false }
+  let visitor = cookies['frs_vid'] ?? ''
+  if (!VISITOR.test(visitor)) {
+    visitor = randomBytes(16).toString('base64url')
+    res.appendHeader('Set-Cookie', cookie('frs_vid', visitor, 365))
+  }
+  return { id: viewerIdFor({ id: visitor }), name: (fallbackName || 'Guest').slice(0, 80), owner: false }
+}
+
+/** /s-api/<shareId>/engage/<rest>: the share must exist and its gate be passed; then engage answers as the viewer. */
+async function engage(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, rest: string[], url: URL, method: string): Promise<void> {
+  if (!deps.engage) return sendJson(res, 404, { error: 'not found' })
+  const found = SHARE_ID.test(shareId) ? await load(deps, shareId) : undefined
+  if (!found) return sendJson(res, 404, { error: 'not found' })
+  if (gateFor(deps.access, found.share, found.settings, parseCookies(req.headers.cookie), deps.now())) return sendJson(res, 403, { error: 'this recording is protected' })
+  if (rest.some((p) => !/^[A-Za-z0-9_-]{1,64}$/.test(p))) return sendJson(res, 404, { error: 'not found' })
+  const writes = method !== 'GET' && method !== 'HEAD'
+  if (writes && !deps.access.allow(`eg:${req.socket.remoteAddress}`, 60)) return sendJson(res, 429, { error: 'too many changes; wait a minute' })
+  const upload = rest[0] === 'replies' && method === 'POST'
+  const body = writes && !upload ? await readJsonBody(req, 64 * 1024).catch(() => undefined) : undefined
+  const viewer = viewerOf(deps, req, res)
+  const result = await handleEngage(deps.engage, viewer, found.recordingId, {
+    method: method === 'HEAD' ? 'GET' : method, path: rest, query: url.searchParams, body, stream: upload ? req : undefined,
+  })
+  return sendResult(req, res, result)
+}
+
+/** /r/<secret>: engage's video request. GET shows what was asked; POST takes the recording (a WebM body). */
+async function request(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, secret: string, url: URL, method: string): Promise<void> {
+  if (!deps.engage || !SECRET.test(secret)) return sendJson(res, 404, { error: 'not found' })
+  if (method === 'POST') {
+    if (!deps.access.allow(`rq:${req.socket.remoteAddress}`, 6)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+    const name = (url.searchParams.get('name') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
+    return sendResult(req, res, await fulfilRequest(deps.engage, secret, viewerOf(deps, req, res, name || undefined), req, url.searchParams))
+  }
+  const info = await requestInfo(deps.engage, secret)
+  if (String(req.headers.accept ?? '').includes('application/json')) return sendResult(req, res, info)
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'")
+  // The page records the camera or the screen with the microphone, on this origin only.
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=()')
+  res.setHeader('Cache-Control', 'no-store')
+  const tpl = await loadTemplate(deps.webDir)
+  if (info.status !== 200 || !('body' in info)) return sendHtml(res, 404, fill(tpl, { title: 'Not found', description: 'This request link is closed or does not exist.' }, gateBody('expired', { shareId: '', mode: 'network' }), '/s/'))
+  const r = info.body as { title: string; message: string; toName: string; status: string }
+  return sendHtml(res, 200, fill(tpl, { title: r.title, description: 'A video request from FormRec' }, requestBody(r, secret), '/s/'))
 }
 
 interface Found { recordingId: string; share: Share; rec: Recording; settings: Settings }
@@ -211,17 +291,21 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   const media = `/s-api/${share.shareId}/media/`
   const t = parseTime(url.searchParams.get('t'))
   const speedParam = Number(url.searchParams.get('speed'))
+  const engageOn = Boolean(deps.engage) && (await engageShipped(deps.webDir))
   const body = viewerBody(data, {
     mode,
     assets: '/s/',
     media,
     hideTitle: mode === 'embed' && url.searchParams.get('hide_title') === '1',
     hideSpeed: url.searchParams.get('hide_speed') === '1',
-    engage: await engageShipped(deps.webDir),
+    engage: engageOn,
     logo: '/s-api/brand/logo',
     boot: {
       mode,
       shareId: share.shareId,
+      // engage's widgets key their state by it; the listener never takes it back (the share id names the recording).
+      recordingId: rec.id,
+      engage: engageOn,
       api: `/s-api/${share.shareId}/`,
       speed: speedParam >= 0.5 && speedParam <= 2.5 ? speedParam : data.speed,
       startMs: t ?? 0,
@@ -233,7 +317,8 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
       viewer: deps.access.identity(cookies)?.email ?? null,
     },
   })
-  const html = fill(tpl, ogHead, body, '/s/').replace('</head>', data.brand.accent ? `<link rel="stylesheet" href="/s-api/${share.shareId}/brand.css">\n</head>` : '</head>')
+  const links = [engageOn ? '<link rel="stylesheet" href="/s/engage.css">' : '', data.brand.accent ? `<link rel="stylesheet" href="/s-api/${share.shareId}/brand.css">` : ''].filter(Boolean)
+  const html = fill(tpl, ogHead, body, '/s/').replace('</head>', () => [...links, '</head>'].join('\n'))
   return sendHtml(res, 200, html)
 }
 
@@ -256,7 +341,7 @@ async function brandCss(deps: ListenerDeps, res: ServerResponse, shareId: string
   res.end(/^#[0-9a-fA-F]{6}$/.test(accent) ? `html:root { --accent-color: ${accent}; }\n` : '')
 }
 
-const KINDS = new Set(['video', 'proxy', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download'])
+const KINDS = new Set(['video', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download'])
 
 async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, kind: string): Promise<void> {
   if (!KINDS.has(kind)) return sendJson(res, 404, { error: 'not found' })
@@ -279,15 +364,19 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
   }
   const pick: Record<string, string | undefined> = {
     video: files.video,
-    proxy: files.proxy,
     poster: files.poster,
     gif: files.gif,
-    'captions.vtt': 'captions.vtt',
+    // The transcript's captions (transcript.vtt) or the recording's own; none when hidden from viewers.
+    'captions.vtt': (await viewHides(deps, rec.id)) ? undefined : files.captions,
     'chapters.vtt': 'chapters.vtt',
   }
   const name = pick[kind]
   if (!name) return sendJson(res, 404, { error: 'not found' })
   return sendFile(req, res, path.join(dir, name), mimeOf(name))
+}
+
+function viewHides(deps: ListenerDeps, recordingId: string): Promise<boolean> {
+  return transcriptHidden(deps.dataDir, recordingId).catch(() => false)
 }
 
 async function unlock(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string): Promise<void> {

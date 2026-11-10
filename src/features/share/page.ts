@@ -7,7 +7,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { timeParam } from './model.js'
-import type { ViewData } from './content.js'
+import { ctaVisible, type ViewCta, type ViewData } from './content.js'
 
 export type Mode = 'network' | 'embed' | 'static'
 export type Gate = 'password' | 'people' | 'email' | 'expired' | 'encrypted'
@@ -107,6 +107,11 @@ function styleFor(accent: string | undefined): string {
   return accent && /^#[0-9a-fA-F]{6}$/.test(accent) ? ` data-accent="${accent}"` : ''
 }
 
+/** A CTA's id and timing as data attributes the client reads (values are numbers or validated ids). */
+export function ctaAttrs(c: ViewCta): string {
+  return `${c.id ? ` data-sv-cta-id="${esc(c.id)}"` : ''} data-sv-cta-show="${c.show}"${c.show === 'window' ? ` data-sv-cta-start="${c.startMs ?? 0}" data-sv-cta-end="${c.endMs ?? 0}"` : ''}`
+}
+
 /** The page of a recording someone may watch (or the skeleton of an encrypted export). */
 export function viewerBody(d: ViewData, o: PageOptions): string {
   const blank = o.encrypted === true
@@ -117,7 +122,9 @@ export function viewerBody(d: ViewData, o: PageOptions): string {
     `<li><button type="button" class="sv-row" data-sv-seek="${c.startMs}" data-sv-chapter="${i}"><span class="sv-time">${clock(c.startMs)}</span><span class="sv-row-text">${esc(c.title)}</span></button></li>`).join('')
   const transcript = blank ? '' : d.transcript.map((c) =>
     `<li><button type="button" class="sv-row" data-sv-seek="${c.startMs}" data-sv-cue><span class="sv-time">${clock(c.startMs)}</span><span class="sv-row-text">${esc(c.text)}</span></button></li>`).join('')
-  const ctas = blank ? '' : d.ctas.map((c, i) => `<a class="sv-cta" data-sv-cta="${i}" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}</a>`).join('')
+  // Every CTA is drawn; the ones not on screen at the start carry data-sv-cta-off (hidden but keeping their place, so
+  // the playhead showing one moves nothing).
+  const ctas = blank ? '' : d.ctas.map((c, i) => `<a class="sv-cta" data-sv-cta="${i}"${ctaAttrs(c)}${ctaVisible(c, 0, d.durationMs) ? '' : ' data-sv-cta-off'} href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.label)}</a>`).join('')
   const hideBrand = d.brand.hideBranding
   const logo = d.brand.logo && o.logo ? `<img class="sv-logo" data-sv-logo src="${esc(o.logo)}" width="28" height="28" alt="">` : ''
   const mediaBase = o.media
@@ -144,9 +151,7 @@ ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : 
 <span class="sv-clock" data-sv-clock>0:00 / ${blank ? '0:00' : clock(d.durationMs)}</span>
 <input class="sv-seek" data-sv-progress type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
 <button type="button" class="sv-ctl" data-sv-mute aria-label="Mute (M)" aria-pressed="false">${svg('volume')}</button>
-${o.hideSpeed ? '' : `<select class="sv-select" data-sv-speed aria-label="Playback speed">${speeds.map((s) => `<option value="${s}"${s === d.speed ? ' selected' : ''}>${s}x</option>`).join('')}</select>`}
-<select class="sv-select" data-sv-quality aria-label="Quality"${d.hasProxy && !blank ? '' : ' hidden'}><option value="original">Original</option><option value="proxy">Smaller</option></select>
-<button type="button" class="sv-ctl" data-sv-cc aria-label="Captions (C)" aria-pressed="true"${d.hasCaptions || blank ? '' : ' hidden'}>${svg('cc')}</button>
+${o.hideSpeed ? '' : `<select class="sv-select" data-sv-speed aria-label="Playback speed">${speeds.map((s) => `<option value="${s}"${s === d.speed ? ' selected' : ''}>${s}x</option>`).join('')}</select>`}<button type="button" class="sv-ctl" data-sv-cc aria-label="Captions (C)" aria-pressed="true"${d.hasCaptions || blank ? '' : ' hidden'}>${svg('cc')}</button>
 <button type="button" class="sv-ctl" data-sv-theatre aria-label="Theatre mode (T)" aria-pressed="false">${svg('theatre')}</button>
 <button type="button" class="sv-ctl" data-sv-pip aria-label="Picture in picture (P)">${svg('pip')}</button>
 <button type="button" class="sv-ctl" data-sv-full aria-label="Fullscreen (F)">${svg('full')}</button>
@@ -167,6 +172,37 @@ ${o.engage ? '<div class="sv-mount" data-sv-reactions></div><div class="sv-mount
 </div>
 <footer class="sv-foot" data-sv-made${hideBrand ? ' hidden' : ''}>Made with FormRec, a local, open recorder</footer>
 <script type="application/json" data-sv-boot>${jsonScript(o.boot)}</script>
+</main>`
+}
+
+/**
+ * The video request page (engage's R3-63, /r/<secret> on the share listener): what was asked, then a recorder (camera
+ * or screen, with the microphone) or a WebM file to send. Everything is drawn here; share-view.ts wires it.
+ */
+export function requestBody(info: { title: string; message: string; toName: string; status?: string }, secret: string): string {
+  const head = `<header class="sv-head"><div class="sv-titles"><h1 class="sv-title" data-sv-req-title>${esc(info.title)}</h1><p class="sv-meta">${info.toName ? `A video request for ${esc(info.toName)}` : 'A video request'}</p></div></header>
+${info.message ? `<p class="sv-message" data-sv-req-message>${esc(info.message)}</p>` : ''}`
+  if (info.status && info.status !== 'open') {
+    return `<main class="sv sv-request" data-sv-request="${esc(info.status)}" data-mode="request">
+${head}
+<p class="sv-gate-note" data-sv-note role="status">This request has been answered. Thank you.</p>
+</main>`
+  }
+  return `<main class="sv sv-request" data-sv-request data-mode="request">
+${head}
+<div class="sv-stage" data-sv-stage><video class="sv-video" data-sv-req-preview playsinline muted></video></div>
+<form class="sv-form" data-sv-form="request">
+<label class="sv-label">Your name<input class="sv-input" data-sv-input="name" maxlength="80" autocomplete="name"></label>
+<label class="sv-label">A note<input class="sv-input" data-sv-input="note" maxlength="2000"></label>
+<div class="sv-head-actions">
+<button type="button" class="sv-btn is-primary" data-sv-req-record="camera">Record camera</button>
+<button type="button" class="sv-btn" data-sv-req-record="screen">Record screen</button>
+<button type="button" class="sv-btn" data-sv-req-stop disabled>Stop and send</button>
+<label class="sv-btn">Send a WebM file<input class="sv-input" data-sv-req-file type="file" accept="video/webm" hidden></label>
+</div>
+</form>
+<p class="sv-gate-note" data-sv-note role="status"></p>
+<script type="application/json" data-sv-boot>${jsonScript({ mode: 'request', api: `/r/${secret}` })}</script>
 </main>`
 }
 

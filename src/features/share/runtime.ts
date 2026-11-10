@@ -1,5 +1,6 @@
 /** The share feature's live parts for one app: who may watch (Access) and the network listener. */
 import type { FeatureContext } from '../types.js'
+import { engageStore } from '../engage/index.js'
 import { Access } from './access.js'
 import { ShareListener, type ListenerStatus } from './listener.js'
 import type { Settings } from './model.js'
@@ -21,7 +22,9 @@ export function runtimeFor(ctx: Pick<FeatureContext, 'library' | 'dataDir' | 'we
   const known = runtimes.get(ctx)
   if (known) return known
   const access = new Access(() => ctx.now().getTime())
-  const listener = new ShareListener({ library: ctx.library, dataDir: ctx.dataDir, webDir: ctx.webDir, access, now: ctx.now })
+  // The engage store the app runs (one per ctx), so comments and requests from share pages notify the same owner.
+  const engage = engageStore(ctx as FeatureContext)
+  const listener = new ShareListener({ library: ctx.library, dataDir: ctx.dataDir, webDir: ctx.webDir, access, now: ctx.now, engage })
   let port: number | undefined
   const rt: Runtime = {
     access,
