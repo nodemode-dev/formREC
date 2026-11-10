@@ -78,3 +78,10 @@ Live captions sit in a strip placed in the stage in the first frame with a fixed
 - logged: v0.5.0 · 2026-11-10
 
 The Zoom block is built once inside Settings, Integrations and filled in place: both connection methods' fields are always on the page, the one that does not apply disabled rather than hidden, the meetings list has a fixed height and the status lines reserve their line, so loading 30 meetings and then the next 30 moves nothing (CLS 0 at 4x throttling). The PKCE sign-in opens Zoom's page in a new window and polls the connection every 2 seconds for up to 5 minutes. The Library's "Zoom meetings" filter (`data-library-filter="zoom"`) is an id set fetched with the overview, so the toolbar never shifts; it is current as of the last time the Library view was built.
+
+## v0.5.0 · what the studio proof found {#studio-proof}
+
+- refers-to: src/studio-panels.ts `notesPanel`, studio.ts slides and `buttons`, ../styles/studio.css; ../../tests/studio-proof-e2e.test.ts
+- logged: v0.5.0 · 2026-11-10
+
+The teleprompter keeps its position as a fraction and assigns it to `scrollTop`, because Chromium rounds `scrollTop` at device scale 1: at speeds 1 to 4 (the default is 2) it never moved. The hidden-controls hint toggles `visibility` instead of `display`, so its place is reserved (it measured 0.00063 of layout shift at 4x throttling). Slide images are blob URLs the page makes, which the page's CSP now allows. Slides change with the Next and Previous buttons only, and a slide change makes no chapter.
