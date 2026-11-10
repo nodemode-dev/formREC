@@ -1,0 +1,16 @@
+{
+  "name": "formrec-jira-panel",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "esbuild panel.js --bundle --format=esm --outfile=build/panel.js && cp index.html icon.svg build/"
+  },
+  "dependencies": {
+    "@forge/bridge": "^4.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

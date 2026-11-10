@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Register the FormRec GitHub App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}label,input,button{display:block;margin:.5rem 0}input{width:100%;padding:.4rem}</style>
+</head>
+<body>
+<h1>Register the FormRec GitHub App</h1>
+<p>Open this file from your computer. It posts the manifest in app-manifest.json to GitHub, which asks you to confirm.</p>
+<label for="host">Your public host (no https://)</label>
+<input id="host" placeholder="formrec.example.com">
+<label for="org">GitHub organization (empty for your own account)</label>
+<input id="org" placeholder="my-org">
+<form id="f" method="post"><input type="hidden" name="manifest" id="manifest"><button type="submit">Register on GitHub</button></form>
+<script>
+const form = document.getElementById('f')
+form.addEventListener('submit', async (event) => {
+  event.preventDefault()
+  const host = document.getElementById('host').value.trim()
+  const org = document.getElementById('org').value.trim()
+  if (!host) return
+  const text = await (await fetch('app-manifest.json')).text()
+  document.getElementById('manifest').value = text.split('PUBLIC_HOST').join(host)
+  form.action = org ? 'https://github.com/organizations/' + encodeURIComponent(org) + '/settings/apps/new' : 'https://github.com/settings/apps/new'
+  form.submit()
+})
+</script>
+</body>
+</html>

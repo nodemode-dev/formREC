@@ -1,0 +1,29 @@
+# FormRec for Jira: an issue panel (Custom UI) that plays the FormRec links in the issue inline.
+# Replace formrec.example.com with your public FormRec host (see INSTALL.md), then: forge register, forge deploy.
+modules:
+  jira:issuePanel:
+    - key: formrec-issue-panel
+      title: FormRec
+      icon: resource:panel;icon.svg
+      resource: panel
+      resolver:
+        function: formrec-resolver
+  function:
+    - key: formrec-resolver
+      handler: index.handler
+resources:
+  - key: panel
+    path: static/panel/build
+permissions:
+  scopes:
+    - read:jira-work
+  external:
+    frames:
+      - "https://formrec.example.com"
+    fetch:
+      backend:
+        - "https://formrec.example.com"
+app:
+  id: ari:cloud:ecosystem::app/REPLACE-WITH-forge-register
+  runtime:
+    name: nodejs22.x
