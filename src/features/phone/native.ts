@@ -85,17 +85,27 @@ function runTool(cmd: string, args: string[]): Promise<{ code: number; out: stri
 }
 
 /**
- * A broadcast from iOS carries the app's sound and the microphone as two audio tracks, and a browser plays only the
- * first. When FFmpeg is here and the file has more than one audio track, they are mixed into one AAC track (the
- * picture is copied); otherwise the file is imported as it is. Returns the file to import and whether it is new.
+ * A broadcast from iOS carries the app's sound and the microphone as two audio tracks (the microphone's is empty when
+ * the person left it off), and a browser plays only the first. When FFmpeg is here and the file has more than one
+ * audio track, the tracks that hold sound are mixed into one AAC track, or the one that holds sound is kept alone, and
+ * the picture is copied; otherwise the file is imported as it is. Returns the file to import and whether it is new.
  */
 export async function mixedAudio(file: string): Promise<{ file: string; made: boolean }> {
-  const probed = await runTool(ffprobeCmd(), ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', file])
-  const count = probed.code === 0 ? probed.out.split('\n').filter((l) => l.trim() !== '').length : 0
-  if (count < 2) return { file, made: false }
+  const streams = await runTool(ffprobeCmd(), ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', file])
+  const audio = streams.code === 0 ? streams.out.split('\n').map((l) => l.trim()).filter((l) => /^\d+$/.test(l)).map(Number) : []
+  if (audio.length < 2) return { file, made: false }
+  const packets = await runTool(ffprobeCmd(), ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=stream_index', '-of', 'csv=p=0', file])
+  const held = new Set(packets.out.split('\n').map((l) => Number(l.trim())).filter((n) => Number.isInteger(n)))
+  const sound = audio.filter((index) => held.has(index))
   const out = `${file}.mixed.mp4`
-  const inputs = Array.from({ length: count }, (_, i) => `[0:a:${i}]`).join('')
-  const mixed = await runTool(ffmpegCmd(), ['-v', 'error', '-y', '-i', file, '-filter_complex', `${inputs}amix=inputs=${count}:duration=longest:normalize=0[a]`, '-map', '0:v?', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', out])
+  const picture = ['-map', '0:v?', '-c:v', 'copy']
+  const args =
+    sound.length >= 2
+      ? ['-filter_complex', `${sound.map((i) => `[0:${i}]`).join('')}amix=inputs=${sound.length}:duration=longest:normalize=0[a]`, ...picture, '-map', '[a]', '-c:a', 'aac']
+      : sound.length === 1
+        ? [...picture, '-map', `0:${sound[0]}`, '-c:a', 'copy']
+        : [...picture, '-an']
+  const mixed = await runTool(ffmpegCmd(), ['-v', 'error', '-y', '-i', file, ...args, out])
   return mixed.code === 0 ? { file: out, made: true } : { file, made: false }
 }
 

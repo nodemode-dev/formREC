@@ -1,0 +1,99 @@
+# XcodeGen spec: `xcodegen generate` makes FormRec.xcodeproj (not kept in the repository).
+# Spec reference: https://github.com/yonaskolb/XcodeGen/blob/master/Docs/ProjectSpec.md
+name: FormRec
+options:
+  bundleIdPrefix: ai.nodemode
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.5.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Set your team (Xcode: Signing & Capabilities) or pass DEVELOPMENT_TEAM=... to xcodebuild.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+schemes:
+  FormRec:
+    build:
+      targets:
+        FormRec: all
+        FormRecBroadcast: all
+    run:
+      config: Debug
+targets:
+  FormRec:
+    type: application
+    platform: iOS
+    sources:
+      - path: FormRec
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.nodemode.formrec
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: FormRec/Info.plist
+      properties:
+        CFBundleDisplayName: FormRec
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # The App Group both targets share (settings and the upload spool), and the extension the picker offers.
+        FormRecAppGroup: group.ai.nodemode.formrec
+        FormRecBroadcastBundleID: ai.nodemode.formrec.broadcast
+        NSCameraUsageDescription: FormRec uses the camera only to scan the QR code your computer shows.
+        NSLocalNetworkUsageDescription: FormRec sends your recordings to your own computer on this network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    entitlements:
+      path: FormRec/FormRec.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ai.nodemode.formrec
+    dependencies:
+      - target: FormRecBroadcast
+        embed: true
+  FormRecBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FormRecBroadcast
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.nodemode.formrec.broadcast
+        GENERATE_INFOPLIST_FILE: NO
+        # A broadcast upload extension may use about 50 MB: nothing here holds more than a few segments.
+    info:
+      path: FormRecBroadcast/Info.plist
+      properties:
+        CFBundleDisplayName: FormRec
+        FormRecAppGroup: group.ai.nodemode.formrec
+        NSLocalNetworkUsageDescription: FormRec sends your recordings to your own computer on this network.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    entitlements:
+      path: FormRecBroadcast/FormRecBroadcast.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ai.nodemode.formrec
+  FormRecTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FormRecTests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ai.nodemode.formrec.tests
+    dependencies:
+      - target: FormRec
