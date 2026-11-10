@@ -5,6 +5,7 @@
  *   formrec://open?file=<absolute path to a .frec or a video>   import it, then show it        { action: 'open', file }
  *                                                              (?path= is read the same way)
  *   formrec://record?mode=screen|camera|audio                  the studio in that mode        { action: 'route', hash }
+ *   formrec://record/meeting[?meeting=m-<16 hex>]              the Meeting layout, for a calendar event { action: 'route', hash }
  *   formrec://f/<recording id>[?t=<seconds>]                    a recording in the player      { action: 'route', hash }
  *   formrec://share/<share token>                              a share link, for the share feature's route
  *   formrec://library, formrec://home, formrec://demo/<id>     the library, Home, a demo
@@ -46,6 +47,12 @@ export function parseDeepLink(input: string): DeepLink {
       return rest.length === 0 ? { action: 'route', hash: '#/library', target: 'library' } : none('library takes no path')
     case 'record': {
       const mode = query.get('mode')
+      if (rest.length === 1 && rest[0] === 'meeting') {
+        // The Meeting layout (integrations calendar.ts), optionally for one calendar event: formrec://record/meeting?meeting=m-<16 hex>.
+        const meeting = query.get('meeting')
+        if (meeting === null) return { action: 'route', hash: '#/record/meeting', target: 'record' }
+        return /^m-[a-f0-9]{16}$/.test(meeting) ? { action: 'route', hash: `#/record/meeting?meeting=${meeting}`, target: 'record', id: meeting } : none('not a meeting id')
+      }
       if (rest.length > 0) return none('record takes no path')
       if (mode === null) return { action: 'route', hash: '#/record', target: 'record' }
       return MODES.has(mode) ? { action: 'route', hash: `#/record?mode=${mode}`, target: 'record' } : none(`unknown recording mode: ${mode}`)
