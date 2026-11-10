@@ -5,8 +5,9 @@
  */
 import type { BugReport } from '../extension/bugreport.js'
 import { clock } from './material.js'
+import { codeLines, type BugCode } from './bugcode.js'
 
-export type { BugReport }
+export type { BugReport, BugCode }
 
 const MAX_LINES = 15
 
@@ -46,7 +47,7 @@ export function failedRequestLines(report: BugReport, max = MAX_LINES): string[]
 }
 
 /** The sections a bug report draft gets, in Markdown ("**Console errors**" and so on). Empty when there is no report. */
-export function issueSections(report: BugReport | undefined, markdownHeading: (title: string) => string): string[] {
+export function issueSections(report: BugReport | undefined, markdownHeading: (title: string) => string, code?: BugCode): string[] {
   if (!report) return []
   const errors = consoleErrorLines(report)
   const failed = failedRequestLines(report)
@@ -55,12 +56,13 @@ export function issueSections(report: BugReport | undefined, markdownHeading: (t
     markdownHeading('Environment'), environmentLine(report), ...(report.page.url ? [`Page: ${report.page.url}`] : []), '',
     markdownHeading('Console errors'), ...(errors.length > 0 ? errors.map((l) => `- ${l}`) : ['- None seen']), ...(warnings > 0 ? [`- (${warnings} warnings, in the recording's Bug report panel)`] : []), '',
     markdownHeading('Failed requests'), ...(failed.length > 0 ? failed.map((l) => `- ${l}`) : ['- None seen']), '',
+    ...codeLines(code, markdownHeading),
     `_Console, requests and device captured by the FormRec browser extension during the recording${report.truncated ? '; some lines were dropped to keep it small' : ''}._`, '',
   ]
 }
 
 /** The block materialText adds for a model or an agent. */
-export function materialLines(report: BugReport | undefined): string[] {
+export function materialLines(report: BugReport | undefined, code?: BugCode): string[] {
   if (!report) return []
   return [
     '', 'Bug report (captured by the browser extension while recording; times are on the recording\'s timeline):',
@@ -68,5 +70,6 @@ export function materialLines(report: BugReport | undefined): string[] {
     ...(report.page.url ? [`Page: ${report.page.url}`] : []),
     'Console errors:', ...(consoleErrorLines(report, 40).map((l) => `  ${l}`)), ...(report.console.some((c) => c.level === 'error') ? [] : ['  none']),
     'Failed requests:', ...(failedRequestLines(report, 40).map((l) => `  ${l}`)), ...(report.network.length > 0 ? [] : ['  none']),
+    ...(code ? ['Code in the operator\'s codebase (stack frames and the failing step mapped to files; nothing outside the codebase is read):', ...codeLines(code, (t) => `${t}:`).slice(1, -1).map((l) => `  ${l}`)] : []),
   ]
 }

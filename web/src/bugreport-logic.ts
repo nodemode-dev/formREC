@@ -71,3 +71,27 @@ export function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+
+/** An anchor as the code mapping answers it (src/features/ai/bugcode.ts, GET .../bugreport `code`). */
+export interface CodeAnchor { path: string; line?: number; note?: string; status: string; snippet?: string }
+export interface BugCode {
+  root: string
+  frames: { frame: { fn?: string; location: string; line?: number }; anchor?: CodeAnchor; approximate?: boolean }[]
+  unmatched: number
+  step?: { stepId: string; title: string; anchors: CodeAnchor[] }
+}
+
+/** The Code box's text: the files and lines the report points at, each with its snippet; what could not be read, counted. */
+export function codeText(code: BugCode | null): string {
+  if (!code) return 'No codebase to look in: start FormRec with --codebase DIR to see where in the code a report points.'
+  const place = (a: CodeAnchor): string => `${a.path}${a.line ? `:${a.line}` : ''}`
+  const out: string[] = []
+  for (const f of code.frames) {
+    if (f.anchor?.status !== 'ok') continue
+    out.push(`${place(f.anchor)}${f.frame.fn ? ` in ${f.frame.fn}` : ''}${f.approximate ? ' (built file)' : ''}`, f.anchor.snippet ?? '')
+  }
+  for (const a of code.step?.anchors ?? []) if (a.status === 'ok') out.push(`${place(a)} (step: ${code.step!.title})`, a.snippet ?? '')
+  const refused = code.frames.filter((f) => f.anchor && f.anchor.status !== 'ok').length
+  if (refused > 0) out.push(`${refused} frame${refused === 1 ? '' : 's'} named files outside the codebase or never shown; not read.`)
+  return out.length > 0 ? out.join('\n') : 'Nothing in the report maps to the codebase.'
+}

@@ -7,6 +7,7 @@
 import type { Item, Kind, Target, Tone } from './schema.js'
 import { clock, type Material, type Segment } from './material.js'
 import { consoleErrorLines, environmentLine, failedRequestLines, issueSections } from './bugreport.js'
+import { codeLines } from './bugcode.js'
 
 export interface Made { text: string; items?: Item[] }
 
@@ -269,7 +270,7 @@ function makeRaw(kind: Kind, m: Material, opts: MakeOptions): Made {
           '**Steps to reproduce**', ...list.map((s, i) => `${i + 1}. ${s.title}${s.page ? ` (${s.page})` : ''}`), '',
           '**Expected**', 'Describe what should happen.', '',
           '**Actual**', actual, '',
-          ...issueSections(m.bug, (t) => `**${t}**`),
+          ...issueSections(m.bug, (t) => `**${t}**`, m.bugCode),
           `**Video**: ${link}${videoAt !== undefined ? ` at ${clock(videoAt)}` : ''}`,
         ].join('\n'),
       }
@@ -309,6 +310,7 @@ export function agentPrompt(m: Material, list: Step[], target: Target): string {
   if (m.bug) {
     lines.push('', '## Console and network (captured by the browser extension)', `- Environment: ${environmentLine(m.bug)}`,
       ...consoleErrorLines(m.bug).map((l) => `- ${l}`), ...failedRequestLines(m.bug).map((l) => `- ${l}`))
+    if (m.bugCode) lines.push('', '## Code (stack frames and the failing step, mapped to the codebase)', ...codeLines(m.bugCode, () => '').slice(1, -1))
   }
   lines.push('', '## Material',
     `- Recording id: ${m.rec.id}${m.player ? ` (${m.player})` : ''}`,

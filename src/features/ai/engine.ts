@@ -23,6 +23,9 @@ import { words } from './text.js'
 import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, instruction, localProvider, type Fetch, type Provider } from './provider.js'
 import { extractFrames, sceneChanges, synthesise } from './media.js'
 import { readBugReport } from '../extension/bugreport.js'
+import { allowedRoots } from '../../anchors/codebase.js'
+import { mapBugReport } from './bugcode.js'
+import type { BugCode, BugReport } from './bugreport.js'
 import { figmaZip } from './figma.js'
 import { AVATAR_FPS, mouthLevels, visemesFromWav } from './avatar.js'
 import { addOverlayItems, jiraBody, jiraUpdates, overlayItems, type JiraUpdate } from './apply.js'
@@ -42,6 +45,8 @@ export interface EngineDeps {
   /** The player link for a recording on the running server, when one is running. */
   player?(id: string): Promise<string | undefined>
   now?(): Date
+  /** The codebases a bug report's stack frames may be mapped into (default: allowedRoots, src/anchors/codebase.ts). */
+  roots?(): readonly string[]
 }
 
 export interface PublicSettings extends Settings { hasKey: boolean; hasTtsKey: boolean }
@@ -181,7 +186,17 @@ export class AiEngine {
     const m = await gather(this.deps.library, rec, file.frames, await this.deps.player?.(id))
     // Bug report mode: the console, failed requests and device the extension kept with this take, when it did.
     const bug = await readBugReport(this.deps.library, id)
-    return bug ? { ...m, bug } : m
+    if (!bug) return m
+    return { ...m, bug, ...(await this.bugCode(bug, rec).then((bugCode) => (bugCode ? { bugCode } : {}))) }
+  }
+
+  /** The report's stack frames and failing step mapped into the operator's codebase; undefined when there is none. */
+  private async bugCode(bug: BugReport, rec: Recording): Promise<BugCode | undefined> {
+    try {
+      return await mapBugReport(bug, rec, this.deps.roots?.() ?? allowedRoots([]))
+    } catch {
+      return undefined
+    }
   }
 
   private mainVideo(rec: Recording): string | undefined {
@@ -392,10 +407,11 @@ export class AiEngine {
     const playerBase = player ? `${new URL(player).origin}/` : undefined
     const s = await subjectOf(this.deps.library, rec, { publicBase: c.publicBase, playerBase })
     const bug = await readBugReport(this.deps.library, id)
+    const code = bug ? await this.bugCode(bug, rec) : undefined
     const created: { title: string; id?: string; url?: string; error?: string }[] = []
     for (const u of chosen) {
       try {
-        const made = await sendTo(this.deps.library, c, 'jira', { ...s, ai: { ...s.ai, bugReport: jiraBody(rec, u, s.link, bug) } }, { title: u.title })
+        const made = await sendTo(this.deps.library, c, 'jira', { ...s, ai: { ...s.ai, bugReport: jiraBody(rec, u, s.link, bug, code) } }, { title: u.title })
         created.push({ title: u.title, id: (made as { id?: string }).id, url: (made as { url?: string }).url })
       } catch (error) {
         created.push({ title: u.title, error: (error as Error).message })

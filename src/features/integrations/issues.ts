@@ -17,20 +17,41 @@ export interface Created {
   url: string
 }
 
-/** Atlassian Document Format: one paragraph per line, the recording link as a link mark. */
+/**
+ * Atlassian Document Format: one paragraph per line, the recording link as a link mark. Lines between a pair of
+ * ``` fences (a code snippet in a bug report) become one codeBlock.
+ */
 export function adf(text: string, link?: string): Record<string, unknown> {
-  const content = text.split('\n').map((line) => {
-    if (link && line.includes(link)) {
-      const [before, after] = [line.slice(0, line.indexOf(link)), line.slice(line.indexOf(link) + link.length)]
-      return { type: 'paragraph', content: [
-        ...(before ? [{ type: 'text', text: before }] : []),
-        { type: 'text', text: link, marks: [{ type: 'link', attrs: { href: link } }] },
-        ...(after ? [{ type: 'text', text: after }] : []),
-      ] }
+  const content: Record<string, unknown>[] = []
+  let fenced: string[] | undefined
+  for (const line of text.split('\n')) {
+    if (line.trim().startsWith('```')) {
+      if (fenced) {
+        content.push({ type: 'codeBlock', content: [{ type: 'text', text: fenced.join('\n') || ' ' }] })
+        fenced = undefined
+      } else fenced = []
+      continue
     }
-    return line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph', content: [] }
-  })
+    if (fenced) {
+      fenced.push(line)
+      continue
+    }
+    content.push(adfLine(line, link))
+  }
+  if (fenced) content.push({ type: 'codeBlock', content: [{ type: 'text', text: fenced.join('\n') || ' ' }] })
   return { type: 'doc', version: 1, content }
+}
+
+function adfLine(line: string, link?: string): Record<string, unknown> {
+  if (link && line.includes(link)) {
+    const [before, after] = [line.slice(0, line.indexOf(link)), line.slice(line.indexOf(link) + link.length)]
+    return { type: 'paragraph', content: [
+      ...(before ? [{ type: 'text', text: before }] : []),
+      { type: 'text', text: link, marks: [{ type: 'link', attrs: { href: link } }] },
+      ...(after ? [{ type: 'text', text: after }] : []),
+    ] }
+  }
+  return line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph', content: [] }
 }
 
 function basic(email: string, token: string): string {

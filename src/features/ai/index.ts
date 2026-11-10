@@ -38,6 +38,7 @@ import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
 import { readJsonBody, sendFile } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { BadId } from '../../store/library.js'
+import { allowedRoots } from '../../anchors/codebase.js'
 import { AI_FILES, EmbeddingSettingsSchema, ItemSchema, KINDS, KindSchema, LABELS, LandmarksSchema, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
 import { PHOTO_LIMIT } from './avatar-photo.js'
 import { AiEngine, AiError } from './engine.js'
@@ -351,6 +352,7 @@ export function engineFor(ctx: FeatureContext): AiEngine {
     engine = new AiEngine({
       library: ctx.library, dataDir: ctx.dataDir, now: ctx.now,
       player: async (id) => { const port = ctx.port(); return port ? `http://127.0.0.1:${port}/#/f/${id}` : undefined },
+      roots: () => (ctx.codebase ? [ctx.codebase.root] : allowedRoots([])),
     })
     engines.set(ctx, engine)
   }

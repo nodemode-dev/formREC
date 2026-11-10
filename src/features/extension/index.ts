@@ -5,7 +5,7 @@
  *   POST   /api/extension/code            a one-time pairing code { code, pairing: "<port>-ABCD-EFGH", expiresAt }
  *   GET    /api/extension/browsers        the paired browsers (never their tokens)
  *   DELETE /api/extension/browsers/:id    revoke one: its token stops working at once
- *   GET    /api/extension/recordings/:id/bugreport   { bugReport | null, summary }: the take's console, failed requests and device (Bug report mode)
+ *   GET    /api/extension/recordings/:id/bugreport   { bugReport | null, summary, code }: the take's console, failed requests and device (Bug report mode), and code: the stack frames and the failing step mapped to the codebase (ai/bugcode.ts) or null
  *   DELETE /api/extension/recordings/:id/bugreport   forget it (the recording stays)
  *
  * The extension's own routes (/api/extension/pair and /api/extension/x/...) are answered by gate.ts, which the app
@@ -16,6 +16,8 @@ import type { Feature, FeatureContext } from '../types.js'
 import { browsersFor } from './gate.js'
 import { ExtensionSidecarSchema, SIDECAR, bugSummary, readBugReport } from './bugreport.js'
 import { readSidecar, writeSidecar } from '../store.js'
+import { allowedRoots } from '../../anchors/codebase.js'
+import { mapBugReport } from '../ai/bugcode.js'
 
 export { extensionGate } from './gate.js'
 
@@ -52,7 +54,10 @@ function routes(ctx: FeatureContext) {
         return true
       }
       const report = await readBugReport(ctx.library, id)
-      send(res, 200, report ? { bugReport: report, summary: bugSummary(report) } : { bugReport: null })
+      // The stack frames and the failing step mapped to the operator's codebase, when there is one (ai/bugcode.ts).
+      const rec = report ? await ctx.library.get(id).catch(() => undefined) : undefined
+      const code = report && rec ? await mapBugReport(report, rec, ctx.codebase ? [ctx.codebase.root] : allowedRoots([])).catch(() => undefined) : undefined
+      send(res, 200, report ? { bugReport: report, summary: bugSummary(report), code: code ?? null } : { bugReport: null })
       return true
     }
     if (kind === 'browsers' && id && parts.length === 4 && method === 'DELETE') {

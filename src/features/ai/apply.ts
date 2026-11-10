@@ -12,7 +12,7 @@ import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import type { AiFile, Item } from './schema.js'
 import { clock, parseClock } from './material.js'
-import { issueSections, type BugReport } from './bugreport.js'
+import { issueSections, type BugCode, type BugReport } from './bugreport.js'
 
 export interface JiraUpdate { title: string; atMs?: number; line: string }
 
@@ -43,11 +43,11 @@ export function jiraUpdates(file: AiFile): JiraUpdate[] {
 }
 
 /** The body of the work item one update becomes (Markdown; integrations turns it into Jira's ADF). */
-export function jiraBody(rec: Recording, u: JiraUpdate, link: string, bug?: BugReport): string {
+export function jiraBody(rec: Recording, u: JiraUpdate, link: string, bug?: BugReport, code?: BugCode): string {
   return [
     u.title, '',
     `From the recording "${rec.title}"${u.atMs !== undefined ? `, said at ${clock(u.atMs)}` : ''}.`, '',
-    ...issueSections(bug, (t) => `**${t}**`),
+    ...issueSections(bug, (t) => `**${t}**`, code),
     `Video: ${link}${u.atMs !== undefined ? ` (at ${clock(u.atMs)})` : ''}`,
   ].join('\n')
 }

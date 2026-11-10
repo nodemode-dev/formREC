@@ -11,16 +11,21 @@ import { token } from './api.js'
 import { h } from './dom.js'
 import type { PlayerContext } from './features/registry.js'
 import { icon } from './view-kit.js'
-import { clock, counts, deviceLine, markAt, rows, type BugReport, type Row } from './bugreport-logic.js'
+import { clock, codeText, counts, deviceLine, markAt, rows, type BugCode, type BugReport, type Row } from './bugreport-logic.js'
 
-async function load(id: string, signal: AbortSignal): Promise<BugReport | null> {
+async function load(id: string, signal: AbortSignal): Promise<{ report: BugReport | null; code: BugCode | null }> {
   const res = await fetch(`/api/extension/recordings/${encodeURIComponent(id)}/bugreport`, { headers: { Authorization: `Bearer ${token()}` }, signal })
   if (!res.ok) throw new Error(`FormRec answered ${res.status}`)
-  return ((await res.json()) as { bugReport: BugReport | null }).bugReport
+  const body = (await res.json()) as { bugReport: BugReport | null; code?: BugCode | null }
+  return { report: body.bugReport, code: body.code ?? null }
 }
 
 const NONE = 'No bug report with this recording. In the browser extension, turn on Bug report and record a tab: its console errors, failed requests and browser details are kept with the take.'
 const LIMITS = 'Kept by the extension from the recorded tab only: not what was logged before recording started, not workers or other sites\' frames, not request bodies, and not pages on another site after a navigation. Secret-looking URL parameters are redacted.'
+
+function setText(el: Element, text: string): void {
+  if (el.textContent !== text) el.textContent = text
+}
 
 export function bugReportPanel(ctx: PlayerContext): HTMLElement {
   const device = h('p', { class: 'bug-device', 'data-bugreport-device': '' }, 'Loading...')
@@ -31,6 +36,8 @@ export function bugReportPanel(ctx: PlayerContext): HTMLElement {
   const all = h('input', { type: 'checkbox', 'data-bugreport-all': '' }) as HTMLInputElement
   const list = h('ol', { class: 'bug-list', 'data-bugreport-list': '', 'aria-label': 'Bug report entries' })
   const note = h('p', { class: 'bug-note', 'data-bugreport-note': '' }, LIMITS)
+  // Where in the code (stack frames and the failing step); a box of fixed height that only its text changes.
+  const codeBox = h('pre', { class: 'bug-code', 'data-bugreport-code': '', 'aria-label': 'Code the report points at' }, '')
   let report: BugReport | null = null
 
   const rowEl = (r: Row): HTMLElement =>
@@ -58,8 +65,9 @@ export function bugReportPanel(ctx: PlayerContext): HTMLElement {
 
   ctx.onTime((ms) => { head.style.left = `${markAt(ms, ctx.rec.durationMs)}%` })
 
-  void load(ctx.rec.id, ctx.signal).then((got) => {
+  void load(ctx.rec.id, ctx.signal).then(({ report: got, code }) => {
     report = got
+    setText(codeBox, codeText(code))
     if (!got) {
       device.textContent = NONE
       list.replaceChildren(h('li', { class: 'bug-empty' }, 'Nothing to show.'))
@@ -79,6 +87,7 @@ export function bugReportPanel(ctx: PlayerContext): HTMLElement {
     device,
     strip,
     h('label', { class: 'bug-filter' }, all, 'Show every console line and page load'),
+    codeBox,
     list,
     note)
 }
