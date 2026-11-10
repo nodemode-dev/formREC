@@ -1,4 +1,96 @@
-import { emptyFeature } from '../types.js'
+/**
+ * The desktop feature: what the FormRec app's Tauri shell (src-tauri) needs from the server, behind the run's token.
+ *   GET  /api/desktop/settings                 the desktop app's settings (defaults until saved)
+ *   PUT  /api/desktop/settings                 save them (validated; the page then hands them to the shell)
+ *   PUT  /api/desktop/recordings/:id/clicks    the take's system-wide click log (desktop-clicks.json)
+ *   GET  /api/desktop/recordings/:id/clicks    read it back (the annotate feature imports it as click items)
+ *   POST /api/desktop/link {link}              FormRec's own reading of a formrec:// link, when the documents
+ *                                              feature's /api/documents/deeplink is not there
+ * MCP: formrec_desktop_clicks (read only) gives an agent the click log of a recording.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { z } from 'zod'
+import { readJsonBody } from '../../server/files.js'
+import { DEMO_IDS, sendJson } from '../../server/http.js'
+import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
+import type { Feature, FeatureContext } from '../types.js'
+import { CLICKS_SIDECAR, ClickLogSchema, DesktopSettingsSchema, defaultSettings, resolveLink } from './schema.js'
 
-/** The desktop feature (see src/features/types.ts for what a feature may add). */
-export const feature = emptyFeature('desktop')
+const ID = 'desktop'
+const RECORDING_ID = /^[a-z0-9][a-z0-9-]{0,80}$/
+const LinkBody = z.object({ link: z.string().min(1).max(4096) })
+
+async function body<T>(req: IncomingMessage, res: ServerResponse, schema: z.ZodType<T>, limit = 256 * 1024): Promise<T | undefined> {
+  let raw: unknown
+  try {
+    raw = await readJsonBody(req, limit)
+  } catch (error) {
+    sendJson(res, 400, { error: (error as Error).message })
+    return undefined
+  }
+  const parsed = schema.safeParse(raw)
+  if (!parsed.success) {
+    sendJson(res, 400, { error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') })
+    return undefined
+  }
+  return parsed.data
+}
+
+function routes(ctx: FeatureContext) {
+  return async (req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<boolean> => {
+    if (parts[1] !== ID) return false
+    const method = req.method ?? 'GET'
+    const [, , kind, rid, what] = parts
+    if (kind === 'settings' && parts.length === 3) {
+      if (method === 'GET') {
+        sendJson(res, 200, (await readFeatureJson(ctx.dataDir, ID, 'settings', DesktopSettingsSchema)) ?? defaultSettings())
+        return true
+      }
+      if (method === 'PUT') {
+        const value = await body(req, res, DesktopSettingsSchema)
+        if (value) sendJson(res, 200, await writeFeatureJson(ctx.dataDir, ID, 'settings', DesktopSettingsSchema, value))
+        return true
+      }
+    }
+    if (kind === 'recordings' && rid && what === 'clicks' && parts.length === 5) {
+      if (!RECORDING_ID.test(rid) || !(await ctx.library.exists(rid))) {
+        sendJson(res, 404, { error: `no recording ${rid}` })
+        return true
+      }
+      if (method === 'GET') {
+        const log = await readSidecar(ctx.library, rid, CLICKS_SIDECAR, ClickLogSchema)
+        sendJson(res, log ? 200 : 404, log ?? { error: 'this recording has no click log' })
+        return true
+      }
+      if (method === 'PUT') {
+        const log = await body(req, res, ClickLogSchema, 2 * 1024 * 1024)
+        if (log) sendJson(res, 200, await writeSidecar(ctx.library, rid, CLICKS_SIDECAR, ClickLogSchema, log))
+        return true
+      }
+    }
+    if (kind === 'link' && parts.length === 3 && method === 'POST') {
+      const value = await body(req, res, LinkBody)
+      if (value) sendJson(res, 200, resolveLink(value.link, DEMO_IDS))
+      return true
+    }
+    sendJson(res, 404, { error: 'no such desktop route' })
+    return true
+  }
+}
+
+export const feature: Feature = {
+  id: ID,
+  routes,
+  mcp(server, deps) {
+    server.registerTool('formrec_desktop_clicks', {
+      title: 'Clicks of a desktop recording',
+      description: 'The clicks the FormRec desktop app saw in any app while a screen take recorded (macOS and Windows): each click\'s time in ms on the recording\'s timeline, its position in pixels of the recorded display, and the button. Use it to find the moments a person clicked, for chapters or zooms. Returns an empty list when the recording has none.',
+      inputSchema: { id: z.string().regex(RECORDING_ID).describe('The recording id, from formrec_list') },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    }, async ({ id }) => {
+      const log = (await deps.library.exists(id)) ? await readSidecar(deps.library, id, CLICKS_SIDECAR, ClickLogSchema) : undefined
+      const value = log ?? { formrec: 1, kind: 'clicks', screen: null, clicks: [] }
+      return { content: [{ type: 'text', text: JSON.stringify(value) }] }
+    })
+  },
+}
