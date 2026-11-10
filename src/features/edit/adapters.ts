@@ -3,12 +3,22 @@
  * works on its own and picks the others up once they are merged.
  *
  * - transcripts: <recording>/transcripts.json ({ language, words: [{ text, startMs, endMs, speaker?, filler? }], segments }).
- * - effects: <recording>/effects.json, its camera bubble (corner, size, shape) for the studio composite.
- * - annotate: src/features/annotate/render.ts, an FFmpeg filter chain drawing the annotations on the edited picture.
+ * - effects: <recording>/effects.json, its camera bubble (shape, size, position, hidden and fill spans), placed with
+ *   effects' bubbleRect and bubbleRadius; studio.json's camera-off ranges hide it too.
+ * - annotate: annotate's readTrack and prepareExport (src/features/annotate/track.ts, render.ts): the PNG overlay and
+ *   the filter graph (blur, drawings, text, zoom) that media.ts chains on the recording's picture.
  */
-import { readFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Library } from '../../store/library.js'
+import { cameraOffRanges, readStudioMeta, type Span } from '../../studio/meta.js'
+import { prepareExport } from '../annotate/render.js'
+import { readTrack } from '../annotate/track.js'
+import {
+  bubbleRadius, bubbleRect, DEFAULT_BUBBLE as EFFECTS_DEFAULT_BUBBLE, EffectsSchema, type Bubble as EffectsBubble, type Rect,
+} from '../effects/schema.js'
+import type { Track as AnnotateTrack } from '../../../web/src/annotate-math.js'
 import { TranscriptSchema, type Transcript } from './schema.js'
 import type { Segment } from './schema.js'
 
@@ -27,44 +37,83 @@ export async function readTranscript(library: Library, id: string): Promise<Tran
   return parsed.success && parsed.data.words.length > 0 ? parsed.data : undefined
 }
 
+/**
+ * The camera bubble an export draws: effects' own layout (effects.json `bubble`, placed with effects' bubbleRect and
+ * bubbleRadius, the geometry the player uses), the spans where effects hides it or fills the picture with the camera,
+ * and the studio's camera-off ranges and composed camera (studio.json), which the player also honours.
+ */
 export interface Bubble {
-  /** Corner of the picture. */
-  corner: 'tl' | 'tr' | 'bl' | 'br'
-  /** Diameter as a share of the picture's height. */
-  size: number
-  shape: 'circle' | 'square'
+  layout: EffectsBubble
+  /** No bubble at all: the camera is part of the recorded picture (presentation, canvas). */
   hidden: boolean
+  /** Recording-time spans with no bubble: effects' hidden spans and the studio's camera-off ranges. */
+  off: Span[]
+  /** Recording-time spans where the camera fills the whole picture. */
+  fill: Span[]
 }
 
-export const DEFAULT_BUBBLE: Bubble = { corner: 'br', size: 0.3, shape: 'circle', hidden: false }
+export const DEFAULT_BUBBLE: Bubble = { layout: EFFECTS_DEFAULT_BUBBLE, hidden: false, off: [], fill: [] }
 
-/** The camera bubble from effects.json when it says, read defensively (its schema lives on the effects branch). */
+/** The camera bubble of a recording, from effects.json (validated with effects' schema) and studio.json. */
 export async function readBubble(library: Library, id: string): Promise<Bubble> {
-  const raw = (await readJson(path.join(library.folder(id), 'effects.json'))) as Record<string, unknown> | undefined
-  const b = (raw && typeof raw === 'object' ? (raw['bubble'] ?? raw['camera'] ?? raw['layout']) : undefined) as Record<string, unknown> | undefined
-  if (!b || typeof b !== 'object') return DEFAULT_BUBBLE
-  const corner = ['tl', 'tr', 'bl', 'br'].includes(String(b['corner'] ?? b['position'])) ? (String(b['corner'] ?? b['position']) as Bubble['corner']) : DEFAULT_BUBBLE.corner
-  const sizeRaw = Number(b['size'] ?? b['scale'])
-  const size = Number.isFinite(sizeRaw) && sizeRaw > 0.05 && sizeRaw <= 1 ? sizeRaw : DEFAULT_BUBBLE.size
-  const shape = b['shape'] === 'square' || b['shape'] === 'rect' || b['shape'] === 'rounded' ? 'square' : 'circle'
-  return { corner, size, shape, hidden: b['hidden'] === true || b['visible'] === false }
+  const raw = await readJson(path.join(library.folder(id), 'effects.json'))
+  const effects = raw === undefined ? undefined : EffectsSchema.safeParse(raw)
+  const meta = await readStudioMeta(library, id)
+  const spans = effects?.success ? effects.data.spans : []
+  return {
+    layout: effects?.success ? effects.data.bubble : EFFECTS_DEFAULT_BUBBLE,
+    hidden: meta?.composedCamera === true,
+    off: [...spans.filter((s) => s.mode === 'hidden').map((s) => ({ startMs: s.startMs, endMs: s.endMs })), ...cameraOffRanges(meta)]
+      .sort((a, b) => a.startMs - b.startMs),
+    fill: spans.filter((s) => s.mode === 'fill').map((s) => ({ startMs: s.startMs, endMs: s.endMs })),
+  }
 }
 
+/** Where the bubble sits in a picture of width x height, and its corner radius: effects' geometry, nothing of edit's own. */
+export function bubbleBox(bubble: Bubble, width: number, height: number): Rect & { radius: number } {
+  const r = bubbleRect(bubble.layout, width, height)
+  return { ...r, radius: bubbleRadius(bubble.layout, r.width) }
+}
+
+/** The annotate track prepared for one export: the PNG overlay and the filter graph, ready to chain. */
 export interface AnnotateRender {
-  /** A filter chain (no labels) drawn on the edited picture, for example "drawbox=...,drawtext=...". */
-  filter: string
+  /** The ffconcat file of the PNG overlay (absolute). */
+  concat: string
+  /** annotate's filter graph: reads [0:v] (the picture) and [1:v] (the overlay), writes [annotated]. */
+  script: string
+  /** The folder holding the overlay and the text files, relative to the recording's folder (FFmpeg's cwd). */
+  dir: string
+  /** The size of the picture the graph draws on (the main picture as fitted in the export). */
+  width: number
+  height: number
 }
 
-type AnnotateModule = { render?: (input: { library: Library; id: string; width: number; height: number; segments: readonly Segment[] }) => Promise<AnnotateRender | undefined> | AnnotateRender | undefined }
-
-/** The annotate feature's renderer when it is merged; undefined otherwise or when it fails. */
-export async function annotateFilter(library: Library, id: string, width: number, height: number, segments: readonly Segment[]): Promise<string | undefined> {
-  const spec = '../annotate/render.js'
+/**
+ * Prepare the annotate track (annotate.json, through annotate's own readTrack and prepareExport) for an export whose
+ * main picture is width x height. The track's times are the recording's; the export applies the graph to the self
+ * source's picture before it cuts the kept segments, so each item lands where the player shows it and an item in a
+ * span that was cut is cut with it. Items outside every self segment are left out (nothing to draw). Undefined when
+ * there is nothing to draw. The caller removes `dir` when the render is done.
+ */
+export async function annotateFilter(library: Library, rec: { id: string; durationMs: number }, width: number, height: number, segments: readonly Segment[]): Promise<AnnotateRender | undefined> {
+  let track
   try {
-    const mod = (await import(spec)) as AnnotateModule
-    const out = await mod.render?.({ library, id, width, height, segments })
-    return out && typeof out.filter === 'string' && out.filter.length > 0 && !/[;[\]]/.test(out.filter) ? out.filter : undefined
+    track = await readTrack(library, rec.id)
   } catch {
     return undefined
+  }
+  const self = segments.filter((s) => s.source === 'self')
+  const items = track.items.filter((i) => self.some((s) => i.startMs < s.endMs && i.endMs > s.startMs))
+  if (items.length === 0) return undefined
+  const dir = `.edit-annotate-${randomBytes(5).toString('hex')}`
+  const full = path.join(library.folder(rec.id), dir)
+  const durationMs = Math.max(1, Math.round(Math.max(rec.durationMs, ...self.map((s) => s.endMs))))
+  try {
+    const prepared = await prepareExport({ ...track, items } as AnnotateTrack, full, { width, height, durationMs, fps: 30 })
+    const script = await readFile(prepared.filter, 'utf8')
+    return { concat: prepared.overlay.concat, script, dir, width, height }
+  } catch (error) {
+    await rm(full, { recursive: true, force: true })
+    throw error
   }
 }

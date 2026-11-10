@@ -6,7 +6,7 @@ import {
 import { candidateTimes, pickFrame, sharpness } from '../src/features/edit/frames.js'
 import { buildGraph } from '../src/features/edit/media.js'
 import { EditStateSchema, originalState, type Segment } from '../src/features/edit/schema.js'
-import { readBubble } from '../src/features/edit/adapters.js'
+import { DEFAULT_BUBBLE, readBubble } from '../src/features/edit/adapters.js'
 
 const self = (startMs: number, endMs: number): Segment => ({ source: 'self', startMs, endMs })
 
@@ -92,7 +92,7 @@ describe('render graph', () => {
       noise: 'light',
     })
     const sources = new Map([
-      ['me', { key: 'me', durationMs: 6000, video: { file: '/r/s.webm', offsetMs: 0 }, bubble: { file: '/r/c.webm', offsetMs: 120, shape: { corner: 'br' as const, size: 0.3, shape: 'circle' as const, hidden: false } }, audios: [{ file: '/r/m.webm', offsetMs: -50 }] }],
+      ['me', { key: 'me', durationMs: 6000, video: { file: '/r/s.webm', offsetMs: 0 }, bubble: { file: '/r/c.webm', offsetMs: 120, shape: DEFAULT_BUBBLE }, audios: [{ file: '/r/m.webm', offsetMs: -50 }] }],
       ['file:edit-clip-abcdef.mp4', { key: 'f', durationMs: 1000, video: { file: '/r/edit-clip-abcdef.mp4', offsetMs: 0 }, audios: [] }],
     ])
     const g = buildGraph({ width: 1280, height: 720, segments: state.segments, sources, selfKey: 'me', state, folder: '/r', want: { video: true, audio: true }, captionsFile: 'edit-captions-x.srt' })
@@ -115,6 +115,25 @@ describe('effects adapter', () => {
     const { tempDir } = await import('./helpers.js')
     const lib = new Library(await tempDir())
     await lib.prepare('x')
-    expect(await readBubble(lib, 'x')).toEqual({ corner: 'br', size: 0.3, shape: 'circle', hidden: false })
+    expect(await readBubble(lib, 'x')).toEqual({ layout: { shape: 'circle', size: 3, position: { corner: 'bottom-right' }, frame: { style: 'ring', color: '#ffffff' } }, hidden: false, off: [], fill: [] })
+  })
+
+  it('reads effects.json in effects\' own shape and places the bubble with bubbleRect', async () => {
+    const { Library } = await import('../src/store/library.js')
+    const { tempDir } = await import('./helpers.js')
+    const { writeFile } = await import('node:fs/promises')
+    const { bubbleBox } = await import('../src/features/edit/adapters.js')
+    const { bubbleRect, defaultEffects } = await import('../src/features/effects/schema.js')
+    const lib = new Library(await tempDir())
+    await lib.prepare('y')
+    const layout = { shape: 'rounded', size: 2, position: { x: 0.2, y: 0.3 }, frame: { style: 'none', color: '#ffffff' } } as const
+    await writeFile(`${lib.folder('y')}/effects.json`, JSON.stringify({ ...defaultEffects(), bubble: layout, spans: [{ startMs: 1000, endMs: 2000, mode: 'hidden' }, { startMs: 3000, endMs: 4000, mode: 'fill' }] }))
+    const b = await readBubble(lib, 'y')
+    expect(b.layout).toEqual(layout)
+    expect(b.off).toEqual([{ startMs: 1000, endMs: 2000 }])
+    expect(b.fill).toEqual([{ startMs: 3000, endMs: 4000 }])
+    const box = bubbleBox(b, 1280, 720)
+    expect({ x: box.x, y: box.y, width: box.width, height: box.height }).toEqual(bubbleRect(layout, 1280, 720))
+    expect(box.radius).toBeCloseTo(box.width * 0.22)
   })
 })

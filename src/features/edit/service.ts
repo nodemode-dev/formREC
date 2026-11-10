@@ -10,11 +10,12 @@ import { z } from 'zod'
 import type { Recording } from '../../model/recording.js'
 import { newId, type Library } from '../../store/library.js'
 import { readSidecar, writeSidecar } from '../store.js'
+import { readStudioMeta, keptRanges, rewoundRanges } from '../../studio/meta.js'
 import { annotateFilter, readBubble, readTranscript } from './adapters.js'
 import { candidateTimes, pickFrame } from './frames.js'
 import {
-  buildGraph, fileSource, ffmpegInfo, gifTail, outputArgs, probe, recordingSource, RenderError, runFfmpeg, segmentKey,
-  type Format, type Graph, type SourceSpec,
+  buildGraph, fileSource, ffmpegInfo, fitted, gifTail, outputArgs, probe, recordingSource, RenderError, runFfmpeg, segmentKey,
+  type Format, type Graph, type Layout, type SourceSpec,
 } from './media.js'
 import {
   cutSource, deleteRange, editedDuration, editedToSource, EditError, fillerSuggestions, insert, isOriginal, mapCues,
@@ -62,6 +63,8 @@ export const ExportSchema = z.object({
   height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080)]).default(720),
   /** Overrides the edit's own captions setting for this export. */
   captions: z.boolean().optional(),
+  /** How a studio take's screen and camera are composed (documents' Export dialog): bubble is the default. */
+  layout: z.enum(['bubble', 'screen', 'camera', 'side']).default('bubble'),
 })
 export type ExportInput = z.input<typeof ExportSchema>
 
@@ -79,7 +82,7 @@ export interface Job {
   finishedAt?: string
 }
 
-const OUTPUTS = /^edit-(v\d+(-\d+p)?|preview|thumb)\.(mp4|webm|gif|m4a|wav|png)$/
+const OUTPUTS = /^edit-(v\d+(-\d+p)?(-(screen|camera|side))?|preview|thumb)\.(mp4|webm|gif|m4a|wav|png)$/
 const COPYABLE = /^(video\.webm|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm|transcripts\.json|effects\.json|annotate\.json|edit\.json|edit-[a-z0-9-]{1,40}\.(mp4|webm|gif|m4a|wav|png|jpg|mp3|ogg|mov))$/
 const rand = (): string => randomBytes(5).toString('hex')
 
@@ -101,7 +104,29 @@ export class EditService {
     const rec = await this.recording(id)
     const saved = await readSidecar(this.library, id, FEATURE_ID, EditFileSchema)
     if (saved) return { rec, edit: saved, saved: true }
-    return { rec, saved: false, edit: { formrec: 1, current: 0, versions: [{ n: 0, createdAt: rec.createdAt, label: 'As recorded', state: originalState(rec.durationMs) }] } }
+    return { rec, saved: false, edit: { formrec: 1, current: 0, versions: [{ n: 0, createdAt: rec.createdAt, label: 'As recorded', state: await this.baseState(rec) }] } }
+  }
+
+  /**
+   * The edit a recording starts from: its kept ranges (src/studio/meta.ts keptRanges), so footage trimmed with Live
+   * Rewind is not in the edit list. A recording without trims starts from all of it (originalState).
+   */
+  async baseState(rec: Recording): Promise<EditState> {
+    const kept = keptRanges(rec, await readStudioMeta(this.library, rec.id))
+    if (kept.length === 1 && kept[0]!.startMs === 0 && kept[0]!.endMs >= Math.round(rec.durationMs)) return originalState(rec.durationMs)
+    return EditStateSchema.parse({ segments: kept.map((k) => ({ source: 'self', startMs: k.startMs, endMs: k.endMs })) })
+  }
+
+  /**
+   * What a render draws: the state with the Live Rewind trims cut from its self segments. A base state already has
+   * them cut (this changes nothing); an edit saved before a trim was made (or restored) follows studio.json as it is
+   * now, so a rewound span is in no export, GIF or thumbnail.
+   */
+  async effective(rec: Recording, state: EditState): Promise<EditState> {
+    const rewound = rewoundRanges(rec, await readStudioMeta(this.library, rec.id))
+    if (rewound.length === 0) return state
+    const segments = cutSource(state.segments, rewound)
+    return segments.length > 0 ? { ...state, segments } : state
   }
 
   async state(id: string): Promise<EditState> {
@@ -174,7 +199,10 @@ export class EditService {
   /** Back to a version, or to the recording as recorded (R2-08); itself a new version, so nothing is lost. */
   async revert(id: string, version?: number): Promise<EditFile> {
     const { edit, rec } = await this.file(id)
-    if (version === undefined || version === 0) return this.commit(id, 'Reverted to the original', () => originalState(rec.durationMs))
+    if (version === undefined || version === 0) {
+      const base = await this.baseState(rec)
+      return this.commit(id, 'Reverted to the original', () => base)
+    }
     const target = edit.versions.find((v) => v.n === version)
     if (!target) throw new NotFound(`there is no version ${version}`)
     return this.commit(id, `Back to version ${version}`, () => target.state)
@@ -236,12 +264,12 @@ export class EditService {
     return { edit, removed: found, notes }
   }
 
-  async sources(rec: Recording, segments: readonly Segment[]): Promise<Map<string, SourceSpec>> {
+  async sources(rec: Recording, segments: readonly Segment[], layout: Layout = 'bubble'): Promise<Map<string, SourceSpec>> {
     const map = new Map<string, SourceSpec>()
     for (const s of segments) {
       const key = segmentKey(s, rec.id)
       if (map.has(key)) continue
-      if (s.source === 'self') map.set(key, await recordingSource(this.library, rec, await readBubble(this.library, rec.id), key))
+      if (s.source === 'self') map.set(key, await recordingSource(this.library, rec, await readBubble(this.library, rec.id), key, layout))
       else if (s.source === 'recording') {
         const other = await this.library.get(s.recordingId)
         if (!other) throw new RenderError(`the stitched recording ${s.recordingId} is no longer in the library`)
@@ -251,11 +279,11 @@ export class EditService {
     return map
   }
 
-  private async graph(rec: Recording, state: EditState, opts: Partial<Graph> & { want: Graph['want'] }, segments = state.segments) {
+  private async graph(rec: Recording, state: EditState, opts: Partial<Graph> & { want: Graph['want'] }, segments = state.segments, layout: Layout = 'bubble') {
     const info = await ffmpegInfo()
     if (!info.found) throw new RenderError(`FFmpeg was not found (${info.path}). Install FFmpeg (https://ffmpeg.org/download.html) or set FORMREC_FFMPEG to its path.`)
     return buildGraph({
-      width: 1280, height: 720, segments, sources: await this.sources(rec, segments), selfKey: rec.id, state,
+      width: 1280, height: 720, segments, sources: await this.sources(rec, segments, layout), selfKey: rec.id, state,
       folder: this.library.folder(rec.id), rnnoiseModel: info.rnnoiseModel, ...opts,
     })
   }
@@ -279,22 +307,22 @@ export class EditService {
   }
 
   /** Starts an export (P-05, R3-28) and returns its job at once; `done` resolves when it finishes. */
-  async startExport(id: string, input: ExportInput, onProgress?: (job: Job) => void): Promise<{ job: Job; done: Promise<Job> }> {
+  async startExport(id: string, input: ExportInput, onProgress?: (job: Job) => void, signal?: AbortSignal): Promise<{ job: Job; done: Promise<Job> }> {
     const opts = ExportSchema.parse(input)
     const { rec, edit } = await this.file(id)
-    const state = currentState(edit)
+    const state = await this.effective(rec, currentState(edit))
     const running = this.jobsFor(id).find((j) => j.state === 'running')
     if (running) throw new EditError(`an export of this recording is already running (${running.id})`)
     const job: Job = { id: `job-${rand()}`, recordingId: id, format: opts.format, state: 'running', percent: 0, notes: [], version: edit.current, startedAt: this.now().toISOString() }
     this.jobs.set(job.id, job)
-    const done = this.render(rec, state, opts, job, onProgress).then(
+    const done = this.render(rec, state, opts, job, onProgress, signal).then(
       (file) => Object.assign(job, { state: 'done', percent: 100, file, finishedAt: this.now().toISOString() }),
       (error: unknown) => Object.assign(job, { state: 'failed', error: (error as Error).message, finishedAt: this.now().toISOString() }),
     ).then((j) => { onProgress?.(j); return j })
     return { job, done }
   }
 
-  private async render(rec: Recording, state: EditState, opts: z.infer<typeof ExportSchema>, job: Job, onProgress?: (job: Job) => void): Promise<string> {
+  private async render(rec: Recording, state: EditState, opts: z.infer<typeof ExportSchema>, job: Job, onProgress?: (job: Job) => void, signal?: AbortSignal): Promise<string> {
     const folder = this.library.folder(rec.id)
     const video = opts.format !== 'm4a' && opts.format !== 'wav'
     const height = opts.format === 'gif' ? Math.min(opts.height, 480) : opts.height
@@ -311,20 +339,22 @@ export class EditService {
         await writeFile(path.join(folder, captionsFile), srt(cues), { mode: 0o600 })
       }
     }
-    const annotate = video ? await annotateFilter(this.library, rec.id, width, height, state.segments) : undefined
-    const graph = await this.graph(rec, state, {
-      width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate,
-      videoTail: opts.format === 'gif' ? gifTail(Math.min(width, 640)) : undefined,
-    })
-    job.notes.push(...graph.notes)
-    const name = `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}.${opts.format}`
+    let annotate: Awaited<ReturnType<typeof annotateFilter>>
+    const name = `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}${video && opts.layout !== 'bubble' ? `-${opts.layout}` : ''}.${opts.format}`
     const part = path.join(folder, `.${name}.${rand()}.part`)
     const muxer: Record<Format, string> = { mp4: 'mp4', webm: 'webm', gif: 'gif', m4a: 'ipod', wav: 'wav' }
     const out = outputArgs(opts.format, part)
     out.splice(out.length - 1, 0, '-f', muxer[opts.format])
     try {
+      if (video) annotate = await this.annotation(rec, state, opts.layout, width, height)
+      const graph = await this.graph(rec, state, {
+        width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate,
+        videoTail: opts.format === 'gif' ? gifTail(Math.min(width, 640)) : undefined,
+      }, state.segments, opts.layout)
+      job.notes.push(...graph.notes)
       const r = await runFfmpeg(['-hide_banner', '-nostats', '-y', '-progress', 'pipe:1', ...graph.args, ...out], {
         cwd: folder,
+        signal,
         timeoutMs: Math.max(10 * 60_000, graph.totalMs * 20),
         onTime: (ms) => {
           const p = Math.min(99, Math.round((ms / Math.max(1, graph.totalMs)) * 100))
@@ -338,7 +368,33 @@ export class EditService {
     } finally {
       await rm(part, { force: true })
       if (captionsFile) await rm(path.join(folder, captionsFile), { force: true })
+      if (annotate) await rm(path.join(folder, annotate.dir), { recursive: true, force: true })
     }
+  }
+
+  /**
+   * The annotate track prepared for an export at width x height (annotate's own prepareExport, through the adapter):
+   * sized to the self source's main picture as it is fitted in the export, which is the picture annotations are
+   * normalised to.
+   */
+  private async annotation(rec: Recording, state: EditState, layout: Layout, width: number, height: number) {
+    if (!state.segments.some((s) => s.source === 'self')) return undefined
+    const pad = state.background.kind === 'none' ? 0 : Math.round(height * state.background.padding)
+    const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2)
+    const CW = even(width - 2 * pad)
+    const CH = even(height - 2 * pad)
+    const src = (await this.sources(rec, [{ source: 'self', startMs: 0, endMs: 1 }], layout)).get(rec.id)
+    if (!src?.video) return undefined
+    const BW = src.side ? even(CW / 2) : CW
+    const size = src.video.width && src.video.height ? fitted(src.video.width, src.video.height, BW, CH) : { w: BW, h: CH }
+    return annotateFilter(this.library, rec, size.w, size.h, state.segments)
+  }
+
+  /** Captions of the current edit as SubRip, on the edited timeline (documents' sidecar captions). */
+  async captionsSrt(id: string): Promise<string> {
+    const { rec, edit } = await this.file(id)
+    const state = await this.effective(rec, currentState(edit))
+    return srt(await this.cues(rec, state.segments))
   }
 
   /** Renders a few frames of the edit at edited times, as small greyscale pictures (analysis) or one PNG. */
@@ -368,7 +424,7 @@ export class EditService {
    */
   async thumbnail(id: string, opts: { kind: 'auto' | 'frame'; atMs?: number }): Promise<{ file: string; atMs: number }> {
     const rec = await this.recording(id)
-    const state = await this.state(id)
+    const state = await this.effective(rec, await this.state(id))
     const total = editedDuration(state.segments)
     let atMs = Math.max(0, Math.min(total - 1, opts.atMs ?? 0))
     if (opts.kind === 'auto') {
@@ -421,22 +477,25 @@ export class EditService {
   /** The GIF preview (R2-19): the first seconds of the edit (or from startMs), 480 wide. */
   async gif(id: string, opts: { startMs?: number; lengthMs?: number } = {}): Promise<{ file: string }> {
     const rec = await this.recording(id)
-    const state = await this.state(id)
+    const state = await this.effective(rec, await this.state(id))
     const total = editedDuration(state.segments)
     const start = Math.max(0, Math.min(opts.startMs ?? 0, total - 100))
     const length = Math.max(500, Math.min(opts.lengthMs ?? 4000, 15_000, total - start))
     let segs = state.segments
     if (start > 0 || start + length < total) segs = trim(segs, start, start + length)
-    const graph = await this.graph(rec, { ...state, segments: segs }, { width: 854, height: 480, want: { video: true, audio: false }, videoTail: gifTail(480) }, segs)
     const folder = this.library.folder(id)
     const part = path.join(folder, `.edit-preview.${rand()}.part`)
+    let annotate: Awaited<ReturnType<typeof annotateFilter>>
     try {
+      annotate = await this.annotation(rec, { ...state, segments: segs }, 'bubble', 854, 480)
+      const graph = await this.graph(rec, { ...state, segments: segs }, { width: 854, height: 480, want: { video: true, audio: false }, videoTail: gifTail(480), annotate }, segs)
       const r = await runFfmpeg(['-hide_banner', '-nostats', '-y', ...graph.args, ...outputArgs('gif', part).slice(0, -1), '-f', 'gif', part], { cwd: folder, timeoutMs: 10 * 60_000 })
       if (r.code !== 0) throw new RenderError(`FFmpeg could not make the GIF: ${tail(r.stderr)}`)
       await chmod(part, 0o600)
       await rename(part, path.join(folder, 'edit-preview.gif'))
     } finally {
       await rm(part, { force: true })
+      if (annotate) await rm(path.join(folder, annotate.dir), { recursive: true, force: true })
     }
     return { file: 'edit-preview.gif' }
   }

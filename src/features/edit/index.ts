@@ -17,7 +17,7 @@
  *   POST :id/thumbnail {kind,atMs} or an image body
  *   POST :id/gif {startMs?,lengthMs?}
  *   GET  :id/peaks   POST :id/filmstrip
- *   POST :id/export {format,height,captions?}  returns a job
+ *   POST :id/export {format,height,captions?,layout?}  returns a job (the one exporter; documents and share call it)
  *   POST :id/duplicate
  *   POST :id/send {to: formencoder|formwav}
  */
@@ -249,12 +249,12 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
   }))
   server.registerTool('formrec_edit_export', {
     title: 'Export the edited recording',
-    description: 'Render the current version with FFmpeg into a new file in the recording\'s folder (edit-v<version>-<height>p.mp4, .webm, .gif, or audio .m4a/.wav): the studio screen and camera bubble composed, cuts and clips, frame, music, noise reduction and, with captions, burnt-in captions. Waits until done and reports progress. Returns the file and its player URL. Writes only a new file; the recording is unchanged.',
-    inputSchema: { ...idInput, format: z.enum(['mp4', 'webm', 'gif', 'm4a', 'wav']).optional(), height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080)]).optional(), captions: z.boolean().optional() },
+    description: 'Render the current version with FFmpeg into a new file in the recording\'s folder (edit-v<version>-<height>p[-<layout>].mp4, .webm, .gif, or audio .m4a/.wav): the studio screen and camera bubble composed as effects lays it out (or layout screen, camera, side), cuts and clips, footage trimmed with Live Rewind left out, the annotate track (drawings, text, blur, zoom, confetti) drawn in, frame, music, noise reduction and, with captions, burnt-in captions. Waits until done and reports progress. Returns the file and its player URL. Writes only a new file; the recording is unchanged.',
+    inputSchema: { ...idInput, format: z.enum(['mp4', 'webm', 'gif', 'm4a', 'wav']).optional(), height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080)]).optional(), captions: z.boolean().optional(), layout: z.enum(['bubble', 'screen', 'camera', 'side']).optional() },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input, extra) => reply(async () => {
     const token = extra?._meta?.progressToken
-    const { done } = await svc.startExport(input.id, { format: input.format, height: input.height, captions: input.captions }, (job: Job) => {
+    const { done } = await svc.startExport(input.id, { format: input.format, height: input.height, captions: input.captions, layout: input.layout }, (job: Job) => {
       if (token !== undefined) void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: job.percent, total: 100 } }).catch(() => undefined)
     })
     const job = await done

@@ -10,7 +10,8 @@ import path from 'node:path'
 import { ffmpegPath } from '../../studio/remux.js'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
-import { DEFAULT_BUBBLE, type Bubble } from './adapters.js'
+import { bubbleBox, DEFAULT_BUBBLE, type AnnotateRender, type Bubble } from './adapters.js'
+import type { Span } from '../../studio/meta.js'
 import type { EditState, Segment } from './schema.js'
 
 export class FfmpegMissing extends Error {
@@ -78,7 +79,7 @@ export async function ffmpegInfo(env: NodeJS.ProcessEnv = process.env): Promise<
   return info
 }
 
-export interface Probe { hasVideo: boolean; hasAudio: boolean; durationMs?: number }
+export interface Probe { hasVideo: boolean; hasAudio: boolean; durationMs?: number; width?: number; height?: number }
 
 /** What a file holds, from FFmpeg's own report (no ffprobe needed). Decodes it when the container has no duration. */
 export async function probe(file: string): Promise<Probe> {
@@ -86,6 +87,7 @@ export async function probe(file: string): Promise<Probe> {
   const text = r.stderr
   const hasVideo = /Stream #\d+:\d+[^\n]*: Video:(?![^\n]*attached pic)/.test(text)
   const hasAudio = /Stream #\d+:\d+[^\n]*: Audio:/.test(text)
+  const dims = /Stream #\d+:\d+[^\n]*: Video:(?![^\n]*attached pic)[^\n]*?, (\d{2,5})x(\d{2,5})/.exec(text)
   const d = /Duration: (\d+):(\d+):([\d.]+)/.exec(text)
   let durationMs = d ? Math.round((Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3])) * 1000) : undefined
   if (durationMs === undefined && (hasVideo || hasAudio)) {
@@ -94,22 +96,38 @@ export async function probe(file: string): Promise<Probe> {
     const last = times[times.length - 1]
     if (last) durationMs = Math.round((Number(last[1]) * 3600 + Number(last[2]) * 60 + Number(last[3])) * 1000)
   }
-  return { hasVideo, hasAudio, durationMs }
+  return { hasVideo, hasAudio, durationMs, ...(dims ? { width: Number(dims[1]), height: Number(dims[2]) } : {}) }
 }
 
 const exists = (file: string): Promise<boolean> => stat(file).then((s) => s.isFile() && s.size > 0, () => false)
 
 /** One source of pictures and sound on its own timeline: a recording (composited) or a file. */
+/** A picture file on the source's timeline, with its size when FFmpeg reported it. */
+export interface Picture { file: string; offsetMs: number; width?: number; height?: number }
+
 export interface SourceSpec {
   key: string
   durationMs: number
-  video?: { file: string; offsetMs: number }
+  video?: Picture
   bubble?: { file: string; offsetMs: number; shape: Bubble }
+  /** The camera beside the main picture (the side-by-side layout). */
+  side?: Picture
   audios: { file: string; offsetMs: number }[]
 }
 
+/**
+ * How a studio take's pictures are composed (documents' Export dialog offers these): the camera as a bubble on the
+ * screen (bubble, the default), the screen only, the camera only, or the screen and the camera side by side.
+ */
+export type Layout = 'bubble' | 'screen' | 'camera' | 'side'
+
+async function picture(file: string, offsetMs: number): Promise<Picture> {
+  const p = await probe(file).catch(() => undefined)
+  return { file, offsetMs, ...(p?.width && p.height ? { width: p.width, height: p.height } : {}) }
+}
+
 /** A recording as one picture and one sound: the main picture, the host's camera as a bubble, every microphone. */
-export async function recordingSource(library: Library, rec: Recording, bubble: Bubble = DEFAULT_BUBBLE, key = rec.id): Promise<SourceSpec> {
+export async function recordingSource(library: Library, rec: Recording, bubble: Bubble = DEFAULT_BUBBLE, key = rec.id, layout: Layout = 'bubble'): Promise<SourceSpec> {
   const dir = library.folder(rec.id)
   const at = (f: string): string => path.join(dir, f)
   const spec: SourceSpec = { key, durationMs: rec.durationMs, audios: [] }
@@ -117,15 +135,20 @@ export async function recordingSource(library: Library, rec: Recording, bubble: 
   if (tracks.length === 0) {
     const file = at(rec.video ?? 'video.webm')
     if (await exists(file)) {
-      spec.video = { file, offsetMs: 0 }
+      spec.video = await picture(file, 0)
       if ((await probe(file)).hasAudio) spec.audios.push({ file, offsetMs: 0 })
     }
     return spec
   }
-  const main = tracks.find((t) => t.file === rec.video)
-  if (main && (await exists(at(main.file)))) spec.video = { file: at(main.file), offsetMs: main.offsetMs }
+  const host = [...tracks].sort((a, b) => Number(b.host) - Number(a.host))
+  const camera = host.find((t) => t.kind === 'camera')
+  let main = tracks.find((t) => t.file === rec.video)
+  if (layout === 'camera' && camera && (await exists(at(camera.file)))) main = camera
+  if (layout === 'screen' && main?.kind !== 'screen') main = host.find((t) => t.kind === 'screen') ?? main
+  if (main && (await exists(at(main.file)))) spec.video = await picture(at(main.file), main.offsetMs)
   const cam = main?.kind === 'screen' ? tracks.find((t) => t.host && t.kind === 'camera') : undefined
-  if (cam && !bubble.hidden && (await exists(at(cam.file)))) spec.bubble = { file: at(cam.file), offsetMs: cam.offsetMs, shape: bubble }
+  if (layout === 'side' && cam && (await exists(at(cam.file)))) spec.side = await picture(at(cam.file), cam.offsetMs)
+  else if (layout === 'bubble' && cam && !bubble.hidden && (await exists(at(cam.file)))) spec.bubble = { file: at(cam.file), offsetMs: cam.offsetMs, shape: bubble }
   for (const t of tracks.filter((x) => x.kind === 'mic')) if (await exists(at(t.file))) spec.audios.push({ file: at(t.file), offsetMs: t.offsetMs })
   if (spec.audios.length === 0 && spec.video && (await probe(spec.video.file)).hasAudio) spec.audios.push({ ...spec.video })
   return spec
@@ -153,7 +176,8 @@ export interface Graph {
   want: { video: boolean; audio: boolean }
   /** An SRT file name inside folder to burn in. */
   captionsFile?: string
-  annotate?: string
+  /** The annotate track (adapters.ts annotateFilter), drawn on the self source's picture before the cuts. */
+  annotate?: AnnotateRender
   rnnoiseModel?: string
   /** Extra filters at the end of each chain (for example silencedetect, or a small greyscale for analysis). */
   videoTail?: string
@@ -165,6 +189,37 @@ export interface Graph {
 const sec = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(3)
 const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2)
 const hex = (c: string): string => `0x${c.replace('#', '')}`
+
+/** The largest even size with the picture's aspect that fits in a box. */
+export function fitted(width: number, height: number, boxW: number, boxH: number): { w: number; h: number } {
+  const k = Math.min(boxW / width, boxH / height)
+  const down = (n: number, max: number): number => Math.max(2, Math.min(max - (max % 2), Math.floor((n * k) / 2) * 2))
+  return { w: down(width, boxW), h: down(height, boxH) }
+}
+
+/** An FFmpeg expression true while t is in any of the spans. */
+export function anyOf(spans: readonly Span[]): string {
+  return spans.map((s) => `between(t,${sec(s.startMs)},${sec(s.endMs)})`).join('+')
+}
+
+/**
+ * annotate's filter graph (render.ts filterScript, which reads [0:v] and its overlay [1:v] and writes [annotated]) as
+ * steps of a larger graph: the picture comes from `from`, the overlay from input `overlayInput`, the result goes to
+ * `to`, every other label gets `prefix` so it cannot meet another chain's, and the text callouts' files are read from
+ * the render's folder (FFmpeg runs in the recording's folder).
+ */
+export function chainAnnotate(ann: Pick<AnnotateRender, 'script' | 'dir'>, from: string, overlayInput: number, prefix: string, to: string): string[] {
+  if (!/^\.edit-annotate-[a-z0-9]{6,20}$/.test(ann.dir)) throw new RenderError('the annotate render folder is not one edit made')
+  return ann.script.split(/;\s*\n?/).map((s) => s.trim()).filter((s) => s !== '').map((step) => step
+    .replace(/\[([^\]]+)\]/g, (_m, label: string) => {
+      if (label === '0:v') return `[${from}]`
+      if (label === '1:v') return `[${overlayInput}:v]`
+      if (label === 'annotated') return `[${to}]`
+      if (!/^[a-z0-9_]+$/i.test(label)) throw new RenderError(`annotate's graph has an unexpected label ${label}`)
+      return `[${prefix}${label}]`
+    })
+    .replace(/textfile=(text-\d+\.txt)/g, (_m, name: string) => `textfile=${ann.dir}/${name}`))
+}
 
 /** The FFmpeg arguments (inputs and -filter_complex) for a graph; outputs [fv] and [fa]. Pure apart from its inputs. */
 export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs: number } {
@@ -200,32 +255,66 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
     const v: string[] = []
     const a: string[] = []
     if (g.want.video) {
-      const fit = `scale=${CW}:${CH}:force_original_aspect_ratio=decrease,pad=${CW}:${CH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p`
-      if (src.video) {
+      // The main picture's box: the whole content area, or its left half beside the camera.
+      const BW = src.side ? even(CW / 2) : CW
+      const fit = (w: number, h: number): string => `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p`
+      const timing = (o: number): { lead: string; late: string } => ({
+        lead: o < 0 ? `trim=start=${sec(-o)},setpts=PTS-STARTPTS,` : '',
+        late: o > 0 ? `,tpad=start_duration=${sec(o)}:color=black` : '',
+      })
+      const ann = key === g.selfKey && !g.bare ? g.annotate : undefined
+      if (src.video && ann) {
+        // Annotations are normalised to the main picture and timed on the recording: the picture is scaled to its
+        // own fitted size, placed on the recording's timeline, annotated with annotate's graph, then padded.
+        const fw = { w: Math.min(BW, even(ann.width)), h: Math.min(CH, even(ann.height)) }
         const i = input(src.video.file)
-        const o = src.video.offsetMs
-        const lead = o < 0 ? `trim=start=${sec(-o)},setpts=PTS-STARTPTS,` : ''
-        const late = o > 0 ? `,tpad=start_duration=${sec(o)}:color=black` : ''
-        f.push(`[${i}:v]${lead}${fit}${late}[${id}m]`)
+        const { lead, late } = timing(src.video.offsetMs)
+        f.push(`[${i}:v]${lead}scale=${fw.w}:${fw.h},setsar=1,fps=30,format=yuv420p${late}[${id}p]`)
+        args.push('-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file', '-i', ann.concat)
+        const ov = inputs++
+        f.push(...chainAnnotate(ann, `${id}p`, ov, `${id}n_`, `${id}q`))
+        f.push(`[${id}q]pad=${BW}:${CH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[${id}m]`)
+      } else if (src.video) {
+        const i = input(src.video.file)
+        const { lead, late } = timing(src.video.offsetMs)
+        f.push(`[${i}:v]${lead}${fit(BW, CH)}${late}[${id}m]`)
       } else {
-        const i = lavfi(`color=c=0x111318:s=${CW}x${CH}:r=30:d=${sec(D)}`)
+        const i = lavfi(`color=c=0x111318:s=${BW}x${CH}:r=30:d=${sec(D)}`)
         f.push(`[${i}:v]setsar=1,format=yuv420p[${id}m]`)
       }
       let base = `${id}m`
+      if (src.side) {
+        const i = input(src.side.file)
+        const { lead, late } = timing(src.side.offsetMs)
+        f.push(`[${i}:v]${lead}${fit(BW, CH)}${late}[${id}c]`)
+        f.push(`[${base}][${id}c]hstack=inputs=2:shortest=0,scale=${CW}:${CH},setsar=1,format=yuv420p[${id}h]`)
+        base = `${id}h`
+      }
       if (src.bubble) {
         const b = src.bubble
-        const B = even(CH * b.shape.size)
-        const m = Math.round(CH * 0.035)
-        const x = b.shape.corner.endsWith('l') ? `${m}` : `W-w-${m}`
-        const y = b.shape.corner.startsWith('t') ? `${m}` : `H-h-${m}`
+        // Effects' own geometry (bubbleRect, bubbleRadius) on the content picture, as the player places it.
+        const box = bubbleBox(b.shape, CW, CH)
+        const bw = even(box.width)
+        const bh = even(box.height)
+        const R = Math.min(Math.round(box.radius), Math.floor(Math.min(bw, bh) / 2))
         const i = input(b.file)
         const o = b.offsetMs
         const lead = o < 0 ? `trim=start=${sec(-o)},setpts=PTS-STARTPTS,` : ''
         const late = o > 0 ? `,setpts=PTS+${sec(o)}/TB` : ''
-        const mask = b.shape.shape === 'circle' ? `,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lte(hypot(X-W/2,Y-H/2),W/2),255,0)'` : ''
-        f.push(`[${i}:v]${lead}scale=${B}:${B}:force_original_aspect_ratio=increase,crop=${B}:${B},setsar=1,fps=30${mask}${late}[${id}b]`)
-        f.push(`[${base}][${id}b]overlay=${x}:${y}:eof_action=pass,format=yuv420p[${id}o]`)
+        const mask = R > 0
+          ? `,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lte(hypot(max(abs(X-W/2)-(W/2-${R}),0),max(abs(Y-H/2)-(H/2-${R}),0)),${R}),255,0)'`
+          : ''
+        const fill = b.shape.fill.length > 0
+        f.push(`[${i}:v]${lead}setsar=1,fps=30${late}${fill ? `,split=2[${id}bs][${id}fs]` : `[${id}bs]`}`)
+        f.push(`[${id}bs]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},setsar=1${mask}[${id}b]`)
+        const off = b.shape.off.length > 0 ? `:enable='not(${anyOf(b.shape.off)})'` : ''
+        f.push(`[${base}][${id}b]overlay=${box.x}:${box.y}:eof_action=pass${off},format=yuv420p[${id}o]`)
         base = `${id}o`
+        if (fill) {
+          f.push(`[${id}fs]scale=${CW}:${CH}:force_original_aspect_ratio=increase,crop=${CW}:${CH},setsar=1[${id}f]`)
+          f.push(`[${base}][${id}f]overlay=0:0:eof_action=pass:enable='${anyOf(b.shape.fill)}',format=yuv420p[${id}F]`)
+          base = `${id}F`
+        }
       }
       f.push(`[${base}]tpad=stop_mode=clone:stop_duration=${sec(D)},trim=duration=${sec(D)},setpts=PTS-STARTPTS${n > 1 ? `,split=${n}` : ''}${Array.from({ length: n }, (_, j) => `[${id}v${j}]`).join('')}`)
       for (let j = 0; j < n; j++) v.push(`${id}v${j}`)
@@ -291,7 +380,6 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
   }
   if (g.want.video) {
     let chain = 'cv'
-    if (g.annotate) { f.push(`[cv]${g.annotate}[cvn]`); chain = 'cvn' }
     if (bg === 'color') { f.push(`[${chain}]pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=${hex(g.state.background.color)}[cvb]`); chain = 'cvb' }
     else if (bg === 'gradient') {
       const i = lavfi(`gradients=s=${W}x${H}:c0=${hex(g.state.background.color)}:c1=${hex(g.state.background.color2)}:x0=0:y0=0:x1=${W}:y1=${H}:speed=0.00001:r=30:d=${sec(total + 1000)}`)
