@@ -343,7 +343,7 @@ function textAlpha(t: { startMs: number; endMs: number; fadeMs?: number }): stri
   return `:alpha='min(clip((t-${sec(t.startMs)})/${f}\\,0\\,1)\\,clip((${sec(t.endMs)}-t)/${f}\\,0\\,1))'`
 }
 
-const fontOpt =(f: string | undefined): string => (f ? `:fontfile='${f.replace(/[\\':]/g, (c) => `\\${c}`)}'` : '')
+const fontOpt = (f: string | undefined): string => (f ? `:fontfile='${f.replace(/[\\':]/g, (c) => `\\${c}`)}'` : '')
 
 /** The FFmpeg filter graph for the track. Text files are referenced by bare name: run FFmpeg with outDir as its cwd. */
 export function filterScript(track: Track, options: FilterOptions): Filter {

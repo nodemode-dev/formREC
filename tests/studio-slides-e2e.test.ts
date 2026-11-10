@@ -191,4 +191,62 @@ describe('R1-57 slide chapters and keys', () => {
       await context.close()
     }
   }, 180_000)
+
+  it('adds the chapter for a slide changed while paused, and leaves the keys to a dialog, a held key and the countdown', async () => {
+    const context = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+    try {
+      const page = await context.newPage()
+      await page.addInitScript((s) => { localStorage.setItem('formrec.studio', JSON.stringify(s)) }, { countdownS: 0 })
+      await page.goto(`${base}/?token=${TOKEN}#/record`)
+      await page.locator('[data-view="studio"]').waitFor()
+      const count = page.locator('[data-studio-slide-count]')
+      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-studio-slides-file]').setInputFiles(SLIDES.map((s) => ({ name: s.name, mimeType: 'image/png', buffer: solidPng(s.rgb) })))
+      await page.locator('[data-mode="presentation"]').click()
+      await expect.poll(() => count.textContent()).toBe('Slide 1 of 3')
+      await act(page, 'ready').click()
+      await expect.poll(() => status(page).textContent(), { timeout: 20_000 }).toBe('Ready. Guests can join now.')
+      await page.locator('body').click({ position: { x: 5, y: 5 } })
+      await act(page, 'record').click()
+      await state(page).toBe('recording')
+      await page.waitForTimeout(2000)
+      await act(page, 'pause').click()
+      await state(page).toBe('paused')
+
+      // A dialog's own controls keep the arrow keys, and a held key steps one slide, not many.
+      await page.evaluate(() => {
+        const box = document.createElement('div')
+        box.setAttribute('role', 'dialog')
+        const b = document.createElement('button')
+        b.dataset['probe'] = ''
+        box.append(b)
+        document.querySelector('[data-view="studio"]')!.append(box)
+        b.focus()
+      })
+      await page.keyboard.press('ArrowRight')
+      expect(await count.textContent()).toBe('Slide 1 of 3')
+      await page.locator('body').click({ position: { x: 5, y: 5 } })
+      await page.keyboard.down('PageDown')
+      await page.keyboard.down('PageDown')
+      await page.keyboard.down('PageDown')
+      await page.keyboard.up('PageDown')
+      await expect.poll(() => count.textContent()).toBe('Slide 2 of 3')
+
+      await act(page, 'pause').click()
+      await state(page).toBe('recording')
+      await page.waitForTimeout(1000)
+      await act(page, 'stop').click()
+      await expect.poll(() => status(page).textContent(), { timeout: 20_000 }).toMatch(/^Stopped/)
+      await act(page, 'save').click()
+      await page.waitForURL(/#\/f\//, { timeout: 30_000 })
+      const rec = await api(`/api/recordings/${decodeURIComponent(page.url().split('#/f/')[1]!)}`)
+      const chapters = [...rec.chapters].sort((a: any, b: any) => a.startMs - b.startMs)
+      // The paused change is a chapter at the moment the take paused (about 2 s), not lost and not at the end.
+      expect(chapters.map((c: any) => c.title)).toEqual(['intro', 'middle'])
+      expect(chapters[1].startMs).toBeGreaterThan(1000)
+      expect(chapters[1].startMs).toBeLessThan(3500)
+    } finally {
+      await context.close()
+    }
+  }, 180_000)
 })

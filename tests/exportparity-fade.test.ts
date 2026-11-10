@@ -65,4 +65,19 @@ describe('text fades in an export', () => {
     expect(seen[9]).toBeLessThan(seen[10]! - 8)
     expect(seen[11]).toBeGreaterThan(120)
   }, 180_000)
+
+  it('keeps the player\'s opacity of the source time when an edit cuts inside the fade (the edit starts at 1.5 s, half way up)', async () => {
+    const svc = serviceFor(library)
+    await svc.apply(ID, { op: 'trim', startMs: 1500, endMs: 6000 })
+    const job = await (await svc.startExport(ID, { format: 'mp4', height: 360 })).done
+    expect(job.error).toBeUndefined()
+    const file = path.join(library.folder(ID), job.file!)
+    // Edited t is source t + 1.5 s: the fade-in is half done at the first frame, full from 0.5 s, falling from 1.5 to 2.5 s.
+    for (const edited of [0.1, 0.25, 0.4, 1.0, 2.0, 2.2, 2.4, 3.2]) {
+      const source = edited + 1.5
+      const want = 128 * (1 - 0.62 * alpha(TEXT as unknown as Item, source * 1000))
+      const got = level(file, edited, 344, 208)
+      expect(Math.abs(got - want), `edited ${edited}s (source ${source}s): ${got} against ${want.toFixed(1)}`).toBeLessThan(8)
+    }
+  }, 180_000)
 })

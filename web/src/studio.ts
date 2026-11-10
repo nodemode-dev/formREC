@@ -136,19 +136,21 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     if (next === slideAt || !slides.length) return
     slideAt = next
     showSlide()
-    if (session?.state === 'recording') marks.add(slideTitle(slideAt))
+    // Paused counts: the picture changes now, so the chapter must too (the mark lands at the paused take time).
+    if (session?.state === 'recording' || session?.state === 'paused') marks.add(slideTitle(slideAt))
   }
   prevSlide.addEventListener('click', () => goSlide(slideAt - 1))
   nextSlide.addEventListener('click', () => goSlide(slideAt + 1))
   // PageDown, ArrowRight and Space go forward, PageUp and ArrowLeft back, in the Slides layout only; a field, a menu or a
   // button that uses the key keeps it (Space presses a button, arrows move in fields, lists and sliders).
   document.addEventListener('keydown', (e) => {
-    if (mode.value() !== 'presentation' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    if (mode.value() !== 'presentation' || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    if (root.dataset['rewind'] || counting) return
     const step = e.key === 'PageDown' || e.key === 'ArrowRight' || e.key === ' ' ? 1 : e.key === 'PageUp' || e.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
     const t = e.target instanceof HTMLElement ? e.target : undefined
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|SUMMARY|A|DIALOG)$/.test(t.tagName) || (e.key === ' ' && t.tagName === 'BUTTON'))) return
-    if (t?.closest('dialog[open], [role="menu"], [role="slider"]')) return
+    if (t?.closest('dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="menuitem"], [role="slider"], [role="tab"], [role="radio"], [role="listbox"], [role="option"], [role="spinbutton"], [role="textbox"], [role="combobox"], [role="tree"], [role="grid"]')) return
     if (!slides.length) return
     e.preventDefault()
     goSlide(slideAt + step)
