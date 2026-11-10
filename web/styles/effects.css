@@ -17,7 +17,7 @@
   width: var(--fx-w); height: var(--fx-h); aspect-ratio: auto;
   transform: translate(var(--fx-tx), var(--fx-ty));
   object-fit: cover; border: 0; border-radius: 0; overflow: hidden;
-  z-index: var(--z-raised);
+  z-index: var(--z-raised); pointer-events: none;
 }
 .rv [data-effects-bubble="loading"] .composed .bubble.bubble { opacity: 0; }
 .rv [data-effects-bubble="circle"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="circle"] .fx-preview-bubble { border-radius: 50%; }

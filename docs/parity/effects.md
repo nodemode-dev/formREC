@@ -69,7 +69,7 @@ The browser's `backgroundBlur` constraint is used when the camera offers it (Chr
 
 Measured on the build machine, which is a shared 2 CPU VM (load average 40 to 75 during the runs, 16 other build agents) whose WebGL2 is SwiftShader, a software renderer; the numbers say nothing about a machine with a GPU, where this shader costs well under a millisecond.
 
-- Frame time at 1280 x 720 (tests/effects-browser.test.ts, no CPU throttling): see the report printed by the test (`effects frame time at 1280x720`); on this machine it was 64 ms a frame with no effects when the load was lower and 500 to 900 ms at load 40 to 70, every path (worker, page, element) alike. The drawing runs in a worker where the browser allows it, so the page stays responsive however slow a frame is; frames that cannot be drawn in time are dropped by the processor's two-frame queue.
+- Frame time at 1280 x 720 (tests/effects-browser.test.ts, no CPU throttling, `--silent=false` prints it), at load average 14 (mean / p95 per frame, 2.5 s per run): no effects 14.0 / 21.2 ms; mono and mirror 19.7 / 54.9 ms; touch-up, auto lighting and Vivid 24.9 / 38.7 ms; blur with the built-in segmentation 27.2 / 40.0 ms; a preset background with every effect 31.7 / 34.5 ms in the worker, 28.3 / 59.5 ms on the page, 17.4 / 23.0 ms on the video-element path. A run at load 20 gave 18.0 ms with no effects and 98.3 ms for blur. At load 40 to 70 every path took 500 to 900 ms a frame. These are SwiftShader numbers, so only the ratios mean anything: segmentation and the blur pass cost the most. The drawing runs in a worker where the browser allows it, so the page stays responsive however slow a frame is; frames that cannot be drawn in time are dropped by the processor's two-frame queue.
 - CPU-side parts in Node at load 67: segmentation 4.4 ms a frame (160 x 90), frame statistics 0.54 ms.
 - Layout shift at 4x CPU throttling (Chromium's layout-shift observer from the first frame): the #/effects check view, with preview, every control changed, a drag and a double-click: 0. The player with a stored layout, through a fill span and a hidden span: 0. The bubble is placed by `transform` only and held invisible (not moved) until its layout arrives.
 
@@ -77,5 +77,6 @@ Measured on the build machine, which is a shared 2 CPU VM (load average 40 to 75
 
 - Loom's player-side noise filter for already recorded audio (FormRec filters at capture).
 - A landscape bubble shape.
+- During a fill span the camera covers the player's native controls; the bubble lets clicks and keyboard through (pointer-events none), but the control bar is not visible until the span ends.
 - The floating bubble window over other apps (the desktop agent's, from this layout data).
 - The studio does not yet call studio plugins (the studio agent wires `camera()`, `mic()`, `panel()`, `stage()` and `onState()`); until it does, the effects are reachable at `#/effects` and through the plugin registry, which the tests call directly.

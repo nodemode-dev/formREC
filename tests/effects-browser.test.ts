@@ -141,6 +141,8 @@ describe('the camera pipeline in a browser', () => {
     expect(results['everything-preset-on-page']!.path).toBe('insertable')
     expect(results['everything-preset-element-path']!.path).toBe('element')
     expect(results['blur']!.segmentation).toBe('builtin')
+    expect(results['everything-preset-on-page']!.segmentation).toBe('builtin')
+    expect(results['everything-preset-element-path']!.segmentation).toBe('builtin')
     // Mono: every sampled pixel is grey.
     for (const [r, g, b] of results['mono-mirror']!.samples) {
       expect(Math.abs(r! - g!)).toBeLessThan(6)

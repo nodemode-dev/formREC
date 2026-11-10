@@ -339,7 +339,7 @@ export function pickPath(want: PipelineOptions['path'] = 'auto'): 'worker' | 'in
 export class Pipeline {
   readonly stream: MediaStream
   readonly path: 'worker' | 'insertable' | 'element'
-  segmentation: 'none' | 'browser' | 'builtin' = 'none'
+  private workerSegmentation: 'none' | 'browser' | 'builtin' = 'none'
   webgl = true
   private fx: CameraEffects
   private readonly input: MediaStreamTrack
@@ -379,11 +379,11 @@ export class Pipeline {
       if (this.path === 'worker') {
         const worker = new Worker('/effects-worker.js', { type: 'module' })
         this.worker = worker
-        worker.onmessage = (e: MessageEvent<{ type: string; stats?: Stats; segmentation?: Pipeline['segmentation']; webgl?: boolean }>) => {
+        worker.onmessage = (e: MessageEvent<{ type: string; stats?: Stats; segmentation?: 'none' | 'browser' | 'builtin'; webgl?: boolean }>) => {
           const m = e.data
           if (m.type === 'stats' && m.stats) {
             this.workerStats = m.stats
-            this.segmentation = m.segmentation ?? 'none'
+            this.workerSegmentation = m.segmentation ?? 'none'
             this.webgl = m.webgl ?? true
           } else if (m.type === 'ended' || m.type === 'error') this.stop()
         }
@@ -417,11 +417,12 @@ export class Pipeline {
 
   /** Frame time so far (the last 240 frames). */
   stats(): Stats {
-    if (this.renderer) {
-      this.segmentation = this.renderer.segmentation
-      return this.renderer.timer.summary()
-    }
-    return this.workerStats
+    return this.renderer ? this.renderer.timer.summary() : this.workerStats
+  }
+
+  /** How the background is separated now: by the camera, by FormRec's own segmentation, or not at all. */
+  get segmentation(): 'none' | 'browser' | 'builtin' {
+    return this.renderer ? this.renderer.segmentation : this.workerSegmentation
   }
 
   /** The element path: a hidden video element drawn whenever it has a new frame. */

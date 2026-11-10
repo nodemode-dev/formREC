@@ -52,14 +52,24 @@ export async function changeEffects(library: Library, id: string, patch: Effects
 
 /** Read a PNG body of at most AVATAR_LIMIT bytes. */
 async function readPng(req: IncomingMessage): Promise<Buffer> {
-  const parts: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length
-    if (size > AVATAR_LIMIT) throw new EffectsError(`the avatar picture is larger than ${AVATAR_LIMIT / 1024} KB`, 413)
-    parts.push(chunk as Buffer)
-  }
-  const body = Buffer.concat(parts)
+  const body = await new Promise<Buffer>((resolve, reject) => {
+    const parts: Buffer[] = []
+    let size = 0
+    let over = false
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (over) return
+      if (size > AVATAR_LIMIT) {
+        // Answer at once; the rest is read and dropped, and the connection closes after the answer (see routes).
+        over = true
+        reject(new EffectsError(`the avatar picture is larger than ${AVATAR_LIMIT / 1024} KB`, 413))
+        return
+      }
+      parts.push(chunk)
+    })
+    req.on('end', () => { if (!over) resolve(Buffer.concat(parts)) })
+    req.on('error', reject)
+  })
   if (body.length < PNG_MAGIC.length || !body.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) throw new EffectsError('the avatar picture must be a PNG', 415)
   return body
 }
@@ -94,6 +104,7 @@ function routes(ctx: FeatureContext) {
       return true
     } catch (error) {
       const status = error instanceof EffectsError ? error.status : error instanceof BadId ? 400 : 500
+      if (status === 413) res.setHeader('Connection', 'close')
       sendJson(res, status, { error: (error as Error).message })
       return true
     }
