@@ -41,8 +41,23 @@ function rich(text: string, link?: string) {
   return [{ type: 'text', text: { content: text.slice(0, 2000), ...(link ? { link: { url: link } } : {}) } }]
 }
 
+/**
+ * The address Notion's embed block should load: a share's page (/v/<id>) is a full page with its own chrome, its player
+ * is /e/<id> (frame-ancestors open), so the page plays inline. Any other link is embedded as it is.
+ */
+export function embedLink(link: string): string {
+  try {
+    const u = new URL(link)
+    const m = /^\/v\/([A-Za-z0-9_-]{22})\/?$/.exec(u.pathname)
+    if (m && (u.protocol === 'https:' || u.protocol === 'http:')) return `${u.origin}/e/${m[1]}${u.search}`
+  } catch {
+    // not a URL: embedded as given
+  }
+  return link
+}
+
 export function notionBlocks(s: Subject): Record<string, unknown>[] {
-  const blocks: Record<string, unknown>[] = [{ object: 'block', type: 'embed', embed: { url: s.link } }]
+  const blocks: Record<string, unknown>[] = [{ object: 'block', type: 'embed', embed: { url: embedLink(s.link) } }]
   blocks.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: rich(s.link, s.link) } })
   if (s.poster) blocks.push({ object: 'block', type: 'image', image: { type: 'external', external: { url: s.poster } } })
   if (s.summary) {
