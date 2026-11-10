@@ -59,6 +59,8 @@ beforeAll(async () => {
   })
   const made = await fetch(`${base}/api/share/recordings/xrec`, { method: 'PUT', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ privacy: 'link' }) })
   shareId = ((await made.json()) as any).share.shareId
+  // The workspace's default asks viewers to sign in before commenting; this test's viewer comments anonymously.
+  await fetch(`${base}/api/workspace/policy`, { method: 'PATCH', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ commentsNeedEmail: false }) })
   kit = await makeKit(slackApp, {}, { dataDir, library: lib })
   await install(kit)
   // The relay's AppContext bridges engage's notification to an AppEvent; this is the test-local stand-in for it.
