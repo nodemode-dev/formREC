@@ -342,7 +342,7 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
     const offer: [string, string][] = [['', t ? `Original (${t.language})` : 'Original language'],
       ...have.map((l): [string, string] => [l, `${known.find(([c]) => c === l)?.[1] ?? l} (translated)`]),
       ...(state.status?.translator.configured ? known.filter(([c]) => c !== t?.language && !have.includes(c)).map(([c, n]): [string, string] => [c, `Translate to ${n}`]) : [])]
-    if (lang.options.length !== offer.length || offer.some(([v], i) => lang.options[i]?.value !== v)) {
+    if (lang.options.length !== offer.length || offer.some(([v, label], i) => lang.options[i]?.value !== v || lang.options[i]?.textContent !== label)) {
       lang.replaceChildren(...offer.map(([v, label]) => h('option', { value: v }, label)))
     }
     lang.value = have.includes(state.prefs.language) ? state.prefs.language : ''

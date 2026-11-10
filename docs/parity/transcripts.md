@@ -28,4 +28,6 @@ MCP tools: `formrec_transcribe`, `formrec_get_transcript` (text with stamps, or 
 
 ## whisper.cpp on the test machine
 
-whisper.cpp is not installed on the machine this was built on, so the automated tests run the queue with a fake engine and the runner against a fake `whisper-cli` script that writes whisper.cpp's JSON; FFmpeg is real. See the report for the one-off run against a real whisper.cpp build.
+whisper.cpp is not installed on the machine this was built on, so the automated tests run the queue with a fake engine and the runner against a fake `whisper-cli` script that writes whisper.cpp's JSON; FFmpeg is real.
+
+Once, by hand, on 2026-11-10: whisper.cpp 1.9.1 built from source (`whisper-cli`), the tiny model fetched by `downloadModel` (77,691,713 bytes, SHA-256 matched the pin), and JFK's sample from whisper.cpp saved as a recording and transcribed through the queue with `FORMREC_WHISPER` and language `auto`: detected `en`, 22 words with timings, two segments, `transcript.srt` and `transcript.txt` written ("And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country."). The build, the model and the sample were deleted afterwards.
