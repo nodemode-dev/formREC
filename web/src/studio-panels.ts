@@ -69,11 +69,14 @@ export function notesPanel(signal: AbortSignal): Notes {
   onStage.addEventListener('change', () => set(onStage.checked))
   let scrolling = false
   let last = 0
+  /** The position kept as a fraction: the browser rounds scrollTop, so a slow speed (a fraction of a pixel a frame) would never move. */
+  let position = 0
   const step = (t: number): void => {
     if (signal.aborted) return
     if (scrolling && prompter.dataset['shown'] === 'true') {
       const dt = last ? Math.min(100, t - last) : 0
-      prompter.scrollTop += (Number(speed.value) * 6 * dt) / 1000
+      position = Math.min(position + (Number(speed.value) * 6 * dt) / 1000, Math.max(0, prompter.scrollHeight - prompter.clientHeight))
+      prompter.scrollTop = position
     }
     last = t
     requestAnimationFrame(step)
