@@ -42,7 +42,8 @@ describe('the Apps list', () => {
       expect(existsSync(path.join(ROOT, a.doc.path))).toBe(true)
       expect(a.doc.url).toMatch(/^https:\/\/github\.com\/.+\/apps\/.+\.md$/)
       expect(a.fields.map((f: { key: string }) => f.key)).toEqual(app.fields.map((f) => f.key))
-      expect(a.configured).toBe(false)
+      // Nothing is configured until its required fields are saved; form.md has none (publishing uses the service block).
+      expect(a.configured).toBe(!app.fields.some((f) => f.required))
     }
   })
 

@@ -1,4 +1,4 @@
-/** A local fake of the services FormRec calls (Slack, Teams, Jira, Linear, GitHub, Notion, Confluence, webhooks, calendars). */
+/** A local fake of the services FormRec calls (Slack, Teams, Jira, Linear, GitHub, form.md, Confluence, webhooks, calendars). */
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 

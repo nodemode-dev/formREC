@@ -1,6 +1,6 @@
 /**
  * The integrations feature's routes against a local fake of every service (no real network): the connections store
- * and its redaction, Slack and Teams messages, Jira, Linear and GitHub issues, Notion and Confluence pages, the
+ * and its redaction, Slack and Teams messages, Jira, Linear and GitHub issues, form.md and Confluence pages, the
  * no-token links, page export, webhooks on events, and meetings from a calendar link.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -136,9 +136,9 @@ describe('Slack and Teams', () => {
   })
 
   it('says when a service is not connected', async () => {
-    const r = await api('POST', `/send/${REC}`, { to: 'notion' })
+    const r = await api('POST', `/send/${REC}`, { to: 'formmd' })
     expect(r.status).toBe(400)
-    expect(r.body.error).toContain('Notion is not connected')
+    expect(r.body.error).toContain('form.md is not connected')
   })
 })
 
@@ -188,13 +188,7 @@ describe('issues', () => {
 })
 
 describe('pages', () => {
-  it('publishes to Notion and Confluence', async () => {
-    await api('PUT', '/services/notion', { token: 'secret_notion', parentPageId: '0123456789abcdef0123456789abcdef', apiBase: fake.base })
-    fake.on('POST /v1/pages', { json: { id: 'page-1', url: 'https://www.notion.so/page-1' } })
-    expect((await api('POST', `/send/${REC}`, { to: 'notion' })).body).toMatchObject({ service: 'notion', url: 'https://www.notion.so/page-1' })
-    const notion = fake.seen.at(-1)!
-    expect(notion.headers['notion-version']).toBe('2022-06-28')
-    expect((notion.json as any).children[0]).toEqual({ object: 'block', type: 'embed', embed: { url: 'https://videos.example.com/demo-bug/' } })
+  it('publishes to Confluence', async () => {
     await api('PUT', '/services/confluence', { site: fake.base, email: 'me@example.com', token: 'conf-token', spaceKey: 'TEAM' })
     fake.on('POST /wiki/rest/api/content', { json: { id: '77', _links: { base: `${fake.base}/wiki`, webui: '/spaces/TEAM/pages/77' } } })
     const c = await api('POST', `/send/${REC}`, { to: 'confluence' })
