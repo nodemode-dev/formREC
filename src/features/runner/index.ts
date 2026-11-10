@@ -59,7 +59,7 @@ export function registerRunnerTools(server: McpServer, deps: Pick<FeatureMcpDeps
     {
       title: 'Signed-in states',
       description:
-        'The signed-in states the person saved with `formrec login <url> --name NAME` (names and when they were saved, never their contents), and whether the recorder browsers and FFmpeg are installed. Use a name as "auth": {"state": NAME}. If the site you need is missing, ask the person to run formrec login for it.',
+        'The signed-in states the person saved with `formrec login URL --name NAME` (names and when they were saved, never their contents), and whether the recorder browsers and FFmpeg are installed. Use a name as "auth": {"state": NAME}. If the site you need is missing, ask the person to run formrec login for it.',
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },

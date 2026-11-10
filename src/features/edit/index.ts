@@ -264,7 +264,7 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
   }))
   server.registerTool('formrec_edit_duplicate', {
     title: 'Duplicate a recording',
-    description: 'Make a new recording "Copy of <title>" with its own id, holding the media, transcript and edit; comments and views are not copied. The original is unchanged.',
+    description: 'Make a new recording titled "Copy of" and the original title, with its own id, holding the media, transcript and edit; comments and views are not copied. The original is unchanged.',
     inputSchema: idInput,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, (input) => reply(async () => { const copy = await svc.duplicate(input.id); return { id: copy.id, title: copy.title } }))
