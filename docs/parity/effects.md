@@ -78,8 +78,8 @@ Measured on the build machine, which is a shared 2 CPU VM (load average 40 to 75
 
 ## Not built
 
-- Loom's player-side noise filter for already recorded audio (FormRec filters at capture).
 - A landscape bubble shape.
 - During a fill span the camera covers the player's native controls; the bubble lets clicks and keyboard through (pointer-events none), but the control bar is not visible until the span ends.
-- The floating bubble window over other apps (the desktop agent's, from this layout data).
-- The export draws the bubble's shape, size, position, hidden and fill spans, but not its frame (ring, glow, double) and not an avatar drawn by the player when there is no camera track.
+- The export draws the bubble's shape, size, position, hidden and fill spans, but not its frame (ring, glow, double).
+
+Built since 0.4.0 and mapped in their own rows: the player-side noise filter for recorded audio (R2-15, a Web Audio filter the player switches without pausing), the floating bubble window over other apps (R1-14, the desktop app), and the AI avatar in exports and drawn live on share pages over every quality.
