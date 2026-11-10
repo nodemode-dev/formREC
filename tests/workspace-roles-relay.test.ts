@@ -171,3 +171,17 @@ describe('an invitation on the relay', () => {
     expect((await readPeople(r.dataDir)).people.filter((p) => p.email === 'new@acme.test')).toHaveLength(1)
   })
 })
+
+describe('the global admin view on the relay (R4-39)', () => {
+  it('lists every recording with its owner and access for a signed-in admin, refuses a viewer, and is read-only', async () => {
+    const adam = await as('adam@acme.test')
+    const listed = await viewer('/s-api/admin/recordings', 'GET', undefined, adam)
+    expect(listed.status, listed.text).toBe(200)
+    const rows = (JSON.parse(listed.text) as { recordings: { id: string; owner: string; access: string }[] }).recordings
+    expect(rows.map((x) => x.id)).toContain(OPEN)
+    expect(rows.every((x) => typeof x.owner === 'string' && typeof x.access === 'string')).toBe(true)
+    expect((await viewer('/s-api/admin/recordings', 'GET', undefined, await as('bo@acme.test'))).status).toBe(403)
+    const change = await viewer(`/s-api/admin/recordings/${OPEN}`, 'PATCH', { access: 'private' }, adam)
+    expect(change.status).toBe(409)
+  })
+})
