@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.6.0
-Last updated: 2026-11-10 · v0.6.0 what the 0.6.0 audit changed (#audit-060)
+Current build version: v0.7.0
+Last updated: 2026-11-10 · v0.7.0 form.md replaces Notion (#formmd)
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
