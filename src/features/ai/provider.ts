@@ -114,6 +114,98 @@ export function localProvider(): Provider {
   }
 }
 
+/**
+ * Who turns text into vectors for search (semantic.ts). The same plumbing as the writing providers (Fetch, ProviderError),
+ * three implementations, none of which sends anything off this computer unless the person points the URL elsewhere:
+ * - builtin: hashed n-gram vectors with no model (embed.ts), zero setup;
+ * - ollama: POST <url>/api/embed { model, input: string[] } -> { embeddings: number[][] }
+ *   (https://github.com/ollama/ollama/blob/main/docs/api.md), on localhost;
+ * - openai: POST <url>/v1/embeddings { model, input: string[], encoding_format: "float" } -> { data: [{ embedding, index }] }, the
+ *   OpenAI-compatible endpoint of llama.cpp's llama-server (started with --embedding) and LM Studio
+ *   (https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+ */
+export type EmbeddingProviderId = 'builtin' | 'ollama' | 'openai'
+
+export interface EmbeddingProvider {
+  id: EmbeddingProviderId
+  /** Recorded in every index manifest: a different id means the vectors are not comparable and the index is rebuilt. */
+  model: string
+  embed(texts: string[]): Promise<Float32Array[]>
+}
+
+export const OLLAMA_URL = 'http://127.0.0.1:11434'
+const EMBED_TIMEOUT_MS = 60_000
+const EMBED_CHARS = 4000
+
+const OllamaReply = z.object({ embeddings: z.array(z.array(z.number())) })
+const OpenAiReply = z.object({ data: z.array(z.object({ embedding: z.array(z.number()), index: z.number().int().optional() })) })
+
+/** A base URL without a trailing slash and without a trailing /v1 (the path is added by the caller). */
+export function baseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '').replace(/\/v1$/, '')
+}
+
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return (u.protocol === 'http:' || u.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+async function postEmbeddings(who: string, fetcher: Fetch, url: string, body: unknown): Promise<unknown> {
+  let res: Response
+  try {
+    res = await fetcher(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(EMBED_TIMEOUT_MS) })
+  } catch (error) {
+    throw new ProviderError(`${who} could not be reached at ${url}: ${(error as Error).message}`)
+  }
+  const json: unknown = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const said = typeof (json as { error?: unknown })?.error === 'string' ? `: ${(json as { error: string }).error}` : ''
+    throw new ProviderError(`${who} answered ${res.status}${said}`)
+  }
+  return json
+}
+
+function vectors(who: string, lists: number[][], count: number): Float32Array[] {
+  if (lists.length !== count) throw new ProviderError(`${who} answered ${lists.length} vectors for ${count} texts.`)
+  const out = lists.map((l) => Float32Array.from(l))
+  const dims = out[0]?.length ?? 0
+  if (out.some((v) => v.length === 0 || v.length !== dims)) throw new ProviderError(`${who} answered vectors of different sizes.`)
+  return out
+}
+
+export function ollamaEmbedder(model: string, url: string = OLLAMA_URL, fetcher: Fetch = fetch): EmbeddingProvider {
+  const base = baseUrl(url)
+  return {
+    id: 'ollama',
+    model: `ollama:${model}`,
+    async embed(texts) {
+      const json = await postEmbeddings('Ollama', fetcher, `${base}/api/embed`, { model, input: texts.map((t) => t.slice(0, EMBED_CHARS)) })
+      const parsed = OllamaReply.safeParse(json)
+      if (!parsed.success) throw new ProviderError('Ollama answered in a shape FormRec does not know (expected { embeddings }).')
+      return vectors('Ollama', parsed.data.embeddings, texts.length)
+    },
+  }
+}
+
+export function openAiEmbedder(model: string, url: string, fetcher: Fetch = fetch): EmbeddingProvider {
+  const base = baseUrl(url)
+  return {
+    id: 'openai',
+    model: `openai:${model}`,
+    async embed(texts) {
+      const json = await postEmbeddings('The embeddings server', fetcher, `${base}/v1/embeddings`, { model, input: texts.map((t) => t.slice(0, EMBED_CHARS)), encoding_format: 'float' })
+      const parsed = OpenAiReply.safeParse(json)
+      if (!parsed.success) throw new ProviderError('The embeddings server answered in a shape FormRec does not know (expected { data: [{ embedding }] }).')
+      const sorted = [...parsed.data.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      return vectors('The embeddings server', sorted.map((d) => d.embedding), texts.length)
+    },
+  }
+}
+
 const SHAPE: Partial<Record<Kind, string>> = {
   title: 'Answer with one title, at most 70 characters, no quotes.',
   summary: 'Answer with a summary of two to four sentences.',

@@ -9,8 +9,11 @@ import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { featureDir, readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import { AI_FILES, AiFileSchema, ITEM_KINDS, KeyFileSchema, SettingsSchema, emptyAi, type AiFile, type Item, type Kind, type Output, type ProviderId, type Settings, type Target, type Tone } from './schema.js'
-import { clock, gather, materialText, parseClock, type Material } from './material.js'
-import { makeLocal, sentences, steps } from './heuristic.js'
+import { gather, materialText, parseClock, type Material } from './material.js'
+import { makeLocal, steps } from './heuristic.js'
+import { SemanticIndex, momentLink, type IndexStatus, type Moment, type SearchFilters, type SearchResult } from './semantic.js'
+import { embedderFor } from './embed.js'
+import { words } from './text.js'
 import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, instruction, localProvider, type Fetch, type Provider } from './provider.js'
 import { extractFrames, sceneChanges, synthesise } from './media.js'
 import { readBugReport } from '../extension/bugreport.js'
@@ -39,12 +42,33 @@ export interface PublicSettings extends Settings { hasKey: boolean }
 
 export interface GenerateOptions { tone?: Tone; target?: Target; provider?: ProviderId }
 
-export interface Hit { recordingId: string; title: string; atMs: number; text: string; score: number }
-export interface Citation { n: number; recordingId: string; title: string; atMs: number; text: string }
-export interface Answer { answer: string; citations: Citation[]; provider: ProviderId; model?: string }
+export type Hit = Moment
+/** A moment an answer rests on: `label` is "Title, m:ss" and `link` opens the player at that time (formrec://f/<id>?t=<s>). */
+export interface Citation { n: number; recordingId: string; title: string; atMs: number; endMs: number; text: string; kind: Moment['kind']; speaker?: string; time: string; label: string; link: string }
+export interface Answer {
+  answer: string
+  /** The answer with every [n] written as a Markdown link "[Title, m:ss](formrec://f/<id>?t=<s>)". */
+  markdown: string
+  citations: Citation[]
+  provider: ProviderId
+  model?: string
+  mode: SearchResult['mode']
+  warning?: string
+}
 
 export class AiEngine {
+  private index: SemanticIndex | undefined
+
   constructor(private readonly deps: EngineDeps) {}
+
+  /** The search index (semantic.ts): chunks and vectors under <data>/ai/index/, built in the background. */
+  semantic(): SemanticIndex {
+    this.index ??= new SemanticIndex({
+      library: this.deps.library, dataDir: this.deps.dataDir, fetcher: this.deps.fetcher, now: this.deps.now,
+      embeddings: async () => (await this.settings()).embeddings,
+    })
+    return this.index
+  }
 
   private now(): string {
     return (this.deps.now?.() ?? new Date()).toISOString()
@@ -64,7 +88,12 @@ export class AiEngine {
     const { key, ...rest } = patch
     const current = await this.settings()
     const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
-    const next = SettingsSchema.parse({ provider: current.provider, model: current.model, auto: current.auto, ...given })
+    const next = SettingsSchema.parse({ provider: current.provider, model: current.model, auto: current.auto, embeddings: current.embeddings, ...given })
+    try {
+      embedderFor(next.embeddings)
+    } catch (error) {
+      throw new AiError((error as Error).message, 400)
+    }
     await writeFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema, next)
     if (key === null) {
       const { rm } = await import('node:fs/promises')
@@ -293,49 +322,55 @@ export class AiEngine {
     await this.generate(rec.id, s.auto, { provider: s.provider === 'anthropic' && !s.hasKey ? 'local' : s.provider })
   }
 
-  /** Search every recording's transcript (and titles and chapters): a ranked list of moments. */
-  async search(query: string, limit = 12, only?: string): Promise<Hit[]> {
-    const terms = words(query)
-    if (terms.length === 0) return []
-    const recs = only ? [await this.recording(only)] : await this.deps.library.list()
-    const docs: { rec: Recording; atMs: number; text: string; bonus: number }[] = []
-    for (const rec of recs) {
-      const m = await gather(this.deps.library, rec, [])
-      docs.push({ rec, atMs: 0, text: `${rec.title}. ${rec.summary}`, bonus: 0.5 })
-      for (const c of rec.chapters) docs.push({ rec, atMs: c.startMs, text: c.title, bonus: 0.3 })
-      for (const s of m.transcript === 'transcripts' ? m.segments : []) docs.push({ rec, atMs: s.startMs, text: s.text, bonus: 0 })
-      if (m.transcript === 'chapters') for (const s of sentences(m.segments)) docs.push({ rec, atMs: s.atMs, text: s.text, bonus: 0 })
-    }
-    const df = new Map<string, number>()
-    const tokenized = docs.map((d) => new Set(words(d.text)))
-    for (const set of tokenized) for (const w of set) df.set(w, (df.get(w) ?? 0) + 1)
-    const n = docs.length
-    const hits: Hit[] = []
-    docs.forEach((d, i) => {
-      const set = tokenized[i]!
-      let score = 0
-      for (const t of terms) if (set.has(t)) score += Math.log(1 + n / (df.get(t) ?? 1))
-      if (score > 0) hits.push({ recordingId: d.rec.id, title: d.rec.title, atMs: d.atMs, text: d.text, score: score * (1 + d.bonus) })
-    })
-    return hits.sort((a, b) => b.score - a.score || a.atMs - b.atMs).slice(0, limit)
+  /**
+   * Search inside recordings (semantic.ts): hybrid keyword and meaning search over the index of transcript windows,
+   * titles, chapters, comments and documents, with the moment (start and end in ms, speaker) of each hit.
+   */
+  async searchMoments(query: string, limit = 12, filters: SearchFilters = {}): Promise<SearchResult> {
+    if (filters.id) await this.recording(filters.id)
+    return this.semantic().search(query.trim(), limit, filters)
+  }
+
+  /** The ranked moments only (the shape the first version of this method answered). */
+  async search(query: string, limit = 12, only?: string, filters: SearchFilters = {}): Promise<Hit[]> {
+    return (await this.searchMoments(query, limit, { ...filters, ...(only ? { id: only } : {}) })).hits
+  }
+
+  async indexStatus(): Promise<IndexStatus> {
+    return this.semantic().status()
+  }
+
+  /** Bring the index up to date now; `rebuild` makes every vector again (for example after a model was replaced in place). */
+  async reindex(rebuild = false): Promise<IndexStatus> {
+    const index = this.semantic()
+    if (rebuild) for (const rec of await this.deps.library.list()) index.enqueue(rec.id, true)
+    await index.sync(120_000)
+    return index.status()
   }
 
   /** Ask your recordings: an answer with numbered citations to moments. Local: the best moments, quoted. */
-  async ask(question: string, only?: string): Promise<Answer> {
-    const hits = await this.search(question, 8, only)
-    const citations: Citation[] = hits.map((h, i) => ({ n: i + 1, recordingId: h.recordingId, title: h.title, atMs: h.atMs, text: h.text }))
+  async ask(question: string, only?: string, filters: SearchFilters = {}): Promise<Answer> {
+    const found = await this.searchMoments(question, 8, { ...filters, ...(only ? { id: only } : {}) })
+    const citations: Citation[] = found.hits.map((h, i) => ({
+      n: i + 1, recordingId: h.recordingId, title: h.title, atMs: h.atMs, endMs: h.endMs, text: h.text, kind: h.kind,
+      ...(h.speaker ? { speaker: h.speaker } : {}), time: h.time, label: `${h.title}, ${h.time}`, link: momentLink(h.recordingId, h.atMs),
+    }))
     const s = await this.settings()
     const which: ProviderId = s.provider === 'anthropic' && s.hasKey ? 'anthropic' : 'local'
-    if (citations.length === 0) return { answer: 'Nothing in your recordings matches that question.', citations, provider: which }
+    const extra = { mode: found.mode, ...(found.warning ? { warning: found.warning } : {}) }
+    if (citations.length === 0) {
+      const none = 'Nothing in your recordings matches that question.'
+      return { answer: none, markdown: none, citations, provider: which, ...extra }
+    }
     if (which === 'local') {
       const top = citations.slice(0, 3)
-      const answer = [`The closest moments in your recordings:`, ...top.map((c) => `[${c.n}] ${c.title} at ${clock(c.atMs)}: "${c.text.length > 200 ? `${c.text.slice(0, 200)}...` : c.text}"`)].join('\n')
-      return { answer, citations, provider: 'local' }
+      const answer = [`The closest moments in your recordings:`, ...top.map((c) => `[${c.n}] ${c.title} at ${c.time}: "${c.text.length > 200 ? `${c.text.slice(0, 200)}...` : c.text}"`)].join('\n')
+      return { answer, markdown: linkCitations(answer, citations), citations, provider: 'local', ...extra }
     }
     const provider = await this.provider('anthropic')
-    const context = citations.map((c) => `[${c.n}] ${c.title} at ${clock(c.atMs)}: ${c.text}`).join('\n')
+    const context = citations.map((c) => `[${c.n}] ${c.title} at ${c.time}${c.speaker ? ` (${c.speaker})` : ''}: ${c.text}`).join('\n')
     const answer = await provider.complete([{ role: 'user', content: `Answer the question from these moments of the person's recordings only. Cite moments as [n]. If they do not answer it, say so.\n\n<moments>\n${context}\n</moments>\n\nQuestion: ${question}` }], { system: SYSTEM, maxTokens: 1024 })
-    return { answer, citations, provider: 'anthropic', model: provider.model }
+    return { answer, markdown: linkCitations(answer, citations), citations, provider: 'anthropic', model: provider.model, ...extra }
   }
 
   /** The files of a recording this feature may serve (checked against AI_FILES). */
@@ -344,10 +379,14 @@ export class AiEngine {
   }
 }
 
-const STOP = new Set('a an and are as at be but by for from has have i in is it its of on or that the this to was we were what when where which who why will with you your how do does did can'.split(' '))
+export { words }
 
-export function words(text: string): string[] {
-  return text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !STOP.has(w)).map((w) => (w.length > 4 ? w.replace(/(ing|ed|s)$/, '') : w))
+/** Every [n] in an answer that names a citation becomes the link "[Title, m:ss](formrec://f/<id>?t=<s>)". */
+export function linkCitations(answer: string, citations: readonly Citation[]): string {
+  return answer.replace(/\[(\d{1,2})\]/g, (whole, n: string) => {
+    const c = citations[Number(n) - 1]
+    return c ? `[${c.label.replace(/[[\]]/g, '')}](${c.link})` : whole
+  })
 }
 
 /** Lines like "1:02 text" or "1:02-1:10 text" (and "- text" for tasks) as items. */

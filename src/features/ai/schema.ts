@@ -74,8 +74,21 @@ export function emptyAi(): AiFile {
   return { ai: 1, outputs: {}, frames: [] }
 }
 
+/**
+ * Who makes the vectors for search inside recordings (provider.ts EmbeddingProvider): the built-in hashed vectors (no
+ * model, the default), Ollama on localhost with the model named here (nomic-embed-text, all-minilm...), or an
+ * OpenAI-compatible server (llama.cpp's llama-server, LM Studio) at a URL the person sets.
+ */
+export const EmbeddingSettingsSchema = z.object({
+  provider: z.enum(['builtin', 'ollama', 'openai']).default('builtin'),
+  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:/-]+$/).optional(),
+  url: z.string().max(300).refine((u) => /^https?:\/\/[^\s]+$/.test(u), 'must be an http(s) URL').optional(),
+})
+export type EmbeddingSettings = z.infer<typeof EmbeddingSettingsSchema>
+
 export const SettingsSchema = z.object({
   provider: ProviderIdSchema.default('local'),
+  embeddings: EmbeddingSettingsSchema.prefault({}),
   model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:-]+$/).default('claude-sonnet-5-5'),
   /** Made automatically after a recording is saved (with the local provider or the Anthropic API; never the agent). */
   auto: z.array(KindSchema).max(KINDS.length).default(['title', 'summary', 'chapters', 'tasks', 'ctas']),

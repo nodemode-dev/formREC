@@ -19,8 +19,12 @@
  *   POST /api/ai/recordings/:id/avatar            { on } the synthetic avatar that speaks the voice-over (avatar.ts)
  *   GET  /api/ai/recordings/:id/figma            a zip: a PNG at each step and README.txt, for Figma (figma.ts)
  *   GET  /api/ai/material/:id?kind=               the material and instruction (what the agent provider hands out)
- *   GET  /api/ai/search?q=&id=                    moments that match
- *   POST /api/ai/ask                              { question, id? } an answer with citations
+ *   GET  /api/ai/search?q=&id=&space=&tag=&from=&to=&person=   moments that match (a list; the hybrid index, semantic.ts)
+ *   GET  /api/ai/semantic?q=&...same filters&limit=  { hits, mode, model, indexed, pending, warning? }: search inside recordings
+ *   GET  /api/ai/index                            { model, recordings, chunks, embedded, pending, errors }: the search index
+ *   POST /api/ai/index                            { rebuild? } bring the index up to date (or make every vector again)
+ *   POST /api/ai/ask                              { question, id?, space?, tag?, from?, to?, person? } an answer with citations
+ *                                                 ({ answer, markdown, citations: [{ n, recordingId, title, atMs, time, label, link }] })
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
@@ -29,7 +33,7 @@ import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
 import { readJsonBody } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { BadId } from '../../store/library.js'
-import { AI_FILES, ItemSchema, KINDS, KindSchema, LABELS, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
+import { AI_FILES, EmbeddingSettingsSchema, ItemSchema, KINDS, KindSchema, LABELS, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
 import { AiEngine, AiError } from './engine.js'
 import { ProviderError } from './provider.js'
 import { ToolMissing } from './media.js'
@@ -51,11 +55,29 @@ const SettingsBody = z.object({
   provider: ProviderIdSchema.optional(),
   model: SettingsSchema.shape.model.unwrap().optional(),
   auto: z.array(KindSchema).max(KINDS.length).optional(),
+  embeddings: EmbeddingSettingsSchema.optional(),
   key: z.string().min(10).max(400).nullable().optional(),
 })
 const SetBody = z.object({ text: z.string().max(200_000), items: z.array(ItemSchema).max(500).optional(), tone: ToneSchema.optional(), target: TargetSchema.optional() })
 const ApplyBody = z.object({ kind: z.enum(['title', 'summary', 'overlays', 'jira-updates']), which: z.array(z.number().int().min(0).max(49)).max(50).optional() })
-const AskBody =z.object({ question: z.string().min(1).max(2000), id: z.string().regex(ID).optional() })
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const FilterShape = {
+  id: z.string().regex(ID).optional(),
+  space: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).optional(),
+  tag: z.string().regex(/^#?[a-z0-9][a-z0-9_-]{0,39}$/i).optional(),
+  from: z.string().regex(DAY).optional(),
+  to: z.string().regex(DAY).optional(),
+  person: z.string().min(1).max(80).optional(),
+}
+const AskBody = z.object({ question: z.string().min(1).max(2000), ...FilterShape })
+const FilterQuery = z.object(FilterShape)
+const IndexBody = z.object({ rebuild: z.boolean().optional() })
+
+/** The filters in a request's query string (empty values are left out). */
+function filtersOf(url: URL): z.infer<typeof FilterQuery> {
+  const raw = Object.fromEntries(['id', 'space', 'tag', 'from', 'to', 'person'].flatMap((k) => (url.searchParams.get(k) ? [[k, url.searchParams.get(k)!]] : [])))
+  return FilterQuery.parse(raw)
+}
 
 function status(error: unknown): number {
   if (error instanceof AiError || error instanceof ProviderError || error instanceof ToolMissing) return error.status
@@ -79,13 +101,19 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
         if (method === 'PUT') return done(res, await engine.setSettings(await body(req, SettingsBody)))
       }
       if (what === 'search' && parts.length === 3 && method === 'GET') {
-        const only = url.searchParams.get('id') ?? undefined
-        if (only && !ID.test(only)) throw new AiError('not a recording id')
-        return done(res, await engine.search((url.searchParams.get('q') ?? '').slice(0, 500), 20, only))
+        return done(res, await engine.search((url.searchParams.get('q') ?? '').slice(0, 500), 20, undefined, filtersOf(url)))
+      }
+      if (what === 'semantic' && parts.length === 3 && method === 'GET') {
+        const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20))
+        return done(res, await engine.searchMoments((url.searchParams.get('q') ?? '').slice(0, 500), limit, filtersOf(url)))
+      }
+      if (what === 'index' && parts.length === 3) {
+        if (method === 'GET') return done(res, await engine.indexStatus())
+        if (method === 'POST') return done(res, await engine.reindex((await body(req, IndexBody)).rebuild))
       }
       if (what === 'ask' && parts.length === 3 && method === 'POST') {
-        const input = await body(req, AskBody)
-        return done(res, await engine.ask(input.question, input.id))
+        const { question, ...filters } = await body(req, AskBody)
+        return done(res, await engine.ask(question, undefined, filters))
       }
       if (what === 'material' && id && parts.length === 4 && method === 'GET') {
         const kind = KindSchema.parse(url.searchParams.get('kind') ?? 'summary')
@@ -208,16 +236,22 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }))
   server.registerTool('formrec_search', {
     title: 'Search recordings',
-    description: 'Search every recording\'s transcript, titles and chapters. Answers with moments: recording id, title, time in ms and the words, best first.',
-    inputSchema: { query: z.string().min(1).max(500), id: z.string().regex(ID).optional().describe('only this recording') },
+    description: 'Search inside recordings by words and by meaning (hybrid: keyword ranking and vector similarity, merged). Covers transcripts, titles, summaries, chapters, comments and documents. Answers with moments, best first: recording id, title, atMs and endMs, time (m:ss), speaker, the words, and a formrec://f/<id>?t=<seconds> link that opens the player at that moment. Filters: id, space, tag, from and to (YYYY-MM-DD), person.',
+    inputSchema: { query: z.string().min(1).max(500), limit: z.number().int().min(1).max(50).default(20).optional(), ...FilterShape, id: z.string().regex(ID).optional().describe('only this recording') },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  }, (input) => reply(() => engine.search(input.query, 20, input.id)))
+  }, (input) => reply(async () => {
+    const { query, limit, ...filters } = input
+    return engine.search(query, limit ?? 20, undefined, filters)
+  }))
   server.registerTool('formrec_ask', {
     title: 'Ask your recordings',
-    description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id and time). Uses the Anthropic API when it is the provider in Settings, otherwise quotes the best moments.',
-    inputSchema: { question: z.string().min(1).max(2000), id: z.string().regex(ID).optional() },
+    description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id, time in ms and m:ss, a link that opens the player at that time), and `markdown` with each [n] written as [Title, m:ss](link). Retrieval is the hybrid search of formrec_search. Uses the Anthropic API when it is the provider in Settings, otherwise quotes the best moments. Same filters as formrec_search.',
+    inputSchema: { question: z.string().min(1).max(2000), ...FilterShape },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
-  }, (input) => reply(() => engine.ask(input.question, input.id)))
+  }, (input) => reply(() => {
+    const { question, ...filters } = input
+    return engine.ask(question, undefined, filters)
+  }))
   server.registerTool('formrec_ai_tasks', {
     title: 'Check off a task',
     description: 'Mark one of a recording\'s tasks (index from formrec_ai_get outputs.tasks.items) done or not done.',
@@ -226,7 +260,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }, (input) => reply(async () => (await engine.task(input.id, input.index, input.done)).outputs.tasks))
 }
 
-let stopAuto: (() => void) | undefined
+let stopAuto: (() => Promise<void>) | undefined
 
 export const feature: Feature = {
   id: 'ai',
@@ -239,11 +273,25 @@ export const feature: Feature = {
     const onSaved = (rec: Parameters<AiEngine['auto']>[0]): void => {
       void engine.auto(rec).catch((error: unknown) => process.stderr.write(`formrec: ai outputs for ${rec.id} were not made: ${(error as Error).message}\n`))
     }
+    // Search inside recordings: a saved recording is queued for the index, a removed one leaves it; the periodic check in
+    // start() finds transcripts, comments and documents that changed since (their writers do not announce it).
+    const index = engine.semantic()
+    const onIndex = (rec: { id: string }): void => index.enqueue(rec.id)
+    const onGone = (id: string): void => void index.remove(id).catch(() => undefined)
     ctx.events.on('saved', onSaved)
-    stopAuto = () => ctx.events.off('saved', onSaved)
+    ctx.events.on('saved', onIndex)
+    ctx.events.on('removed', onGone)
+    index.start()
+    stopAuto = async () => {
+      ctx.events.off('saved', onSaved)
+      ctx.events.off('saved', onIndex)
+      ctx.events.off('removed', onGone)
+      index.stop()
+      await index.idle()
+    }
   },
   async stop() {
-    stopAuto?.()
+    await stopAuto?.()
     stopAuto = undefined
   },
   mcp(server, deps) {

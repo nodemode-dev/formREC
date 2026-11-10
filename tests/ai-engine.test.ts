@@ -182,7 +182,7 @@ describe('ai routes', () => {
 
   it('keeps the key private and never sends it back', async () => {
     const saved = await call('PUT', '/api/ai/settings', { provider: 'anthropic', key: 'sk-ant-private-42', model: 'claude-test' })
-    expect(saved.json).toEqual({ provider: 'anthropic', model: 'claude-test', auto: [], hasKey: true })
+    expect(saved.json).toEqual({ provider: 'anthropic', model: 'claude-test', auto: [], embeddings: { provider: 'builtin' }, hasKey: true })
     expect(JSON.stringify((await call('GET', '/api/ai/settings')).json)).not.toContain('sk-ant')
     const mode = (await stat(path.join(app.features.dataDir, 'ai', 'key.json'))).mode & 0o777
     expect(mode).toBe(0o600)
