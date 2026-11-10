@@ -11,7 +11,7 @@ import type { Recording } from '../../model/recording.js'
 import { newId, type Library } from '../../store/library.js'
 import { readSidecar, writeSidecar } from '../store.js'
 import { readStudioMeta, keptRanges, rewoundRanges } from '../../studio/meta.js'
-import { annotateFilter, readBubble, readTranscript } from './adapters.js'
+import { addZoomItems, annotateFilter, readBubble, readTranscript } from './adapters.js'
 import { candidateTimes, pickFrame } from './frames.js'
 import {
   buildGraph, fileSource, ffmpegInfo, fitted, gifTail, outputArgs, probe, recordingSource, RenderError, runFfmpeg, segmentKey,
@@ -95,7 +95,7 @@ export interface Job {
 }
 
 const OUTPUTS = /^edit-(v\d+(-\d+p)?(-(screen|camera|side))?(-clean)?|preview|thumb)\.(mp4|webm|gif|m4a|wav|png)$/
-const COPYABLE = /^(video\.webm|library-import\.(mp4|mov|m4v)|documents-video\.mp4|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm|transcripts\.json|effects\.json|annotate\.json|edit\.json|edit-[a-z0-9-]{1,40}\.(mp4|webm|gif|m4a|wav|png|jpg|mp3|ogg|mov))$/
+const COPYABLE = /^(video\.webm|library-import\.(mp4|mov|m4v)|documents-video\.mp4|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm|transcripts\.json|effects\.json|annotate\.json|clicks\.jsonl|edit\.json|edit-[a-z0-9-]{1,40}\.(mp4|webm|gif|m4a|wav|png|jpg|mp3|ogg|mov))$/
 const rand = (): string => randomBytes(5).toString('hex')
 
 export class EditService {
@@ -604,6 +604,15 @@ export class EditService {
       await rm(src, { force: true })
       await rm(part, { force: true })
     }
+  }
+
+  /**
+   * Zoom operations (automatic zoom, src/features/autozoom): zoom items on the recording's timeline, which the player
+   * draws and the one exporter applies with the rest of the annotate track. An item whose id is already there is replaced.
+   */
+  async applyZooms(id: string, items: readonly unknown[]): Promise<{ added: number }> {
+    await this.recording(id)
+    return { added: await addZoomItems(this.library, id, items, this.now()) }
   }
 
   /** Duplicate (R4-16): a new recording, "Copy of <title>", with the media, transcript and edit; not its comments or views. */

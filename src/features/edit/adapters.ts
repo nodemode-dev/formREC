@@ -17,7 +17,7 @@ import type { Recording } from '../../model/recording.js'
 import { prepareAvatarExport } from '../ai/avatar-export.js'
 import { cameraOffRanges, readStudioMeta, type Span } from '../../studio/meta.js'
 import { prepareExport } from '../annotate/render.js'
-import { readTrack } from '../annotate/track.js'
+import { addItems, readTrack } from '../annotate/track.js'
 import {
   bubbleRadius, bubbleRect, DEFAULT_BUBBLE as EFFECTS_DEFAULT_BUBBLE, EffectsSchema, type Bubble as EffectsBubble, type Rect,
 } from '../effects/schema.js'
@@ -132,4 +132,10 @@ export async function annotateFilter(library: Library, rec: { id: string; durati
     await rm(full, { recursive: true, force: true })
     throw error
   }
+}
+
+/** Zoom items added to the annotate track (through annotate's own addItems, which checks them); the exports and the player draw them. */
+export async function addZoomItems(library: Library, id: string, items: readonly unknown[], now: Date): Promise<number> {
+  const { added } = await addItems(library, id, [...items], now)
+  return added.length
 }
