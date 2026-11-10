@@ -46,7 +46,7 @@ saved value when you save other fields.
 | Linear | GraphQL `issueCreate` with a personal API key | a prefilled `linear.app/.../new` page |
 | GitHub | REST `POST /repos/:owner/:repo/issues` with a token | a prefilled `issues/new` page |
 | GitLab | a prefilled `-/issues/new` page (the GitLab app previews links inside GitLab) | the same page |
-| form.md | the Form family workspace, with your personal API token: `POST /api/pages` makes a page titled by the recording and `PUT /api/pages/{id}/markdown` writes the share link on its own line (a bookmark card), the summary, the chapters as links into the share page, the tasks and, if you choose, the transcript; sending again replaces the body of the same page | Download Markdown, paste the link on its own line |
+| form.md | the Form family workspace, with your personal API token: `POST /api/pages` makes a page titled by the recording and `PUT /api/pages/{id}/markdown` writes the share link on its own line (a bookmark card), the summary, the chapters as links into the share page, the tasks and, if you choose, the transcript; sending again replaces the body of the same page. With "Video in the page" set to the video itself, the share's MP4 goes up through `POST /api/files` and the page opens with it as a video block that plays in form.md (uploaded again only when the recording changed; over form.md's upload limit the page keeps the card and the status says why) | Download Markdown, paste the link on its own line |
 | Confluence Cloud | `POST /wiki/rest/api/content` in a space (storage format) | Download HTML or Markdown |
 | Email | your mail app (`mailto:`) or Gmail's compose page, with the link, the summary, the chapters and the poster or GIF link; Copy as rich link pastes the poster linked to the recording into a rich mail editor | FormRec does not send mail itself (no SMTP) |
 | LinkedIn, X, Facebook | their share intents with the link | |
@@ -133,8 +133,10 @@ pairing routes and the upload route only (see docs/api.md); it never sees the ma
 
 Paste a share link on its own line in Trello, Medium, Slack or Teams: the share page's oEmbed and Open Graph
 tags (the share feature) give the preview or player. In form.md the same line becomes a bookmark card that shows the
-title, summary and picture from the Open Graph tags (a card, not a player; form.md fetches only public addresses unless
-it runs with `FORMMD_FETCH_PRIVATE=1`; `apps/formmd/README.md` has the details). Elsewhere, use an iframe:
+title, summary and picture from the Open Graph tags (form.md fetches only public addresses unless it runs with
+`FORMMD_FETCH_PRIVATE=1`; `apps/formmd/README.md` has the details). To have the page play the recording, choose
+"Video in the page: the video itself" in Settings, Integrations, form.md: the page then carries a copy of the MP4 that
+form.md plays, and views there are form.md's. Elsewhere, use an iframe:
 
 ```html
 <iframe src="https://videos.example.com/<id>/?embed=1" style="width:100%;aspect-ratio:16/9;border:0"
