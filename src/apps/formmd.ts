@@ -6,9 +6,9 @@
  * loopback and private addresses unless its FORMMD_FETCH_PRIVATE is 1). These two routes let a person or an agent see
  * and reuse what a share would put on a form.md page without publishing it from FormRec:
  *
- *   GET /apps/formmd/card?url=<share link>       {"url","kind":"page","title","description","site","image","embedUrl"}
+ *   GET /apps/formmd/card?url=<share-link>       {"url","kind":"page","title","description","site","image","embedUrl"}
  *                                                 the card form.md draws, the same words as the share page's tags
- *   GET /apps/formmd/markdown?url=<share link>   text/markdown: the body "Publish to form.md" writes (link on its own
+ *   GET /apps/formmd/markdown?url=<share-link>   text/markdown: the body "Publish to form.md" writes (link on its own
  *                                                 line, summary, chapters as timestamped links), for form.md's import
  *                                                 or an agent that writes it with PUT /api/pages/{id}/markdown
  *

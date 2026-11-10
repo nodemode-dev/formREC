@@ -5,7 +5,7 @@
  * (https://www.googleapis.com/oauth2/v3/certs, cached by Cache-Control), issuer, audience (the owner's configured
  * client id), expiry, email_verified, and the allowed domain when one is set.
  *
- *   GET /apps/google/preview?url=<share link>    smart chip data for the /v/ link (title, summary, duration, poster)
+ *   GET /apps/google/preview?url=<share-link>    smart chip data for the /v/ link (title, summary, duration, poster)
  *   GET /apps/google/recent                      recent shares for the Gmail compose picker
  *   GET /apps/google/insert?shareId=<id>         the email snippet: the GIF, sized, linked to the share page (R3-26)
  *   GET /apps/google/event?eventId=&start=&title=  the deep link that starts the Meeting layout for a calendar event

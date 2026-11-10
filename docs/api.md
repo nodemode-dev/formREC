@@ -67,14 +67,14 @@ From `src/apps/formmd.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| GET | `/apps/formmd/card?url=<share` | link>       {"url","kind":"page","title","description","site","image","embedUrl"} |
-| GET | `/apps/formmd/markdown?url=<share` | link>   text/markdown: the body "Publish to form.md" writes (link on its own |
+| GET | `/apps/formmd/card?url=<share-link>` | {"url","kind":"page","title","description","site","image","embedUrl"} |
+| GET | `/apps/formmd/markdown?url=<share-link>` | text/markdown: the body "Publish to form.md" writes (link on its own |
 
 From `src/apps/google.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| GET | `/apps/google/preview?url=<share` | link>    smart chip data for the /v/ link (title, summary, duration, poster) |
+| GET | `/apps/google/preview?url=<share-link>` | smart chip data for the /v/ link (title, summary, duration, poster) |
 | GET | `/apps/google/recent` | recent shares for the Gmail compose picker |
 | GET | `/apps/google/insert?shareId=<id>` | the email snippet: the GIF, sized, linked to the share page (R3-26) |
 | GET | `/apps/google/event?eventId=&start=&title=` | the deep link that starts the Meeting layout for a calendar event |
