@@ -1,7 +1,8 @@
 /**
  * The documents feature: a recording as a document. One-file packages (.frec) to export and import, File > Open for a
- * package or a video, Open Recent, Reveal in the file manager, rename, playable exports (MP4, WebM, M4A, WAV) through
- * FFmpeg, posters, and the formrec:// deep links.
+ * package or a video, Open Recent, Reveal in the file manager, rename, playable exports (MP4, WebM, M4A, WAV;
+ * rendered by edit's exporter with the dialog's layout and captions), the poster (edit's auto thumbnail), and the
+ * formrec:// deep links.
  *
  * Routes (behind the run's token, like every /api route):
  *   GET    /api/documents/info                 { ffmpeg, extension, mime, schemes }
@@ -17,7 +18,7 @@
  *   POST   /api/documents/export/:id           { format, layout, captions } start an export job
  *   GET    /api/documents/jobs/:job            the job: state, progress, file
  *   GET    /api/documents/exports/:id          the exports a recording has
- *   POST   /api/documents/poster/:id           make documents-poster.png now
+ *   POST   /api/documents/poster/:id           the poster (edit-thumb.png), made by edit now when there is none
  */
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
@@ -28,7 +29,7 @@ import { readJsonBody, receiveFile, sendFile, UploadTooLarge } from '../../serve
 import { sendJson } from '../../server/http.js'
 import { slugify, type Library } from '../../store/library.js'
 import { parseDeepLink } from './deeplink.js'
-import { FILES, hasFfmpeg, makePoster } from './media.js'
+import { FILES, hasFfmpeg, makePoster, POSTER } from './media.js'
 import { exportPackage, PackageError, stagingDir } from './package.js'
 import {
   checkOpenPath, clearRecent, ExportSchema, exportsOf, job, openFile, OPEN_LIMIT,
@@ -164,30 +165,20 @@ function routes(ctx: FeatureContext): FeatureRoutes {
       return answer(async () => {
         const rec = ID.test(arg) ? await library.get(arg).catch(() => undefined) : undefined
         if (!rec) return sendJson(res, 404, { error: `no recording ${arg}` })
-        sendJson(res, 200, { made: await makePoster(library.folder(arg), rec) })
+        sendJson(res, 200, { made: await makePoster(library, rec), file: POSTER })
       })
     }
     return answer(async () => sendJson(res, 404, { error: 'no such route' }))
   }
 }
 
-let unlisten: (() => void) | undefined
-
 export const feature: Feature = {
   id: 'documents',
   files: FILES,
   routes,
-  async start(ctx) {
-    // A poster for every saved recording with a picture, when FFmpeg is here. Never fails a save.
-    const onSaved = (rec: { id: string }): void => {
-      void ctx.library.get(rec.id).then((full) => (full ? makePoster(ctx.library.folder(full.id), full) : false)).catch(() => undefined)
-    }
-    ctx.events.on('saved', onSaved)
-    unlisten = () => ctx.events.off('saved', onSaved)
-  },
+  // No poster run on save: edit's auto thumbnail (edit-thumb.png) is the one poster, made by edit when a recording is
+  // saved; the package carries it and POST /api/documents/poster/:id asks edit for it.
   async stop() {
-    unlisten?.()
-    unlisten = undefined
     stopJobs()
   },
   mcp(server, deps) {

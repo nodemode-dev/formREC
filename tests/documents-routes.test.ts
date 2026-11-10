@@ -8,7 +8,6 @@ import { buildServer } from '../src/mcp/server.js'
 import { Library } from '../src/store/library.js'
 import { tempDir } from './helpers.js'
 import { revealCommand } from '../src/features/documents/service.js'
-import { exportPlan } from '../src/features/documents/media.js'
 import type { Recording } from '../src/model/recording.js'
 
 const TOKEN = 'd'.repeat(40)
@@ -75,11 +74,14 @@ describe('documents routes', () => {
     expect((await json<Recording>(renamed)).id).toBe(recording.id)
     expect((await fetch(`${base}/api/documents/recordings/${recording.id}`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '' }) })).status).toBe(400)
 
-    // The poster comes from the saved event, in the background.
-    await until(() => stat(path.join(dataDir, 'recordings', recording.id, 'documents-poster.png')).then(() => true, () => false), (v) => v)
-    const poster = await fetch(`${base}/api/recordings/${recording.id}/documents-poster.png?token=${TOKEN}`)
+    // The poster is edit's auto thumbnail, made from the saved event in the background; documents makes none of its own.
+    await until(() => stat(path.join(dataDir, 'recordings', recording.id, 'edit-thumb.png')).then(() => true, () => false), (v) => v)
+    const poster = await fetch(`${base}/api/recordings/${recording.id}/edit-thumb.png?token=${TOKEN}`)
     expect(poster.status).toBe(200)
     expect(poster.headers.get('content-type')).toBe('image/png')
+    const asked = await fetch(`${base}/api/documents/poster/${recording.id}`, { method: 'POST', headers: auth })
+    expect(await json<{ made: boolean; file: string }>(asked)).toEqual({ made: true, file: 'edit-thumb.png' })
+    expect(await stat(path.join(dataDir, 'recordings', recording.id, 'documents-poster.png')).then(() => true, () => false)).toBe(false)
 
     const pkg = await fetch(`${base}/api/documents/package/${recording.id}`, { headers: auth })
     expect(pkg.status).toBe(200)
@@ -119,7 +121,9 @@ describe('documents routes', () => {
     const done = await until(() => fetch(`${base}/api/documents/jobs/${job}`, { headers: auth }).then((r) => json<{ state: string; file?: string; error?: string; captionsFile?: string }>(r)), (j) => j.state !== 'running')
     expect(done.error).toBeUndefined()
     expect(done.state).toBe('done')
-    expect(done.file).toMatch(/^documents-export-[a-z0-9]{8}\.mp4$/)
+    // Rendered by edit's exporter (the one MP4 exporter); documents keeps the job and the sidecar captions.
+    expect(done.file).toMatch(/^edit-v0-720p\.mp4$/)
+    expect(done.captionsFile).toMatch(/^documents-export-[a-z0-9]{8}\.srt$/)
     const media = await fetch(`${base}/api/recordings/${recording.id}/${done.file}?token=${TOKEN}`)
     expect(media.status).toBe(200)
     const head = Buffer.from(await media.arrayBuffer())
@@ -170,26 +174,6 @@ describe('documents routes', () => {
     expect(revealCommand('/d/r', 'linux')).toEqual({ command: 'xdg-open', args: ['/d/r'] })
   })
 
-  it('composes a studio take at its offsets', () => {
-    const rec = {
-      formrec: 1, id: 'x', title: 'x', summary: '', source: 'person', createdAt: '', mode: 'screen', pauses: [], durationMs: 5000, chapters: [],
-      tracks: [
-        { id: 'h-screen', kind: 'screen', person: 'H', host: true, file: 'track-h-screen.webm', offsetMs: 0, durationMs: 5000, bytes: 1, complete: true },
-        { id: 'h-camera', kind: 'camera', person: 'H', host: true, file: 'track-h-camera.webm', offsetMs: 120, durationMs: 5000, bytes: 1, complete: true },
-        { id: 'h-mic', kind: 'mic', person: 'H', host: true, file: 'track-h-mic.webm', offsetMs: 40, durationMs: 5000, bytes: 1, complete: true },
-        { id: 'g-mic', kind: 'mic', person: 'G', host: false, file: 'track-g-mic.webm', offsetMs: 900, durationMs: 4000, bytes: 1, complete: true },
-      ],
-    } as Recording
-    const plan = exportPlan(rec, 'mp4', 'bubble', 'burn', 'out.mp4')
-    const graph = plan.args[plan.args.indexOf('-filter_complex') + 1]
-    expect(graph).toContain('setpts=PTS-STARTPTS+0.120/TB')
-    expect(graph).toContain('overlay=928:508')
-    expect(graph).toContain('adelay=900:all=1')
-    expect(graph).toContain('amix=inputs=2')
-    expect(graph).toContain('subtitles=captions.vtt')
-    expect(plan.args.filter((a) => a === 'file').length).toBe(4)
-    expect(() => exportPlan({ ...rec, tracks: rec.tracks.filter((t) => t.kind !== 'mic') }, 'wav', 'bubble', 'none', 'o.wav')).toThrow(/no sound/)
-  })
 })
 
 describe('documents MCP tools', () => {
