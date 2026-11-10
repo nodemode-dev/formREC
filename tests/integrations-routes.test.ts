@@ -11,6 +11,7 @@ import type http from 'node:http'
 import { createServer } from '../src/server/http.js'
 import { Library } from '../src/store/library.js'
 import { feature } from '../src/features/integrations/index.js'
+import { AiEngine } from '../src/features/ai/engine.js'
 import type { FeatureContext } from '../src/features/types.js'
 import { verify } from '../src/features/integrations/webhooks.js'
 import { fakeServices, type Fake } from './integrations-fake.js'
@@ -41,7 +42,11 @@ beforeAll(async () => {
     video: 'video.webm', durationMs: 65_000,
     chapters: [{ stepId: 'a', title: 'Open export', say: '', startMs: 0, endMs: 30_000, code: [] }, { stepId: 'b', title: 'Crash', say: '', startMs: 30_000, endMs: 65_000, code: [] }],
   })
-  await writeFile(path.join(library.folder(REC), 'ai.json'), JSON.stringify({ summary: 'AI: clicking Export crashes the app.', bugReport: 'Steps: open, click Export. Expected: a file. Actual: crash.' }))
+  // ai.json as the ai feature itself writes it (outputs.<kind>.text), not a shape assumed here.
+  const ai = new AiEngine({ library, dataDir })
+  await ai.set(REC, 'summary', { text: 'AI: clicking Export crashes the app.', provider: 'agent' })
+  await ai.set(REC, 'issue-jira', { text: 'Jira report. Steps: open, click Export. Expected: a file. Actual: crash.', provider: 'agent' })
+  await ai.set(REC, 'issue-github', { text: 'GitHub issue. Steps: open, click Export. Expected: a file. Actual: crash.', provider: 'agent' })
   await writeFile(path.join(library.folder(REC), 'share.json'), JSON.stringify({ url: 'https://videos.example.com/demo-bug/', poster: 'https://videos.example.com/demo-bug/poster.png', posterUrl: 'javascript:alert(1)' }))
   let port: number | undefined
   const ctx: FeatureContext = { library, dataDir, token: TOKEN, events: library.events, port: () => port, now: () => new Date('2026-11-10T09:00:00Z'), webDir: dataDir }
@@ -148,7 +153,8 @@ describe('issues', () => {
     const fields = (seen.json as any).fields
     expect(fields.project.key).toBe('APP')
     expect(fields.issuetype.name).toBe('Bug')
-    expect(JSON.stringify(fields.description)).toContain('Actual: crash.')
+    expect(JSON.stringify(fields.description)).toContain('Jira report. Steps')
+    expect(JSON.stringify(fields.description)).not.toContain('GitHub issue.')
     expect(JSON.stringify(fields.description)).toContain('"href":"https://videos.example.com/demo-bug/"')
   })
 
@@ -160,6 +166,8 @@ describe('issues', () => {
     const seen = fake.seen.at(-1)!
     expect(seen.headers.authorization).toBe('lin_api_abcdef')
     expect((seen.json as any).variables.input).toMatchObject({ teamId: 'team-1', title: 'Export <b>button</b> & crash' })
+    // No issue-linear output: the first issue text there is (Jira's) stands in.
+    expect((seen.json as any).variables.input.description).toContain('Jira report. Steps')
   })
 
   it('creates a GitHub issue with the token, and without one offers the prefilled page', async () => {
@@ -169,7 +177,7 @@ describe('issues', () => {
     const t = await api('GET', `/targets/${REC}`)
     const gh = new URL(t.body.newIssue.github)
     expect(gh.origin + gh.pathname).toBe('https://github.com/acme/app/issues/new')
-    expect(gh.searchParams.get('body')).toContain('Actual: crash.')
+    expect(gh.searchParams.get('body')).toContain('GitHub issue. Steps')
     expect(t.body.connected['github-token']).toBe(false)
     await api('PUT', '/services/github', { repo: 'acme/app', token: 'ghp_secret', apiBase: fake.base })
     fake.on('POST /repos/acme/app/issues', { status: 201, json: { number: 12, html_url: 'https://github.com/acme/app/issues/12' } })

@@ -4,8 +4,10 @@
  *
  * - share.json (the share feature): the first http(s) string among `url`, `link`, `publicUrl`, `shareUrl` is the link,
  *   among `poster`, `posterUrl`, `image`, `thumbnail` the poster, among `gif`, `gifUrl` the animated preview.
- * - ai.json (the ai feature): `summary` (or `tldr`) for the message text, `bugReport` (or `bug`, `issue`) for issues,
- *   `title` for a better title. Strings are used as given (they are sent as text, never as HTML), capped in length.
+ * - ai.json (the ai feature, src/features/ai/schema.ts AiFileSchema): `outputs.summary.text` for the message text,
+ *   `outputs["issue-jira" | "issue-linear" | "issue-github"].text` for the issue body of each target (any of them when
+ *   the target has none), `outputs.title.text` for a better title. Strings are used as given (they are sent as text,
+ *   never as HTML), capped in length.
  *
  * With no share link: <publicBase>/<id>/ when the person set where they host share pages, else the player on this
  * computer (#/f/<id>), which only opens here, and `local` says so.
@@ -28,8 +30,25 @@ export interface Subject {
   durationMs: number
   createdAt: string
   chapters: { title: string; startMs: number }[]
-  /** From the ai feature, when present. */
-  ai: { summary?: string; bugReport?: string }
+  /** From the ai feature, when present. `bugReport` is the first issue text there is; `issues` has each target's own. */
+  ai: { summary?: string; bugReport?: string; issues: Partial<Record<IssueTarget, string>> }
+}
+
+export type IssueTarget = 'jira' | 'linear' | 'github'
+const ISSUE_TARGETS: readonly IssueTarget[] = ['jira', 'linear', 'github']
+
+/** The ai feature's text for one kind: outputs.<kind>.text (ai.json as src/features/ai/schema.ts writes it). */
+function aiText(ai: Record<string, unknown>, kind: string, max: number): string | undefined {
+  const outputs = ai.outputs
+  if (!outputs || typeof outputs !== 'object' || Array.isArray(outputs)) return undefined
+  const out = (outputs as Record<string, unknown>)[kind]
+  if (!out || typeof out !== 'object') return undefined
+  return text(out as Record<string, unknown>, ['text'], max)
+}
+
+/** The issue body for a target: that target's issue output, else any other issue output, else none. */
+export function issueText(s: Subject, target?: IssueTarget): string | undefined {
+  return (target ? s.ai.issues[target] : undefined) ?? s.ai.bugReport
 }
 
 async function sidecar(library: Library, id: string, name: string): Promise<Record<string, unknown>> {
@@ -88,10 +107,16 @@ export async function subjectOf(library: Library, rec: Recording, opts: SubjectO
   const base = opts.publicBase && outgoingUrl(opts.publicBase) ? opts.publicBase.replace(/\/+$/, '') : undefined
   const link = shared ?? (base ? `${base}/${rec.id}/` : `${(opts.playerBase ?? 'http://127.0.0.1:8770/').replace(/\/?$/, '/')}#/f/${rec.id}`)
   const poster = firstLink(share, ['poster', 'posterUrl', 'image', 'thumbnail']) ?? (base && !shared ? `${base}/${rec.id}/poster.png` : undefined)
+  const aiSummary = aiText(ai, 'summary', 3000)
+  const issues: Partial<Record<IssueTarget, string>> = {}
+  for (const t of ISSUE_TARGETS) {
+    const v = aiText(ai, `issue-${t}`, 20000)
+    if (v) issues[t] = v
+  }
   return {
     id: rec.id,
-    title: text(ai, ['title'], 200) ?? rec.title,
-    summary: text(ai, ['summary', 'tldr'], 3000) ?? rec.summary,
+    title: aiText(ai, 'title', 200)?.split('\n')[0]?.trim() || rec.title,
+    summary: aiSummary ?? rec.summary,
     link,
     local: !shared && !base,
     poster,
@@ -99,7 +124,7 @@ export async function subjectOf(library: Library, rec: Recording, opts: SubjectO
     durationMs: rec.durationMs,
     createdAt: rec.createdAt,
     chapters: rec.chapters.map((c) => ({ title: c.title, startMs: c.startMs })),
-    ai: { summary: text(ai, ['summary', 'tldr'], 3000), bugReport: text(ai, ['bugReport', 'bug', 'issue'], 20000) },
+    ai: { summary: aiSummary, bugReport: ISSUE_TARGETS.map((t) => issues[t]).find(Boolean), issues },
   }
 }
 

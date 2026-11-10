@@ -39,7 +39,7 @@ function basic(email: string, token: string): string {
 
 export async function createIssue(c: Connections, which: IssueService, s: Subject, title?: string): Promise<Created> {
   const summary = (title ?? s.title).slice(0, 250)
-  const body = issueBody(s)
+  const body = issueBody(s, which)
   if (which === 'jira') {
     const jira = service(c, 'jira')
     if (!jira) throw new OutgoingError('Jira is not connected: add the site, email, API token and project in Settings, Integrations')

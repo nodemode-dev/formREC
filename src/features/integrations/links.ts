@@ -7,8 +7,8 @@
  */
 import type { Connections } from './connections.js'
 import { service } from './connections.js'
-import type { Subject } from './subject.js'
-import { clock } from './subject.js'
+import type { IssueTarget, Subject } from './subject.js'
+import { clock, issueText } from './subject.js'
 
 const q = encodeURIComponent
 
@@ -29,9 +29,11 @@ export function plainBody(s: Subject, extra?: string): string {
   return lines.join('\n').trim()
 }
 
-export function issueBody(s: Subject): string {
+/** The body of a new issue; `target` picks the ai feature's issue text written for that service (issue-<target>). */
+export function issueBody(s: Subject, target?: IssueTarget): string {
   const parts = [`Recording: ${s.link}`, '']
-  if (s.ai.bugReport) parts.push(s.ai.bugReport, '')
+  const ai = issueText(s, target)
+  if (ai) parts.push(ai, '')
   else if (s.summary) parts.push(s.summary, '')
   if (s.chapters.length > 0) parts.push('Chapters:', ...s.chapters.slice(0, 30).map((c) => `- ${clock(c.startMs)} ${c.title}`))
   return parts.join('\n').trim()
@@ -76,15 +78,14 @@ export interface NewIssueLinks {
 
 /** Prefilled "new issue" pages for the services whose project the person named (no token needed). */
 export function newIssueLinks(s: Subject, c: Connections): NewIssueLinks {
-  const body = issueBody(s)
   const out: NewIssueLinks = {}
   const gh = service(c, 'github')
-  if (gh) out.github = `https://github.com/${gh.repo}/issues/new?title=${q(s.title)}&body=${q(cap(body, URL_LIMIT - 200))}`
+  if (gh) out.github = `https://github.com/${gh.repo}/issues/new?title=${q(s.title)}&body=${q(cap(issueBody(s, 'github'), URL_LIMIT - 200))}`
   const gl = service(c, 'gitlab')
-  if (gl) out.gitlab = `${gl.site.replace(/\/+$/, '')}/${gl.project}/-/issues/new?${q('issue[title]')}=${q(s.title)}&${q('issue[description]')}=${q(cap(body, URL_LIMIT - 300))}`
+  if (gl) out.gitlab = `${gl.site.replace(/\/+$/, '')}/${gl.project}/-/issues/new?${q('issue[title]')}=${q(s.title)}&${q('issue[description]')}=${q(cap(issueBody(s, 'github'), URL_LIMIT - 300))}`
   const jira = service(c, 'jira')
-  if (jira) out.jira = `${jira.site.replace(/\/+$/, '')}/secure/CreateIssueDetails!init.jspa?pname=${q(jira.project)}&issuetypeName=${q(jira.issueType)}&summary=${q(s.title)}&description=${q(cap(body, URL_LIMIT - 300))}`
+  if (jira) out.jira = `${jira.site.replace(/\/+$/, '')}/secure/CreateIssueDetails!init.jspa?pname=${q(jira.project)}&issuetypeName=${q(jira.issueType)}&summary=${q(s.title)}&description=${q(cap(issueBody(s, 'jira'), URL_LIMIT - 300))}`
   const linear = service(c, 'linear')
-  out.linear = `https://linear.app/${linear?.teamKey ? `team/${q(linear.teamKey)}/` : ''}new?title=${q(s.title)}&description=${q(cap(body, URL_LIMIT - 200))}`
+  out.linear = `https://linear.app/${linear?.teamKey ? `team/${q(linear.teamKey)}/` : ''}new?title=${q(s.title)}&description=${q(cap(issueBody(s, 'linear'), URL_LIMIT - 200))}`
   return out
 }
