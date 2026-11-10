@@ -7,7 +7,7 @@
  */
 
 export interface SwitchAnswer {
-  profile: { id: string; name: string }
+  profile: { id: string; name: string; dir?: string }
   restart: boolean
   live?: boolean
   url?: string
@@ -21,21 +21,30 @@ export function tokenOf(url: string): string {
   return new URL(url, location.href).searchParams.get('token') ?? ''
 }
 
-/** Whether the app at `url` answers /api/info with the token the address carries. */
-export async function answers(url: string): Promise<boolean> {
+const sameFolder = (a: string, b: string): boolean => a.replace(/[\\/]+$/, '') === b.replace(/[\\/]+$/, '')
+
+/**
+ * Whether the app at `url` answers /api/info with the token the address carries and, when the folder is known, is the
+ * app of that folder: two workspaces can share a token (FORMREC_TOKEN, or a folder copied with its token file), and the
+ * app being closed would still answer for the other one.
+ */
+export async function answers(url: string, dir?: string): Promise<boolean> {
   try {
     const res = await fetch('/api/info', { headers: { Authorization: `Bearer ${tokenOf(url)}` }, cache: 'no-store' })
-    return res.ok
+    if (!res.ok) return false
+    if (!dir) return true
+    const info = (await res.json()) as { dataDir?: unknown }
+    return typeof info.dataDir === 'string' && sameFolder(info.dataDir, dir)
   } catch {
     return false
   }
 }
 
-/** Waits for the new app, then moves this window to it. Rejects when it never answers. */
-export async function moveToWorkspace(url: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<void> {
+/** Waits for the new app (of folder `dir`, when given), then moves this window to it. Rejects when it never answers. */
+export async function moveToWorkspace(url: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), dir?: string): Promise<void> {
   const started = Date.now()
   while (Date.now() - started < GIVE_UP_MS) {
-    if (await answers(url)) {
+    if (await answers(url, dir)) {
       location.replace(url)
       return
     }

@@ -47,7 +47,7 @@ async function drawSwitcher(root: HTMLElement): Promise<void> {
         for (const el of items.querySelectorAll<HTMLElement>('[data-ws-switch]')) el.setAttribute('aria-checked', String(el.dataset.wsSwitch === p.id && !r.restart))
         if (r.live && r.url) {
           setText(note, `Opening ${r.profile.name}...`)
-          await moveToWorkspace(r.url)
+          await moveToWorkspace(r.url, undefined, r.profile.dir)
           return
         }
         setText(note, r.restart ?`${r.profile.name} opens the next time FormRec starts. Its people, policies and relay are its own.` : `${r.profile.name} is open.`)

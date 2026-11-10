@@ -119,7 +119,7 @@ function profilesSection(): HTMLElement {
         const r = await ws<SwitchAnswer>(`profiles/${p.id}/switch`, { method: 'POST' })
         if (r.live && r.url) {
           status.say(`Opening ${p.name}...`)
-          await moveToWorkspace(r.url)
+          await moveToWorkspace(r.url, undefined, r.profile.dir)
           return
         }
         await draw()
