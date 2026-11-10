@@ -8,9 +8,9 @@
 <h1 align="center">FormRec</h1>
 
 <p align="center">
-  <b>Recording studio; walkthroughs, podcasts and corporate messages, by a person or by an agent.</b><br>
+  <b>Record any app, website or desktop, like Loom; walkthroughs, podcasts and messages, by a person or by an agent.</b><br>
   Every camera, screen and microphone on its own track, guests on the same Wi-Fi who record themselves,<br>
-  walkthroughs linked to the UI and the code, and one button to edit in FormCut. Local, no account elsewhere.
+  agent walkthroughs of any website over MCP, and hand-offs to the Form family's editors. Local, no account elsewhere.
 </p>
 
 <p align="center">
@@ -71,7 +71,7 @@
   </tr>
 </table>
 
-FormRec records; FormCut edits.
+FormRec records anything on your screen and finishes it itself; FormCut and FormWav are there when you want the family's full editors.
 
 - **Studio.** Screen, camera and microphone, camera and microphone, or audio only. Every source is its own track, uploaded in two-second chunks while it records, so a closed tab loses at most one chunk. Pause and resume. Marks become chapters.
 - **Guests on this network.** Turn on guests and a phone or computer on the same Wi-Fi opens the link, enters a six-digit code and joins the call. Each guest records their own camera and microphone at full quality and sends it as it goes; the call is only for talking (each guest hears everyone but themselves). Nothing leaves the network: HTTPS with a certificate this computer makes, no tunnel, no outside server.
@@ -79,8 +79,8 @@ FormRec records; FormCut edits.
 - **Settings.** System, dark or light theme (applied before the window draws), the default recording mode, how guests join, the library folder, and the lines that connect Claude Code, Codex or Cursor. Open it from the gear, the sidebar, Home's Settings menu or Ctrl+, (Cmd+, on a Mac).
 
 - **Walkthroughs.** Record in the studio and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
-- **Made by an agent, no person.** An agent reads the code and the UI, writes a walkthrough (JSON), and formrec plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
-- **Linked to code.** When formrec has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
+- **Made by an agent, no person.** An agent looks at any website or web app (a public site, a product someone else built, a staging or dev server), writes a walkthrough (JSON), and FormRec plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
+- **Linked to code, when there is code.** Optional: when formrec has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
 
 ## Demos
 
@@ -121,19 +121,39 @@ That example tours formrec's own UI with anchors into this repo (run `serve` fir
 
 ## MCP
 
+Connect an agent in one of three ways:
+
+- **In the app:** Settings, Agents. Claude Code, Codex, Cursor, Claude Desktop and VS Code each have the exact text to paste, a Copy button, Connect (writes it for you, with a backup) and whether it is connected.
+- **From a terminal:** `formrec agents install` (from a checkout, `npm run agents -- install`) connects Claude Code, Codex and Cursor for your account; name `desktop` or `vscode` to add those, `--dry-run` to see what it would change. `formrec agents status` says what is connected. It registers the installed app's `formrec-desktop mcp` when the app is on this computer (it brings its own Node), else this Node by its absolute path.
+- **As a Claude Code plugin:** `.claude-plugin/` carries the server and both skills (`/plugin marketplace add nodemode-dev/formREC`, then `/plugin install formrec@formrec`; it runs the checkout's build).
+
+By hand, any MCP client:
+
 ```json
-{ "mcpServers": { "formrec": { "command": "node", "args": ["/path/to/formrec/dist/src/cli.js", "mcp", "--codebase", "/path/to/your/repo"] } } }
+{ "mcpServers": { "formrec": { "command": "/Applications/FormRec.app/Contents/MacOS/formrec-desktop", "args": ["mcp"] } } }
 ```
 
-Code anchors are read only inside the codebases formrec was given (`--codebase`, `FORMREC_CODEBASES`, else the folder it started in, unless that is your home folder or `/`); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) are never shown.
+or `"command": "/abs/path/to/node", "args": ["/path/to/formrec/dist/src/cli.js", "mcp"]`. Add `"--codebase", "/path/to/your/repo"` only if chapters should link to code: recording a website needs none. Code anchors are read only inside the codebases formrec was given (`--codebase`, `FORMREC_CODEBASES`, else the folder it started in, unless that is your home folder or `/`); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) are never shown.
 
-Tools: `formrec_guide` (the walkthrough format; read it first), `formrec_validate` (checks steps and resolves code anchors without recording), `formrec_record` (records; `headed` shows the browser, `baseUrl` points at a dev server), `formrec_list`, `formrec_get` (chapters with timestamps, captions, UI anchors and resolved code), `formrec_demos` (the demos that ship with FormRec, with a player link for each).
+Core tools, each with a title, annotations (read only, destructive, open world) and structured output:
 
-`npm run agents -- install` connects Claude Code, Codex and Cursor for your account (`--dry-run` shows what it would change, `desktop` adds Claude Desktop), and `npm run agents -- status` says what is connected. This checkout already carries `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json`. Two skills ship in `.claude/skills/` (mirrored in `.agents/skills/`): `formrec-harness` for using FormRec through its tools and `formrec-skillset` for changing FormRec's code.
+| Tool | What it does |
+|---|---|
+| `formrec_guide` | the walkthrough format, a website example and an app example; read it first |
+| `formrec_validate` | checks the steps (and code anchors, if any) without recording |
+| `formrec_record` | records any http(s) site headless; progress per step, cancellable, `maxMinutes`, `baseUrl`, `headed` |
+| `formrec_list` | recordings newest first, with `query`, `source` and `limit` |
+| `formrec_get` | one recording: chapters with timestamps, captions, tracks, anchors, files and the player link |
+| `formrec_rename` | a new title or summary |
+| `formrec_delete` | removes a recording for good (destructive; `confirm` repeats the id) |
+| `formrec_open_in_formcut` | hands a recording to FormCut as a new project |
+| `formrec_demos` | the demos that ship with FormRec, with a player link for each |
+
+The feature modules add their own tools (editing, transcripts, sharing, comments, folders and more), listed from the live server in `.claude/skills/formrec-harness/references/feature-tools.md`. Two skills ship in `.claude/skills/` (mirrored in `.agents/skills/`, each with `EVALS.json`): `formrec-harness` for using FormRec through its tools and `formrec-skillset` for changing FormRec's code. This checkout carries `.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json` and `.cursor/rules/formrec.mdc`.
 
 ## What it writes
 
-`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio) or `video.webm` (walkthroughs), `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`. The video and the tracks open in formcut for editing.
+`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio) or `video.webm` (walkthroughs), `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`; feature modules add their own files beside them. The video and the tracks are plain WebM: export or share them from FormRec, or open them in FormCut.
 
 ## Settings
 
@@ -149,7 +169,7 @@ Tools: `formrec_guide` (the walkthrough format; read it first), `formrec_validat
 
 ## Develop
 
-`npm run check` type-checks the server and the client; `npm test` runs the suite (unit, server, MCP and real headless recordings); `npm run coverage` adds coverage; `npm run agents:check` checks the skills' tool reference against the server. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where formrec is going.
+`npm run check` type-checks the server and the client; `npm test` runs the suite (unit, server, MCP and real headless recordings); `npm run coverage` adds coverage; `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where formrec is going.
 
 ## Licence
 

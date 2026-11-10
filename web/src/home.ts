@@ -85,7 +85,7 @@ export function homeView(): HTMLElement {
       h('span', { class: 'hero-mark' }, ...mark(96, 192)),
       h('div', { class: 'hero-text' },
         h('h2', { class: 'hero-title' }, 'Start a recording'),
-        h('p', { class: 'muted' }, 'Each source uploads while it records, guests on this network record themselves, and a take opens in FormCut for editing.'),
+        h('p', { class: 'muted' }, 'Record any app, website or your whole screen, with camera and microphone on their own tracks. Guests on this network record themselves, and agents record walkthroughs of any website.'),
         h('div', { class: 'hero-tags' }, h('span', { class: 'hero-tag' }, 'Track per source'), h('span', { class: 'hero-tag' }, 'Local network guests'), h('span', { class: 'hero-tag' }, 'Agents over MCP')),
       ),
       h('div', { class: 'hero-actions' }, ...START.map((s, i) =>
