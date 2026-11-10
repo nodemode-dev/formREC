@@ -10,6 +10,8 @@
  *   POST   /api/integrations/webhooks/:id/test     a signed test delivery
  *   POST   /api/integrations/events                { event: shared|viewed|commented, recording, data } for webhooks
  *   GET    /api/integrations/targets/:recording    email, Gmail, social, new-issue and rich-link links for one recording
+ *                                                   (`links`: the share buttons, links.ts outgoingLinks, the one place they are built;
+ *                                                   ?link= builds them around the link the Share dialog shows)
  *   POST   /api/integrations/send/:recording       { to: slack|teams|jira|linear|github|notion|confluence, note, title }
  *   GET    /api/integrations/page/:recording       ?format=md|html, the recording as a page (a download)
  *   GET    /api/integrations/meetings              upcoming meetings from the connected calendar
@@ -37,7 +39,7 @@ import {
 import { subscribe } from './notices.js'
 import { subjectOf, type Subject } from './subject.js'
 import { slackMessage, teamsMessage } from './messages.js'
-import { gmail, mailto, newIssueLinks, richLinkHtml, richLinkMarkdown, social } from './links.js'
+import { gmail, mailto, newIssueLinks, outgoingLinks, richLinkHtml, richLinkMarkdown, social } from './links.js'
 import { createIssue, type IssueService } from './issues.js'
 import { pageHtml, pageMarkdown, publishPage } from './pages.js'
 import { dispatch, readDeliveries, setSink, testWebhook } from './webhooks.js'
@@ -83,6 +85,7 @@ export function targets(c: Connections, s: Subject) {
     mailto: mailto(s),
     gmail: gmail(s),
     social: social(s),
+    links: outgoingLinks(s),
     newIssue: newIssueLinks(s, c),
     richLink: { html: richLinkHtml(s), markdown: richLinkMarkdown(s), text: `${s.title} ${s.link}` },
     connected: { ...Object.fromEntries(SERVICE_IDS.map((id) => [id, service(c, id) !== undefined])), 'github-token': Boolean(service(c, 'github')?.token) },
@@ -163,6 +166,16 @@ function json(res: ServerResponse, status: number, body: unknown): true {
 
 async function body<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await readJsonBody(req, 64 * 1024).catch(() => ({})))
+}
+
+/** A link a person's page may name: http or https, no credentials, of reasonable length. */
+function httpLink(value: string): boolean {
+  try {
+    const u = new URL(value)
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password && value.length <= 2000
+  } catch {
+    return false
+  }
 }
 
 async function recordingOf(library: Library, id: string): Promise<Recording | undefined> {
@@ -285,7 +298,12 @@ function routes(ctx: FeatureContext) {
         if (!rec) return json(res, 404, { error: `no recording ${arg}` })
         const c = await readConnections(ctx.dataDir)
         const s = await subject(c, rec)
-        if (kind === 'targets' && method === 'GET') return json(res, 200, targets(c, s))
+        if (kind === 'targets' && method === 'GET') {
+          // ?link= is the link the Share dialog is showing (the share link with its start time); the links are built around it.
+          const shown = url.searchParams.get('link')
+          if (shown !== null && !httpLink(shown)) return json(res, 400, { error: 'link must be an http or https address' })
+          return json(res, 200, targets(c, shown === null ? s : { ...s, link: shown }))
+        }
         if (kind === 'send' && method === 'POST') {
           const input = await body(req, z.object({ to: z.enum(SEND_TARGETS), note: z.string().max(2000).optional(), title: z.string().max(250).optional() }))
           try {

@@ -10,6 +10,7 @@
 import { api, token, type Recording } from '../api.js'
 import { h } from '../dom.js'
 import { button, icon } from '../view-kit.js'
+import { integrations } from './integrations-api.js'
 import { commands, playerActions, recordingActions, settingsSections, studioPlugins, viewRoutes, type PlayerContext } from './registry.js'
 
 type Privacy = 'link' | 'password' | 'people'
@@ -86,19 +87,14 @@ export function emailHtml(link: string, title: string, image: string | undefined
     : `<a href="${l}">${t}</a>`
 }
 
-/** Social share links (R3-17); only for http(s) links. */
-export function socialLinks(link: string, title: string): { id: string; label: string; href: string }[] {
-  if (!/^https?:\/\//.test(link)) return []
-  const u = encodeURIComponent(link)
-  const t = encodeURIComponent(title)
-  return [
-    { id: 'linkedin', label: 'LinkedIn', href: `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
-    { id: 'x', label: 'X', href: `https://twitter.com/intent/tweet?url=${u}&text=${t}` },
-    { id: 'facebook', label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${u}` },
-    { id: 'gmail', label: 'Gmail', href: `https://mail.google.com/mail/?view=cm&fs=1&su=${t}&body=${u}` },
-    { id: 'email', label: 'Email', href: `mailto:?subject=${t}&body=${u}` },
-  ]
-}
+/**
+ * The social share buttons (R3-17), drawn from the first frame and disabled until there is a link. Their hrefs are not
+ * built here: the integrations feature owns outgoing links (src/features/integrations/links.ts outgoingLinks) and the
+ * dialog asks its targets route for them, around the link it is showing.
+ */
+export const SOCIAL_BUTTONS: readonly { id: string; label: string }[] = [
+  { id: 'linkedin', label: 'LinkedIn' }, { id: 'x', label: 'X' }, { id: 'facebook', label: 'Facebook' }, { id: 'gmail', label: 'Gmail' }, { id: 'email', label: 'Email' },
+]
 
 export function parseList(text: string): string[] {
   return text.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean)
@@ -137,7 +133,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
   const views = h('span', { class: 'sh-pill', 'data-share-views': '' }, '0 views')
   const state = h('span', { class: 'sh-pill', 'data-share-state': '' }, 'Not shared')
   const social = h('div', { class: 'sh-row sh-social', 'data-share-social': '' },
-    ...socialLinks('https://x.invalid/', '').map((s) => h('a', { class: 'sh-btn', 'data-share-social-link': s.id, target: '_blank', rel: 'noopener noreferrer', href: '#', 'aria-disabled': 'true' }, s.label)))
+    ...SOCIAL_BUTTONS.map((s) => h('a', { class: 'sh-btn', 'data-share-social-link': s.id, target: '_blank', rel: 'noopener noreferrer', href: '#', 'aria-disabled': 'true' }, s.label)))
   const codes = h('ul', { class: 'sh-codes', 'data-share-codes': '' })
   const exportOut = h('p', { class: 'sh-note sh-mono', 'data-share-export-out': '' })
   const zipLink = h('a', { class: 'sh-btn', 'data-share-zip': '', href: shareApi.zip(rec.id), download: `${rec.id}-share-page.zip`, hidden: true }, icon('download', 14), 'Download zip')
@@ -221,18 +217,27 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     const first = view?.links[0]
     return first ? linkAt(first, q('[data-share-at-time]').checked ? ctx.now() : undefined) : ''
   }
+  // The buttons keep their place; only href and aria-disabled change, when the owner's answer for the shown link arrives.
+  let socialFor = 0
+  const paintSocial = (link: string): void => {
+    const mine = ++socialFor
+    const apply = (links: { id: string; href: string }[]): void => {
+      for (const a of social.querySelectorAll<HTMLAnchorElement>('[data-share-social-link]')) {
+        const s = links.find((x) => x.id === a.dataset['shareSocialLink'])
+        if (a.getAttribute('href') !== (s?.href ?? '#')) a.href = s?.href ?? '#'
+        a.setAttribute('aria-disabled', String(!s))
+      }
+    }
+    if (!/^https?:\/\//.test(link)) return apply([])
+    void integrations.targets(rec.id, link).then((t) => { if (mine === socialFor) apply(t.links) }, () => { if (mine === socialFor) apply([]) })
+  }
   const paintLinks = (): void => {
     const link = currentLink()
     linkBox.value = link || (view?.share ? 'Turn on sharing on this network in Settings, Sharing, to get a link' : 'Save link settings to make a link')
     embedBox.value = link ? embedHtml(view!.links[0]!, rec.title, embedOpts()) : ''
     const gif = link && view?.share ? `${new URL(link).origin}/s-api/${view.share.shareId}/media/gif` : undefined
     emailBox.value = link ? emailHtml(link, rec.title, gif) : ''
-    const links = socialLinks(link, rec.title)
-    for (const a of social.querySelectorAll<HTMLAnchorElement>('[data-share-social-link]')) {
-      const s = links.find((x) => x.id === a.dataset['shareSocialLink'])
-      a.href = s?.href ?? '#'
-      a.setAttribute('aria-disabled', String(!s))
-    }
+    paintSocial(link)
     q('[data-share-at-label]').textContent = `Start at ${clockOf(ctx.now())}`
   }
   const paint = (v: ShareView): void => {

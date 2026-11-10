@@ -14,7 +14,7 @@ import { runtimeFor } from '../src/features/share/runtime.js'
 import { esc, jsonScript } from '../src/features/share/page.js'
 import { embedCode, mergeSettings } from '../src/features/share/routes.js'
 import { ctaOn, embedCommand, keyAction, nextSpeed, reminderIcs, requestUploadUrl } from '../web/src/share-view.js'
-import { embedHtml, emailHtml, linkAt, parseList, socialLinks } from '../web/src/features/share.js'
+import { embedHtml, emailHtml, linkAt, parseList, SOCIAL_BUTTONS } from '../web/src/features/share.js'
 import { tempDir } from './helpers.js'
 
 const WEB = path.resolve('dist/web')
@@ -174,8 +174,7 @@ describe('share helpers', () => {
     expect(code).toContain('title="A &quot;b&quot;"')
     expect(embedHtml(link, 'x', { fixed: true, autoplay: false, muted: false, hideTitle: false })).toContain('width="640" height="360"')
     expect(emailHtml(link, 'T', `${link}/gif`)).toContain('<img src=')
-    expect(socialLinks(link, 'T').map((s) => s.id)).toEqual(['linkedin', 'x', 'facebook', 'gmail', 'email'])
-    expect(socialLinks('javascript:x', 'T')).toEqual([])
+    expect(SOCIAL_BUTTONS.map((s) => s.id)).toEqual(['linkedin', 'x', 'facebook', 'gmail', 'email'])
     expect(parseList('A@x.com, b@y.org;c@z.net')).toEqual(['a@x.com', 'b@y.org', 'c@z.net'])
   })
 })

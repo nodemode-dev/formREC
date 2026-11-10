@@ -200,6 +200,11 @@ describe('share page in Chromium', () => {
     await page.locator('[data-share-modal]').waitFor({ state: 'visible' })
     await page.waitForFunction(() => ((document.querySelector('[data-share-link]') as HTMLInputElement)?.value ?? '').includes('/v/'))
     expect(await page.locator('[data-share-embed]').inputValue()).toContain('/e/')
+    // The social buttons carry the links integrations' one module builds (links.ts outgoingLinks), for the link shown.
+    await page.waitForFunction(() => document.querySelector('[data-share-social-link="x"]')?.getAttribute('href') !== '#')
+    const shown = await page.locator('[data-share-link]').inputValue()
+    const owned = (await owner(`/api/integrations/targets/tour?link=${encodeURIComponent(shown)}`)).links as { id: string; href: string }[]
+    expect(await page.$$eval('[data-share-social-link]', (as) => as.map((a) => [a.getAttribute('data-share-social-link'), a.getAttribute('href')]))).toEqual(owned.map((l) => [l.id, l.href]))
     await page.screenshot({ path: path.join(SHOTS, 'owner-share-modal.png') })
     await page.locator('[data-share-close]').click()
     await page.goto(`${base}/#/shared`)

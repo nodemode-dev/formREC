@@ -27,6 +27,8 @@ export interface State {
 export interface Targets {
   link: string; local: boolean; poster?: string; mailto: string; gmail: string
   social: { linkedin: string; x: string; facebook: string }
+  /** The share buttons' links (LinkedIn, X, Facebook, Gmail, the mail app): the one list, built by the server. */
+  links: { id: string; label: string; href: string }[]
   newIssue: { github?: string; gitlab?: string; jira?: string; linear?: string }
   richLink: { html: string; markdown: string; text: string }
   connected: Record<string, boolean>
@@ -54,7 +56,7 @@ export const integrations = {
   addWebhook: (w: { label: string; url: string; events: string[] }) => call<{ id: string; secret: string }>('/webhooks', { method: 'POST', body: JSON.stringify(w) }),
   removeWebhook: (id: string) => call<unknown>(`/webhooks/${id}`, { method: 'DELETE' }),
   testWebhook: (id: string) => call<{ ok: boolean; detail: string }>(`/webhooks/${id}/test`, { method: 'POST' }),
-  targets: (rec: string) => call<Targets>(`/targets/${encodeURIComponent(rec)}`),
+  targets: (rec: string, link?: string) => call<Targets>(`/targets/${encodeURIComponent(rec)}${link ? `?link=${encodeURIComponent(link)}` : ''}`),
   send: (rec: string, to: string) => call<{ url?: string; posted?: boolean; local?: boolean }>(`/send/${encodeURIComponent(rec)}`, { method: 'POST', body: JSON.stringify({ to }) }),
   page: async (rec: string, format: 'md' | 'html'): Promise<Blob> => {
     const res = await fetch(`/api/integrations/page/${encodeURIComponent(rec)}?format=${format}`, { headers: { Authorization: `Bearer ${token()}` } })

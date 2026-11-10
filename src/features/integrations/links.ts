@@ -55,6 +55,24 @@ export function social(s: Subject): { linkedin: string; x: string; facebook: str
   }
 }
 
+export interface OutgoingLink { id: 'linkedin' | 'x' | 'facebook' | 'gmail' | 'email'; label: string; href: string }
+
+/**
+ * Every link that opens another app to share one recording (LinkedIn, X, Facebook, Gmail, the mail app), in the order
+ * the buttons are drawn. This is the one place they are built: the Integrations targets route and MCP tool answer with
+ * it, and the Share dialog asks the same route (with the link it is showing) for the hrefs of its buttons.
+ */
+export function outgoingLinks(s: Subject): OutgoingLink[] {
+  const so = social(s)
+  return [
+    { id: 'linkedin', label: 'LinkedIn', href: so.linkedin },
+    { id: 'x', label: 'X', href: so.x },
+    { id: 'facebook', label: 'Facebook', href: so.facebook },
+    { id: 'gmail', label: 'Gmail', href: gmail(s) },
+    { id: 'email', label: 'Email', href: mailto(s) },
+  ]
+}
+
 /** HTML for pasting into a rich editor: the poster (or GIF) linked to the recording, then the title as a link. */
 export function richLinkHtml(s: Subject): string {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
