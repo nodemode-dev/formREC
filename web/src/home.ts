@@ -2,7 +2,8 @@ import { api, authHeaders, type Recording } from './api.js'
 import { thumb } from './library-poster.js'
 import { recentOrder } from './library-model.js'
 import { DEMOS, demoFile } from './demos.js'
-import { clock, h } from './dom.js'
+import { h } from './dom.js'
+import { when } from './view-kit.js'
 import { themeMode, type ThemeMode } from './theme.js'
 import { phoneCard } from './features/phone.js'
 
@@ -78,8 +79,11 @@ function recentCard(f: Recording, poster: number | undefined): HTMLElement {
     thumb(f, poster),
     h('span', { class: 'recent-body' },
       h('strong', { class: 'recent-title' }, f.title),
-      h('span', { class: 'muted recent-meta' }, `${new Date(f.createdAt).toLocaleString()} . ${clock(f.durationMs)} . ${f.chapters.length} ${f.chapters.length === 1 ? 'chapter' : 'chapters'}`),
-      h('span', { class: 'tag' }, f.source === 'agent' ? 'made by an agent' : 'recorded'),
+      // The length is on the picture; the date, then who made it and the chapters, each on a line that fits.
+      h('span', { class: 'muted recent-meta' }, when(f.createdAt)),
+      h('span', { class: 'recent-foot' },
+        h('span', { class: 'tag' }, f.source === 'agent' ? 'made by an agent' : 'recorded'),
+        h('span', { class: 'muted recent-chapters' }, `${f.chapters.length} ${f.chapters.length === 1 ? 'chapter' : 'chapters'}`)),
     ),
   )
 }

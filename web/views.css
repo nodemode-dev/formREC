@@ -115,6 +115,8 @@
 .rv .rv-wide { width: 100%; height: var(--ctl-lg); }
 .rv .rv-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-md); height: var(--ctl-md); border-radius: var(--radius); color: var(--text-secondary); }
 .rv .rv-iconbtn:hover { background: var(--bg-hover); color: var(--text); }
+/* An icon button in a row of full-size buttons (the editor's transport) takes their height, so the row lines up. */
+.rv [data-edit-transport] > .rv-iconbtn { width: var(--ctl); height: var(--ctl); }
 .rv .rv-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }
 
 /* ── segmented control ── */
@@ -125,6 +127,12 @@
 .rv .rv-seg-item[aria-pressed="true"] { background: var(--surface-raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .rv .rv-seg-item[aria-pressed="true"] .rv-icon { color: var(--accent); }
 .rv .rv-seg-item[aria-pressed="true"]:disabled { opacity: .75; }
+/* The studio's seven layouts: rows that each button fills by its own label's width (three, then four), so no label is
+   cut in a fixed grid cell; a label that is still too long ends in an ellipsis, its icon whole. */
+.rv .studio-seg.rv-seg { display: flex; flex-wrap: wrap; }
+.rv .studio-seg.rv-seg > .rv-seg-item { flex: 1 1 auto; gap: var(--space-1); padding: 0 6px; }
+.rv .studio-seg.rv-seg > .rv-seg-item > svg { flex: none; }
+.rv .studio-seg.rv-seg > .rv-seg-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rv .rv-seg-sm { display: inline-flex; flex: none; }
 .rv .rv-seg-sm .rv-seg-item { flex: none; height: var(--ctl-sm); padding: 0 10px; }
 
@@ -248,8 +256,14 @@
 /* The title keeps a full line; the actions every feature adds sit on their own row under it and wrap. */
 .rv .rv-player-head { flex-direction: column; align-items: stretch; gap: var(--space-3); }
 .rv .rv-player-head > .rv-actions { justify-content: flex-start; }
-/* In that row the More menu can sit anywhere, so it opens to the right, never under the sidebar. */
-.rv .rv-player-head .rv-more > .rv-menu { left: 0; right: auto; }
+/* The More menu and Delete (for good) close the row, pushed to its right end, so the destructive button is last and
+   apart from the everyday ones, and the More menu (opening leftwards) always has the row's width to open into,
+   whichever row it wraps to. */
+.rv .rv-player-head > .rv-actions > [data-player-more] { order: 1; margin-left: auto; }
+.rv .rv-player-head > .rv-actions > [data-player-delete] { order: 2; }
+.rv .rv-player-head [data-player-more] > .rv-menu { left: auto; right: 0; }
+/* Other menus in the row (Send to) can sit anywhere in it, so they open to the right, never under the sidebar. */
+.rv .rv-player-head .rv-more:not([data-player-more]) > .rv-menu { left: 0; right: auto; }
 .rv .rv-player-head > .rv-actions .rv-btn, .rv .rv-player-head > .rv-actions button, .rv .rv-player-head > .rv-actions > a { height: var(--ctl-md); font-size: var(--fs-12); }
 .rv .rv-player-head .rv-card-foot { margin-top: var(--space-1); }
 .rv .rv-player-head .rv-card-foot .rv-tag { margin-left: 0; }
@@ -288,8 +302,10 @@
 .rv .rv-more { position: relative; }
 .rv .rv-more > summary { list-style: none; }
 .rv .rv-more > summary::-webkit-details-marker { display: none; }
-.rv .rv-menu { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: var(--z-menu); display: flex; flex-direction: column; min-width: 220px; padding: var(--space-1); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
-.rv .rv-menu-item { height: var(--ctl); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.rv .rv-menu { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: var(--z-menu); display: flex; flex-direction: column; min-width: 220px; padding: var(--space-1); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-secondary); box-shadow: var(--shadow-menu); }
+/* Menus are opaque like the title bar's (surface-raised is translucent, made for buttons), items read left to right. */
+.rv .rv-menu-item { flex: none; justify-content: flex-start; height: var(--ctl); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font-size: var(--fs-13); font-weight: 400; text-align: left; cursor: pointer; }
+.rv .rv-menu-sep { flex: none; height: 1px; margin: var(--space-1) var(--space-2); background: var(--line); }
 .rv .rv-menu-item:hover, .rv .rv-menu-item:focus-visible { background: var(--bg-hover); }
 .rv .chapter { padding: 10px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; transition: background-color .12s ease, border-color .12s ease; }
 .rv .chapter:hover { background: var(--bg-hover); }

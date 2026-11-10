@@ -221,7 +221,8 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 .recent-card .rv-thumb-len { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 6px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg-primary) 72%, transparent); color: var(--text); font: 600 var(--fs-11)/1.4 var(--mono); font-variant-numeric: tabular-nums; }
 .recent-body { display: flex; flex-direction: column; gap: var(--space-1); height: var(--recent-body-h); min-width: 0; padding: var(--space-3) var(--space-4); }
 .recent-title, .recent-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-card .tag { align-self: flex-start; margin-top: auto; }
+.recent-foot { display: flex; align-items: center; gap: var(--space-2); margin-top: auto; min-width: 0; white-space: nowrap; }
+.recent-chapters { font-size: var(--fs-12); overflow: hidden; text-overflow: ellipsis; }
 .recent-empty { grid-column: 1 / -1; margin: 0; padding: var(--space-6); border: 1px dashed var(--line); border-radius: var(--radius-lg); text-align: center; }
 @media (max-width: 1100px) { .home-hero { grid-template-columns: auto minmax(0, 1fr); } .hero-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 @media (max-width: 640px) { main:has(> .home) { padding: var(--space-4); } .home-hero { grid-template-columns: 1fr; } }
@@ -235,6 +236,9 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 .settings-nav { display: flex; flex-direction: column; gap: var(--space-1); padding: 6px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .settings-tab { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--ctl-xl); padding: 0 10px; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-sm); color: var(--text-secondary); font-size: var(--fs-13); font-weight: 500; text-align: left; white-space: nowrap; }
 .settings-tab .ic { color: var(--accent); }
+/* Feature sections bring their own icons at their own sizes and colours: every tab's icon is one size, in the accent. */
+.settings-tab > svg { --settings-icon: 18px; flex: none; width: var(--settings-icon); height: var(--settings-icon); color: var(--accent); }
+.settings-tab.is-active > svg { color: currentColor; }
 .settings-tab:hover { color: var(--text); background: var(--bg-hover); }
 .settings-tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .settings-tab.is-active .ic { color: currentColor; }

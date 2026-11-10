@@ -1,6 +1,6 @@
 /**
  * The library: a rail (Videos, History, Archive, Trash, folders and subfolders, spaces, playlists, tags, and the engage
- * feature's Shared with me and Notifications), a toolbar (search, filters, sort), and one grid with every card drawn
+ * feature's Shared with me), a toolbar (search, filters, sort), and one grid with every card drawn
  * once in the view's first frame, the Trash's included. Tabs, folders, filters, search and sort only set each card's
  * hidden flag and CSS order (library-model.ts visibleIds), and text is updated in place, so nothing moves while the
  * view lives. Cards keep `.card` and `[data-recording]`; the sort keeps `[data-library-sort]`; the empty state keeps
@@ -24,10 +24,10 @@ export { sortRecordings } from './library-model.js'
 
 const SORT_KEY = 'formrec.library.sort'
 /**
- * Views of other features the rail links to (R4-19, R3-06); the library draws nothing of theirs. Shared with me is
- * engage's Notifications at its Received tab (videos people recorded for you; the tab is handed over in
- * sessionStorage `formrec.engage.tab`, as engage's own Request a video command does); Shared by me is the share
- * feature's list of this library's links.
+ * Views of other features (R4-19, R3-06); the library draws nothing of theirs. Shared with me is engage's
+ * Notifications at its Received tab (videos people recorded for you; the tab is handed over in sessionStorage
+ * `formrec.engage.tab`, as engage's own Request a video command does). Shared by me (the share feature's #/shared) and
+ * Notifications are in the app's sidebar, so the rail does not repeat them.
  */
 export const ENGAGE_ROUTES = { received: '#/notifications', notifications: '#/notifications', sharedByMe: '#/shared' }
 export const RECEIVED_TAB = 'received'
@@ -70,9 +70,16 @@ function card(e: Entry, extra: readonly RecordingAction[], poster: number | unde
   const f = e.rec
   const agent = f.source === 'agent'
   const tracks = f.tracks?.length ?? 0
+  // The library's everyday actions, then what other features offer, then archive and the Trash last, apart.
+  const own = ([id, label, states]: (typeof CARD_ACTIONS)[number]): HTMLElement => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-library-action': id, 'data-states': states }, label)
+  const split = CARD_ACTIONS.findIndex(([id]) => id === 'archive')
+  const sep = (): HTMLElement => h('span', { class: 'rv-menu-sep', role: 'separator', 'data-states': 'active archived' })
+  const theirs = extra.filter((a) => !a.when || a.when(f)).map((a) => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-recording-action': a.id, 'data-states': 'active archived' }, a.label))
   const items = [
-    ...CARD_ACTIONS.map(([id, label, states]) => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-library-action': id, 'data-states': states }, label)),
-    ...extra.filter((a) => !a.when || a.when(f)).map((a) => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-recording-action': a.id, 'data-states': 'active archived' }, a.label)),
+    ...CARD_ACTIONS.slice(0, split).map(own),
+    ...(theirs.length ? [sep(), ...theirs] : []),
+    sep(),
+    ...CARD_ACTIONS.slice(split).map(own),
   ]
   return h('div', { class: 'card rv-card lib-card', 'data-recording': f.id, 'data-state': e.trashed ? 'trash' : 'active', draggable: 'true' },
     h('a', { class: 'lib-card-link', href: `#/f/${f.id}`, draggable: 'false', 'data-library-open': '' },
@@ -217,8 +224,9 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     section('Tags', '', tagList),
     h('div', { class: 'lib-rail-section' }, h('div', { class: 'lib-rail-head' }, h('span', {}, 'For you')),
       h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.received, 'data-library-link': 'received', 'data-engage-tab': RECEIVED_TAB }, libIcon('inbox', 15), h('span', { class: 'lib-rail-label' }, 'Shared with me')),
-      h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.sharedByMe, 'data-library-link': 'shared-by-me' }, libIcon('export', 15), h('span', { class: 'lib-rail-label' }, 'Shared by me')),
-      h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.notifications, 'data-library-link': 'notifications' }, libIcon('bell', 15), h('span', { class: 'lib-rail-label' }, 'Notifications'))))
+    ))
+  // Shared (the share feature's list of your links) and Notifications are in the app's sidebar already, under Share
+  // and follow; the rail has only what the sidebar does not: the videos people recorded for you.
   // Shared with me opens engage's Notifications at Received; a plain link cannot say which tab, so it is set first.
   rail.addEventListener('click', (e) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-engage-tab]')?.dataset['engageTab']

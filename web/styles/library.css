@@ -11,6 +11,7 @@
   --lib-uploads-h: 280px;
   --lib-search-min: 260px;
   --lib-menu-w: 232px;
+  --lib-menu-h: 600px;
   --lib-empty-h: 280px;
   --lib-upload-note-w: 180px;
   --lib-dialog-w: 480px;
@@ -57,7 +58,9 @@
 .lib .lib-btn-danger:hover { border-color: var(--bad); }
 
 /* Cards */
-.lib .lib-card { position: relative; }
+/* The card does not clip (its menu opens past its edge); the picture keeps the card's rounded top itself. */
+.lib .lib-card { position: relative; overflow: visible; }
+.lib .lib-card .rv-thumb { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 .lib .lib-card-link { display: flex; flex-direction: column; color: inherit; min-width: 0; }
 .lib .lib-card-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-lg); }
 .lib .lib-foot { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
@@ -72,7 +75,7 @@
 .lib .lib-more-button { display: grid; place-items: center; width: var(--ctl-md); height: var(--ctl-md); border-radius: var(--radius-md); background: var(--veil); color: var(--veil-ink); cursor: pointer; opacity: 0; transition: opacity .12s ease; }
 .lib .lib-card:hover .lib-more-button, .lib .lib-more[open] .lib-more-button, .lib .lib-more-button:focus-visible { opacity: 1; }
 .lib .lib-more[open] { z-index: var(--z-menu); }
-.lib .lib-menu { min-width: var(--lib-menu-w); }
+.lib .lib-menu { min-width: var(--lib-menu-w); max-height: var(--lib-menu-h); overflow-y: auto; }
 .lib .lib-card[data-state="active"] [data-states]:not([data-states~="active"]),
 .lib .lib-card[data-state="archived"] [data-states]:not([data-states~="archived"]),
 .lib .lib-card[data-state="trash"] [data-states]:not([data-states~="trash"]),
