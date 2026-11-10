@@ -1,7 +1,7 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import { stat, rm, rename } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
-import { Transform } from 'node:stream'
+import { Transform, type Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export const TYPES: Record<string, string> = {
@@ -20,6 +20,19 @@ export const TYPES: Record<string, string> = {
   '.wav': 'audio/wav',
 }
 
+/** A file whose bytes are not the bytes on disk (a relay's sealed media): its plain size and a ranged reader. */
+export interface FileSource {
+  size: number
+  read(range?: { start: number; end: number }): Readable
+}
+
+let opener: ((file: string) => Promise<FileSource | undefined>) | undefined
+
+/** The relay asks sendFile to open sealed files itself; undefined from the opener means a plain file. */
+export function setFileOpener(fn: ((file: string) => Promise<FileSource | undefined>) | undefined): void {
+  opener = fn
+}
+
 /** Send a file, honouring a single byte Range so the player can seek. */
 export async function sendFile(req: IncomingMessage, res: ServerResponse, file: string, type: string): Promise<void> {
   const info = await stat(file).catch(() => undefined)
@@ -27,19 +40,21 @@ export async function sendFile(req: IncomingMessage, res: ServerResponse, file: 
     res.writeHead(404).end()
     return
   }
-  const range = parseRange(req.headers.range, info.size)
+  const source = opener ? await opener(file) : undefined
+  const size = source?.size ?? info.size
+  const range = parseRange(req.headers.range, size)
   const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
   if (range === 'invalid') {
-    res.writeHead(416, { 'Content-Range': `bytes */${info.size}` }).end()
+    res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end()
     return
   }
   if (range) {
-    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${info.size}`, 'Content-Length': range.end - range.start + 1 })
-    await pipeline(createReadStream(file, range), res)
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': range.end - range.start + 1 })
+    await pipeline(source ? source.read(range) : createReadStream(file, range), res)
     return
   }
-  res.writeHead(200, { ...headers, 'Content-Length': info.size })
-  await pipeline(createReadStream(file), res)
+  res.writeHead(200, { ...headers, 'Content-Length': size })
+  await pipeline(source ? source.read() : createReadStream(file), res)
 }
 
 export function parseRange(header: string | undefined, size: number): { start: number; end: number } | 'invalid' | undefined {

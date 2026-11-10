@@ -38,6 +38,8 @@ export const EVENTS_FILE = 'share-events.jsonl'
 export const shareNews = new EventEmitter<{
   shared: [dataDir: string, recordingId: string, share: Share, created: boolean]
   event: [dataDir: string, recordingId: string, event: ShareEvent]
+  /** A recording stopped being shared (the relay feature takes its public copy down). */
+  stopped: [dataDir: string, recordingId: string]
 }>()
 
 export class ShareError extends Error {
@@ -287,6 +289,7 @@ export async function stopShare(library: Library, recordingId: string): Promise<
   if (ids.length > 0) await writeIndex(library.dataDir, Object.fromEntries(Object.entries(index).filter(([id]) => !ids.includes(id))))
   await removeSidecar(library, recordingId, FEATURE)
   if (share) await logActivity(library.dataDir, { actor: 'owner', action: 'unshared', target: recordingId })
+  shareNews.emit('stopped', library.dataDir, recordingId)
   return Boolean(share)
 }
 

@@ -137,7 +137,8 @@ export async function snippetAt(store: EngageStore, recordingId: string, ms: num
   return undefined
 }
 
-async function afterComment(store: EngageStore, viewer: Viewer, rec: Recording, value: Engage, comment: Comment): Promise<void> {
+/** Notify the people a new comment concerns (mentions, the owner, followers); sync calls it for comments made on a relay. */
+export async function afterComment(store: EngageStore, viewer: Viewer, rec: Recording, value: Engage, comment: Comment): Promise<void> {
   const where = comment.atMs !== undefined ? ` at ${clock(comment.atMs)}` : ''
   const snippet = await snippetAt(store, rec.id, comment.atMs)
   const told = new Set<string>([viewer.id])
