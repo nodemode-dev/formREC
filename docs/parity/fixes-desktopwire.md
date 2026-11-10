@@ -16,4 +16,4 @@ The items from `docs/LOOM_PARITY.md`, "Gaps and wiring issues to fix", fixed on 
 
 Rust: `src-tauri/src/links.rs` was checked with `rustfmt --check` and its 4 tests run in a scratch crate holding only that module (`cargo test --offline`, target outside the repo, deleted). A full `cargo check` or `cargo test` of `src-tauri` was not run (the shared disk had 3.8 GB free); the one-line change to `desktop.rs`'s `default_shortcuts_parse` list was not compiled.
 
-Not changed here: `docs/parity/effects.md` and `docs/parity/extension.md` R1-14 rows still describe the old paths (not in this agent's files); `docs/api.md` still lists `POST /api/desktop/link`, which is gone.
+Not changed here: `docs/parity/effects.md` and `docs/parity/extension.md` R1-14 rows still describe the old paths (not in this agent's files). `docs/api.md` was regenerated (hook commit) for the removed `POST /api/desktop/link` and the new `/api/effects/-/prefs`.
