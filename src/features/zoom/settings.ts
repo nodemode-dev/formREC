@@ -33,15 +33,16 @@ export const SettingsSchema = z.object({
 export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
 
+/** No defaults here: a field left out of a patch must stay as it is (a default inside optional() would overwrite it). */
 export const SettingsPatchSchema = z.object({
-  method: SettingsSchema.shape.method.optional(),
-  accountId: SettingsSchema.shape.accountId,
-  clientId: SettingsSchema.shape.clientId,
-  userId: SettingsSchema.shape.userId.optional(),
-  scope: SettingsSchema.shape.scope.optional(),
+  method: z.enum(['s2s', 'oauth']).optional(),
+  accountId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(),
+  clientId: z.string().min(1).max(300).optional(),
+  userId: z.string().min(1).max(320).optional(),
+  scope: z.enum(['user', 'account']).optional(),
   autoImport: z.boolean().optional(),
-  pollMinutes: SettingsSchema.shape.pollMinutes.optional(),
-  endpoints: SettingsSchema.shape.endpoints.optional(),
+  pollMinutes: z.number().int().min(1).max(1440).optional(),
+  endpoints: z.object({ oauth: Url.optional(), api: Url.optional() }).optional(),
   /** Write-only: stored, never returned. */
   clientSecret: z.string().min(1).max(400).optional(),
 }).strict()
