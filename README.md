@@ -117,6 +117,19 @@ To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-da
 
 ## Use it
 
+**Requires:** Node.js 22 or newer. FFmpeg is optional (it adds MP4 export).
+
+```sh
+git clone git@github.com:nodemode-dev/formREC.git
+cd formREC
+./formrec_oc_install   # installs the packages and the recorder's browser, and compiles the server and the client
+./formrec              # the server at http://127.0.0.1:8770 with the client recompiling as you edit, the page opened
+```
+
+Like the rest of the Form family, the launchers are in three places: `formrec`, `formrec_oc_install` and `build_app` at the root; `web/boot_frontend` and `web/oc_install` for the client; `tools/boot_backend` and `tools/oc_install` for the server. `./formrec backend` or `./formrec frontend` runs one half, `./formrec desktop dev` opens the desktop window instead, `./build_app` builds the desktop app for this computer (`--server-only` compiles just the server) and `./formrec help` lists the rest. On Windows each has a `.bat` twin: `formrec_oc_install.bat`, `formrec.bat`, `build_app.bat`.
+
+Without the launchers it is:
+
 ```sh
 npm ci && npx playwright install chromium && npm run build
 node dist/src/cli.js serve --codebase /path/to/repo --repo-url https://github.com/org/repo --open

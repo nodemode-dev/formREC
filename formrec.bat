@@ -18,7 +18,7 @@ if /i "%CMD%"=="clean" (
 )
 
 if not exist node_modules (echo [formrec] run formrec_oc_install.bat first & exit /b 1)
-if /i "%CMD%"=="backend" (call scripts\boot_backend.bat %2 %3 %4 %5 %6 & exit /b %errorlevel%)
+if /i "%CMD%"=="backend" (call tools\boot_backend.bat %2 %3 %4 %5 %6 & exit /b %errorlevel%)
 if /i "%CMD%"=="frontend" (call web\boot_frontend.bat & exit /b %errorlevel%)
 if /i "%CMD%"=="lint" (
   call npm run check || exit /b 1
@@ -47,7 +47,7 @@ if /i not "%CMD%"=="boot" if /i not "%CMD%"=="dev" (
 
 start "FormRec client" /min cmd /c "web\boot_frontend.bat"
 echo [formrec] dev: the server prints its address with its token; the client recompiles as you edit (reload to see it)
-call scripts\boot_backend.bat --open
+call tools\boot_backend.bat --open
 taskkill /fi "WINDOWTITLE eq FormRec client*" /t /f >nul 2>nul
 exit /b 0
 
@@ -56,7 +56,7 @@ echo usage: formrec.bat [command] [options]
 echo.
 echo   (none) ^| boot        the server (127.0.0.1:8770) with the client recompiling as you edit, the page opened
 echo   install              install the packages and the recorder's browser (same as formrec_oc_install.bat)
-echo   backend [args]       the server only (scripts\boot_backend.bat)
+echo   backend [args]       the server only (tools\boot_backend.bat)
 echo   frontend             the client only: recompile web\ into dist\web as you edit (web\boot_frontend.bat)
 echo   build [options]      build the desktop app for this computer (same as build_app.bat)
 echo   serve, mcp, agents, relay, record, validate, check, rerecord, login, list, url, version

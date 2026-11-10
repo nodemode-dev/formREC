@@ -6,6 +6,7 @@ The app is FormRec (window title, brand, docs headings). The CLI and package `fo
 
 ## Layout
 
+- The launchers, as in the rest of the Form family (each shell script has a `.bat` twin, kept CRLF by `.gitattributes`): `formrec` (boot both halves, or one command: backend, frontend, build, desktop, serve, mcp, agents, relay, test, lint, clean), `formrec_oc_install` and `build_app` at the root; `web/boot_frontend` and `web/oc_install` (the client: `scripts/build-web.mjs`); `tools/boot_backend` and `tools/oc_install` (the server). They are the scripts the repo ships, not build output; `tests/launchers.test.ts` checks them.
 - `src/model/` the formats. `walkthrough.ts`: the script an agent writes (steps, actions, targets, UI and code anchors), parsed with zod. `recording.ts`: a finished recording (chapters with resolved anchors). `person.ts`: a person's recording (marks become chapters). `anchor-text.ts`: anchors typed as text.
 - `src/anchors/` resolving code anchors: `resolve.ts` (inside-root check through symlinks, symbol lookup, range check, snippet), `git.ts` (head commit, forge links).
 - `src/runner/` the headless recorder: `headless.ts` drives Playwright with video recording, `overlay.ts` is the cursor, ring and caption bar injected into the page, `locate.ts` turns targets into locators and sets the reading time.

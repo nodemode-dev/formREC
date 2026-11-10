@@ -8,7 +8,7 @@ import { accessSync, constants, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-const SHELL = ['formrec', 'formrec_oc_install', 'build_app', 'web/boot_frontend', 'web/oc_install', 'scripts/boot_backend', 'scripts/oc_install']
+const SHELL = ['formrec', 'formrec_oc_install', 'build_app', 'web/boot_frontend', 'web/oc_install', 'tools/boot_backend', 'tools/oc_install']
 
 describe('launcher scripts', () => {
   it.each(SHELL)('%s parses, is executable and has a .bat twin', (file) => {

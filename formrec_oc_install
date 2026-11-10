@@ -12,7 +12,7 @@ elif [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
 fi
 [ "$missing" = "0" ] || exit 1
 
-./scripts/oc_install "$@"
+./tools/oc_install "$@"
 ./web/oc_install
 
 command -v ffmpeg >/dev/null || echo "Optional: FFmpeg gives tracks a seek index and makes exports, GIFs and share renditions (https://ffmpeg.org)."

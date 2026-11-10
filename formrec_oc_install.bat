@@ -12,7 +12,7 @@ if %NODE_MAJOR% LSS 22 (
   exit /b 1
 )
 
-call scripts\oc_install.bat %1 || exit /b 1
+call tools\oc_install.bat %1 || exit /b 1
 call web\oc_install.bat || exit /b 1
 
 where ffmpeg >nul 2>nul || echo Optional: FFmpeg gives tracks a seek index and makes exports, GIFs and share renditions (https://ffmpeg.org).

@@ -10,7 +10,7 @@ usage: ./formrec [command] [options]
 
   (none) | boot        the server (127.0.0.1:8770) with the client recompiling as you edit, the page opened
   install              install the packages and the recorder's browser (same as ./formrec_oc_install)
-  backend [args]       the server only (scripts/boot_backend; args go to formrec serve)
+  backend [args]       the server only (tools/boot_backend; args go to formrec serve)
   frontend             the client only: recompile web/ into dist/web as you edit (web/boot_frontend)
   build [options]      build the desktop app for this computer (same as ./build_app)
   desktop build|dev    build the desktop app, or run it from source with the server just built
@@ -40,7 +40,7 @@ cmd="${1:-boot}"
 case "$cmd" in
   boot|dev) ;;
   install) exec ./formrec_oc_install "$@" ;;
-  backend) exec ./scripts/boot_backend "$@" ;;
+  backend) exec ./tools/boot_backend "$@" ;;
   frontend) exec ./web/boot_frontend "$@" ;;
   build) exec ./build_app "$@" ;;
   desktop)
@@ -87,6 +87,6 @@ trap stop EXIT INT TERM
 ./web/boot_frontend &
 pids+=($!)
 printf '[formrec] dev: the server prints its address with its token; the client recompiles as you edit (reload to see it)\n'
-./scripts/boot_backend --open "$@" &
+./tools/boot_backend --open "$@" &
 pids+=($!)
 wait
