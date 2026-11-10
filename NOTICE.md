@@ -10,6 +10,10 @@ FormRec is licensed under Apache-2.0 (see LICENSE). It uses and ships the follow
 | playwright | Apache-2.0 | the headless recorder for agent-made walkthroughs; Chromium is downloaded by `npx playwright install chromium`, not shipped |
 | selfsigned | MIT | the certificate the guest listener makes for this computer |
 | zod | MIT | parsing walkthroughs and recordings |
+| @node-saml/node-saml 5.2.0 | MIT | SAML 2.0 single sign-on on the relay (signed responses and assertions checked with xml-crypto) |
+| xml-crypto, xml-encryption, xml2js, xmlbuilder, xpath, @xmldom/xmldom, @xmldom/is-dom-node, escape-html (node-saml's dependencies) | MIT | XML signatures, encryption, parsing and building for SAML |
+| sax (node-saml's dependency, through xml2js) | BlueOak-1.0.0 | the XML parser xml2js uses |
+| @types/node, @types/qs, @types/xml2js, @types/xml-encryption, undici-types (node-saml's dependencies) | MIT | type declarations only; no code runs |
 
 Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT), @types/node (MIT).
 
@@ -42,4 +46,4 @@ Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT),
 | `.claude/skills/*`, `.agents/skills/*` | written for FormRec; `references/tools.md` is generated from the MCP server | Apache-2.0 |
 | `docs/images/*` | screenshots of FormRec | Apache-2.0 |
 
-No third-party media, fonts or icons ship with FormRec. The one third-party file it ships is the RNNoise WebAssembly module above. 0.5.0 adds no npm dependency.
+No third-party media, fonts or icons ship with FormRec. The one third-party file it ships is the RNNoise WebAssembly module above. 0.6.0 adds one npm dependency, @node-saml/node-saml, with the packages it brings in the rows above.
