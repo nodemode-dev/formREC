@@ -2,7 +2,8 @@
  * The library feature's client side. It registers, before the first view is drawn:
  * - routes: #/library/<tab> (videos, history, archive, trash) opening the library at that tab, and #/playlist/<id>;
  * - a player layer that draws nothing and counts a view in the history when a recording opens (not in demos);
- * - recording actions for the player's More menu: Duplicate and Move to Trash (library cards have their own menu);
+ * - a recording action for the player's More menu: Move to Trash (Duplicate is the edit feature's; library cards
+ *   have their own menu, whose Duplicate and Rename call edit's duplicate and the one rename);
  * - a Settings section: how long the Trash keeps recordings, and the folders watched for new videos;
  * - commands: open the Trash, the History, and upload videos (the desktop menu runs them by id).
  */
@@ -31,15 +32,7 @@ playerLayers.add({
   },
 })
 
-recordingActions.add({
-  id: 'library-duplicate',
-  label: 'Duplicate',
-  order: 500,
-  async run(rec) {
-    const copy = await libraryApi.duplicate(rec.id)
-    location.hash = `#/f/${copy.id}`
-  },
-})
+// Duplicate is the edit feature's (one Duplicate in the More menu, R4-16); library cards call the same route.
 recordingActions.add({
   id: 'library-trash',
   label: 'Move to Trash',

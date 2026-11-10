@@ -11,9 +11,12 @@ import { authHeaders, token, type Recording } from '../api.js'
 import { h } from '../dom.js'
 import { icon } from '../view-kit.js'
 import { commands, playerActions, recordingActions } from './registry.js'
+import { IMPORT_ACCEPT, IMPORT_EXT, uploadVideo } from '../library-model.js'
 
-const OPENABLE = /\.(frec|webm|mp4|m4v|mov)$/i
-const ACCEPT = '.frec,.webm,.mp4,.m4v,.mov,video/webm,video/mp4,video/quicktime'
+// Packages are documents' own; videos go to the library's importer (the one importer, which also converts WMV and AVI).
+const PACKAGE = /\.frec$/i
+const OPENABLE = new RegExp(`${PACKAGE.source}|${IMPORT_EXT.source}`, 'i')
+const ACCEPT = `.frec,${IMPORT_ACCEPT}`
 
 interface RecentEntry { id: string; title?: string; openedAt: string; path?: string; name?: string; exists: boolean; fileExists?: boolean }
 interface Job { job: string; state: 'running' | 'done' | 'failed'; progress: number; file?: string; captionsFile?: string; error?: string }
@@ -54,6 +57,11 @@ const sheet = h('div', { class: 'documents-sheet', 'data-documents-sheet': '', h
   h('div', { class: 'documents-sheet-card' }, icon('download', 28), sheetText))
 let sheetTimer: number | undefined
 
+/** Progress text in place, without changing whether the sheet shows. */
+function setText(text: string): void {
+  if (sheetText.textContent !== text) sheetText.textContent = text
+}
+
 function say(text: string, holdMs = 0): void {
   window.clearTimeout(sheetTimer)
   if (sheetText.textContent !== text) sheetText.textContent = text
@@ -61,16 +69,25 @@ function say(text: string, holdMs = 0): void {
   if (holdMs > 0) sheetTimer = window.setTimeout(() => { sheet.hidden = true }, holdMs)
 }
 
-/** Send a file to the server; it becomes a new recording, which opens. */
+/**
+ * Send a file to the server; it becomes a new recording, which opens. A .frec package goes to documents' import; a
+ * video to the library's (POST /api/library/import, the one importer), and is then put first in Open Recent.
+ */
 export async function openUpload(file: File): Promise<void> {
-  if (!openable(file.name)) { say('FormRec opens .frec packages and WebM, MP4 or MOV videos.', 3500); return }
+  if (!openable(file.name)) { say('FormRec opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos.', 3500); return }
   say(`Opening ${file.name}...`)
   sheet.dataset['state'] = 'busy'
   try {
-    const done = await call<{ recording: Recording }>(`/api/documents/import?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file })
+    let recording: Recording
+    if (PACKAGE.test(file.name)) {
+      recording = (await call<{ recording: Recording }>(`/api/documents/import?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file })).recording
+    } else {
+      recording = await uploadVideo(file, (f) => setText(f < 1 ? `Opening ${file.name}... ${Math.round(f * 100)}%` : `Converting ${file.name}...`))
+      await post('/api/documents/recent', { id: recording.id }).catch(() => undefined)
+    }
     sheet.hidden = true
     void refreshRecent()
-    location.hash = `#/f/${done.recording.id}`
+    location.hash = `#/f/${recording.id}`
   } catch (error) {
     say(`Could not open ${file.name}: ${(error as Error).message}`, 6000)
   } finally {
@@ -329,13 +346,17 @@ function wire(): void {
   })
   let depth = 0
   const files = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') === true
-  window.addEventListener('dragenter', (e) => { if (!files(e)) return; depth++; say('Drop a FormRec package or a video to open it') })
+  // The library view takes drops of videos itself (its own overlay says so); this sheet stays out of its way.
+  const overLibrary = (e: DragEvent): boolean => (e.target as Element | null)?.closest?.('[data-view="library"]') != null
+  window.addEventListener('dragenter', (e) => { if (!files(e)) return; depth++; if (!overLibrary(e)) say('Drop a FormRec package or a video to open it'); else if (sheet.dataset['state'] !== 'busy') sheet.hidden = true })
   window.addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } })
   window.addEventListener('dragleave', (e) => { if (!files(e)) return; depth = Math.max(0, depth - 1); if (depth === 0 && sheet.dataset['state'] !== 'busy') sheet.hidden = true })
   window.addEventListener('drop', (e) => {
     if (!files(e)) return
-    e.preventDefault()
     depth = 0
+    // The library view took it (videos go to its upload queue): open nothing twice.
+    if (e.defaultPrevented) { if (sheet.dataset['state'] !== 'busy') sheet.hidden = true; return }
+    e.preventDefault()
     const file = e.dataTransfer?.files[0]
     if (file) void openUpload(file)
     else sheet.hidden = true

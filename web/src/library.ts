@@ -9,21 +9,28 @@
  */
 import { api, type Recording } from './api.js'
 import { h } from './dom.js'
-import { icon, length, when, type IconName } from './view-kit.js'
+import { icon, when } from './view-kit.js'
+import { thumb } from './library-poster.js'
 import { recordingActions, type RecordingAction } from './features/registry.js'
 import { libraryDialog, type AskField } from './library-dialog.js'
 import { libIcon, type LibIcon } from './library-icons.js'
 import { setText, syncKeyed } from './library-keyed.js'
 import {
-  ALL_SPACE, IMPORT_ACCEPT, IMPORT_EXT, SORTS, allTags, folderTree, libraryApi, rangeBetween, uploadVideo, visibleIds,
+  ALL_SPACE, IMPORT_ACCEPT, IMPORT_EXT, SORTS, allTags, folderTree, libraryApi, rangeBetween, transferTargets, uploadVideo, visibleIds,
   type Entry, type Filters, type Overview, type Placement, type Scope, type SortKey,
 } from './library-model.js'
 
 export { sortRecordings } from './library-model.js'
 
 const SORT_KEY = 'formrec.library.sort'
-/** The engage feature's views (R4-19, R3-06): the library links to them and draws nothing of theirs. */
-export const ENGAGE_ROUTES = { shared: '#/shared', notifications: '#/notifications' }
+/**
+ * Views of other features the rail links to (R4-19, R3-06); the library draws nothing of theirs. Shared with me is
+ * engage's Notifications at its Received tab (videos people recorded for you; the tab is handed over in
+ * sessionStorage `formrec.engage.tab`, as engage's own Request a video command does); Shared by me is the share
+ * feature's list of this library's links.
+ */
+export const ENGAGE_ROUTES = { received: '#/notifications', notifications: '#/notifications', sharedByMe: '#/shared' }
+export const RECEIVED_TAB = 'received'
 
 /** The library's order, newest first unless this viewer chose otherwise. */
 function savedSort(): SortKey {
@@ -35,26 +42,11 @@ function savedSort(): SortKey {
   }
 }
 
-/** The kind icon for a recording with no picture, or behind one that is loading. */
-function kindIcon(f: Recording): IconName {
-  if (f.source === 'agent' || f.mode === 'walkthrough') return 'agent'
-  if (f.mode === 'audio') return 'mic'
-  if (f.mode === 'screen') return 'screen'
-  return 'camera'
-}
-
-/** The picture a card shows: the recording's main video at its first second, over the kind icon. */
-function thumb(f: Recording): HTMLElement {
-  const file = f.video ?? (f.source === 'agent' ? 'video.webm' : undefined)
-  const box = h('span', { class: 'rv-thumb', 'data-thumb': f.mode ?? f.source }, h('span', { class: 'rv-thumb-kind' }, icon(kindIcon(f), 28)))
-  if (file) {
-    const video = h('video', { preload: 'metadata', muted: true, playsinline: true, tabindex: '-1', 'aria-hidden': 'true', src: `${api.media(f.id, file)}#t=0.5` }) as HTMLVideoElement
-    video.muted = true
-    box.append(video)
-  }
-  box.append(h('span', { class: 'rv-thumb-len' }, length(f.durationMs)))
-  return box
-}
+/**
+ * Actions other features add to the More menu that the card menu already has (one Duplicate, one Rename): the card's
+ * own items call the same routes (edit's duplicate, the one rename), so the registered copies are left out here.
+ */
+export const CARD_COVERS = new Set(['duplicate', 'documents-rename'])
 
 /** The card menu's own actions; which show depends on the card's state (data-state) and the scope, set by CSS. */
 const CARD_ACTIONS: [id: string, label: string, states: string][] = [
@@ -74,7 +66,7 @@ const CARD_ACTIONS: [id: string, label: string, states: string][] = [
   ['purge', 'Delete for good', 'trash'],
 ]
 
-function card(e: Entry, extra: readonly RecordingAction[]): HTMLElement {
+function card(e: Entry, extra: readonly RecordingAction[], poster: number | undefined): HTMLElement {
   const f = e.rec
   const agent = f.source === 'agent'
   const tracks = f.tracks?.length ?? 0
@@ -84,7 +76,7 @@ function card(e: Entry, extra: readonly RecordingAction[]): HTMLElement {
   ]
   return h('div', { class: 'card rv-card lib-card', 'data-recording': f.id, 'data-state': e.trashed ? 'trash' : 'active', draggable: 'true' },
     h('a', { class: 'lib-card-link', href: `#/f/${f.id}`, draggable: 'false', 'data-library-open': '' },
-      thumb(f),
+      thumb(f, poster),
       h('span', { class: 'rv-card-body' },
         h('strong', { class: 'rv-card-title', 'data-library-title': '' }, f.title),
         h('span', { class: 'rv-card-meta', 'data-library-meta': '' }, when(f.createdAt)),
@@ -152,7 +144,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   let shown: string[] = []
   const selected = new Set<string>()
   let anchor: string | undefined
-  const extra = recordingActions.all().filter((a) => !a.id.startsWith('library-'))
+  const extra = recordingActions.all().filter((a) => !a.id.startsWith('library-') && !CARD_COVERS.has(a.id))
   const dialog = libraryDialog()
   const leave = new AbortController()
   window.addEventListener('formrec:leave', () => leave.abort(), { once: true })
@@ -162,7 +154,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   const cards = new Map<string, HTMLElement>()
   const grid = h('div', { class: 'cards rv-cards lib-cards', 'data-library-cards': '' })
   const addCard = (e: Entry): void => {
-    const c = card(e, extra)
+    const c = card(e, extra, ov.posters?.[e.rec.id])
     cards.set(e.rec.id, c)
     grid.append(c)
   }
@@ -224,8 +216,14 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     section('Playlists', 'playlist', playlistList),
     section('Tags', '', tagList),
     h('div', { class: 'lib-rail-section' }, h('div', { class: 'lib-rail-head' }, h('span', {}, 'For you')),
-      h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.shared, 'data-library-link': 'shared' }, libIcon('inbox', 15), h('span', { class: 'lib-rail-label' }, 'Shared with me')),
+      h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.received, 'data-library-link': 'received', 'data-engage-tab': RECEIVED_TAB }, libIcon('inbox', 15), h('span', { class: 'lib-rail-label' }, 'Shared with me')),
+      h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.sharedByMe, 'data-library-link': 'shared-by-me' }, libIcon('export', 15), h('span', { class: 'lib-rail-label' }, 'Shared by me')),
       h('a', { class: 'lib-rail-item', href: ENGAGE_ROUTES.notifications, 'data-library-link': 'notifications' }, libIcon('bell', 15), h('span', { class: 'lib-rail-label' }, 'Notifications'))))
+  // Shared with me opens engage's Notifications at Received; a plain link cannot say which tab, so it is set first.
+  rail.addEventListener('click', (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-engage-tab]')?.dataset['engageTab']
+    if (tab) { try { sessionStorage.setItem('formrec.engage.tab', tab) } catch { /* storage refused: All is shown */ } }
+  })
 
   const updateButton = (el: HTMLElement, label: string): void => setText(el.querySelector('[data-library-label]'), label)
   const syncRail = (): void => {
@@ -529,12 +527,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     transfer: async (ids) => {
       let profiles: { value: string; label: string }[] = []
       try {
-        const body = await api.json<unknown>('/api/workspace/profiles', 'GET')
-        const arr = Array.isArray(body) ? body : (body as { profiles?: unknown[] })?.profiles ?? []
-        profiles = arr.flatMap((p) => {
-          const o = p as { dataDir?: string; name?: string }
-          return typeof o?.dataDir === 'string' ? [{ value: o.dataDir, label: o.name ?? o.dataDir }] : []
-        })
+        profiles = transferTargets(await api.json<unknown>('/api/workspace/profiles', 'GET'))
       } catch {
         // no workspace profiles: a path is enough
       }
@@ -908,12 +901,16 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   view.addEventListener('dragenter', (e) => { if (hasFiles(e)) { dragDepth++; drop.hidden = false } })
   view.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; drop.hidden = true } })
   view.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault() })
+  // Videos dropped here are the library's (the one importer); a drop with only .frec packages is left to the documents
+  // feature's window handler, which opens packages. preventDefault tells that handler the drop was taken.
   view.addEventListener('drop', (e) => {
     if (!hasFiles(e)) return
-    e.preventDefault()
     dragDepth = 0
     drop.hidden = true
-    if (e.dataTransfer?.files) addFiles(e.dataTransfer.files)
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    if (files.length > 0 && files.every((f) => /\.frec$/i.test(f.name))) return
+    e.preventDefault()
+    addFiles(files)
   })
 
   // Keyboard shortcuts while the library is shown (R4-21). -------------------------------------------------------------

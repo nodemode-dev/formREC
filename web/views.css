@@ -232,7 +232,7 @@
 .rv .rv-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rv .rv-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--surface-1); border-bottom: 1px solid var(--line); overflow: hidden; }
 .rv .rv-thumb-kind { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); }
-.rv .rv-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: transparent; border-radius: 0; pointer-events: none; }
+.rv .rv-thumb video, .rv .rv-thumb img.rv-thumb-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: transparent; border-radius: 0; pointer-events: none; }
 .rv .rv-thumb-len { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 6px; border-radius: var(--radius-sm); background: var(--veil); color: var(--veil-ink); font: 600 var(--fs-11)/1.4 var(--mono); font-variant-numeric: tabular-nums; }
 .rv .rv-card-body { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) 14px 14px; min-width: 0; }
 .rv .rv-card-title { font-size: var(--fs-14); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

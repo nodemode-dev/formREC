@@ -3,7 +3,7 @@
  * readFeatureJson/writeFeatureJson in <data>/library/. Recording folders move to <data>/trash/<id> when trashed and
  * back when restored; the core list never sees the trash because it lives outside recordings/.
  */
-import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { logActivity } from '../workspace/activity.js'
@@ -13,8 +13,9 @@ import { z } from 'zod'
 /** When the History tab was last cleared (<data>/library/history-cleared.json). */
 const ClearedSchema = z.object({ at: z.string() })
 import type { Events } from '../types.js'
-import { newId, type Library } from '../../store/library.js'
+import type { Library } from '../../store/library.js'
 import { RecordingSchema, type Recording } from '../../model/recording.js'
+import { RenameError, renameRecording } from '../../mcp/tools.js'
 import {
   ALL_SPACE, FEATURE_ID, HistorySchema, OrgSchema, PlaylistsSchema, REC_ID, SettingsSchema,
   defaultSettings, emptyOrg, emptyPlacement, normaliseTag, orgId,
@@ -28,9 +29,6 @@ export class LibraryError extends Error {
 }
 
 const DAY = 24 * 60 * 60 * 1000
-
-/** Sidecar files a duplicate leaves behind: views, comments and reactions belong to the original (as in Loom). */
-const NOT_DUPLICATED = /^(engage|share)[a-z0-9-]*\.json$|\.part$|\.tmp$/
 
 export interface TrashEntry { recording: Recording; trashedAt: string }
 
@@ -370,35 +368,34 @@ export class LibraryStore {
 
   // Duplicate, rename ---------------------------------------------------------------------------------------------
 
-  /** "Copy of <title>": a new id, today's date, the same files and placement; views and comments are not copied. */
-  async duplicate(id: string): Promise<Recording> {
-    const rec = await this.library.get(id)
-    if (!rec) throw new LibraryError(404, `no recording ${id}`)
-    const copyId = newId(`copy of ${rec.title}`, this.now())
-    const from = this.library.folder(id)
-    const to = await this.library.prepare(copyId)
-    for (const name of await readdir(from)) {
-      if (name === 'recording.json' || NOT_DUPLICATED.test(name)) continue
-      const info = await stat(path.join(from, name))
-      if (info.isFile()) await cp(path.join(from, name), path.join(to, name), { mode: 0 })
-    }
-    const saved = await this.library.save({ ...rec, id: copyId, title: `Copy of ${rec.title}`.slice(0, 200), createdAt: this.now().toISOString() })
-    await this.changeOrg((org) => {
-      const p = org.placements[id]
-      if (p) org.placements[copyId] = { ...p, spaces: [...p.spaces], tags: [...p.tags], archivedAt: undefined, trashedAt: undefined }
+  /**
+   * A duplicate's place (R4-16): the edit feature makes the copy (POST /api/edit/:id/duplicate, the one Duplicate);
+   * the library then gives it the original's folder, spaces and tags, never its archive or Trash state.
+   */
+  async copyPlacement(from: string, to: string): Promise<Placement | undefined> {
+    await this.mustExist(from)
+    await this.mustExist(to)
+    const placed = await this.changeOrg((org) => {
+      const p = org.placements[from]
+      if (!p) return undefined
+      const copy: Placement = { ...p, spaces: [...p.spaces], tags: [...p.tags], archivedAt: undefined, trashedAt: undefined }
+      org.placements[to] = copy
+      return copy
     })
-    await this.log('duplicated', [copyId], `copy of ${id}`)
-    return saved
+    await this.log('duplicated', [to], `copy of ${from}`)
+    return placed
   }
 
-  /** A new version of recording.json with a new title (recordings are values: a new object is saved). */
+  /** A new title through the one rename (src/mcp/tools.ts renameRecording, also formrec_rename and documents' PATCH). */
   async rename(id: string, title: string): Promise<Recording> {
-    const rec = await this.library.get(id)
-    if (!rec) throw new LibraryError(404, `no recording ${id}`)
-    const clean = title.trim().slice(0, 200)
-    if (!clean) throw new LibraryError(400, 'a title cannot be empty')
-    const saved = await this.library.save({ ...rec, title: clean })
-    await this.log('renamed', [id], clean)
+    let saved: Recording
+    try {
+      saved = (await renameRecording(this.library, id, { title })).recording
+    } catch (error) {
+      if (error instanceof RenameError) throw new LibraryError(error.status, error.message)
+      throw error
+    }
+    await this.log('renamed', [id], saved.title)
     return saved
   }
 

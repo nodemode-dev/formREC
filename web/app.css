@@ -210,9 +210,16 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 .demo-card:hover { border-color: var(--accent-line); }
 .demo-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--bg-tertiary); }
 .demo-card .demo-text { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4) var(--space-4); }
-.recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); min-height: 104px; align-content: start; }
-.recent-card { display: flex; flex-direction: column; gap: var(--space-1); height: 104px; border-radius: var(--radius-lg); }
+/* Home's Recent: cards of one fixed size (poster or video frame, then title, meta and tag), so the row reserved before
+   the list arrives is exactly what the cards fill. */
+.recent { --recent-thumb-h: 124px; --recent-body-h: 92px; --recent-card-h: calc(var(--recent-thumb-h) + var(--recent-body-h)); display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); min-height: var(--recent-card-h); align-content: start; }
+.recent-card { display: flex; flex-direction: column; height: var(--recent-card-h); padding: 0; overflow: hidden; border-radius: var(--radius-lg); }
 .recent-card:hover { border-color: var(--accent-line); }
+.recent-card .rv-thumb { position: relative; display: block; flex: none; height: var(--recent-thumb-h); background: var(--bg-tertiary); border-bottom: 1px solid var(--line); overflow: hidden; }
+.recent-card .rv-thumb-kind { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); }
+.recent-card .rv-thumb video, .recent-card .rv-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 0; pointer-events: none; }
+.recent-card .rv-thumb-len { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 6px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg-primary) 72%, transparent); color: var(--text); font: 600 var(--fs-11)/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+.recent-body { display: flex; flex-direction: column; gap: var(--space-1); height: var(--recent-body-h); min-width: 0; padding: var(--space-3) var(--space-4); }
 .recent-title, .recent-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-card .tag { align-self: flex-start; margin-top: auto; }
 .recent-empty { grid-column: 1 / -1; margin: 0; padding: var(--space-6); border: 1px dashed var(--line); border-radius: var(--radius-lg); text-align: center; }

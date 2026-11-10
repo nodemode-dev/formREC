@@ -1,4 +1,6 @@
-import { api } from './api.js'
+import { api, authHeaders, type Recording } from './api.js'
+import { thumb } from './library-poster.js'
+import { recentOrder } from './library-model.js'
 import { DEMOS, demoFile } from './demos.js'
 import { clock, h } from './dom.js'
 import { themeMode, type ThemeMode } from './theme.js'
@@ -62,16 +64,34 @@ function mark(size: number, src: number): HTMLElement[] {
   return ['dark', 'light'].map((tone) => h('img', { class: `mark mark-${tone}`, src: `/brand/mark-${tone}-${src}.png`, width: String(size), height: String(size), alt: '' }))
 }
 
+async function getJson<T>(path: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(path, { headers: authHeaders() })
+    return res.ok ? ((await res.json()) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function recentCard(f: Recording, poster: number | undefined): HTMLElement {
+  return h('a', { class: 'card recent-card', href: `#/f/${f.id}`, 'data-recent': f.id },
+    thumb(f, poster),
+    h('span', { class: 'recent-body' },
+      h('strong', { class: 'recent-title' }, f.title),
+      h('span', { class: 'muted recent-meta' }, `${new Date(f.createdAt).toLocaleString()} . ${clock(f.durationMs)} . ${f.chapters.length} ${f.chapters.length === 1 ? 'chapter' : 'chapters'}`),
+      h('span', { class: 'tag' }, f.source === 'agent' ? 'made by an agent' : 'recorded'),
+    ),
+  )
+}
+
 export function homeView(): HTMLElement {
-  const recent = h('div', { class: 'recent' })
-  void api.list().then((all) => {
-    const cards = all.slice(0, 6).map((f) =>
-      h('a', { class: 'card recent-card', href: `#/f/${f.id}`, 'data-recent': f.id },
-        h('strong', { class: 'recent-title' }, f.title),
-        h('span', { class: 'muted recent-meta' }, `${new Date(f.createdAt).toLocaleString()} . ${clock(f.durationMs)} . ${f.chapters.length} chapters`),
-        h('span', { class: 'tag' }, f.source === 'agent' ? 'made by an agent' : 'recorded'),
-      ),
-    )
+  const recent = h('div', { class: 'recent', 'data-home-recent': '' })
+  void Promise.all([api.list(), getJson<{ items: { id: string; exists?: boolean }[] }>('/api/documents/recent', { items: [] })]).then(async ([all, opened]) => {
+    const shown = recentOrder(opened.items, all)
+    const { posters } = shown.length > 0
+      ? await getJson<{ posters: Record<string, number> }>(`/api/library/posters?ids=${encodeURIComponent(shown.map((r) => r.id).join(','))}`, { posters: {} })
+      : { posters: {} as Record<string, number> }
+    const cards = shown.map((f) => recentCard(f, posters[f.id]))
     recent.replaceChildren(...(cards.length > 0 ? cards : [h('p', { class: 'muted recent-empty' }, 'No recordings yet. Start one above, or open a demo.')]))
   }, (error: unknown) => recent.replaceChildren(h('p', { class: 'error' }, (error as Error).message)))
   return h('section', { class: 'home' },

@@ -4,8 +4,10 @@
  * existing videos, bulk export, and moving recordings to another library. Its state lives in <data>/library/ and the
  * Trash in <data>/trash/; recording.json is only ever written as a new version (rename, duplicate, import).
  */
+import { createReadStream } from 'node:fs'
+import path from 'node:path'
 import type { Feature, FeatureContext } from '../types.js'
-import { LIBRARY_FILES } from './media.js'
+import { importVideo, LIBRARY_FILES, type ImportResult } from './media.js'
 import { registerTools } from './mcp.js'
 import { libraryRoutes } from './routes.js'
 import { LibraryStore } from './store.js'
@@ -25,6 +27,18 @@ function storeFor(ctx: FeatureContext): LibraryStore {
     stores.set(ctx, store)
   }
   return store
+}
+
+/**
+ * The one importer for a video file on disk (MP4, MOV, WebM, M4V, WMV, AVI; WMV and AVI converted with FFmpeg): the
+ * documents feature's File > Open, its drag and drop and its import route call this for every video and keep .frec
+ * packages to themselves. The file is read, never moved; the new recording is noted as imported from `name`.
+ */
+export async function importVideoFile(ctx: FeatureContext, file: string, name: string): Promise<ImportResult> {
+  const store = storeFor(ctx)
+  const result = await importVideo(store.library, createReadStream(file), name, { now: store.now() })
+  await store.noteImport(result.recording.id, path.basename(name.replace(/\\/g, '/')).slice(0, 200))
+  return result
 }
 
 /** The hourly chores: empty what is old in the Trash, scan the watched folders for new videos. */

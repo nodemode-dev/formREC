@@ -11,6 +11,7 @@ import { Library } from '../src/store/library.js'
 import { LibraryStore } from '../src/features/library/store.js'
 import { EngageStore, OWNER_ID } from '../src/features/engage/store.js'
 import { handleEngage } from '../src/features/engage/handlers.js'
+import { EditService } from '../src/features/edit/service.js'
 import { search, words } from '../src/features/library/search.js'
 import { handlers } from '../src/features/library/mcp.js'
 import { normaliseTag, orgId } from '../src/features/library/model.js'
@@ -130,22 +131,31 @@ describe('library store', () => {
     expect(await store.trashList()).toEqual([])
   })
 
-  it('duplicates as "Copy of" without views or comments, and renames as a new version', async () => {
+  it('gives a duplicate made by the edit feature the original\'s place, and renames through the one rename', async () => {
     const { library, store } = await fixture()
     await writeFile(path.join(library.folder('alpha'), 'video.webm'), 'webm')
+    await writeFile(path.join(library.folder('alpha'), 'library-import.mp4'), 'mp4')
     await writeFile(path.join(library.folder('alpha'), 'engage.json'), '{}')
     await store.tag(['alpha'], ['keep'])
-    const copy = await store.duplicate('alpha')
+    await store.archive(['alpha'], true)
+    // The one Duplicate is edit's (POST /api/edit/:id/duplicate); it copies an imported video's file too.
+    const copy = await new EditService(library).duplicate('alpha')
     expect(copy.title).toBe('Copy of Quarterly planning')
     expect(copy.id).not.toBe('alpha')
-    expect(copy.createdAt).toBe('2026-11-10T10:00:00.000Z')
     expect(await readFile(path.join(library.folder(copy.id), 'video.webm'), 'utf8')).toBe('webm')
+    expect(await readFile(path.join(library.folder(copy.id), 'library-import.mp4'), 'utf8')).toBe('mp4')
     expect(existsSync(path.join(library.folder(copy.id), 'engage.json'))).toBe(false)
+    const placed = await store.copyPlacement('alpha', copy.id)
+    expect(placed?.tags).toEqual(['keep'])
+    expect(placed?.archivedAt).toBeUndefined()
     expect((await store.org()).placements[copy.id]?.tags).toEqual(['keep'])
+    await expect(store.copyPlacement('alpha', 'nope')).rejects.toThrow(/nope/)
     const renamed = await store.rename('alpha', '  Planning, Q4  ')
     expect(renamed.title).toBe('Planning, Q4')
     expect((await library.get('alpha'))?.title).toBe('Planning, Q4')
     await expect(store.rename('alpha', ' ')).rejects.toThrow(/empty/)
+    await expect(store.rename('alpha', 'x'.repeat(201))).rejects.toMatchObject({ status: 400 })
+    await expect(store.rename('nope', 'x')).rejects.toMatchObject({ status: 404 })
   })
 
   it('keeps playlists in order and history newest first with view counts', async () => {

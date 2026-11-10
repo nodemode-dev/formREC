@@ -101,8 +101,11 @@ describe('library routes', () => {
     expect(sub.parentId).toBe(f.id)
     expect((await call('/api/library/place', 'POST', { ids: ['trash-me'], folderId: sub.id })).json['trash-me'].folderId).toBe(sub.id)
     expect((await call('/api/library/tags', 'POST', { ids: ['trash-me'], add: ['Numbers'] })).json).toEqual({ 'trash-me': ['numbers'] })
-    const dup = (await call('/api/library/duplicate/trash-me', 'POST')).json
+    // The one Duplicate is edit's route; the library route gives the copy the original's place.
+    const dup = (await call('/api/edit/trash-me/duplicate', 'POST')).json
     expect(dup.title).toBe('Copy of Weekly numbers')
+    expect((await call(`/api/library/placement/${dup.id}`, 'POST', { from: 'trash-me' })).json.placement.folderId).toBe(sub.id)
+    expect((await call('/api/library/duplicate/trash-me', 'POST')).status).toBe(404)
     expect((await call(`/api/library/title/${dup.id}`, 'PUT', { title: 'Numbers, again' })).json.title).toBe('Numbers, again')
     const pl = (await call('/api/library/playlists', 'POST', { name: 'Run', items: [dup.id, 'trash-me'] })).json
     expect(pl.items).toEqual([dup.id, 'trash-me'])

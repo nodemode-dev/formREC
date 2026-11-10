@@ -160,16 +160,40 @@ async function mustGet(deps: ToolDeps, id: string): Promise<Recording> {
   return rec
 }
 
+/** A rename that was refused; `status` is what a loopback route answers with (400 bad input, 404 no recording). */
+export class RenameError extends Error {
+  constructor(readonly status: 400 | 404, message: string) {
+    super(message)
+  }
+}
+
+export const TITLE_MAX = 200
+export const SUMMARY_MAX = 2000
+
+/**
+ * The one rename: formrec_rename, the documents feature's PATCH /api/documents/recordings/:id and the library's
+ * PUT /api/library/title/:id all call it. A new title (trimmed, 1 to 200 characters) and/or summary, saved as a new
+ * value only when something changed (captions and chapters files are written again by the save); the id stays.
+ */
+export async function renameRecording(library: Library, id: string, change: { title?: string; summary?: string }): Promise<{ recording: Recording; changed: boolean }> {
+  const rec = await library.get(id).catch((error: Error) => {
+    throw error instanceof BadId ? new RenameError(400, `not a recording id: ${id}`) : error
+  })
+  if (!rec) throw new RenameError(404, `no recording ${id}; formrec_list has the ids`)
+  if (change.title === undefined && change.summary === undefined) throw new RenameError(400, 'pass a title, a summary or both')
+  const title = change.title?.trim() ?? rec.title
+  if (!title) throw new RenameError(400, 'the title cannot be empty')
+  if (title.length > TITLE_MAX) throw new RenameError(400, `the title is longer than ${TITLE_MAX} characters`)
+  const summary = change.summary ?? rec.summary
+  if (summary.length > SUMMARY_MAX) throw new RenameError(400, `the summary is longer than ${SUMMARY_MAX} characters`)
+  if (title === rec.title && summary === rec.summary) return { recording: rec, changed: false }
+  return { recording: await library.save({ ...rec, title, summary }), changed: true }
+}
+
 /** formrec_rename: a new title and/or summary, saved as a new value (captions and chapters files are written again). */
 export async function renameTool(deps: ToolDeps, input: { id: string; title?: string; summary?: string }) {
-  const rec = await mustGet(deps, input.id)
-  if (input.title === undefined && input.summary === undefined) throw new Error('pass a title, a summary or both')
-  const title = input.title?.trim() ?? rec.title
-  if (!title) throw new Error('the title cannot be empty')
-  const summary = input.summary ?? rec.summary
-  const changed = title !== rec.title || summary !== rec.summary
-  if (changed) await deps.library.save({ ...rec, title, summary })
-  return { id: rec.id, title, summary, changed }
+  const { recording, changed } = await renameRecording(deps.library, input.id, input)
+  return { id: recording.id, title: recording.title, summary: recording.summary, changed }
 }
 
 /** formrec_delete: removes the recording's whole folder. The caller must pass confirm: the id again. */

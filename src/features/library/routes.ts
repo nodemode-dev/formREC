@@ -16,8 +16,9 @@
  *   POST   /api/library/archive             { ids, archived }
  *   POST   /api/library/trash | restore     { ids }
  *   POST   /api/library/purge               { ids? } (all of the Trash without ids)
- *   POST   /api/library/duplicate/:id
- *   PUT    /api/library/title/:id           { title }
+ *   POST   /api/library/placement/:id       { from } a duplicate (made by POST /api/edit/:id/duplicate) gets from's place
+ *   PUT    /api/library/title/:id           { title } through the one rename (src/mcp/tools.ts renameRecording)
+ *   GET    /api/library/posters?ids=        { posters: { id: mtimeMs } } which recordings have edit's edit-thumb.png
  *   POST   /api/library/playlists           { name, description?, items? }
  *   PATCH  /api/library/playlists/:id       { name?, description?, items?, add? }
  *   DELETE /api/library/playlists/:id
@@ -34,7 +35,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import { readJsonBody } from '../../server/files.js'
 import type { FeatureRoutes } from '../types.js'
-import { importVideo, mediaTools } from './media.js'
+import { importVideo, mediaTools, posters } from './media.js'
 import { ORG_ID, REC_ID, SettingsSchema } from './model.js'
 import { search } from './search.js'
 import { LibraryError, type LibraryStore } from './store.js'
@@ -63,6 +64,7 @@ const bodies = {
   folderImport: z.object({ path: z.string().min(1).max(1024), recursive: z.boolean().default(true) }),
   exportFolder: z.object({ dest: z.string().min(1).max(1024), ids: z.array(z.string().regex(REC_ID)).max(5000).optional() }),
   transfer: z.object({ ids: Ids, dataDir: z.string().min(1).max(1024) }),
+  placementFrom: z.object({ from: z.string().regex(REC_ID) }),
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -81,7 +83,8 @@ async function parse<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> 
 /** Everything the library view needs for its first frame. */
 export async function overview(store: LibraryStore) {
   const [org, playlists, history, settings, trash, tools] = await Promise.all([store.org(), store.playlists(), store.history(), store.settings(), store.trashList(), mediaTools()])
-  return { org, playlists, history, settings, trash, tools }
+  const ids = (await store.library.list().catch(() => [])).map((r) => r.id)
+  return { org, playlists, history, settings, trash, tools, posters: await posters(store.library, ids) }
 }
 
 export function libraryRoutes(store: LibraryStore): FeatureRoutes {
@@ -134,7 +137,8 @@ async function route(store: LibraryStore, req: IncomingMessage, res: ServerRespo
     case 'POST trash': return { trashed: await store.trash((await parse(req, bodies.ids)).ids) }
     case 'POST restore': return { restored: await store.restore((await parse(req, bodies.ids)).ids) }
     case 'POST purge': return { deleted: await store.purge((await parse(req, bodies.purge)).ids) }
-    case 'POST duplicate :id': return store.duplicate(id!)
+    case 'POST placement :id': { const b = await parse(req, bodies.placementFrom); return { placement: await store.copyPlacement(b.from, id!) ?? null } }
+    case 'GET posters': return { posters: await posters(store.library, (url.searchParams.get('ids') ?? '').split(',').filter(Boolean)) }
     case 'PUT title :id': return store.rename(id!, (await parse(req, bodies.title)).title)
     case 'POST playlists': { const b = await parse(req, bodies.playlist); return store.createPlaylist(b.name, b.description, b.items) }
     case 'PATCH playlists :id': return store.updatePlaylist(id!, await parse(req, bodies.playlistPatch))

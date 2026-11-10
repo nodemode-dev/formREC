@@ -7,13 +7,14 @@
  * Routes (behind the run's token, like every /api route):
  *   GET    /api/documents/info                 { ffmpeg, extension, mime, schemes }
  *   GET    /api/documents/package/:id          the recording as a .frec download
- *   POST   /api/documents/import?name=<file>   body = a .frec or a WebM/MP4 video; a NEW recording { recording, kind }
+ *   POST   /api/documents/import?name=<file>   body = a .frec or a video; a NEW recording { recording, kind }. Videos go
+ *                                              through the library's importer (the one importer, WMV and AVI included)
  *   POST   /api/documents/open                 { path } a .frec or video on this computer (File > Open, the file association)
  *   GET    /api/documents/recent               the recent list, newest first
  *   POST   /api/documents/recent               { id } mark a recording opened
  *   DELETE /api/documents/recent[?id=]         clear the list, or drop one
  *   POST   /api/documents/reveal/:id           show the recording's folder in Finder, Explorer or Files (loopback peers only)
- *   PATCH  /api/documents/recordings/:id       { title } rename; the id stays
+ *   PATCH  /api/documents/recordings/:id       { title } rename through the one rename (src/mcp/tools.ts); the id stays
  *   GET    /api/documents/deeplink?url=        a formrec:// link parsed (deeplink.ts)
  *   POST   /api/documents/export/:id           { format, layout, captions } start an export job
  *   GET    /api/documents/jobs/:job            the job: state, progress, file
@@ -28,12 +29,17 @@ import type { Feature, FeatureContext, FeatureRoutes } from '../types.js'
 import { readJsonBody, receiveFile, sendFile, UploadTooLarge } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { slugify, type Library } from '../../store/library.js'
+import type { Recording } from '../../model/recording.js'
+import { RenameError, renameRecording } from '../../mcp/tools.js'
+import { importVideoFile } from '../library/index.js'
+import { importType } from '../library/media.js'
+import { LibraryError } from '../library/store.js'
 import { parseDeepLink } from './deeplink.js'
 import { FILES, hasFfmpeg, makePoster, POSTER } from './media.js'
 import { exportPackage, PackageError, stagingDir } from './package.js'
 import {
   checkOpenPath, clearRecent, ExportSchema, exportsOf, job, openFile, OPEN_LIMIT,
-  recentList, RenameSchema, reveal, renameRecording, startExport, stopJobs, touchRecent,
+  recentList, RenameSchema, reveal, sniff, startExport, stopJobs, touchRecent,
 } from './service.js'
 import { registerTools } from './tools.js'
 import { logActivity } from '../workspace/activity.js'
@@ -41,7 +47,33 @@ import { logActivity } from '../workspace/activity.js'
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
+/**
+ * A file to open: a .frec package stays with documents (openFile); every video goes to the library's importer, the
+ * one importer (src/features/library/index.ts importVideoFile, which also converts WMV and AVI). What a file is comes
+ * from its first bytes; the name only gives the title and, for a video, the container the library expects.
+ */
+async function openAny(ctx: FeatureContext, file: string, name: string, move: boolean): Promise<{ recording: Recording; kind: string; importedFrom?: string }> {
+  const kind = await sniff(file)
+  if (kind === 'package') return openFile(ctx.library, file, name, move)
+  const named = importType(name)
+  const type = named ?? (kind === 'webm' ? 'webm' : kind === 'mp4' ? 'mp4' : undefined)
+  if (!type) {
+    if (move) await rm(file, { force: true })
+    throw new PackageError('FormRec opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos; this file is none of them')
+  }
+  try {
+    const done = await importVideoFile(ctx, file, named ? name : `${name}.${type}`)
+    return { recording: done.recording, kind: type }
+  } finally {
+    if (move) await rm(file, { force: true })
+  }
+}
+
 function fail(res: ServerResponse, error: unknown): void {
+  if (error instanceof LibraryError || error instanceof RenameError) {
+    sendJson(res, error.status, { error: error.message })
+    return
+  }
   const status = error instanceof UploadTooLarge ? 413 : error instanceof PackageError || error instanceof z.ZodError ? 400 : 500
   sendJson(res, status, { error: error instanceof z.ZodError ? error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') : (error as Error).message })
 }
@@ -90,7 +122,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
           const file = path.join(dir, 'upload.bin')
           await receiveFile(req, file, OPEN_LIMIT)
           const name = (url.searchParams.get('name') ?? 'Imported video').slice(0, 300)
-          const done = await openFile(library, file, name, true)
+          const done = await openAny(ctx, file, name, true)
           await touchRecent(library.dataDir, done.recording.id, ctx.now())
           await log('imported', done.recording.id, name)
           sendJson(res, 201, done)
@@ -103,7 +135,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
       return answer(async () => {
         const body = z.object({ path: z.string().min(1).max(4096) }).parse(await readJsonBody(req).catch(() => ({})))
         const real = await checkOpenPath(body.path, library.dataDir)
-        const done = await openFile(library, real, path.basename(real), false)
+        const done = await openAny(ctx, real, path.basename(real), false)
         await touchRecent(library.dataDir, done.recording.id, ctx.now(), real)
         await log('imported', done.recording.id, path.basename(real))
         sendJson(res, 201, done)
@@ -140,8 +172,8 @@ function routes(ctx: FeatureContext): FeatureRoutes {
       return answer(async () => {
         if (!(await known(library, arg))) return sendJson(res, 404, { error: `no recording ${arg}` })
         const body = RenameSchema.parse(await readJsonBody(req).catch(() => ({})))
-        const renamed = await renameRecording(library, arg, body.title)
-        await log('renamed', arg, body.title)
+        const renamed = (await renameRecording(library, arg, { title: body.title })).recording
+        await log('renamed', arg, renamed.title)
         sendJson(res, 200, renamed)
       })
     }

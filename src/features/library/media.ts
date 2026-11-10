@@ -1,7 +1,8 @@
 /**
  * Upload or import an existing video (MP4, MOV, WebM, M4V, WMV, AVI) as a new recording. The file is streamed into
  * the new recording's folder under the core upload limit, probed with ffprobe when it is installed (length, whether
- * it has a picture), and made playable in the browser: WebM is kept as video.webm; MP4, M4V and MOV are remuxed to
+ * it has a picture), and made playable in the browser: WebM is kept as video.webm (with a seek index written by a
+ * stream copy when FFmpeg is present); MP4, M4V and MOV are remuxed to
  * library-import.mp4 with FFmpeg when present (kept as they are otherwise); WMV and AVI are converted to H.264 MP4,
  * which needs FFmpeg. A saved recording is never overwritten: every import gets a new id.
  */
@@ -14,6 +15,7 @@ import { receiveFile, UploadTooLarge } from '../../server/files.js'
 import { UPLOAD_LIMIT } from '../../server/http.js'
 import { newId, type Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
+import { makeSeekable } from '../../studio/remux.js'
 import { LibraryError } from './store.js'
 
 export const IMPORT_TYPES = ['mp4', 'mov', 'webm', 'm4v', 'wmv', 'avi'] as const
@@ -85,6 +87,8 @@ async function playable(dir: string, original: string, type: ImportType, info: P
   const { ffmpeg } = await mediaTools()
   if (type === 'webm') {
     await rename(original, path.join(dir, 'video.webm'))
+    // Browser-recorded WebM has no seek index; a stream copy writes one when FFmpeg is here (kept as it is otherwise).
+    if (ffmpeg) await makeSeekable(path.join(dir, 'video.webm'), ffmpegCmd())
     return 'video.webm'
   }
   const target = path.join(dir, 'library-import.mp4')
@@ -108,6 +112,22 @@ async function playable(dir: string, original: string, type: ImportType, info: P
   const kept = `library-import.${type}`
   await rename(original, path.join(dir, kept))
   return kept
+}
+
+/** The poster the edit feature makes on every save (P-11); library and Home cards draw it. */
+export const POSTER = 'edit-thumb.png'
+
+/**
+ * Which recordings have a poster: id to the poster's modification time in ms (the client adds it to the picture's URL,
+ * so a new poster is never hidden by a cached one). Ids that are not recording ids are skipped; at most 2000 are read.
+ */
+export async function posters(library: Library, ids: readonly string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {}
+  await Promise.all(ids.filter((id) => /^[a-z0-9][a-z0-9-]{0,80}$/.test(id)).slice(0, 2000).map(async (id) => {
+    const info = await stat(path.join(library.folder(id), POSTER)).catch(() => undefined)
+    if (info?.isFile() && info.size > 0) out[id] = Math.round(info.mtimeMs)
+  }))
+  return out
 }
 
 export interface ImportResult { recording: Recording; probed: boolean; converted: boolean }

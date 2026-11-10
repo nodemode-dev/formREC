@@ -9,6 +9,7 @@ import { playerActions, playerLayers, recordingActions, settingsSections, viewRo
 import { editApi, follow as followJob, type EditInfo } from '../edit-api.js'
 import { follow } from '../edit-logic.js'
 import { editView } from '../edit-editor.js'
+import { libraryApi } from '../library-model.js'
 
 viewRoutes.add({
   id: 'edit',
@@ -92,13 +93,15 @@ playerLayers.add({
 })
 
 recordingActions.add({ id: 'edit', label: 'Edit', order: 20, run: (rec) => { location.hash = `#/edit/${encodeURIComponent(rec.id)}` } })
+// The one Duplicate (R4-16): edit's copy (media, transcript and the edit; not views or comments). libraryApi.duplicate
+// calls POST /api/edit/:id/duplicate and gives the copy the original's folder and tags; library cards call it too.
 recordingActions.add({
   id: 'duplicate',
   label: 'Duplicate',
   order: 21,
   run: async (rec) => {
     try {
-      const copy = await editApi.duplicate(rec.id)
+      const copy = await libraryApi.duplicate(rec.id)
       location.hash = `#/f/${encodeURIComponent(copy.id)}`
     } catch (error) {
       alert((error as Error).message)

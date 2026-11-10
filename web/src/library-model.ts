@@ -18,6 +18,42 @@ export interface LibrarySettings { trashDays: number; watchFolders: string[] }
 export interface Overview {
   org: Org; playlists: Playlist[]; history: History; settings: LibrarySettings
   trash: { recording: Recording; trashedAt: string }[]; tools: { ffmpeg: boolean; ffprobe: boolean }
+  /** Recordings with the edit feature's poster (edit-thumb.png): id to its modification time. */
+  posters?: Record<string, number>
+}
+
+export const RECENT_MAX = 6
+
+/**
+ * Home's Recent (P-03): the documents feature's recent list (GET /api/documents/recent, what was opened last, the
+ * same list as File > Open Recent) first, then the newest recordings until there are `max`; gone ones are skipped.
+ */
+export function recentOrder(opened: readonly { id: string; exists?: boolean }[], all: readonly Recording[], max = RECENT_MAX): Recording[] {
+  const byId = new Map(all.map((r) => [r.id, r]))
+  const out: Recording[] = []
+  const seen = new Set<string>()
+  const take = (r: Recording | undefined): void => { if (r && !seen.has(r.id) && out.length < max) { seen.add(r.id); out.push(r) } }
+  for (const o of opened) if (o.exists !== false) take(byId.get(o.id))
+  for (const r of [...all].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))) take(r)
+  return out
+}
+
+/** A library this one can move recordings to, for the transfer picker. */
+export interface TransferTarget { value: string; label: string }
+
+/**
+ * The other libraries, from what GET /api/workspace/profiles answers (the workspace feature's profilesView:
+ * `{ profiles: [{ id, name, dir, current }] }`, or a bare array): each profile's folder (`dir`), without the one this
+ * library is (`current`). Anything else is skipped.
+ */
+export function transferTargets(body: unknown): TransferTarget[] {
+  const arr = Array.isArray(body) ? body : (body as { profiles?: unknown } | null)?.profiles
+  if (!Array.isArray(arr)) return []
+  return arr.flatMap((p) => {
+    const o = (p ?? {}) as { dir?: unknown; name?: unknown; current?: unknown }
+    if (typeof o.dir !== 'string' || !o.dir || o.current === true) return []
+    return [{ value: o.dir, label: typeof o.name === 'string' && o.name ? o.name : o.dir }]
+  })
 }
 export interface Hit { id: string; score: number; where: string[]; snippet?: string; inTrash?: boolean }
 
@@ -178,19 +214,16 @@ export const libraryApi = {
   put: <T>(path: string, body: unknown) => api.json<T>(`/api/library/${path}`, 'PUT', body),
   del: <T>(path: string) => api.json<T>(`/api/library/${path}`, 'DELETE'),
   exportZip: (ids: string[]) => `/api/library/export.zip?ids=${encodeURIComponent(ids.join(','))}&token=${encodeURIComponent(token())}`,
-  /** Duplicate with the edit feature's route when it has one, the library's copy otherwise. */
+  /**
+   * Duplicate (R4-16) through the one Duplicate, the edit feature's POST /api/edit/:id/duplicate (it copies the edit
+   * and leaves views and comments behind); the library then gives the copy the original's folder, spaces and tags.
+   */
   async duplicate(id: string): Promise<Recording> {
-    try {
-      const res = await fetch(`/api/edit/${encodeURIComponent(id)}/duplicate`, { method: 'POST', headers: authHeaders() })
-      if (res.ok) {
-        const body = (await res.json()) as { id?: string; recording?: { id?: string } }
-        const made = body.recording?.id ?? body.id
-        if (made) return api.get(made)
-      }
-    } catch {
-      // fall through to the library's own copy
-    }
-    return libraryApi.post<Recording>(`duplicate/${encodeURIComponent(id)}`)
+    const res = await fetch(`/api/edit/${encodeURIComponent(id)}/duplicate`, { method: 'POST', headers: authHeaders() })
+    const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string }
+    if (!res.ok || !body.id) throw new Error(body.error ?? `duplicate failed (${res.status})`)
+    await libraryApi.post(`placement/${encodeURIComponent(body.id)}`, { from: id }).catch(() => undefined)
+    return api.get(body.id)
   },
 }
 
