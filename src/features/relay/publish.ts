@@ -53,7 +53,7 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
   const settings = await readSettings(env.dataDir)
   const media = await mediaFiles(env.library, rec)
   const wanted = new Set<string>(['recording.json', 'share.json', 'captions.vtt', 'chapters.vtt'])
-  if (!(await transcriptHidden(env.dataDir, rec.id).catch(() => false))) for (const n of [...CAPTIONS, 'transcripts.json']) wanted.add(n)
+  if (!(await transcriptHidden(env.library, rec.id).catch(() => false))) for (const n of [...CAPTIONS, 'transcripts.json']) wanted.add(n)
   if (media.video) wanted.add(media.video)
   if (media.poster) wanted.add(media.poster)
   if (media.gif) wanted.add(media.gif)
