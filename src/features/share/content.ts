@@ -139,13 +139,16 @@ export function ctasFrom(value: unknown): ViewCta[] {
 export async function viewData(library: Library, rec: Recording, share: Share, branding: Branding, opts: { downloadsAllowed: boolean; views: number }): Promise<ViewData> {
   const dir = library.folder(rec.id)
   const media = await mediaFiles(library, rec)
-  // "Show to viewers" off in the transcripts feature hides the words from viewers: no transcript and no captions.
+  // "Show to viewers" off in the transcripts feature hides the transcript panel; captions stay, because they are how
+  // a viewer who cannot hear follows the video (Loom keeps captions when the transcript is hidden too).
   const hidden = await transcriptHidden(library.dataDir, rec.id).catch(() => false)
-  const captions = hidden || !media.captions ? '' : await readFile(path.join(dir, media.captions), 'utf8').catch(() => '')
+  const captions = !media.captions ? '' : await readFile(path.join(dir, media.captions), 'utf8').catch(() => '')
   const segments = hidden ? [] : ((await readTranscript(library, rec.id).catch(() => undefined))?.segments ?? [])
-  const transcript = segments.length > 0
-    ? segments.filter((s) => s.text.trim() !== '').slice(0, 5000).map((s) => ({ startMs: Math.round(s.startMs), text: s.text.trim().slice(0, 2000) }))
-    : parseVtt(captions)
+  const transcript = hidden
+    ? []
+    : segments.length > 0
+      ? segments.filter((s) => s.text.trim() !== '').slice(0, 5000).map((s) => ({ startMs: Math.round(s.startMs), text: s.text.trim().slice(0, 2000) }))
+      : parseVtt(captions)
   const engage = await readFile(path.join(dir, 'engage.json'), 'utf8').then((t) => JSON.parse(t) as unknown, () => undefined)
   return {
     shareId: share.shareId,

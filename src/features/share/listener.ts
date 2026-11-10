@@ -38,7 +38,6 @@ import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { fulfilRequest, handleEngage, requestInfo } from '../engage/handlers.js'
 import { sendResult } from '../engage/routes.js'
-import { transcriptHidden } from '../transcripts/store.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
 import { Access, cookie, gateFor, mayPreview, mayWatch, parseCookies } from './access.js'
 import { mediaFiles, mimeOf, MP4, viewData } from './content.js'
@@ -331,7 +330,9 @@ async function staticFile(deps: ListenerDeps, req: IncomingMessage, res: ServerR
 async function logo(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const settings = await readSettings(deps.dataDir)
   if (!settings.branding.logo) return sendJson(res, 404, { error: 'not found' })
-  return sendFile(req, res, await logoFile(deps.dataDir), 'image/png')
+  // The workspace accepts a PNG or a JPEG logo; serve it with its own type (nosniff is on).
+  const logo = await logoFile(deps.dataDir)
+  return sendFile(req, res, logo, /\.jpe?g$/i.test(logo) ? 'image/jpeg' : 'image/png')
 }
 
 async function brandCss(deps: ListenerDeps, res: ServerResponse, shareId: string): Promise<void> {
@@ -366,17 +367,13 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
     video: files.video,
     poster: files.poster,
     gif: files.gif,
-    // The transcript's captions (transcript.vtt) or the recording's own; none when hidden from viewers.
-    'captions.vtt': (await viewHides(deps, rec.id)) ? undefined : files.captions,
+    // The transcript's captions (transcript.vtt) or the recording's own; kept when the transcript panel is hidden.
+    'captions.vtt': files.captions,
     'chapters.vtt': 'chapters.vtt',
   }
   const name = pick[kind]
   if (!name) return sendJson(res, 404, { error: 'not found' })
   return sendFile(req, res, path.join(dir, name), mimeOf(name))
-}
-
-function viewHides(deps: ListenerDeps, recordingId: string): Promise<boolean> {
-  return transcriptHidden(deps.dataDir, recordingId).catch(() => false)
 }
 
 async function unlock(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string): Promise<void> {

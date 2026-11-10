@@ -214,12 +214,12 @@ describe('share listener wiring', () => {
     expect(page).toContain(`src="/s-api/${id}/media/captions.vtt"`)
     const vtt = await viewer(`/s-api/${id}/media/captions.vtt`)
     expect(vtt.text).toContain('Hello transcribed world')
-    // "Show to viewers" off: no transcript, no captions.
+    // "Show to viewers" off: no transcript panel; the captions stay for viewers who cannot hear.
     expect((await owner(`/api/transcripts/${recId}/visibility`, 'PUT', { hidden: true })).status).toBe(200)
     page = (await viewer(`/v/${id}`)).text
     expect(page).not.toContain('Hello transcribed world')
-    expect(page).not.toContain('data-sv-track')
-    expect((await viewer(`/s-api/${id}/media/captions.vtt`)).status).toBe(404)
+    expect(page).toContain('data-sv-track')
+    expect((await viewer(`/s-api/${id}/media/captions.vtt`)).text).toContain('Hello transcribed world')
   })
 
   it('item 20: /v/<id>?embed=1 is the embed player, and formrec-embed.js is the one helper served', async () => {
