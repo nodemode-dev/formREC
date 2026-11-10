@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+
+usage() {
+  printf 'FormRec %s · recording for walkthroughs, podcasts and messages, by a person or an agent\n' "$(node -p 'require("./package.json").version' 2>/dev/null)"
+  cat << 'EOF'
+
+usage: ./formrec [command] [options]
+
+  (none) | boot        the server (127.0.0.1:8770) with the client recompiling as you edit, the page opened
+  install              install the packages and the recorder's browser (same as ./formrec_oc_install)
+  backend [args]       the server only (scripts/boot_backend; args go to formrec serve)
+  frontend             the client only: recompile web/ into dist/web as you edit (web/boot_frontend)
+  build [options]      build the desktop app for this computer (same as ./build_app)
+  desktop build|dev    build the desktop app, or run it from source with the server just built
+  serve [args]         run the built server (node dist/src/cli.js serve)
+  mcp [args]           the MCP server over stdio for agents that start a command (Claude Code, Codex, Cursor)
+  agents [args]        connect Claude Code, Codex, Cursor, Claude Desktop and VS Code (install, status, sync)
+  relay [args]         run a relay that makes share links public (docs/relay.md)
+  record | validate | check | rerecord | login | list | url | version   the command line's own commands
+  test [files]         the whole test suite, or the named test files
+  lint                 type-check the server and the client, and the agents' tool references
+  clean [--all]        remove dist/ (--all also node_modules)
+  help                 this text
+EOF
+}
+
+need_packages() {
+  [ -d node_modules ] || { printf '[formrec] run ./formrec_oc_install first\n' >&2; exit 1; }
+}
+
+built() {
+  need_packages
+  [ -f dist/src/cli.js ] && [ -f dist/web/index.html ] || npm run build
+}
+
+cmd="${1:-boot}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  boot|dev) ;;
+  install) exec ./formrec_oc_install "$@" ;;
+  backend) exec ./scripts/boot_backend "$@" ;;
+  frontend) exec ./web/boot_frontend "$@" ;;
+  build) exec ./build_app "$@" ;;
+  desktop)
+    sub="${1:-build}"
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+      build) exec ./build_app "$@" ;;
+      dev)
+        built
+        command -v cargo >/dev/null 2>&1 || { printf '[formrec] Rust is needed for the desktop app: https://rustup.rs\n' >&2; exit 1; }
+        triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+        setup/stage_desktop --target "$triple"
+        cd src-tauri && exec cargo run "$@" ;;
+      *) usage; exit 2 ;;
+    esac ;;
+  serve) built; exec node dist/src/cli.js serve "$@" ;;
+  mcp) built; exec node dist/src/cli.js mcp "$@" ;;
+  agents) built; exec node scripts/agents.mjs "$@" ;;
+  relay) built; exec node dist/src/cli.js relay "$@" ;;
+  record|validate|check|rerecord|login|list|url|version) built; exec node dist/src/cli.js "$cmd" "$@" ;;
+  test)
+    need_packages
+    npm run build
+    exec npx vitest run "$@" ;;
+  lint)
+    need_packages
+    npm run check
+    exec npm run agents:check ;;
+  clean)
+    rm -rf dist
+    if [ "${1:-}" = --all ]; then rm -rf node_modules; fi
+    exit 0 ;;
+  help|-h|--help) usage; exit 0 ;;
+  *) printf '[formrec] unknown command: %s\n\n' "$cmd" >&2; usage >&2; exit 2 ;;
+esac
+
+built
+pids=()
+stop() {
+  trap - EXIT INT TERM
+  [ ${#pids[@]} -gt 0 ] && kill "${pids[@]}" 2>/dev/null || true
+}
+trap stop EXIT INT TERM
+./web/boot_frontend &
+pids+=($!)
+printf '[formrec] dev: the server prints its address with its token; the client recompiles as you edit (reload to see it)\n'
+./scripts/boot_backend --open "$@" &
+pids+=($!)
+wait
