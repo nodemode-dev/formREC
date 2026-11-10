@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "formrec": {
+      "command": "node",
+      "args": ["${workspaceFolder}/dist/src/cli.js", "mcp", "--codebase", "${workspaceFolder}"]
+    }
+  }
+}
