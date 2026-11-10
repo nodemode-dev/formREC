@@ -53,4 +53,4 @@ At 1x the two paths are equal within noise (Playwright 1.65 already writes VP9),
 
 - With `capture.quality: "standard"` a new tab is followed by opening its address in the recorded tab (Playwright writes one video per tab), so a popup that talks to its opener loses that link; the high path records the tab itself.
 - The secret mask lives in the page's world: the toured site could remove it (it is the site the secret is for). Native browser dialogs and file choosers are not drawn in either capture path; dialog text is shown by the overlay instead.
-- `src/mcp/guide.ts` is not changed: the agents feature should include `WALKTHROUGH_FORMAT` from `src/runner/format-doc.ts`; `formrec_walkthrough_format` serves it meanwhile.
+- `src/mcp/guide.ts` includes `WALKTHROUGH_FORMAT` from `src/runner/format-doc.ts` whole (0.4.0 fix, item 42), after its two examples and the code-anchor note; `formrec_walkthrough_format` still serves it on its own. Test: `tests/missing-apply.test.ts` "formrec_guide carries WALKTHROUGH_FORMAT whole".
