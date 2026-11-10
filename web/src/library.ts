@@ -141,7 +141,7 @@ function scopeOf(key: string): Scope {
 }
 
 export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLElement> {
-  const [list, first] = await Promise.all([api.list(), libraryApi.overview().catch(() => emptyOverview())])
+  const [list, first, zoomIds] = await Promise.all([api.list(), libraryApi.overview().catch(() => emptyOverview()), libraryApi.zoomIds()])
   let ov = first
   const entries = new Map<string, Entry>()
   for (const rec of list) entries.set(rec.id, { rec, trashed: false })
@@ -269,12 +269,14 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   const sourceFilter = select('source', 'Made by', [['', 'Anyone'], ['person', 'Recorded'], ['agent', 'Made by an agent']])
   const kindFilter = select('kind', 'Kind', [['', 'Every kind'], ['screen', 'Screen'], ['camera', 'Camera'], ['audio', 'Audio'], ['walkthrough', 'Walkthrough']])
   const importedBox = h('input', { type: 'checkbox', 'data-library-filter': 'imported' }) as HTMLInputElement
+  const zoomBox = h('input', { type: 'checkbox', 'data-library-filter': 'zoom' }) as HTMLInputElement
   const insideBox = h('input', { type: 'checkbox', 'data-library-inside': '', 'aria-label': 'Search inside recordings' }) as HTMLInputElement
   const sortButtons = SORTS.map((s) => h('button', { type: 'button', class: 'rv-seg-item', 'data-sort': s.id, 'aria-pressed': String(s.id === sort) }, s.label))
   const toolbar = h('div', { class: 'lib-toolbar', 'data-library-toolbar': '' },
     h('label', { class: 'lib-search' }, libIcon('search', 15), search),
     sourceFilter, kindFilter,
     h('label', { class: 'lib-check-filter' }, importedBox, h('span', {}, 'Imported')),
+    h('label', { class: 'lib-check-filter', title: 'Meetings imported from the Zoom cloud (Settings, Integrations, Zoom)' }, zoomBox, h('span', {}, 'Zoom meetings')),
     h('label', { class: 'lib-check-filter lib-inside', title: 'Also find what was said or shown, by words and by meaning, and open the video at that moment' }, insideBox, h('span', {}, 'Search inside recordings')),
     h('div', { class: 'rv-seg rv-seg-sm lib-sort', role: 'group', 'aria-label': 'Sort', 'data-library-sort': '' }, icon('sort', 14), ...sortButtons))
 
@@ -910,6 +912,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   sourceFilter.addEventListener('change', () => { filters.source = sourceFilter.value as Filters['source']; apply() })
   kindFilter.addEventListener('change', () => { filters.kind = kindFilter.value as Filters['kind']; apply() })
   importedBox.addEventListener('change', () => { filters.imported = importedBox.checked; apply() })
+  zoomBox.addEventListener('change', () => { filters.zoom = zoomBox.checked ? zoomIds : undefined; apply() })
   for (const b of sortButtons) b.addEventListener('click', () => {
     const next = b.dataset['sort'] as SortKey
     if (next === sort) return

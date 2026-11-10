@@ -1,0 +1,31 @@
+/* The zoom feature's styles. Tokens only (app.css :root). Scoped under .zm-settings (the Zoom block of Settings,
+   Integrations) and [data-library-zoom] (the Library's Zoom meetings filter). Every box that fills later has a fixed height. */
+.zm-settings {
+  --zm-field-w: 260px;
+  --zm-date-w: 150px;
+  --zm-narrow-w: 100px;
+  --zm-list-h: 264px;
+  --zm-item-h: 52px;
+  --zm-line-h: 20px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.zm-settings .zm-input { height: var(--ctl); min-width: 0; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font: var(--fs-13) var(--font); }
+.zm-settings .settings-row .zm-input { flex: none; width: var(--zm-field-w); }
+.zm-settings .settings-row .zm-narrow { width: var(--zm-narrow-w); }
+.zm-settings .zm-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zm-settings .zm-input:disabled { color: var(--text-muted); }
+.zm-settings .zm-actions, .zm-settings .zm-pick-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.zm-settings .zm-date-label { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-11); color: var(--text-secondary); }
+.zm-settings .zm-date-label .zm-input { width: var(--zm-date-w); }
+.zm-settings .zm-line { min-height: var(--zm-line-h); margin: 0; font-size: var(--fs-12); line-height: var(--zm-line-h); overflow-wrap: anywhere; }
+.zm-settings .zm-line[data-tone="bad"] { color: var(--bad); }
+.zm-settings .zm-picker { display: flex; flex-direction: column; gap: var(--space-2); }
+.zm-settings .zm-list { display: flex; flex-direction: column; height: var(--zm-list-h); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.zm-settings .zm-item { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--zm-item-h); padding: var(--space-2) var(--space-4); }
+.zm-settings .zm-item + .zm-item { border-top: 1px solid var(--border-color); }
+.zm-settings .zm-item-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: var(--fs-13); }
+.zm-settings .zm-item-main strong, .zm-settings .zm-item-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zm-settings .zm-item-main span { font-size: var(--fs-12); color: var(--text-muted); }
+.zm-settings .zm-tag { flex: none; font-size: var(--fs-12); color: var(--text-muted); }
+.zm-settings .zm-item[data-imported="true"] .zm-tag { color: var(--ok); }
+.zm-settings .zm-empty { padding: var(--space-3) var(--space-4); font-size: var(--fs-12); color: var(--text-muted); }

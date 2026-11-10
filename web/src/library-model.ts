@@ -78,7 +78,8 @@ export interface Scope {
   tag?: string
 }
 
-export interface Filters { source: '' | 'person' | 'agent'; kind: '' | 'walkthrough' | 'screen' | 'camera' | 'audio'; imported: boolean }
+/** `zoom`: when set, only these recording ids (the ones imported from Zoom cloud meetings, the zoom feature's list) pass. */
+export interface Filters { source: '' | 'person' | 'agent'; kind: '' | 'walkthrough' | 'screen' | 'camera' | 'audio'; imported: boolean; zoom?: ReadonlySet<string> }
 
 export interface Entry { rec: Recording; trashed: boolean }
 
@@ -151,6 +152,7 @@ function passes(e: Entry, f: Filters, org: Org): boolean {
   if (f.source && e.rec.source !== f.source) return false
   if (f.kind && (e.rec.mode ?? 'walkthrough') !== f.kind) return false
   if (f.imported && !org.placements[e.rec.id]?.importedFrom) return false
+  if (f.zoom && !f.zoom.has(e.rec.id)) return false
   return true
 }
 
@@ -201,6 +203,8 @@ export function transcriptHits(body: unknown): Map<string, number> {
 /** The library's own API (the token rides on every call). */
 export const libraryApi = {
   overview: () => api.json<Overview>('/api/library', 'GET'),
+  /** The recordings imported from Zoom cloud meetings (the zoom feature); none when it is not there. */
+  zoomIds: (): Promise<Set<string>> => api.json<{ ids: string[] }>('/api/zoom/imported', 'GET').then((r) => new Set(r.ids), () => new Set<string>()),
   search: (q: string, trash: boolean) => api.json<{ hits: Hit[] }>(`/api/library/search?q=${encodeURIComponent(q)}${trash ? '&trash=1' : ''}`, 'GET'),
   /** The transcripts feature's search, when it is there; nothing when it is not. */
   async transcripts(q: string): Promise<Map<string, number>> {

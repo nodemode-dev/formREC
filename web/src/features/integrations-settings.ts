@@ -9,6 +9,7 @@ import { toggle } from '../view-kit.js'
 import { integrations, setText, type FieldValue, type State } from './integrations-api.js'
 import { appsSection } from './integrations-apps.js'
 import { recsdkSettings } from './integrations-recsdk.js'
+import { zoomSettings } from './zoom.js'
 
 interface Field { key: string; label: string; secret?: boolean; placeholder?: string; type?: string }
 interface ServiceDef { id: string; name: string; what: string; fields: Field[] }
@@ -209,6 +210,7 @@ export function integrationsSettings(): HTMLElement {
     optionsResult,
     ...SERVICES.map(serviceBlock),
     appsSection(),
+    zoomSettings(),
     h('h4', { class: 'ig-subhead' }, 'Webhooks'),
     h('p', { class: 'settings-note' }, 'For Zapier, Make, n8n or your own server: signed JSON on each event (X-FormRec-Signature, HMAC-SHA256), retried on failure.'),
     h('div', { class: 'settings-group ig-pad' },
