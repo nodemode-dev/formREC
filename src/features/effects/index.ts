@@ -6,8 +6,9 @@
  *   DELETE /api/effects/:id          forget the layout (the player falls back to the default bubble)
  *   PUT    /api/effects/:id/avatar   body = PNG, at most 512 KB -> saved as effects-avatar.png beside the recording
  *   GET    /api/effects/:id/noise-filter   { recordingId, enabled, setting, default }: the player's Noise filter (noise.ts)
- *   PUT    /api/effects/:id/noise-filter   { enabled: boolean | null } (null follows the workspace default)
- *   GET    /api/effects/-/noise      { stored, settings: { playerNoiseFilterDefault } } the workspace default (noise.ts)
+ *   PUT    /api/effects/:id/noise-filter   { enabled: boolean | null } (null sets the workspace default now); the
+ *                                    value is the recording's per-video setting, owned by the workspace feature
+ *   GET    /api/effects/-/noise      { stored, settings: { playerNoiseFilterDefault } } the workspace policy's default (noise.ts)
  *   PUT    /api/effects/-/noise      { playerNoiseFilterDefault: boolean }
  *   GET    /api/effects/-/prefs      { stored, prefs: { bubble, mirror } } the viewer's current bubble choices
  *   PUT    /api/effects/-/prefs      { bubble?, mirror? } -> saved by the studio's effects panel; read by the desktop
@@ -25,7 +26,7 @@ import { BadId, atomicWrite } from '../../store/library.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar, removeSidecar } from '../store.js'
 import { readJsonBody } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
-import { changeNoiseSettings, NoiseFilterBodySchema, noiseFilterFor, NoiseSettingsPatchSchema, readNoiseSettings } from './noise.js'
+import { changeNoiseSettings, migrateNoise, NoiseFilterBodySchema, noiseFilterFor, NoiseSettingsPatchSchema, readNoiseSettings, setNoiseFilter } from './noise.js'
 import { applyPatch, BubbleSchema, DEFAULT_BUBBLE, defaultEffects, EffectsPatchSchema, EffectsSchema, type Bubble, type Effects, type EffectsPatch } from './schema.js'
 
 export const FEATURE_ID = 'effects'
@@ -129,7 +130,7 @@ function routes(ctx: FeatureContext) {
         if (method === 'PUT') {
           const patch = NoiseSettingsPatchSchema.safeParse(await readJsonBody(req, 4 * 1024))
           if (!patch.success) throw new EffectsError(z.prettifyError(patch.error), 400)
-          sendJson(res, 200, { stored: true, settings: await changeNoiseSettings(ctx.dataDir, patch.data, ctx.now()) })
+          sendJson(res, 200, { stored: true, settings: await changeNoiseSettings(ctx.dataDir, patch.data) })
           return true
         }
       }
@@ -138,15 +139,20 @@ function routes(ctx: FeatureContext) {
         if (method === 'PUT') {
           const body = NoiseFilterBodySchema.safeParse(await readJsonBody(req, 4 * 1024))
           if (!body.success) throw new EffectsError(z.prettifyError(body.error), 400)
-          await changeEffects(ctx.library, id, { noiseFilter: body.data.enabled }, ctx.now())
+          sendJson(res, 200, await setNoiseFilter(ctx.library, ctx.dataDir, id, body.data.enabled))
+          return true
         }
-        if (method === 'GET' || method === 'PUT') { sendJson(res, 200, await noiseFilterFor(ctx.library, ctx.dataDir, id)); return true }
+        if (method === 'GET') { sendJson(res, 200, await noiseFilterFor(ctx.library, ctx.dataDir, id)); return true }
       }
       if (parts.length === 3 && method === 'GET') { sendJson(res, 200, await readEffects(ctx.library, id)); return true }
       if (parts.length === 3 && method === 'PUT') {
         const patch = EffectsPatchSchema.safeParse(await readJsonBody(req, 256 * 1024))
         if (!patch.success) throw new EffectsError(z.prettifyError(patch.error), 400)
-        sendJson(res, 200, { recordingId: id, stored: true, effects: await changeEffects(ctx.library, id, patch.data, ctx.now()) })
+        // The Noise filter is the workspace's (noise.ts): a patch that carries it sets the recording's value there.
+        const { noiseFilter, ...layout } = patch.data
+        await mustExist(ctx.library, id)
+        if (noiseFilter !== undefined) await setNoiseFilter(ctx.library, ctx.dataDir, id, noiseFilter)
+        sendJson(res, 200, { recordingId: id, stored: true, effects: await changeEffects(ctx.library, id, layout, ctx.now()) })
         return true
       }
       if (parts.length === 3 && method === 'DELETE') {
@@ -217,6 +223,9 @@ export const feature: Feature = {
   id: FEATURE_ID,
   files: /^effects-avatar\.png$/,
   routes,
+  async start(ctx) {
+    await migrateNoise(ctx.library, ctx.dataDir, ctx.now()).catch(() => undefined)
+  },
   mcp(server, deps) {
     server.registerTool('formrec_bubble_layout', {
       title: 'Read a recording\'s camera bubble layout',

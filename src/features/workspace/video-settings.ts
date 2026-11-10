@@ -15,7 +15,9 @@
  *               for a recording being set up); the filter itself is the effects feature's.
  *
  * A recording that predates workspace.json keeps what it had: engage.json's switches, share.json's speed, download and
- * view counts, and the transcripts feature's hidden list are read once as its own values.
+ * view counts, effects.json's noiseFilter and the transcripts feature's hidden list are read once as its own values.
+ * The workspace is the one owner of noiseFilter, its default and its per-recording value; the effects feature's routes
+ * and the share pages (on the LAN and on a relay) read and write it only here.
  *
  * Routes (workspace feature): GET|PATCH /api/workspace/recordings/:id/settings.
  */
@@ -90,6 +92,8 @@ async function legacyValues(library: Library, id: string): Promise<Partial<Video
   if (engage) Object.assign(out, pick({ comments: engage['comments'], reactions: engage['reactions'], replies: engage['replies'], notifyComments: engage['notifyComments'], viewCounts: engage['showViewCount'] }))
   const share = await readJson(path.join(dir, 'share.json'))
   if (share) Object.assign(out, pick({ speed: share['speed'], download: share['download'], viewCounts: share['showViews'] }))
+  const effects = await readJson(path.join(dir, 'effects.json'))
+  if (effects) Object.assign(out, pick({ noiseFilter: effects['noiseFilter'] }))
   const hidden = (await readJson(path.join(library.dataDir, 'transcripts', 'settings.json')))?.['hidden']
   if (Array.isArray(hidden) && hidden.includes(id)) out['transcriptShown'] = false
   return out as Partial<VideoSettings>
