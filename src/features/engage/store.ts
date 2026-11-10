@@ -205,8 +205,32 @@ export class EngageStore {
   /** The share agent's events, parsed leniently; lines that do not parse are skipped. */
   async shareEvents(recordingId?: string): Promise<ShareEvent[]> {
     const out: ShareEvent[] = []
-    for (const file of this.shareEventFiles(recordingId)) out.push(...parseShareEvents(await readFile(file, 'utf8').catch(() => ''), recordingId))
+    const shares = await this.shareIndex()
+    for (const file of this.shareEventFiles(recordingId)) out.push(...parseShareEvents(await readFile(file, 'utf8').catch(() => ''), this.recordingOfFile(file) ?? recordingId, shares))
     return recordingId ? out.filter((e) => e.recordingId === recordingId) : out
+  }
+
+  /** The share feature's index (<data>/share/index.json: shareId to recording id), read defensively. */
+  async shareIndex(): Promise<Record<string, string>> {
+    try {
+      const value = JSON.parse(await readFile(path.join(this.dataDir, 'share', 'index.json'), 'utf8')) as { shares?: unknown }
+      const shares = value.shares && typeof value.shares === 'object' ? value.shares as Record<string, unknown> : {}
+      return Object.fromEntries(Object.entries(shares).filter((e): e is [string, string] => typeof e[1] === 'string'))
+    } catch {
+      return {}
+    }
+  }
+
+  /** The recording a per-recording events file belongs to (<data>/recordings/<id>/share-events.jsonl), else undefined. */
+  recordingOfFile(file: string): string | undefined {
+    const dir = path.dirname(file)
+    if (path.dirname(dir) !== this.library.root) return undefined
+    const id = path.basename(dir)
+    try {
+      return this.library.folder(id) === dir ? id : undefined
+    } catch {
+      return undefined
+    }
   }
 
   /** Lines added to a share-events file since `from` bytes (for first-view notifications), and the new size. */
@@ -222,7 +246,7 @@ export class EngageStore {
       await handle.read(buffer, 0, length, start)
       const text = buffer.toString('utf8')
       const cut = text.lastIndexOf('\n') + 1
-      return { events: parseShareEvents(text.slice(0, cut)), size: start + Buffer.byteLength(text.slice(0, cut)) }
+      return { events: parseShareEvents(text.slice(0, cut), this.recordingOfFile(file), await this.shareIndex()), size: start + Buffer.byteLength(text.slice(0, cut)) }
     } finally {
       await handle.close()
     }
@@ -248,9 +272,17 @@ const TYPE_ALIASES: Record<string, ShareEvent['type']> = {
   progress: 'progress', heartbeat: 'progress', 'view-progress': 'progress',
   complete: 'complete', completed: 'complete', 'view-complete': 'complete', 'view-completed': 'complete', ended: 'complete',
   'cta-click': 'cta-click', cta_click: 'cta-click', 'cta-clicked': 'cta-click', cta: 'cta-click',
+  // The share page's player events: a play or a pause says where the viewer was. Seeks, speed and downloads say
+  // nothing about what was watched and are skipped.
+  play: 'progress', pause: 'progress',
 }
 
-export function parseShareEvents(text: string, fallbackRecording?: string): ShareEvent[] {
+/**
+ * Lines of a share-events file in one shape. Both spellings are read: the agreed one (at or t, viewId, positionMs,
+ * recordingId) and what the share listener's appendEvent writes (ts, visit, atMs, shareId, label for a CTA). The
+ * recording comes from the line, else the share index (shareId), else the file's own recording.
+ */
+export function parseShareEvents(text: string, fallbackRecording?: string, shares: Record<string, string> = {}): ShareEvent[] {
   const out: ShareEvent[] = []
   for (const line of text.split('\n')) {
     if (!line.trim()) continue
@@ -264,19 +296,21 @@ export function parseShareEvents(text: string, fallbackRecording?: string): Shar
     if (!parsed.success) continue
     const e = parsed.data
     const type = TYPE_ALIASES[e.type.toLowerCase()]
-    const recordingId = e.recordingId ?? fallbackRecording
+    const fromShare = e.shareId && Object.hasOwn(shares, e.shareId) ? shares[e.shareId] : undefined
+    const recordingId = e.recordingId ?? fromShare ?? fallbackRecording
     if (!type || !recordingId) continue
-    const when = e.at ?? e.t
+    const when = e.at ?? e.t ?? e.ts
     const at = typeof when === 'number' ? new Date(when).toISOString() : when && !Number.isNaN(Date.parse(when)) ? new Date(when).toISOString() : undefined
     if (!at) continue
     const email = e.email?.trim().toLowerCase() || undefined
-    const viewerId = email ? viewerIdFor({ email }) : viewerIdFor({ id: e.viewerId ?? e.sessionId ?? e.viewId ?? 'anonymous' })
+    const session = e.viewId ?? e.sessionId ?? e.visit
+    const viewerId = email ? viewerIdFor({ email }) : viewerIdFor({ id: e.viewerId ?? session ?? 'anonymous' })
     out.push({
       type, at, recordingId, viewerId,
-      viewId: (e.viewId ?? e.sessionId ?? `${viewerId}-${at.slice(0, 13)}`).slice(0, 80),
+      viewId: (session ?? `${viewerId}-${at.slice(0, 13)}`).slice(0, 80),
       email, name: e.name?.trim() || undefined,
-      positionMs: Math.round(e.positionMs ?? e.watchedMs ?? 0),
-      durationMs: e.durationMs, ctaId: e.ctaId,
+      positionMs: Math.round(e.positionMs ?? e.atMs ?? e.watchedMs ?? 0),
+      durationMs: e.durationMs, ctaId: e.ctaId ?? e.label,
     })
   }
   return out

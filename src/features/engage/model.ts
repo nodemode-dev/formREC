@@ -222,4 +222,10 @@ export const ShareEventSchema = z.object({
   watchedMs: z.number().min(0).optional(),
   durationMs: z.number().min(0).optional(),
   ctaId: z.string().max(80).optional(),
+  // What the share listener's appendEvent writes (src/features/share/store.ts): ts, visit, atMs, label, percent.
+  ts: z.union([z.string().max(40), z.number()]).optional(),
+  visit: z.string().max(80).optional(),
+  atMs: z.number().min(0).optional(),
+  label: z.string().max(80).optional(),
+  percent: z.number().min(0).max(100).optional(),
 }).passthrough()
