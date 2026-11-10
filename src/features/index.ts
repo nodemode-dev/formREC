@@ -30,6 +30,7 @@ import { feature as teamsync } from './teamsync/index.js'
 import { feature as zoom } from './zoom/index.js'
 import { feature as interactive } from './interactive/index.js'
 import { feature as live } from './live/index.js'
+import { feature as objects } from './objects/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -59,6 +60,7 @@ export const FEATURES: readonly Feature[] = [
   zoom,
   interactive,
   live,
+  objects,
 ]
 
 /** The per-recording files features add to the media route, as one test. */
