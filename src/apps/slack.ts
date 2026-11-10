@@ -340,10 +340,17 @@ async function oauth(ctx: AppContext, s: Settings, res: ServerResponse, url: URL
 
 const VERB: Partial<Record<AppEvent['type'], string>> = { viewed: 'watched', commented: 'commented on', reacted: 'reacted to', replied: 'replied to' }
 
-/** The words and blocks of one notification, with a link at the moment it happened. */
+/**
+ * The words and blocks of one notification, with a link at the moment it happened. A play is one message, when it
+ * starts ("0%"), as Loom notifies a view: its progress marks and its end are not messages of their own.
+ */
 export function notificationMessage(event: AppEvent): { text: string; blocks: Record<string, unknown>[] } | undefined {
   const verb = VERB[event.type]
   if (!verb) return undefined
+  if (event.type === 'viewed') {
+    if (event.detail !== undefined && event.detail !== '0%') return undefined
+    event = { ...event, detail: undefined }
+  }
   const link = event.atMs === undefined ? event.url : `${event.url}${event.url.includes('?') ? '&' : '?'}t=${timeParam(event.atMs)}`
   const at = event.atMs === undefined ? '' : ` at ${clock(event.atMs)}`
   const head = `*${escape(event.who)}* ${verb} *${escape(event.title)}*${at}`

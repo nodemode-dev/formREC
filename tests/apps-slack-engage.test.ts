@@ -101,14 +101,19 @@ describe('slack notifications from engage', () => {
     expect(mrkdwn).toContain(`<${BASE}/v/${shareId}?t=4s|Open at 0:04>`)
   })
 
-  it('a view becomes a Slack message naming the viewer, with the link', async () => {
+  it('a view becomes one Slack message naming the viewer, with the link; its progress and end send nothing', async () => {
     kit.config.notification_channel = 'C777'
     const before = kit.slack.hits('/api/chat.postMessage').length
-    kit.emit({ type: 'viewed', shareId, url: `${BASE}/v/${shareId}`, title: 'Release tour', who: 'ana@example.com', detail: '100%', ts: '2026-11-10T12:00:00Z' })
+    kit.emit({ type: 'viewed', shareId, url: `${BASE}/v/${shareId}`, title: 'Release tour', who: 'ana@example.com', detail: '50%', ts: '2026-11-10T12:00:00Z' })
+    kit.emit({ type: 'viewed', shareId, url: `${BASE}/v/${shareId}`, title: 'Release tour', who: 'ana@example.com', detail: '100%', ts: '2026-11-10T12:00:01Z' })
+    kit.emit({ type: 'viewed', shareId, url: `${BASE}/v/${shareId}`, title: 'Release tour', who: 'ana@example.com', detail: '0%', ts: '2026-11-10T12:00:02Z' })
     const hits = await kit.slack.waitFor('/api/chat.postMessage', before + 1)
     expect(hits[before]!.body.channel).toBe('C777')
     expect(hits[before]!.body.text).toContain('ana@example.com watched Release tour')
+    expect(hits[before]!.body.text).not.toContain('%')
     expect(hits[before]!.body.text).toContain(`${BASE}/v/${shareId}`)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(kit.slack.hits('/api/chat.postMessage').length).toBe(before + 1)
   })
 
   it('posts to the configured channel instead when one is set, and ignores shared events', async () => {
