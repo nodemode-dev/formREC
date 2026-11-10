@@ -1,0 +1,184 @@
+/**
+ * The connections store: what the person entered for each service (webhook URLs, tokens, sites, projects), kept in
+ * <data>/integrations/connections.json (0600, folder 0700, atomic writes through ../store.ts). Secrets never leave the
+ * server in full: `redact` turns each into { set, hint } before anything is sent to the client or an agent.
+ */
+import { z } from 'zod'
+import { randomBytes } from 'node:crypto'
+import { readFeatureJson, writeFeatureJson } from '../store.js'
+
+export const FEATURE_ID = 'integrations'
+
+/** http(s) only; plain http only to this computer (a local test server, a self-hosted instance behind a tunnel). */
+export function outgoingUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    if (url.username || url.password) return false
+    if (url.protocol === 'https:') return true
+    return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  } catch {
+    return false
+  }
+}
+
+const Url = z.string().max(2000).refine(outgoingUrl, 'must be an https link (http only to this computer)')
+const Secret = z.string().min(1).max(4000)
+const Short = z.string().max(200)
+
+export const SERVICE_IDS = ['slack', 'teams', 'jira', 'linear', 'github', 'gitlab', 'notion', 'confluence', 'calendar'] as const
+export type ServiceId = (typeof SERVICE_IDS)[number]
+
+/** Each service's fields. Field names ending in a secret key (`secretFields`) are never returned in full. */
+export const ServiceSchemas = {
+  slack: z.object({ webhookUrl: Url, channel: Short.optional() }),
+  teams: z.object({ webhookUrl: Url }),
+  jira: z.object({ site: Url, email: z.string().max(320), token: Secret, project: z.string().regex(/^[A-Z][A-Z0-9_]{0,19}$/), issueType: Short.default('Bug') }),
+  linear: z.object({ token: Secret, teamId: z.string().min(1).max(80), teamKey: z.string().max(20).optional(), apiBase: Url.optional() }),
+  github: z.object({ token: Secret.optional(), repo: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/), apiBase: Url.optional(), labels: z.array(Short).max(10).optional() }),
+  gitlab: z.object({ project: z.string().regex(/^[A-Za-z0-9_.\/-]{1,200}$/), site: Url.default('https://gitlab.com') }),
+  notion: z.object({ token: Secret, parentPageId: z.string().regex(/^[a-f0-9-]{32,36}$/i), apiBase: Url.optional() }),
+  confluence: z.object({ site: Url, email: z.string().max(320), token: Secret, spaceKey: z.string().regex(/^[A-Za-z0-9~_]{1,40}$/), parentId: z.string().regex(/^\d{1,20}$/).optional() }),
+  calendar: z.object({ url: Url.optional(), file: z.string().max(1000).regex(/\.ics$/i, 'must be an .ics file').optional(), remindMinutes: z.number().int().min(0).max(120).default(2) })
+    .refine((c) => Boolean(c.url) !== Boolean(c.file), 'give either a calendar link or an .ics file'),
+} satisfies Record<ServiceId, z.ZodType>
+
+export type ServiceConfig<S extends ServiceId> = z.infer<(typeof ServiceSchemas)[S]>
+
+const SECRET_KEYS = new Set(['token', 'webhookUrl', 'secret'])
+
+export const WEBHOOK_EVENTS = ['saved', 'shared', 'viewed', 'commented', 'test'] as const
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+
+export const WebhookSchema = z.object({
+  id: z.string().regex(/^wh-[a-f0-9]{12}$/),
+  label: z.string().min(1).max(80),
+  url: Url,
+  secret: z.string().min(16).max(200),
+  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1),
+  created: z.string(),
+})
+export type Webhook = z.infer<typeof WebhookSchema>
+
+export const ConnectionsSchema = z.object({
+  services: z.object(Object.fromEntries(SERVICE_IDS.map((s) => [s, z.unknown().optional()])) as Record<ServiceId, z.ZodOptional<z.ZodUnknown>>),
+  webhooks: z.array(WebhookSchema).default([]),
+  /** R3-24: whether messages and unfurls carry the poster and summary (on), or the title and link only (off). */
+  previews: z.boolean().default(true),
+  /** Where the person hosts static share pages; links become <publicBase>/<id>/ when the share feature gave none. */
+  publicBase: Url.optional(),
+  sdk: z.object({ enabled: z.boolean().default(false), port: z.number().int().min(1024).max(65535).default(8772) }).default({ enabled: false, port: 8772 }),
+  lastTest: z.record(z.string(), z.object({ ok: z.boolean(), at: z.string(), detail: z.string().max(500) })).default({}),
+})
+export type Connections = z.infer<typeof ConnectionsSchema>
+
+const EMPTY: Connections = { services: {} as Connections['services'], webhooks: [], previews: true, sdk: { enabled: false, port: 8772 }, lastTest: {} }
+
+/** One writer at a time inside this process, so two saves never lose each other's change. */
+let queue: Promise<unknown> = Promise.resolve()
+
+export async function readConnections(dataDir: string): Promise<Connections> {
+  return (await readFeatureJson(dataDir, FEATURE_ID, 'connections', ConnectionsSchema)) ?? structuredClone(EMPTY)
+}
+
+export function updateConnections(dataDir: string, change: (c: Connections) => Connections | Promise<Connections>): Promise<Connections> {
+  const next = queue.then(async () => writeFeatureJson(dataDir, FEATURE_ID, 'connections', ConnectionsSchema, await change(await readConnections(dataDir))))
+  queue = next.catch(() => undefined)
+  return next
+}
+
+/** A service's saved settings, parsed, or undefined when it is not connected. */
+export function service<S extends ServiceId>(c: Connections, id: S): ServiceConfig<S> | undefined {
+  const raw = c.services[id]
+  if (raw === undefined) return undefined
+  const parsed = ServiceSchemas[id].safeParse(raw)
+  return parsed.success ? (parsed.data as ServiceConfig<S>) : undefined
+}
+
+/**
+ * Save a service. Secret fields left empty keep their saved value, so the client can save other fields without ever
+ * having been sent the secret.
+ */
+export async function saveService(dataDir: string, id: ServiceId, input: Record<string, unknown>): Promise<Connections> {
+  return updateConnections(dataDir, (c) => {
+    const before = (c.services[id] ?? {}) as Record<string, unknown>
+    const merged: Record<string, unknown> = { ...input }
+    for (const key of SECRET_KEYS) if ((merged[key] === undefined || merged[key] === '') && before[key] !== undefined) merged[key] = before[key]
+    for (const [k, v] of Object.entries(merged)) if (v === '') delete merged[k]
+    const valid = ServiceSchemas[id].parse(merged)
+    return { ...c, services: { ...c.services, [id]: valid } }
+  })
+}
+
+export async function removeService(dataDir: string, id: ServiceId): Promise<Connections> {
+  return updateConnections(dataDir, (c) => {
+    const services = { ...c.services }
+    delete services[id]
+    const lastTest = { ...c.lastTest }
+    delete lastTest[id]
+    return { ...c, services, lastTest }
+  })
+}
+
+export async function addWebhook(dataDir: string, input: { label: string; url: string; events: WebhookEvent[]; secret?: string }, now = new Date()): Promise<Webhook> {
+  const hook = WebhookSchema.parse({
+    id: `wh-${randomBytes(6).toString('hex')}`,
+    label: input.label,
+    url: input.url,
+    secret: input.secret ?? randomBytes(24).toString('base64url'),
+    events: input.events,
+    created: now.toISOString(),
+  })
+  await updateConnections(dataDir, (c) => ({ ...c, webhooks: [...c.webhooks, hook] }))
+  return hook
+}
+
+export async function removeWebhook(dataDir: string, id: string): Promise<boolean> {
+  let had = false
+  await updateConnections(dataDir, (c) => {
+    had = c.webhooks.some((w) => w.id === id)
+    return { ...c, webhooks: c.webhooks.filter((w) => w.id !== id) }
+  })
+  return had
+}
+
+export async function recordTest(dataDir: string, key: string, ok: boolean, detail: string, now = new Date()): Promise<void> {
+  await updateConnections(dataDir, (c) => ({ ...c, lastTest: { ...c.lastTest, [key]: { ok, at: now.toISOString(), detail: detail.slice(0, 500) } } }))
+}
+
+/** "...abcd" for a token, the host for a webhook link: enough to recognise it, never enough to use it. */
+export function hint(key: string, value: string): string {
+  if (key === 'webhookUrl' || key === 'url') {
+    try {
+      return `${new URL(value).host}/...`
+    } catch {
+      return '...'
+    }
+  }
+  return value.length > 8 ? `...${value.slice(-4)}` : '...'
+}
+
+export type Redacted = Record<string, string | number | boolean | string[] | { set: true; hint: string } | undefined>
+
+function redactFields(raw: Record<string, unknown>): Redacted {
+  const out: Redacted = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (SECRET_KEYS.has(k) && typeof v === 'string') out[k] = { set: true, hint: hint(k, v) }
+    else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || Array.isArray(v)) out[k] = v as Redacted[string]
+  }
+  return out
+}
+
+/** What the client and agents see: every service's status and its non-secret fields, every webhook without its secret. */
+export function redact(c: Connections) {
+  return {
+    services: SERVICE_IDS.map((id) => {
+      const raw = c.services[id] as Record<string, unknown> | undefined
+      const valid = raw !== undefined && ServiceSchemas[id].safeParse(raw).success
+      return { id, connected: valid, fields: raw ? redactFields(raw) : {}, lastTest: c.lastTest[id] }
+    }),
+    webhooks: c.webhooks.map((w) => ({ id: w.id, label: w.label, url: hint('url', w.url), events: w.events, created: w.created, secret: { set: true as const, hint: hint('secret', w.secret) }, lastTest: c.lastTest[w.id] })),
+    previews: c.previews,
+    publicBase: c.publicBase,
+    sdk: c.sdk,
+  }
+}
