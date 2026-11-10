@@ -10,7 +10,8 @@
  * Every attempt is logged in <data>/mail/log.json (the last 30: when, to, subject, ok or the error) for Settings, Email.
  * Nothing here throws: a mail that cannot go never fails the share, the comment or the viewer's code.
  */
-import { mkdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
+import { readBytes, readText } from '../../store/sealed.js'
 import path from 'node:path'
 import { mailStatus, sendMail, type MailAttachment } from '../../mail/index.js'
 import { inlinePicture, renderCard, type MailCard } from '../../mail/templates.js'
@@ -39,7 +40,7 @@ const logFile = (dataDir: string) => path.join(dataDir, 'mail', 'log.json')
 
 export async function readLog(dataDir: string): Promise<LogEntry[]> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(logFile(dataDir), 'utf8'))
+    const parsed: unknown = JSON.parse(await readText(logFile(dataDir)))
     return Array.isArray(parsed) ? (parsed as LogEntry[]) : []
   } catch {
     return []
@@ -119,7 +120,7 @@ const invitedFile = (dataDir: string) => path.join(dataDir, 'mail', 'invited.jso
 
 async function readInvited(dataDir: string): Promise<Record<string, string[]>> {
   try {
-    const parsed = JSON.parse(await readFile(invitedFile(dataDir), 'utf8')) as unknown
+    const parsed = JSON.parse(await readText(invitedFile(dataDir))) as unknown
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {}
   } catch {
     return {}
@@ -136,14 +137,14 @@ async function pictureFor(ctx: FeatureContext, rec: Recording, link: string): Pr
   const gif = path.join(dir, GIF)
   if (!(await exists(gif))) await makeGif(ctx.library, rec).catch(() => undefined)
   if (await exists(gif)) {
-    const data = await readFile(gif)
+    const data = await readBytes(gif)
     if (data.length <= GIF_MAX) {
       const picture = inlinePicture('gif', data, `preview-${rec.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'rec'}@formrec`, link, rec.title)
       if (picture) return picture
     }
   }
   const poster = path.join(dir, POSTER)
-  if (await exists(poster)) return inlinePicture('jpeg', await readFile(poster), `poster-${rec.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'rec'}@formrec`, link, rec.title)
+  if (await exists(poster)) return inlinePicture('jpeg', await readBytes(poster), `poster-${rec.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'rec'}@formrec`, link, rec.title)
   return undefined
 }
 

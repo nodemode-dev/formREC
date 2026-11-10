@@ -3,13 +3,14 @@
  * recording.json, the video, captions.vtt, chapters.vtt and (for agent-made
  * recordings) the walkthrough it was made from.
  */
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Events, FeatureEvents } from '../features/types.js'
 import { RecordingSchema, TRACK_ID, type Recording, type RecordingInput } from '../model/recording.js'
 import { captionsVtt, chaptersVtt } from '../captions/vtt.js'
+import { readText, writeAtomic } from './sealed.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 
@@ -105,7 +106,7 @@ export class Library {
 
   async get(id: string): Promise<Recording | undefined> {
     try {
-      const text = await readFile(path.join(this.folder(id), 'recording.json'), 'utf8')
+      const text = await readText(path.join(this.folder(id), 'recording.json'))
       return RecordingSchema.parse(JSON.parse(text))
     } catch (error) {
       if (isMissing(error)) return undefined
@@ -145,10 +146,9 @@ export class Library {
   }
 }
 
+/** Write a file whole, atomically and privately; sealed when it sits in a relay's sealed data folder (store/sealed.ts). */
 export async function atomicWrite(file: string, data: string | Uint8Array): Promise<void> {
-  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-  await writeFile(tmp, data, { mode: 0o600 })
-  await rename(tmp, file)
+  await writeAtomic(file, data)
 }
 
 function isMissing(error: unknown): boolean {

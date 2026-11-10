@@ -1,12 +1,14 @@
 /**
  * Where features keep their data. Per recording: <data>/recordings/<id>/<featureId>.json, next to recording.json, so a
  * recording's folder (and its package) carries everything about it. Per feature: <data>/<featureId>/<name>.json.
- * Writes are atomic and private (0600 files, 0700 folders), like the library's.
+ * Writes are atomic and private (0600 files, 0700 folders), like the library's. On a relay with a seal key every read and
+ * write here goes through store/sealed.ts, so the files are sealed at rest.
  */
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { z } from 'zod'
 import { atomicWrite, type Library } from '../store/library.js'
+import { readText } from '../store/sealed.js'
 
 const FEATURE_ID = /^[a-z][a-z0-9-]{0,30}$/
 const NAME = /^[a-z0-9][a-z0-9-]{0,60}$/
@@ -23,7 +25,7 @@ export function sidecarPath(library: Library, recordingId: string, featureId: st
 
 export async function readSidecar<T>(library: Library, recordingId: string, featureId: string, schema: z.ZodType<T>): Promise<T | undefined> {
   try {
-    return schema.parse(JSON.parse(await readFile(sidecarPath(library, recordingId, featureId), 'utf8')))
+    return schema.parse(JSON.parse(await readText(sidecarPath(library, recordingId, featureId))))
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined
     throw new Error(`${featureId} data for ${recordingId} is unreadable: ${(error as Error).message}`)
@@ -51,7 +53,7 @@ export async function featureDir(dataDir: string, featureId: string): Promise<st
 export async function readFeatureJson<T>(dataDir: string, featureId: string, name: string, schema: z.ZodType<T>): Promise<T | undefined> {
   const file = path.join(await featureDir(dataDir, featureId), `${check(NAME, name, 'file name')}.json`)
   try {
-    return schema.parse(JSON.parse(await readFile(file, 'utf8')))
+    return schema.parse(JSON.parse(await readText(file)))
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined
     throw new Error(`${featureId}/${name}.json is unreadable: ${(error as Error).message}`)

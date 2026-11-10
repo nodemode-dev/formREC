@@ -10,7 +10,8 @@
  *  - on() hears the server's share and engage events (the AppBus), and 'shared' when a recording is published.
  */
 import { EventEmitter } from 'node:events'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readText } from '../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import type { Library } from '../store/library.js'
@@ -139,7 +140,7 @@ export function createAppContext(o: AppContextOptions): AppContext {
     async readState<T>(appId: AppId, name: string, schema: z.ZodType<T>) {
       if (!STATE_NAME.test(name)) throw new Error(`not a state name: ${name}`)
       try {
-        return schema.parse(JSON.parse(await readFile(path.join(appsDir(o.dataDir), appId, `${name}.json`), 'utf8')))
+        return schema.parse(JSON.parse(await readText(path.join(appsDir(o.dataDir), appId, `${name}.json`))))
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
         throw error
@@ -168,7 +169,7 @@ export function createAppContext(o: AppContextOptions): AppContext {
 
 /** The fields saved for an app (only those set), or none. */
 export async function readAppConfig(dataDir: string, appId: AppId): Promise<Record<string, string>> {
-  return readFile(path.join(appsDir(dataDir), `${appId}.json`), 'utf8').then((t) => ConfigSchema.parse(JSON.parse(t)), () => ({}) as Record<string, string>)
+  return readText(path.join(appsDir(dataDir), `${appId}.json`)).then((t) => ConfigSchema.parse(JSON.parse(t)), () => ({}) as Record<string, string>)
 }
 
 /** Save an app's fields (the relay's PUT /relay-api/apps/:id). */

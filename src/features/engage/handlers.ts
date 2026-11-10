@@ -6,6 +6,7 @@
  * docs/parity/engage.md lists every path, who may call it and what it returns.
  */
 import { readFile } from 'node:fs/promises'
+import { readText, sealMediaInPlace } from '../../store/sealed.js'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
@@ -125,7 +126,7 @@ export function findMentions(text: string, picked: string[], people: Pick<Person
 /** The words spoken at ms, from the recording's captions.vtt (empty when there are none). */
 export async function snippetAt(store: EngageStore, recordingId: string, ms: number | undefined): Promise<string | undefined> {
   if (ms === undefined) return undefined
-  const text = await readFile(path.join(store.library.folder(recordingId), 'captions.vtt'), 'utf8').catch(() => '')
+  const text = await readText(path.join(store.library.folder(recordingId), 'captions.vtt')).catch(() => '')
   for (const cue of text.split(/\r?\n\r?\n/)) {
     const m = /(\d+):(\d{2}):(\d{2})[.,](\d{3}) --> (\d+):(\d{2}):(\d{2})[.,](\d{3})[^\n]*\n([\s\S]*)/.exec(cue) ??
       /()(\d{1,2}):(\d{2})[.,](\d{3}) --> ()(\d{1,2}):(\d{2})[.,](\d{3})[^\n]*\n([\s\S]*)/.exec(cue)
@@ -454,6 +455,7 @@ export async function addRecordedReply(store: EngageStore, viewer: Viewer, recor
     await rm(full, { force: true })
     throw new EngageError(400, 'a recorded reply must be a WebM video')
   }
+  await sealMediaInPlace(full)
   try {
     return await addComment(store, viewer, recordingId, { text: meta.text?.trim() || (meta.kind === 'screen' ? 'Screen reply' : 'Camera reply'), atMs: meta.atMs, parentId: meta.parentId }, { file, kind: meta.kind, durationMs: meta.durationMs, bytes })
   } catch (error) {
@@ -585,6 +587,7 @@ export async function fulfilRequest(store: EngageStore, secret: string, viewer: 
       const bytes = await receiveFile(stream as never, path.join(dir, 'video.webm'), REPLY_LIMIT * 10)
       const head = (await readFile(path.join(dir, 'video.webm'))).subarray(0, 4)
       if (bytes < 16 || !head.equals(EBML)) throw new EngageError(400, 'the recording must be a WebM video')
+      await sealMediaInPlace(path.join(dir, 'video.webm'))
     } catch (error) {
       await rm(dir, { recursive: true, force: true })
       if (error instanceof EngageError) throw error

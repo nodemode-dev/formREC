@@ -4,7 +4,7 @@
  * the transcripts and engage features' sidecars when they exist (any text in them counts), so search works whatever
  * shape those features chose; the client also asks /api/transcripts/search when that route exists and merges both.
  */
-import { readFile } from 'node:fs/promises'
+import { readText } from '../../store/sealed.js'
 import path from 'node:path'
 import type { Recording } from '../../model/recording.js'
 import type { Org } from './model.js'
@@ -36,7 +36,7 @@ function strings(value: unknown, out: string[] = [], budget = { left: 400_000 })
 
 async function sidecarText(dir: string, file: string): Promise<string> {
   try {
-    const text = await readFile(path.join(dir, file), 'utf8')
+    const text = await readText(path.join(dir, file))
     if (text.length > 20_000_000) return ''
     return strings(JSON.parse(text)).join('\n')
   } catch {

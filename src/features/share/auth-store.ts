@@ -11,7 +11,8 @@
  * The relay fills share/auth.json when the owner pushes settings: readAuthSettings and writeAuthSettings are the seam.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm } from 'node:fs/promises'
+import { readText } from '../../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../../store/library.js'
@@ -82,7 +83,7 @@ async function folder(dataDir: string, name: 'sessions' | 'magic'): Promise<stri
 
 async function readJson<T>(file: string): Promise<T | undefined> {
   try {
-    return JSON.parse(await readFile(file, 'utf8')) as T
+    return JSON.parse(await readText(file)) as T
   } catch {
     return undefined
   }

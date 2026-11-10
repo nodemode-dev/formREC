@@ -6,7 +6,8 @@
  * The file is read on every call, so `formrec relay enroll` (another process) and a running relay agree.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readText } from '../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../store/library.js'
@@ -78,7 +79,7 @@ export class RelayAuth {
 
   private async read(): Promise<Auth> {
     try {
-      return AuthSchema.parse(JSON.parse(await readFile(this.file, 'utf8')))
+      return AuthSchema.parse(JSON.parse(await readText(this.file)))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`relay/auth.json is unreadable: ${(error as Error).message}`)
       return AuthSchema.parse({ relayId: `r-${randomBytes(8).toString('hex')}` })

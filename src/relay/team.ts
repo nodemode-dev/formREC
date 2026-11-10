@@ -12,7 +12,7 @@
  * key. Sharing adds a recording to a space, moving makes that space its one home (Loom's rule, R4-08). Placements and
  * the directory live in <data>/teamsync/ on the relay.
  */
-import { readFile } from 'node:fs/promises'
+import { readText } from '../store/sealed.js'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
@@ -179,7 +179,7 @@ export async function handleTeam(ctx: ApiContext, req: IncomingMessage, res: Ser
   const manifest = await ctx.store.manifest(b)
   if (!manifest) throw new RelayError(404, 'not published')
   if (!c) {
-    const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(ctx.store.library.folder(b), 'recording.json'), 'utf8')))
+    const rec = RecordingSchema.parse(JSON.parse(await readText(path.join(ctx.store.library.folder(b), 'recording.json'))))
     const files = Object.fromEntries(Object.entries(manifest.files).filter(([n]) => !NOT_COPIED.test(n)))
     sendJson(res, 200, { id: b, shareId: manifest.shareId, title: rec.title, owner: rec.owner ?? null, publishedAt: manifest.publishedAt, files })
     return true

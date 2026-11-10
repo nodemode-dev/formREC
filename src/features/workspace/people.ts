@@ -9,10 +9,11 @@
  * Stored in <data>/workspace/people.json and account.json; the avatar and logo as avatar.png|jpg, logo.png|jpg.
  * people.json is version 2; a version 1 file (no roles) is read with every person a viewer and saved as version 2.
  */
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
+import { atomicWrite } from '../../store/library.js'
 import { featureDir, readFeatureJson, writeFeatureJson } from '../store.js'
 import { FEATURE_ID } from './policy.js'
 import { PersonRoleSchema, type Role } from './roles.js'
@@ -304,10 +305,8 @@ export async function saveImage(dataDir: string, name: 'avatar' | 'logo', bytes:
   const kind = imageKind(bytes)
   if (!kind) throw new PeopleError(415, 'send a PNG or JPEG image')
   const dir = await featureDir(dataDir, FEATURE_ID)
-  const tmp = path.join(dir, `${name}.${randomBytes(4).toString('hex')}.tmp`)
-  await writeFile(tmp, bytes, { mode: 0o600 })
+  await atomicWrite(path.join(dir, `${name}.${kind}`), bytes)
   await rm(path.join(dir, `${name}.${kind === 'png' ? 'jpg' : 'png'}`), { force: true })
-  await rename(tmp, path.join(dir, `${name}.${kind}`))
   return kind
 }
 

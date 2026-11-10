@@ -262,11 +262,19 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
     }
   }
   if (a === 'changes' && method === 'GET') {
-    const page = await ctx.capture.journal.since(url.searchParams.get('since') ?? '', Number(url.searchParams.get('limit')) || 500)
+    const since = url.searchParams.get('since') ?? ''
+    const limit = Number(url.searchParams.get('limit')) || 500
     // The owner hears everything; another key hears about the recordings it published.
-    if (key.owner) return sendJson(res, 200, page)
-    const mine = new Set((await ctx.store.list(key)).map((m) => m.id))
-    return sendJson(res, 200, { ...page, changes: page.changes.filter((c) => mine.has(c.recordingId)) })
+    const walking = /^r(\d{1,12})\.(\d{1,9})$/.exec(since)
+    const page = walking ? undefined : await ctx.capture.journal.since(since, limit, key.keyId)
+    if (page && !('behind' in page) && key.owner) return sendJson(res, 200, page)
+    const visible = await ctx.store.list(key)
+    const mine = new Set(visible.map((m) => m.id))
+    if (page && !('behind' in page)) return sendJson(res, 200, { ...page, changes: page.changes.filter((c) => mine.has(c.recordingId)) })
+    // The cursor fell behind what the journal still keeps (or a snapshot is being walked): the full pull, from the relay's own records.
+    const entries = visible.map((m) => ({ id: m.id, ...(m.publishedBy.startsWith('sdk:') && key.owner ? { sdkApp: m.publishedBy.slice(4) } : {}) })).sort((a, b) => a.id.localeCompare(b.id))
+    const head = walking ? Number(walking[1]) : (page as { head: number }).head
+    return sendJson(res, 200, await ctx.capture.snapshotPage(entries, head, walking ? Number(walking[2]) : 0, limit))
   }
   if ((a === 'bridge' || a === 'grants') && (await ctx.remote.api(req, res, key, parts, (schema) => readSigned(req, schema)))) return
   if (a === 'sso') {

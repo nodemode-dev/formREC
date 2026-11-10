@@ -5,8 +5,8 @@
  */
 import { EventEmitter } from 'node:events'
 import { randomBytes } from 'node:crypto'
-import { readFile, stat, open } from 'node:fs/promises'
 import path from 'node:path'
+import { readBytes, readText } from '../../store/sealed.js'
 import type { z } from 'zod'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
@@ -281,14 +281,14 @@ export class EngageStore {
   async shareEvents(recordingId?: string): Promise<ShareEvent[]> {
     const out: ShareEvent[] = []
     const shares = await this.shareIndex()
-    for (const file of this.shareEventFiles(recordingId)) out.push(...parseShareEvents(await readFile(file, 'utf8').catch(() => ''), this.recordingOfFile(file) ?? recordingId, shares))
+    for (const file of this.shareEventFiles(recordingId)) out.push(...parseShareEvents(await readText(file).catch(() => ''), this.recordingOfFile(file) ?? recordingId, shares))
     return recordingId ? out.filter((e) => e.recordingId === recordingId) : out
   }
 
   /** The share feature's index (<data>/share/index.json: shareId to recording id), read defensively. */
   async shareIndex(): Promise<Record<string, string>> {
     try {
-      const value = JSON.parse(await readFile(path.join(this.dataDir, 'share', 'index.json'), 'utf8')) as { shares?: unknown }
+      const value = JSON.parse(await readText(path.join(this.dataDir, 'share', 'index.json'))) as { shares?: unknown }
       const shares = value.shares && typeof value.shares === 'object' ? value.shares as Record<string, unknown> : {}
       return Object.fromEntries(Object.entries(shares).filter((e): e is [string, string] => typeof e[1] === 'string'))
     } catch {
@@ -310,21 +310,13 @@ export class EngageStore {
 
   /** Lines added to a share-events file since `from` bytes (for first-view notifications), and the new size. */
   async shareTail(file: string, from: number): Promise<{ events: ShareEvent[]; size: number }> {
-    const info = await stat(file).catch(() => undefined)
-    if (!info) return { events: [], size: 0 }
-    const start = info.size < from ? 0 : from
-    if (info.size === start) return { events: [], size: info.size }
-    const length = Math.min(info.size - start, 8 * 1024 * 1024)
-    const handle = await open(file, 'r')
-    try {
-      const buffer = Buffer.alloc(length)
-      await handle.read(buffer, 0, length, start)
-      const text = buffer.toString('utf8')
-      const cut = text.lastIndexOf('\n') + 1
-      return { events: parseShareEvents(text.slice(0, cut), this.recordingOfFile(file), await this.shareIndex()), size: start + Buffer.byteLength(text.slice(0, cut)) }
-    } finally {
-      await handle.close()
-    }
+    const all = await readBytes(file).catch(() => undefined)
+    if (!all) return { events: [], size: 0 }
+    const start = all.length < from ? 0 : from
+    if (all.length === start) return { events: [], size: all.length }
+    const text = all.subarray(start, start + Math.min(all.length - start, 8 * 1024 * 1024)).toString('utf8')
+    const cut = text.lastIndexOf('\n') + 1
+    return { events: parseShareEvents(text.slice(0, cut), this.recordingOfFile(file), await this.shareIndex()), size: start + Buffer.byteLength(text.slice(0, cut)) }
   }
 }
 

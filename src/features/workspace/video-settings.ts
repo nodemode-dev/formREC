@@ -21,7 +21,7 @@
  *
  * Routes (workspace feature): GET|PATCH /api/workspace/recordings/:id/settings.
  */
-import { readFile } from 'node:fs/promises'
+import { readText } from '../../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import type { Library } from '../../store/library.js'
@@ -77,7 +77,7 @@ function pick(raw: Record<string, unknown>): Partial<VideoSettings> {
 
 async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
   try {
-    const v = JSON.parse(await readFile(file, 'utf8')) as unknown
+    const v = JSON.parse(await readText(file)) as unknown
     return v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined
   } catch {
     return undefined

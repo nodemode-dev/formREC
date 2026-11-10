@@ -10,7 +10,8 @@
  * address live in <data>/relay/bridge.json (0600), read on each use. Nothing is stored about the calls themselves.
  */
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readText } from '../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../store/library.js'
@@ -31,7 +32,7 @@ const file = (dataDir: string): string => path.join(dataDir, 'relay', 'bridge.js
 
 export async function readBridgeConfig(dataDir: string): Promise<BridgeConfig> {
   try {
-    return BridgeConfigSchema.parse(JSON.parse(await readFile(file(dataDir), 'utf8')))
+    return BridgeConfigSchema.parse(JSON.parse(await readText(file(dataDir))))
   } catch {
     return BridgeConfigSchema.parse({})
   }

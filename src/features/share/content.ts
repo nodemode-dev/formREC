@@ -5,7 +5,8 @@
  * the player's defaults, and which of the recording's files are the picture, the captions and the poster.
  * Files are chosen here from the recording's own data and fixed names, never from a name a request gave.
  */
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
+import { readText } from '../../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import type { Recording } from '../../model/recording.js'
@@ -158,7 +159,7 @@ const PushedAvatarSchema = z.object({
 
 async function readPushedAvatar(file: string): Promise<AvatarFiles | undefined> {
   try {
-    const { view, voice } = PushedAvatarSchema.parse(JSON.parse(await readFile(file, 'utf8')))
+    const { view, voice } = PushedAvatarSchema.parse(JSON.parse(await readText(file)))
     return { view: view as AvatarView, page: { look: view.look, shape: view.shape }, voice }
   } catch {
     return undefined
@@ -245,14 +246,14 @@ export async function viewData(library: Library, rec: Recording, share: Share, b
   // "Show to viewers" off in the transcripts feature hides the transcript panel; captions stay, because they are how
   // a viewer who cannot hear follows the video (Loom keeps captions when the transcript is hidden too).
   const hidden = await transcriptHidden(library, rec.id).catch(() => false)
-  const captions = !media.captions ? '' : await readFile(path.join(dir, media.captions), 'utf8').catch(() => '')
+  const captions = !media.captions ? '' : await readText(path.join(dir, media.captions)).catch(() => '')
   const segments = hidden ? [] : ((await readTranscript(library, rec.id).catch(() => undefined))?.segments ?? [])
   const transcript = hidden
     ? []
     : segments.length > 0
       ? segments.filter((s) => s.text.trim() !== '').slice(0, 5000).map((s) => ({ startMs: Math.round(s.startMs), text: s.text.trim().slice(0, 2000) }))
       : parseVtt(captions)
-  const engage = await readFile(path.join(dir, 'engage.json'), 'utf8').then((t) => JSON.parse(t) as unknown, () => undefined)
+  const engage = await readText(path.join(dir, 'engage.json')).then((t) => JSON.parse(t) as unknown, () => undefined)
   return {
     shareId: share.shareId,
     title: rec.title,

@@ -7,6 +7,8 @@
  *           aad   = the header
  * so a ranged read opens only the chunks it needs, and a chunk moved, cut or edited fails its tag. The share page's
  * media and downloads still stream with Range: server/files.ts sendFile asks the opener (setFileOpener) first.
+ * Everything that is not media (records, logs, settings, staged uploads) is sealed by store/sealed.ts in a small-file
+ * format with its own magic ("FRSEALJ1"), using fileKey below for its per-file key.
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
@@ -26,7 +28,8 @@ export function parseSealKey(value: string): Buffer {
   return key
 }
 
-function fileKey(sealKey: Buffer, salt: Buffer): Buffer {
+/** The key of one sealed file (media here, small files in store/sealed.ts), derived from the seal key and the file's salt. */
+export function fileKey(sealKey: Buffer, salt: Buffer): Buffer {
   return Buffer.from(hkdfSync('sha256', sealKey, salt, 'formrec-relay-seal-v1', 32))
 }
 
@@ -63,16 +66,19 @@ async function* pieces(source: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
   if (size > 0) yield Buffer.concat(held)
 }
 
-/** Seal src into dest (dest is written whole; the caller renames it into place). */
-export async function sealFile(src: string, dest: string, sealKey: Buffer): Promise<void> {
-  const plainSize = (await stat(src)).size
+/**
+ * Seal src into dest (dest is written whole; the caller renames it into place). A source that is not plain on disk (a
+ * staged upload kept sealed by store/sealed.ts) gives its plain size and a reader of its plain bytes.
+ */
+export async function sealFile(src: string, dest: string, sealKey: Buffer, from?: { size: number; read(): AsyncIterable<Buffer> }): Promise<void> {
+  const plainSize = from?.size ?? (await stat(src)).size
   const salt = randomBytes(16)
   const head = header(salt, plainSize)
   const key = fileKey(sealKey, salt)
   async function* out(): AsyncGenerator<Buffer> {
     yield head
     let index = 0
-    for await (const piece of pieces(createReadStream(src, { highWaterMark: CHUNK }))) {
+    for await (const piece of pieces(from ? from.read() : createReadStream(src, { highWaterMark: CHUNK }))) {
       const cipher = createCipheriv('aes-256-gcm', key, nonce(salt, index), { authTagLength: TAG })
       cipher.setAAD(head)
       yield Buffer.concat([cipher.update(piece), cipher.final(), cipher.getAuthTag()])

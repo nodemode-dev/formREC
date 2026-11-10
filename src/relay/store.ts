@@ -9,13 +9,14 @@
  */
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { Transform } from 'node:stream'
+import { Transform, Writable } from 'node:stream'
 import type { IncomingMessage } from 'node:http'
 import { z } from 'zod'
 import { atomicWrite, type Library } from '../store/library.js'
+import { appendText, plainLength, plainSize, plainStream, readBytes, readText } from '../store/sealed.js'
 import { RecordingSchema, type Recording } from '../model/recording.js'
 import { EngageSchema } from '../features/engage/model.js'
 import { IndexSchema, ShareSchema, type Share } from '../features/share/model.js'
@@ -45,9 +46,12 @@ export interface Publisher {
   owner: boolean
 }
 
+/** The largest chunk a sealed relay takes in one request (installs send 16 MiB chunks; Cloud Run's request cap is 32 MiB). */
+const SEALED_CHUNK_MAX = 64 * 1024 * 1024
+
 async function hashFile(file: string): Promise<string> {
   const h = createHash('sha256')
-  for await (const part of createReadStream(file)) h.update(part as Buffer)
+  for await (const part of plainStream(file)) h.update(part as Buffer)
   return h.digest('hex')
 }
 
@@ -80,7 +84,7 @@ export class RelayStore {
 
   async manifest(id: string): Promise<Manifest | undefined> {
     try {
-      return ManifestSchema.parse(JSON.parse(await readFile(path.join(this.library.folder(id), 'relay-manifest.json'), 'utf8')))
+      return ManifestSchema.parse(JSON.parse(await readText(path.join(this.library.folder(id), 'relay-manifest.json'))))
     } catch {
       return undefined
     }
@@ -108,22 +112,30 @@ export class RelayStore {
     const dir = this.stagingDir(id)
     await mkdir(dir, { recursive: true, mode: 0o700 })
     const file = path.join(dir, name)
-    const have = offset === 0 ? 0 : (await stat(file).catch(() => undefined))?.size
+    // A sealed relay keeps a staged file sealed too: each chunk is one record (store/sealed.ts appendText), held whole in
+    // memory for the moment between its last byte and its seal, so a chunk is capped (the installs send 16 MiB ones).
+    const sealed = Boolean(this.sealKey)
+    const have = offset === 0 ? 0 : await plainLength(file, true).catch(() => undefined)
     if (have === undefined || have !== offset) throw new RelayError(409, `the staged ${name} is ${have ?? 'not there'} bytes, not ${offset}`, { size: have ?? 0 })
     const chunk = `${file}.chunk`
     const hash = createHash('sha256')
+    const held: Buffer[] = []
     let bytes = 0
     const meter = new Transform({
       transform(part: Buffer, _enc, done) {
         bytes += part.length
         hash.update(part)
-        done(offset + bytes > rule.max ? new RelayError(413, `${name} is larger than ${rule.max} bytes`) : null, part)
+        if (sealed) held.push(part)
+        done(offset + bytes > rule.max ? new RelayError(413, `${name} is larger than ${rule.max} bytes`) : sealed && bytes > SEALED_CHUNK_MAX ? new RelayError(413, `a chunk of ${name} is larger than ${SEALED_CHUNK_MAX} bytes`) : null, part)
       },
     })
     try {
-      await pipeline(body, meter, createWriteStream(chunk, { mode: 0o600 }))
+      await pipeline(body, meter, sealed ? new Writable({ write: (_part, _enc, done) => done() }) : createWriteStream(chunk, { mode: 0o600 }))
       if (hash.digest('hex') !== claimedSha) throw new RelayError(400, 'the body does not match X-FormRec-Sha256')
-      if (offset === 0) await rename(chunk, file)
+      if (sealed) {
+        if (offset === 0) await rm(file, { force: true })
+        await appendText(file, Buffer.concat(held))
+      } else if (offset === 0) await rename(chunk, file)
       else {
         await pipeline(createReadStream(chunk), createWriteStream(file, { flags: 'a', mode: 0o600 }))
         await rm(chunk, { force: true })
@@ -163,8 +175,8 @@ export class RelayStore {
     if (bad.length) throw new RelayError(409, `these files are missing or do not match: ${bad.join(', ')}`, { missing: bad })
     const shaOf = (name: string): string => list.find((f) => f.name === name)!.sha256
     const text = async (name: string): Promise<string> => {
-      if (staged.has(name)) return readFile(path.join(stage, name), 'utf8')
-      if (name === 'share.json' || name === 'recording.json') return readFile(path.join(dest, name), 'utf8')
+      if (staged.has(name)) return readText(path.join(stage, name))
+      if (name === 'share.json' || name === 'recording.json') return readText(path.join(dest, name))
       throw new RelayError(400, `${name} is required`)
     }
     if (!names.has('recording.json') || !names.has('share.json')) throw new RelayError(400, 'a publish needs recording.json and share.json')
@@ -192,16 +204,17 @@ export class RelayStore {
       const from = path.join(stage, f.name)
       const to = path.join(dest, f.name)
       if (this.sealKey && isMedia(f.name)) {
-        const tmp = `${to}.seal`
-        await sealFile(from, tmp, this.sealKey)
-        await rename(tmp, to)
+        await this.sealInto(from, to)
+        await rm(from, { force: true })
+      } else if (this.sealKey) {
+        await atomicWrite(to, await readBytes(from))
         await rm(from, { force: true })
       } else {
         await rename(from, to)
       }
     }
     if (staged.has('engage.json') || names.has('engage.json')) {
-      const raw = staged.has('engage.json') ? await readFile(path.join(stage, 'engage.json'), 'utf8') : undefined
+      const raw = staged.has('engage.json') ? await readText(path.join(stage, 'engage.json')) : undefined
       if (raw) {
         const owner = EngageSchema.parse(JSON.parse(raw))
         await this.capture.mergeFromOwner(id, { ctas: owner.ctas, tasks: owner.tasks, switches: owner.switches }, [])
@@ -231,7 +244,14 @@ export class RelayStore {
       const src = await openSealed(file, this.sealKey).catch(() => undefined)
       if (src) return src.size
     }
-    return (await stat(file)).size
+    return plainSize(file)
+  }
+
+  /** Seal one media file into place (to is written whole, then renamed over). */
+  private async sealInto(from: string, to: string): Promise<void> {
+    const tmp = `${to}.seal`
+    await sealFile(from, tmp, this.sealKey!, { size: await plainLength(from), read: () => plainStream(from) })
+    await rename(tmp, to)
   }
 
   /** The owner's recorded reply, staged like any file, joins the recording's folder when its comment arrives. */
@@ -239,7 +259,13 @@ export class RelayStore {
     if (!/^engage-reply-[a-z0-9]{6,24}\.webm$/.test(name)) return false
     const from = path.join(this.stagingDir(id), name)
     if (!(await stat(from).catch(() => undefined))?.isFile()) return false
-    await rename(from, path.join(this.library.folder(id), name))
+    const to = path.join(this.library.folder(id), name)
+    if (this.sealKey) {
+      await this.sealInto(from, to)
+      await rm(from, { force: true })
+    } else {
+      await rename(from, to)
+    }
     return true
   }
 

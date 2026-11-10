@@ -5,7 +5,8 @@
  */
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { appendFile, readFile, stat, rm } from 'node:fs/promises'
+import { stat, rm } from 'node:fs/promises'
+import { appendText, readText } from '../../store/sealed.js'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -311,13 +312,13 @@ export async function appendEvent(library: Library, recordingId: string, event: 
   const file = path.join(library.folder(recordingId), EVENTS_FILE)
   const size = (await stat(file).catch(() => undefined))?.size ?? 0
   if (size > EVENTS_CAP) return false
-  await appendFile(file, `${JSON.stringify(event)}\n`, { mode: 0o600 })
+  await appendText(file, `${JSON.stringify(event)}\n`)
   shareNews.emit('event', library.dataDir, recordingId, event)
   return true
 }
 
 export async function readEvents(library: Library, recordingId: string): Promise<ShareEvent[]> {
-  const text = await readFile(path.join(library.folder(recordingId), EVENTS_FILE), 'utf8').catch(() => '')
+  const text = await readText(path.join(library.folder(recordingId), EVENTS_FILE)).catch(() => '')
   const out: ShareEvent[] = []
   for (const line of text.split('\n')) {
     if (!line) continue
@@ -349,7 +350,7 @@ export async function publishListener(dataDir: string, value: ListenerFile | und
 
 export async function readListener(dataDir: string): Promise<ListenerFile | undefined> {
   try {
-    const value = ListenerFileSchema.parse(JSON.parse(await readFile(path.join(await featureDir(dataDir, FEATURE), 'listener.json'), 'utf8')))
+    const value = ListenerFileSchema.parse(JSON.parse(await readText(path.join(await featureDir(dataDir, FEATURE), 'listener.json'))))
     try {
       process.kill(value.pid, 0)
     } catch {

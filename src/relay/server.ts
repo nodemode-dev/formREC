@@ -6,7 +6,8 @@
  * /apps/<id>/* for the integration apps (src/apps), /sdk/* for the recorder SDK (recsdk/server.ts) and /scim/v2/* for an
  * identity provider's SCIM provisioning (scim/server.ts; SSO sign-in is the viewer sign-in in share/viewer-auth.ts). Also the agent
  * door: an OAuth 2.1 authorization server (oauth.ts) and Streamable HTTP MCP at /mcp and the owner's /mcp/bridge
- * (remote.ts). Nothing here copies share page code.
+ * (remote.ts). Nothing here copies share page code. With FORMREC_RELAY_SEAL_KEY every file the relay keeps is sealed at
+ * rest (media in chunks, everything else through store/sealed.ts); without it nothing on disk changes.
  */
 import type { IncomingMessage } from 'node:http'
 import { mkdir } from 'node:fs/promises'
@@ -17,6 +18,8 @@ import type { AppContext, AppEvent, IntegrationApp } from '../apps/types.js'
 import { defaultWebDir, serveBrand } from '../server/http.js'
 import { setFileOpener } from '../server/files.js'
 import { Library } from '../store/library.js'
+import { openSmall, readText, sealTree, setJsonSealer } from '../store/sealed.js'
+import { isMedia } from './allow.js'
 import { EngageStore } from '../features/engage/store.js'
 import { Access } from '../features/share/access.js'
 import { PublicShareServer } from '../features/share/listener.js'
@@ -55,6 +58,8 @@ export interface RelayOptions {
   viewerAuth?: AuthDeps['viewerAuth']
   /** The DNS TXT lookup that proves a domain (src/features/sso/verify.ts); tests pass a fake, the relay node:dns/promises. */
   resolveTxt?: ResolveTxt
+  /** The size at which the changes journal is compacted (default 64 MiB; tests set a small one). */
+  journalCap?: number
 }
 
 export interface Relay {
@@ -86,6 +91,19 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   const log = o.log ?? ((m: string) => process.stderr.write(`formrec relay: ${m}\n`))
   await mkdir(path.join(o.dataDir, 'relay'), { recursive: true, mode: 0o700 })
   const sealKey = o.sealKey ? parseSealKey(o.sealKey) : undefined
+  // One seam for everything the relay keeps (store/sealed.ts): from here every file under the data folder is written
+  // sealed, and the plain files an earlier run (or no key yet) left are sealed in place before anything reads them.
+  setJsonSealer(o.dataDir, sealKey)
+  if (sealKey) {
+    // The first file every relay writes opens or the key is not the one this folder was sealed with.
+    await readText(path.join(o.dataDir, 'relay', 'auth.json')).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return ''
+      setJsonSealer(o.dataDir, undefined)
+      throw new Error('FORMREC_RELAY_SEAL_KEY does not open the sealed files in this data folder (is it the key it was sealed with?)')
+    })
+    const sealed = await sealTree(o.dataDir, isMedia, (dir) => /[\\/]relay[\\/](sdk[\\/])?staging$/.test(dir))
+    if (sealed > 0) (o.log ?? ((m: string) => process.stderr.write(`formrec relay: ${m}\n`)))(`sealed ${sealed} plain files in place`)
+  }
   const library = new Library(o.dataDir)
   const access = new Access(() => now().getTime())
   const engage = new EngageStore(library, o.dataDir, now)
@@ -102,7 +120,7 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
     if (!share || !rec) return
     bus.emit({ type: n.type, shareId: share.shareId, url: `${origin()}/v/${share.shareId}`, title: rec.title, who: n.who, detail: n.detail, atMs: n.atMs, ts: now().toISOString() })
   }
-  const journal = new Journal(o.dataDir, now)
+  const journal = new Journal(o.dataDir, now, { cap: o.journalCap, activeKeys: async () => (await auth.keys()).filter((k) => !k.revokedAt).map((k) => k.keyId) })
   const capture = new Capture(library, engage, journal, o.dataDir, now, (n) => void news(n).catch(() => undefined))
   const store = new RelayStore(library, o.dataDir, capture, sealKey, now)
   const auth = new RelayAuth(o.dataDir, now)
@@ -175,11 +193,16 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
     }
   }
 
-  setFileOpener((file) => openSealed(file, sealKey))
+  const firstCode = await auth.firstStart().catch((error: unknown) => {
+    shareNews.off('event', onEvent)
+    engage.events.off('notification', onNotify)
+    setJsonSealer(o.dataDir, undefined)
+    throw error
+  })
+  setFileOpener(async (file) => (await openSealed(file, sealKey)) ?? (await openSmall(file)))
   const status = await server.start(o.host ?? '0.0.0.0', o.port)
   port = status.port ?? o.port
   for (const app of apps) app.start?.(appContext)
-  const firstCode = await auth.firstStart()
   if (firstCode) log(`enrollment code ${firstCode.code} (single use, expires ${firstCode.expiresAt}); run "formrec relay enroll" for another`)
   log(`listening on ${o.host ?? '0.0.0.0'}:${port}, public address ${origin()}${sealKey ? ', media sealed at rest' : ''}`)
   return {
@@ -190,6 +213,7 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
       engage.events.off('notification', onNotify)
       setFileOpener(undefined)
       await server.stop()
+      setJsonSealer(o.dataDir, undefined)
     },
   }
 }

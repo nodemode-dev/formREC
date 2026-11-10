@@ -13,7 +13,8 @@
  *   outlook   clientId, tenant ('common', 'consumers', 'organizations' or a tenant id), clientSecret (optional),
  *             refreshToken and email once connected
  */
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readText } from '../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../store/library.js'
@@ -81,7 +82,7 @@ const file = (dataDir: string) => path.join(dataDir, 'mail', 'settings.json')
 
 export async function readMailSettings(dataDir: string): Promise<MailSettings> {
   try {
-    return MailSettingsSchema.parse(JSON.parse(await readFile(file(dataDir), 'utf8')))
+    return MailSettingsSchema.parse(JSON.parse(await readText(file(dataDir))))
   } catch {
     return MailSettingsSchema.parse({})
   }

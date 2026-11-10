@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { randomBytes } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { readText } from '../src/store/sealed.js'
 import { CHUNK, isSealed, openSealed, parseSealKey, sealFile } from '../src/relay/seal.js'
 import { connect, makeRecording, request, startTestApp, startTestRelay, stopTestApp, type TestApp, type TestRelay } from './relay-kit.js'
 import { tempDir } from './helpers.js'
@@ -92,7 +93,9 @@ describe('a sealed relay', () => {
     expect(await isSealed(onDisk)).toBe(true)
     expect((await readFile(onDisk)).includes(local.subarray(1000, 1064))).toBe(false)
     expect(await isSealed(path.join(r.dataDir, 'recordings', REC, 'edit-thumb.png'))).toBe(true)
+    // records are sealed in the small-file format (store/sealed.ts), not the media chunk format
     expect(await isSealed(path.join(r.dataDir, 'recordings', REC, 'recording.json'))).toBe(false)
+    expect((await readFile(path.join(r.dataDir, 'recordings', REC, 'recording.json'))).subarray(0, 8).toString()).toBe('FRSEALJ1')
 
     const whole = await request(`${r.base}/s-api/${shareId}/media/video`)
     expect(whole.status).toBe(200)
@@ -118,7 +121,7 @@ describe('a sealed relay', () => {
   it('reports the plain hashes, so the next publish skips what the relay already holds', async () => {
     const again = await t.owner(`/api/relay/recordings/${REC}`, 'PUT')
     expect(again.body.sent).toEqual([])
-    const manifest = JSON.parse(await readFile(path.join(r.dataDir, 'recordings', REC, 'relay-manifest.json'), 'utf8'))
+    const manifest = JSON.parse(await readText(path.join(r.dataDir, 'recordings', REC, 'relay-manifest.json')))
     expect(manifest.files['video.webm'].bytes).toBe((await stat(path.join(t.app.features.library.folder(REC), 'video.webm'))).size)
   })
 })

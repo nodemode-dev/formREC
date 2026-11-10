@@ -4,7 +4,7 @@
  * rewritten. Other features add their own actions with `logActivity` (the share feature logs "shared", the documents
  * feature "exported").
  */
-import { appendFile, readFile } from 'node:fs/promises'
+import { appendText, readText } from '../../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { featureDir } from '../store.js'
@@ -36,7 +36,7 @@ export async function logActivity(dataDir: string, entry: Omit<Activity, 'at'> &
   try {
     const valid = ActivitySchema.parse({ at: now.toISOString(), ...entry })
     // One write per line, with O_APPEND: lines from two processes (the app and an MCP server) never interleave.
-    await appendFile(await activityFile(dataDir), `${JSON.stringify(valid)}\n`, { mode: 0o600, flag: 'a' })
+    await appendText(await activityFile(dataDir), `${JSON.stringify(valid)}\n`)
     return valid
   } catch {
     return undefined
@@ -53,7 +53,7 @@ export interface ActivityQuery {
 
 /** Entries matching q, newest first. Unreadable lines are skipped. */
 export async function readActivity(dataDir: string, q: ActivityQuery = {}): Promise<{ entries: Activity[]; total: number }> {
-  const text = await readFile(await activityFile(dataDir), 'utf8').catch(() => '')
+  const text = await readText(await activityFile(dataDir)).catch(() => '')
   const all: Activity[] = []
   for (const line of text.split('\n')) {
     if (!line) continue

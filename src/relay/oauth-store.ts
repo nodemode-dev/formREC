@@ -8,7 +8,8 @@
  * another process and a running relay agree; writes are one at a time through atomicWrite.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
+import { readText } from '../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../store/library.js'
@@ -86,7 +87,7 @@ export class OAuthStore {
 
   private async read(): Promise<OAuthFile> {
     try {
-      return FileSchema.parse(JSON.parse(await readFile(this.file, 'utf8')))
+      return FileSchema.parse(JSON.parse(await readText(this.file)))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`relay/oauth.json is unreadable: ${(error as Error).message}`)
       return FileSchema.parse({})

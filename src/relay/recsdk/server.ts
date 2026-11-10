@@ -19,13 +19,14 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { Transform } from 'node:stream'
+import { Transform, Writable } from 'node:stream'
 import { z } from 'zod'
 import { atomicWrite, newId, type Library } from '../../store/library.js'
+import { appendText, plainLength, plainStream, readBytes, readHead, readText } from '../../store/sealed.js'
 import { readJsonBody, sendFile } from '../../server/files.js'
 import { ShareSchema, IndexSchema, type Share } from '../../features/share/model.js'
 import { readFeatureJson, writeFeatureJson, writeSidecar } from '../../features/store.js'
@@ -111,7 +112,7 @@ export class RecSdk {
 
   async apps(): Promise<SdkApp[]> {
     try {
-      return AppsFileSchema.parse(JSON.parse(await readFile(path.join(this.base, 'sdk-apps.json'), 'utf8'))).apps
+      return AppsFileSchema.parse(JSON.parse(await readText(path.join(this.base, 'sdk-apps.json')))).apps
     } catch {
       return []
     }
@@ -128,7 +129,7 @@ export class RecSdk {
     if (this.secret) return this.secret
     const file = path.join(this.base, 'sdk-secret')
     try {
-      this.secret = Buffer.from((await readFile(file, 'utf8')).trim(), 'base64url')
+      this.secret = Buffer.from((await readText(file)).trim(), 'base64url')
     } catch {
       this.secret = randomBytes(32)
       await mkdir(this.base, { recursive: true, mode: 0o700 })
@@ -239,7 +240,7 @@ export class RecSdk {
     if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(id)) throw new SdkError(404, 'no such recording', 'not-found')
     let meta: Meta
     try {
-      meta = MetaSchema.parse(JSON.parse(await readFile(path.join(this.staging(id), 'meta.json'), 'utf8')))
+      meta = MetaSchema.parse(JSON.parse(await readText(path.join(this.staging(id), 'meta.json'))))
     } catch {
       throw new SdkError(404, 'no such unfinished recording', 'not-found')
     }
@@ -290,17 +291,22 @@ export class RecSdk {
       const hash = createHash('sha256')
       let size = 0
       const part = `${file}.chunk`
+      // On a sealed relay the chunk (at most CHUNK_MAX) is held for the moment it takes to seal it as one record of the staged file.
+      const sealed = Boolean(this.o.sealKey)
+      const held: Buffer[] = []
       const meter = new Transform({
         transform: (piece: Buffer, _e, done) => {
           size += piece.length
           hash.update(piece)
+          if (sealed) held.push(piece)
           done(size > CHUNK_MAX || meta.bytes + size > SDK_MAX_BYTES ? new SdkError(413, 'the recording is too large', 'too-large') : null, piece)
         },
       })
       try {
-        await pipeline(req, meter, createWriteStream(part, { mode: 0o600 }))
+        await pipeline(req, meter, sealed ? new Writable({ write: (_piece, _e, done) => done() }) : createWriteStream(part, { mode: 0o600 }))
         if (claimed && hash.digest('hex') !== claimed) throw new SdkError(400, 'the chunk does not match X-FormRec-Sha256', 'bad-chunk')
-        await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a', mode: 0o600 }))
+        if (sealed) await appendText(file, Buffer.concat(held))
+        else await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a', mode: 0o600 }))
       } finally {
         await rm(part, { force: true })
       }
@@ -325,13 +331,7 @@ export class RecSdk {
       await rm(this.staging(id), { recursive: true, force: true })
       throw new SdkError(422, `recordings are limited to ${app.limits.guestSeconds} seconds`, 'too-long')
     }
-    const head = Buffer.alloc(12)
-    const fd = await open(staged, 'r')
-    try {
-      await fd.read(head, 0, 12, 0)
-    } finally {
-      await fd.close()
-    }
+    const head = await readHead(staged, 12)
     const looksWebm = head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
     const looksMp4 = head.subarray(4, 8).toString('latin1') === 'ftyp'
     if (meta.mime === 'video/webm' ? !looksWebm : !looksMp4) throw new SdkError(422, 'the uploaded data is not a video of the type announced', 'bad-media')
@@ -343,7 +343,7 @@ export class RecSdk {
     const dir = await this.o.library.prepare(id)
     if (this.o.sealKey) {
       const tmp = path.join(dir, `${name}.seal`)
-      await sealFile(staged, tmp, this.o.sealKey)
+      await sealFile(staged, tmp, this.o.sealKey, { size: await plainLength(staged), read: () => plainStream(staged) })
       await rename(tmp, path.join(dir, name))
     } else {
       await rename(staged, path.join(dir, name))
@@ -456,10 +456,12 @@ export class RecSdk {
 
 async function hashFile(file: string): Promise<string> {
   const h = createHash('sha256')
-  for await (const part of createReadStream(file)) h.update(part as Buffer)
+  for await (const part of plainStream(file)) h.update(part as Buffer)
   return h.digest('hex')
 }
 
+/** The hash and size of a small record as its plain bytes (a sealed file's own bytes differ). */
 async function entryOf(file: string): Promise<{ sha256: string; bytes: number }> {
-  return { sha256: await hashFile(file), bytes: (await stat(file)).size }
+  const plain = await readBytes(file)
+  return { sha256: createHash('sha256').update(plain).digest('hex'), bytes: plain.length }
 }
