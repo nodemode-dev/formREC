@@ -15,7 +15,7 @@ import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { adopt, freshId, importPackage, PackageError, stagingDir } from './package.js'
 import { OPENABLE } from './deeplink.js'
 import {
-  chaptersSrt, exportPlan, hasFfmpeg, IMPORTED_MP4, probeDuration, runFfmpeg,
+  hasFfmpeg, IMPORTED_MP4, probeDuration, renderExport,
   type ExportCaptions, type ExportFormat, type ExportLayout,
 } from './media.js'
 
@@ -234,9 +234,6 @@ export async function startExport(library: Library, id: string, options: { forma
   if (!rec) throw new PackageError(`no recording ${id}`)
   if (!(await hasFfmpeg())) throw new PackageError('Export needs FFmpeg. Install it (for example `brew install ffmpeg`, `apt install ffmpeg` or ffmpeg.org) or set FORMREC_FFMPEG to its path.')
   const name = randomBytes(4).toString('hex')
-  const file = `documents-export-${name}.${options.format}`
-  const plan = exportPlan(rec, options.format, options.layout, options.captions, file)
-  const dir = library.folder(id)
   const entry: Job = { job: name, recording: id, format: options.format, state: 'running', progress: 0 }
   jobs.set(name, entry)
   if (jobs.size > 50) jobs.delete(jobs.keys().next().value as string)
@@ -244,19 +241,15 @@ export async function startExport(library: Library, id: string, options: { forma
   running.set(name, controller)
   const done = (async (): Promise<Job> => {
     try {
-      if (options.captions === 'sidecar') {
-        const srt = `documents-export-${name}.srt`
-        await atomicWrite(path.join(dir, srt), chaptersSrt(rec))
-        entry.captionsFile = srt
-      }
-      await runFfmpeg(dir, plan.args, rec.durationMs, (p) => { entry.progress = p }, controller.signal)
+      // Edit's exporter renders it (one exporter: the edit list, annotations, the bubble); documents keeps the job.
+      const out = await renderExport(library, id, options, `documents-export-${name}.srt`, (p) => { entry.progress = p }, controller.signal)
       entry.state = 'done'
       entry.progress = 1
-      entry.file = file
+      entry.file = out.file
+      if (out.captionsFile) entry.captionsFile = out.captionsFile
     } catch (error) {
       entry.state = 'failed'
       entry.error = (error as Error).message
-      await rm(path.join(dir, file), { force: true })
     } finally {
       running.delete(name)
     }
@@ -267,5 +260,5 @@ export async function startExport(library: Library, id: string, options: { forma
 
 /** The exports a recording has (newest name order is not meaningful; the client lists them). */
 export async function exportsOf(library: Library, id: string): Promise<string[]> {
-  return (await readdir(library.folder(id)).catch(() => [] as string[])).filter((n) => /^documents-export-[a-z0-9]{8}\.(mp4|webm|m4a|wav|srt)$/.test(n))
+  return (await readdir(library.folder(id)).catch(() => [] as string[])).filter((n) => /^(documents-export-[a-z0-9]{8}\.(mp4|webm|m4a|wav|srt)|edit-v\d+(-\d+p)?(-(screen|camera|side))?\.(mp4|webm|m4a|wav))$/.test(n))
 }
