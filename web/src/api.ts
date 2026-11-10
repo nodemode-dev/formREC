@@ -12,6 +12,8 @@ export interface Track {
 }
 export interface Recording {
   id: string; title: string; summary: string; source: 'person' | 'agent'; createdAt: string
+  /** Set when a re-record made a new version (src/wtdiff): the date, and which version this is. */
+  updatedAt?: string; version?: number
   mode?: 'walkthrough' | 'screen' | 'camera' | 'audio'; video?: string; tracks?: Track[]
   durationMs: number; codebase?: { root?: string; commit?: string; repoUrl?: string }; chapters: Chapter[]
 }

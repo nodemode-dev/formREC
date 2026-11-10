@@ -20,6 +20,8 @@ export interface Overview {
   trash: { recording: Recording; trashedAt: string }[]; tools: { ffmpeg: boolean; ffprobe: boolean }
   /** Recordings with the edit feature's poster (edit-thumb.png): id to its modification time. */
   posters?: Record<string, number>
+  /** Agent recordings whose last freshness check found them out of date (src/wtdiff): id to stale or broken. */
+  stale?: Record<string, 'stale' | 'broken'>
 }
 
 export const RECENT_MAX = 6

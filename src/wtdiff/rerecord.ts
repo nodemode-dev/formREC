@@ -53,7 +53,8 @@ export interface RerecordResult {
 
 const busy = new Set<string>()
 
-async function savedWalkthrough(library: Library, id: string): Promise<Walkthrough> {
+/** The walkthrough saved with a recording (secret names, never values). */
+export async function savedWalkthrough(library: Library, id: string): Promise<Walkthrough> {
   const text = await readFile(library.file(id, 'walkthrough.json'), 'utf8').catch(() => {
     throw new Error(`recording ${id} has no saved walkthrough to record again`)
   })
@@ -116,7 +117,7 @@ async function splicedVersion(
   const todo = new Set(wanted)
   const ctx = await codebaseContext(walk.codebase, opts.allowedRoots)
   const temp = await mkdtemp(path.join(os.tmpdir(), 'formrec-rerecord-'))
-  const newVideo = path.join(library.folder(rec.id), 'video.webm.new')
+  const newVideo = path.join(library.folder(rec.id), 'video.new.webm')
   const open = await openRun(walk, { dataDir: library.dataDir, browser: opts.browser, env: opts.env, overlay: true })
   const snapper = new Snapshotter(open.browser)
   const snaps: Snapshot[] = []

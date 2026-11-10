@@ -9,6 +9,8 @@ export interface ShopState {
   heading: string
   /** Show the Delete button. */
   deleteButton: boolean
+  /** What the Delete button says. */
+  deleteLabel: string
   /** Colour of the Save button. */
   saveColour: string
 }
@@ -27,7 +29,7 @@ button{padding:8px 14px;margin-right:8px;color:#fff;background:#345}#save{backgr
 <main><h1>${s.heading}</h1>
 <p>Orders placed today are shipped by noon.</p>
 <form id="order" onsubmit="return false"><label>Name <input id="name" name="name"></label>
-<p><button id="save" type="button" onclick="document.getElementById('out').textContent='saved'">Save</button>${s.deleteButton ? `<button id="del" type="button" onclick="document.getElementById('out').textContent='deleted'">Delete</button>` : ''}</p></form>
+<p><button id="save" type="button" onclick="document.getElementById('out').textContent='saved'">Save</button>${s.deleteButton ? `<button id="del" type="button" onclick="document.getElementById('out').textContent='deleted'">${s.deleteLabel}</button>` : ''}</p></form>
 <p id="out" role="status"></p></main>
 <script>
 const tick = () => { document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB') }
@@ -35,7 +37,7 @@ tick(); setInterval(tick, 100)
 </script></body></html>`
 
 export async function startShop(): Promise<Shop> {
-  const state: ShopState = { heading: 'Spring shop', deleteButton: true, saveColour: '#2a6' }
+  const state: ShopState = { heading: 'Spring shop', deleteButton: true, deleteLabel: 'Delete', saveColour: '#2a6' }
   const server = http.createServer((req, res) => {
     if (req.url === '/' || req.url?.startsWith('/?')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page(state))

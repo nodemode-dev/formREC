@@ -174,7 +174,8 @@ export function avatarBox(d: ViewData, mediaBase: string): string {
 export function viewerBody(d: ViewData, o: PageOptions): string {
   const blank = o.encrypted === true
   const t = (value: string): string => (blank ? '' : esc(value))
-  const meta = blank ? '' : esc([new Date(d.createdAt).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }), clock(d.durationMs), d.views === null ? '' : `${d.views} ${d.views === 1 ? 'view' : 'views'}`].filter(Boolean).join(' . '))
+  const day = (iso: string): string => new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' })
+  const meta = blank ? '' : esc([day(d.createdAt), d.updatedAt ? `Updated on ${day(d.updatedAt)}` : '', clock(d.durationMs), d.views === null ? '' : `${d.views} ${d.views === 1 ? 'view' : 'views'}`].filter(Boolean).join(' . '))
   const speeds = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
   const chapters = blank ? '' : d.chapters.map((c, i) =>
     `<li><button type="button" class="sv-row" data-sv-seek="${c.startMs}" data-sv-chapter="${i}"><span class="sv-time">${clock(c.startMs)}</span><span class="sv-row-text">${esc(c.title)}</span></button></li>`).join('')

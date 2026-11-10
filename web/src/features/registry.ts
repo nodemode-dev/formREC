@@ -46,6 +46,8 @@ export interface PlayerPanel {
   order: number
   /** Shown in demos too (default false). */
   demo?: boolean
+  /** Left out for recordings this returns false for (default: shown for every recording). */
+  when?(ctx: PlayerContext): boolean
   render(ctx: PlayerContext): HTMLElement
 }
 

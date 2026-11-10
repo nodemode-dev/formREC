@@ -73,6 +73,8 @@ export const ScheduleSchema = z.object({
   mode: z.enum(['off', 'daily', 'head']).default('off'),
   lastRunAt: z.string().optional(),
   lastHead: z.string().optional(),
+  /** Why the last scheduled check could not run (the site was down, the walkthrough was gone). */
+  lastError: z.string().max(400).optional(),
 })
 export type Schedule = z.infer<typeof ScheduleSchema>
 

@@ -98,7 +98,7 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
     const more = recordingActions.all().filter((a) => !inRow.has(a.id) && (!a.when || a.when(rec)))
     if (!demo && more.length > 0) actions.append(moreMenu(rec, more))
   }
-  const panels = shown(playerPanels.all())
+  const panels = shown(playerPanels.all()).filter((p) => !p.when || p.when(ctx))
   const tabs = panels.length === 0 ? null : sideTabs(rec, panels.map((p) => ({ id: p.id, title: p.title, body: p.render(ctx) })))
   return h('section', { class: 'rv rv-player', 'data-view': demo ? 'demo' : 'player' },
     head,

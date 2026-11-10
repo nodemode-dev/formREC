@@ -26,4 +26,4 @@ export function parseArgs(argv: readonly string[]): Args {
   return { command, positional, flags }
 }
 
-const VALUE_FLAGS = new Set(['codebase', 'repo-url', 'base-url', 'port', 'guest-port', 'data', 'public-url', 'host'])
+const VALUE_FLAGS = new Set(['codebase', 'repo-url', 'base-url', 'port', 'guest-port', 'data', 'public-url', 'host', 'recording', 'steps'])

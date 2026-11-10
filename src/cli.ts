@@ -27,6 +27,13 @@ or have an agent record a walkthrough of any website over MCP.
                                                            opens no browser, stops when standard input closes)
   formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
                                                            play a walkthrough of any website headless and save it
+  formrec check WALKTHROUGH.json [--recording ID] [--base-url URL] [--json]
+                                                           replay a walkthrough headless without video and compare each
+                                                           step with its last recording: same, changed or broken
+                                                           (exit status 1 when any step is not the same)
+  formrec rerecord ID [--steps a,b | --all]                  make a new version of a recording, keeping the old one: the
+                                                           steps the last check found changed or broken (or the ones
+                                                           named, or --all) are recorded again and spliced in
   formrec login URL [--name NAME]                            sign in to a site in a window and save the signed-in
                                                            state NAME for walkthroughs ("auth": {"state": NAME})
   formrec validate WALKTHROUGH.json [--codebase DIR]         check the steps (and code anchors, when there are any)
@@ -208,6 +215,22 @@ async function main(argv: readonly string[]): Promise<void> {
       // The person named this file on the command line, so its folder may be read even when formrec runs from the
       // home folder (where no codebase is allowed by default): a walkthrough of a website needs no codebase.
       return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
+    case 'check': {
+      if (!file) throw new Error('formrec check needs a walkthrough file')
+      const { checkTool } = await import('./wtdiff/tools.js')
+      const report = await checkTool({ library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, recording: stringFlag(args, 'recording'), baseUrl: stringFlag(args, 'base-url') })
+      const { text, ...json } = report
+      print(args.flags.json === true ? json : text)
+      process.exitCode = report.status === 'fresh' ? 0 : 1
+      return
+    }
+    case 'rerecord': {
+      if (!file) throw new Error('formrec rerecord needs a recording id (formrec list)')
+      const { rerecordTool } = await import('./wtdiff/tools.js')
+      const named = stringFlag(args, 'steps')
+      const done = await rerecordTool({ library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : undefined }, { recording: file, steps: args.flags.all === true ? 'all' : named ? named.split(',').map((s) => s.trim()).filter(Boolean) : undefined })
+      return print({ id: done.recording.id, version: done.version, rerecorded: done.steps, kept: done.kept, durationMs: done.recording.durationMs, chapters: done.recording.chapters.length, player: done.player })
+    }
     case 'login': {
       if (!file) throw new Error('formrec login needs the address of the sign-in page')
       const { loginFlow, enterPressed } = await import('./runner/login.js')

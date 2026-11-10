@@ -33,6 +33,8 @@ export interface ViewData {
   summary: string
   message: string
   createdAt: string
+  /** When a re-record last made this recording a new version (src/wtdiff); the page then says "Updated on". */
+  updatedAt?: string
   durationMs: number
   audioOnly: boolean
   chapters: { title: string; startMs: number }[]
@@ -258,6 +260,7 @@ export async function viewData(library: Library, rec: Recording, share: Share, b
     summary: rec.summary,
     message: share.message,
     createdAt: rec.createdAt,
+    ...(rec.updatedAt ? { updatedAt: rec.updatedAt } : {}),
     durationMs: rec.durationMs,
     audioOnly: !rec.video && rec.tracks.length > 0,
     chapters: rec.chapters.map((c) => ({ title: c.title, startMs: c.startMs })),

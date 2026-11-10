@@ -97,6 +97,8 @@ function card(e: Entry, extra: readonly RecordingAction[], poster: number | unde
       ),
     ),
     h('label', { class: 'lib-check' }, h('input', { type: 'checkbox', 'data-library-select': '', 'aria-label': `Select ${f.title}` })),
+    // The freshness check's verdict (src/wtdiff): drawn over the picture, out of the flow, empty until a check says so.
+    agent ? h('span', { class: 'lib-fresh', 'data-library-fresh': '', 'data-fresh': '', title: 'The last check found this walkthrough no longer matches the site' }) : null,
     h('details', { class: 'rv-more lib-more', 'data-library-card-menu': '' },
       h('summary', { class: 'lib-more-button', 'aria-label': 'Actions' }, icon('more', 14)),
       h('div', { class: 'rv-menu lib-menu', role: 'menu' }, ...items)),
@@ -322,7 +324,8 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
       : state === 'archived' ? `Archived ${date(p?.archivedAt ?? '')}` : `${date(e.rec.createdAt)}${views ? `, ${plural(views, 'view')}` : ''}`
     const note = (hits && snippets.get(id)) || placementNote(id)
     const on = selected.has(id)
-    const sig = `${state}\u0000${on}\u0000${e.rec.title}\u0000${meta}\u0000${note}`
+    const fresh = ov.stale?.[id] ?? ''
+    const sig = `${state}\u0000${on}\u0000${e.rec.title}\u0000${meta}\u0000${note}\u0000${fresh}`
     if (drawn.get(id) === sig) return
     drawn.set(id, sig)
     if (el.dataset['state'] !== state) el.dataset['state'] = state
@@ -332,6 +335,11 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     setText(el.querySelector('[data-library-title]'), e.rec.title)
     setText(el.querySelector('[data-library-meta]'), meta)
     setText(el.querySelector('[data-library-note]'), note)
+    const badge = el.querySelector<HTMLElement>('[data-library-fresh]')
+    if (badge) {
+      badge.dataset['fresh'] = fresh
+      setText(badge, fresh === 'broken' ? 'Broken' : fresh === 'stale' ? 'Out of date' : '')
+    }
   }
   const updateWhere = (): void => {
     const key = scopeKey(scope)

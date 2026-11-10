@@ -34,6 +34,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import { readJsonBody } from '../../server/files.js'
+import { freshnessMap } from '../../wtdiff/store.js'
 import type { FeatureRoutes } from '../types.js'
 import { importVideo, mediaTools, posters } from './media.js'
 import { ORG_ID, REC_ID, SettingsSchema } from './model.js'
@@ -84,7 +85,8 @@ async function parse<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> 
 export async function overview(store: LibraryStore) {
   const [org, playlists, history, settings, trash, tools] = await Promise.all([store.org(), store.playlists(), store.history(), store.settings(), store.trashList(), mediaTools()])
   const ids = (await store.library.list().catch(() => [])).map((r) => r.id)
-  return { org, playlists, history, settings, trash, tools, posters: await posters(store.library, ids) }
+  // The freshness check's verdicts (src/wtdiff): recordings an agent made whose walkthrough has since changed.
+  return { org, playlists, history, settings, trash, tools, posters: await posters(store.library, ids), stale: await freshnessMap(store.library).catch(() => ({})) }
 }
 
 export function libraryRoutes(store: LibraryStore): FeatureRoutes {
