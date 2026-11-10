@@ -240,7 +240,7 @@ fn float<R: Runtime>(
         (inner.base.clone()?, inner.port)
     };
     let url = page_url(&base, page)?;
-    let w = WebviewWindowBuilder::new(app, page, WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, page, WebviewUrl::External(url))
         .title("FormRec")
         // Size and place at creation: GTK keeps a non-resizable window at the 800x600 default when it is resized
         // before it is mapped (seen on X11 under Openbox: the bubble and the controls opened 800x600), so the
@@ -257,7 +257,15 @@ fn float<R: Runtime>(
         .resizable(false)
         .focused(false)
         .visible(false)
-        .content_protected(protect)
+        .content_protected(protect);
+    // Linux: tao calls gtk_window_set_resizable(false) at the first configure event, and GTK then sizes a
+    // non-resizable window to the contents' minimum size request (the web view's, 200 high) instead of the 56 asked.
+    // Resizable with the minimum and the maximum both set is the same fixed size, taken from the size hints.
+    #[cfg(target_os = "linux")]
+    let builder = builder
+        .resizable(true)
+        .max_inner_size(size.width as f64 / scale, size.height as f64 / scale);
+    let w = builder
         // The take as it was when the window opened, read by the page before its first paint.
         .initialization_script(format!("window.formrecInitialTake = {take};"))
         // A floating page never goes anywhere else.

@@ -30,6 +30,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const TOOLS = ['Xvfb', 'dbus-daemon', 'openbox', 'xdotool', 'xwd', 'xwininfo', 'xprop', 'convert', 'WebKitWebDriver', 'gdbus', 'xfconf-query', 'gsettings', 'dunst', 'dunstctl']
 const SCENARIOS = ['window', 'crash', 'gnome', 'other']
+const FRAME_LIMIT = 150
+const FRAME_WINDOW_MS = 40_000
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const out = (argv, opts = {}) => new Promise((resolve) => {
@@ -108,7 +110,11 @@ class Desktop {
     return out(argv, { env: { ...this.env }, ...opts })
   }
 
-  /** Screenshots of the whole screen as fast as xwd can, until `stop()`; the files are analysed afterwards. */
+  /**
+   * Screenshots of the whole screen as fast as xwd can, until `stop()`, at most FRAME_LIMIT frames (about 4 MB each)
+   * and FRAME_WINDOW_MS; the files are analysed afterwards and deleted by `analyseFrames`. The bounds matter: a
+   * launch that hangs would otherwise write frames until the disk is full.
+   */
   frames(folder) {
     mkdirSync(folder, { recursive: true })
     const taken = []
@@ -116,7 +122,7 @@ class Desktop {
     const t0 = Date.now()
     const loop = (async () => {
       let n = 0
-      while (on) {
+      while (on && n < FRAME_LIMIT && Date.now() - t0 < FRAME_WINDOW_MS) {
         const file = path.join(folder, `f${String(n).padStart(4, '0')}.xwd`)
         const r = await this.run(['xwd', '-root', '-silent', '-out', file])
         if (r.ok) taken.push({ file, ms: Date.now() - t0 })
@@ -154,7 +160,12 @@ class App {
   async launch() {
     this.driverPort = 4400 + Math.floor(Math.random() * 400)
     this.driver = this.desk.spawn(['WebKitWebDriver', `--port=${this.driverPort}`])
-    await sleep(800)
+    // On a loaded machine the driver takes longer than a fixed pause to listen; wait for its /status.
+    for (let i = 0; i < 100; i++) {
+      const up = await fetch(`http://127.0.0.1:${this.driverPort}/status`).then(() => true, () => false)
+      if (up) break
+      await sleep(200)
+    }
     const session = await this.call('POST', '/session', {
       capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: this.desk.apprun, args: [] } } },
     })
@@ -272,6 +283,8 @@ async function analyseFrames(frames, folder) {
   }
   const keep = rows.filter((_, i) => i === 0 || i === rows.length - 1 || rows[i].ground > 0.5 && !(rows[i - 1]?.ground > 0.5) || rows[i].white > 0.2)
   for (const k of keep.slice(0, 6)) await out(['convert', k.file, path.join(folder, `first-frames-${String(k.ms).padStart(6, '0')}ms.png`)])
+  // Only the last frame is read again (main.png); the rest are about 4 MB each.
+  for (const r of rows.slice(0, -1)) rmSync(r.file, { force: true })
   return rows
 }
 
@@ -335,7 +348,7 @@ async function scenarioWindow(ctx) {
     const bubble = by(200, 200)
     // GTK on X11 under Openbox keeps this window 200 high although 56 is asked (the width and the bottom edge are right):
     // a known gap, recorded in docs/parity/desktop.md, so the check takes the height as found (56 to 200).
-    const controls = wins.find((x) => x.width === 420 && x.height >= 56 && x.height <= 200 && x !== bubble)
+    const controls = wins.find((x) => x.width === 420 && x.height === 56 && x !== bubble)
     check('window', 'the overlay covers the display, the bubble is 200x200 and the controls are 420 wide', Boolean(overlay && bubble && controls), wins.map((w) => [w.width, w.height, w.x, w.y]))
     for (const [name, w] of [['overlay', overlay], ['bubble', bubble], ['controls', controls]]) {
       if (!w) continue
