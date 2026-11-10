@@ -2,6 +2,7 @@ import { api } from './api.js'
 import { DEMOS, demoFile } from './demos.js'
 import { clock, h } from './dom.js'
 import { themeMode, type ThemeMode } from './theme.js'
+import { phoneCard } from './features/phone.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
@@ -93,6 +94,7 @@ export function homeView(): HTMLElement {
           s.icon, h('span', { class: 'home-action-text' }, h('strong', {}, s.title), h('span', {}, s.line))),
       )),
     ),
+    h('section', { class: 'home-section', 'data-home-section': 'phone' }, phoneCard('home')),
     h('section', { class: 'home-section', 'data-home-section': 'demos' },
       h('div', { class: 'home-section-head' }, h('h2', {}, 'Demos'), h('span', { class: 'muted small' }, 'Finished recordings that ship with FormRec. Nothing of yours is changed.')),
       h('div', { class: 'demo-grid' }, ...DEMOS.map((d) =>
