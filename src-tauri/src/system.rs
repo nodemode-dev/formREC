@@ -452,9 +452,31 @@ pub fn runnable(step: &Step, read: Option<&str>) -> bool {
 
 // ---------- running ----------
 
+/// A command for a program of the person's system (gsettings, xfconf-query, dunstctl, python3). Inside an AppImage
+/// the launcher points GSETTINGS_SCHEMA_DIR, GIO_MODULE_DIR, GI_TYPELIB_PATH, XDG_DATA_DIRS and others at the bundle's
+/// copies; a system program that inherits them reads the bundle's schemas (no GNOME notification schema) and the
+/// bundle's GIO modules (no dconf, so a setting is kept in memory and lost), so those are taken out of its environment.
+pub fn system_command(program: &str) -> Command {
+    let mut command = Command::new(program);
+    let Some(appdir) = std::env::var_os("APPDIR").map(|v| v.to_string_lossy().into_owned()) else {
+        return command;
+    };
+    for (name, value) in std::env::vars() {
+        let in_bundle = |part: &str| part.starts_with(&appdir);
+        if matches!(name.as_str(), "XDG_DATA_DIRS" | "LD_LIBRARY_PATH" | "PATH") {
+            let kept: Vec<&str> = value.split(':').filter(|p| !in_bundle(p)).collect();
+            command.env(&name, kept.join(":"));
+        } else if name != "APPDIR" && name != "PWD" && value.contains(&appdir) {
+            // GSETTINGS_SCHEMA_DIR, GIO_MODULE_DIR, GI_TYPELIB_PATH, GTK_*, PYTHONHOME, PYTHONPATH, PERLLIB, QT_PLUGIN_PATH.
+            command.env_remove(&name);
+        }
+    }
+    command
+}
+
 fn run(argv: &[String]) -> Option<String> {
     let (program, args) = argv.split_first()?;
-    let out = Command::new(program).args(args).output().ok()?;
+    let out = system_command(program).args(args).output().ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
@@ -543,7 +565,7 @@ fn forget(path: &Path) -> std::io::Result<()> {
 /// Starts a helper and waits for the first line it prints (its "I hold it" signal); None when it exits or stays silent.
 fn spawn_hold(argv: &[String], wait: Duration) -> Option<Child> {
     let (program, args) = argv.split_first()?;
-    let mut child = Command::new(program)
+    let mut child = system_command(program)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1027,5 +1049,15 @@ mod tests {
             setup: None,
         };
         assert!(apply(&silent, &state).is_empty());
+    }
+
+    #[test]
+    fn a_system_program_does_not_inherit_the_appimage_environment() {
+        std::env::set_var("APPDIR", "/tmp/fr-appdir");
+        std::env::set_var("GSETTINGS_SCHEMA_DIR", "/tmp/fr-appdir//usr/share/glib-2.0/schemas");
+        std::env::set_var("XDG_DATA_DIRS", "/tmp/fr-appdir/usr/share:/usr/share");
+        let out = run(&sh("echo \"[$GSETTINGS_SCHEMA_DIR][$XDG_DATA_DIRS]\"")).unwrap();
+        std::env::remove_var("APPDIR");
+        assert_eq!(out.trim(), "[][/usr/share]");
     }
 }
