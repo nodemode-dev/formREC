@@ -7,6 +7,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { HandoffError } from '../../handoff/formcut.js'
+import { version } from '../../version.js'
 
 export type Target = 'formencoder' | 'formwav'
 
@@ -26,7 +27,7 @@ export interface SendResult { target: Target; tool: string; text: string }
 /** Calls the target's tool with the exported file's absolute path. */
 export async function sendTo(target: Target, file: string, env: NodeJS.ProcessEnv = process.env): Promise<SendResult> {
   const url = targetUrl(target, env)
-  const client = new Client({ name: 'formrec', version: '0.4.0' })
+  const client = new Client({ name: 'formrec', version: version() })
   const tool = target === 'formencoder' ? 'encode' : 'formwav_import_audio'
   const args = target === 'formencoder' ? { paths: [file], preset: 'system/youtube-1080p', wait: false } : { path: file }
   try {

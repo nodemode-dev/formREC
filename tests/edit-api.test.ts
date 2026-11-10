@@ -227,4 +227,34 @@ describe('edit API', () => {
       await new Promise<void>((r) => mcp.close(() => r()))
     }
   }, 120_000)
+
+  it('sends an export to FormWav over its MCP server, found from FORMWAV_ENGINE, and reports what FormWav refuses', async () => {
+    const calls: { path: string }[] = []
+    let refuse = false
+    const wav = createHttp(async (req, res) => {
+      const s = new McpServer({ name: 'fake-formwav', version: '1' })
+      s.registerTool('formwav_import_audio', { inputSchema: { path: z.string() } }, (args) => {
+        calls.push(args)
+        return refuse ? { content: [{ type: 'text', text: 'not an audio file' }], isError: true } : { content: [{ type: 'text', text: 'imported into a new FormWav project' }] }
+      })
+      const t = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+      await s.connect(t)
+      await t.handleRequest(req, res)
+    })
+    await new Promise<void>((r) => wav.listen(0, '127.0.0.1', r))
+    process.env.FORMWAV_ENGINE = `http://127.0.0.1:${(wav.address() as AddressInfo).port}/`
+    try {
+      const r = await call<{ text: string; file: string }>(`${ids.walk}/send`, { to: 'formwav' })
+      expect(r.status).toBe(200)
+      expect(r.body.text).toBe('imported into a new FormWav project')
+      expect(calls[0]!.path).toBe(path.join(library.folder(ids.walk), r.body.file))
+      refuse = true
+      const no = await call<{ error: string }>(`${ids.walk}/send`, { to: 'formwav' })
+      expect(no.status).toBe(502)
+      expect(no.body.error).toMatch(/FormWav refused formwav_import_audio: not an audio file/)
+    } finally {
+      delete process.env.FORMWAV_ENGINE
+      await new Promise<void>((r) => wav.close(() => r()))
+    }
+  }, 120_000)
 })
