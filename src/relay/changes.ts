@@ -162,8 +162,10 @@ export class Journal {
   async since(cursor: string, limit = 500, keyId?: string): Promise<Since> {
     await this.chain.catch(() => undefined)
     const after = Number(/^c(\d{1,12})$/.exec(cursor)?.[1] ?? '0')
-    const state = await this.readState()
+    // Lines first, then the state: a compaction writes the state before it rewrites the lines, so a reader that sees the
+    // compacted lines also sees the state that says so (the other order could skip dropped entries without saying behind).
     const all = await this.lines()
+    const state = await this.readState()
     if (after < state.dropped) return { behind: true, head: Math.max(all.at(-1)?.seq ?? 0, state.dropped) }
     if (keyId && (state.acks[keyId] ?? -1) < after) {
       await this.serial(async () => {
