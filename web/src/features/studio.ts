@@ -41,7 +41,8 @@ window.addEventListener('formrec:desktop-control', (e) => {
 
 viewRoutes.add({
   id: 'studio-layout',
-  pattern: /^\/record\/(screen-only|meeting|presentation|canvas)$/,
+  // ?meeting=<id>: the integrations calendar's Record link (src/features/integrations/calendar.ts) names its meeting.
+  pattern: /^\/record\/(screen-only|meeting|presentation|canvas)(?:\?meeting=m-[a-f0-9]{16})?$/,
   title: 'Studio',
   view: (m) => studioView((m[1] === 'screen-only' ? 'screen' : m[1]) as Layout),
 })
