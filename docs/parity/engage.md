@@ -76,4 +76,4 @@ The lines share's own `appendEvent` writes are read as they are: `ts` is the tim
 - Auto Tasks by AI (R3-51), filler-word speech breakdown in the hub (R3-56): owned by the ai and transcripts features.
 - Email, Slack and webhook delivery (R3-57, R3-58, R3-59, R4-88): engage only emits `events`; the integrations feature's `notices.ts` turns them into webhooks, the mail feature emails them (`mail.md`) and the Slack app posts them. Not sent by engage itself.
 - Following people and tags (R4-20), seats, logins and meetings saved (R4-43, R4-44): a local library has one user.
-- The title-bar bell and sidebar entries for Insights and Notifications need `web/index.html`, which engage does not own; the routes, commands and the `[data-count="notifications"]` slot the poller fills are ready for it.
+- The sidebar has Notifications (with its `[data-count="notifications"]` count, filled by the poller) and Insights under Share and follow; there is no separate bell in the title bar.
