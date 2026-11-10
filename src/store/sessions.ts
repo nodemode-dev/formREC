@@ -6,6 +6,7 @@
 import { createWriteStream } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { EventEmitter } from 'node:events'
 import { pipeline } from 'node:stream/promises'
 import { Transform, type Readable } from 'node:stream'
 import { SessionSchema, type Session, type SessionTrack, type StudioMode } from '../model/session.js'
@@ -22,6 +23,17 @@ export const GUEST_TRACKS = 9
 export const HOST_RESERVED = 6
 export const TRACK_LIMIT = 16 * 1024 * 1024 * 1024
 export const MAX_TRACKS = 48
+
+/**
+ * What happens to takes, for features that follow a take while it records (live streaming): a take was started,
+ * paused, resumed or stopped, and a chunk was stored. Listeners must not throw and never slow a write: they only note.
+ * `root` is the library folder the take lives in, so an app listens only to its own takes.
+ */
+export interface TakeEvents {
+  control: [event: { root: string; id: string; action: 'start' | 'pause' | 'resume' | 'stop' }]
+  chunk: [event: { root: string; id: string; trackId: string }]
+}
+export const takeEvents = new EventEmitter<TakeEvents>()
 
 export class SessionError extends Error {
   constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) {
@@ -92,6 +104,12 @@ export class Sessions {
 
   /** Start, pause, resume or stop the take. */
   async control(id: string, action: 'start' | 'pause' | 'resume' | 'stop'): Promise<Session> {
+    const changed = await this.change(id, action)
+    takeEvents.emit('control', { root: this.library.root, id, action })
+    return changed
+  }
+
+  private async change(id: string, action: 'start' | 'pause' | 'resume' | 'stop'): Promise<Session> {
     return this.update(id, (s) => {
       const now = this.clock()
       if (action === 'start') {
@@ -203,6 +221,7 @@ export class Sessions {
         tracks: s.tracks.map((t) => (t.id === trackId ? { ...t, chunks: t.chunks + 1, bytes: t.bytes + written } : t)),
       }))
       const now = updated.tracks.find((t) => t.id === trackId)!
+      takeEvents.emit('chunk', { root: this.library.root, id, trackId })
       return { accepted: true, next: now.chunks, bytes: now.bytes }
     }).finally(done)
   }
