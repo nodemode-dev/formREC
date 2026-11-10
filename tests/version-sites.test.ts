@@ -16,6 +16,8 @@ const SITES: [string, RegExp][] = [
   ['src-tauri/tauri.conf.json', /^ {2}"version": "([^"]+)"/m],
   ['src-tauri/Cargo.toml', /^\[package\][^[]*?^version = "([^"]+)"/m],
   ['src-tauri/Cargo.lock', /^name = "formrec-desktop"\nversion = "([^"]+)"/m],
+  // The browser extension ships beside the app and says which FormRec it talks to.
+  ['extension/manifest.json', /^ {2}"version": "([^"]+)"/m],
 ]
 
 describe('version sites', () => {

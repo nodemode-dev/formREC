@@ -2,6 +2,17 @@
 
 FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.4.0 · 2026-11-10
+
+- Everything Loom does, on your computer, for any app, website or desktop. The feature list was researched from Loom's own Help Center, loom.com and atlassian.com (264 features) plus 25 Form family gaps; `docs/LOOM_PARITY.md` maps all 289 rows to the code and the tests (234 done, 44 done in a local form and said so, 9 not applicable, 2 partial, 0 missing).
+- Record: screen, window, tab, camera and audio layouts, the camera bubble (shapes, sizes, frames, mirror), countdown, pause, Live Rewind, drawing, click ripples, mouse emphasis, spotlight, blur, confetti, a teleprompter, virtual and blurred backgrounds, noise suppression, Bug Report mode, the desktop app's floating controls, tray and global shortcuts, the browser extension, recording from a phone.
+- Edit: trim, cut, split, stitch, speed, crop, blur, zoom, text, music, filler-word and silence removal, edit by transcript, thumbnails, chapters, versions, export to MP4, GIF and audio with every effect drawn in.
+- Transcripts and AI: local transcripts, captions in many languages, auto titles, summaries, chapters, tasks, messages and documents (SOPs, bug reports, pull request text), AI suggestions you can apply, translation, a labelled avatar.
+- Share and engage: share links on a local listener with passwords, expiry, domain lists and one-time codes, embeds, the embed SDK, calls to action, comments with threads and time stamps, reactions, video requests, notifications and digests, view insights and engagement.
+- Library and workspace: folders, spaces, search, tags, Trash, duplicate, import, documents and deep links, people and roles, sharing policy, branding, an activity log, retention, and integrations (rich links, webhooks, calendar, FormCut and FormWav hand-offs).
+- Agents: 84 MCP tools across the features, `formrec agents install|status|sync` for Claude Code, Codex, Cursor, Claude Desktop and VS Code like the rest of the form family, the formrec-harness and formrec-skillset skills, and the Claude Code plugin.
+- Seventeen feature modules on one contract (`src/features/types.ts`, `web/src/features/registry.ts`), each shared thing with one owner. Ports: 8770 command line, 8771 guests, 8772 desktop, 8773 share, 8774 recorder SDK.
+
 ## v0.3.0 · 2026-11-10
 
 - The family shell, finished: a title bar with the FormRec, File, View and Help menus and Home, theme and Settings buttons; a sidebar on every view like form.ext's and FormPortal's (Home, Library with its count, Studio; Record; Learn with the demos; Settings and About); a status bar. Home has a greeting, the Start hero with the official mark, the demos, recent recordings and a Settings menu.
