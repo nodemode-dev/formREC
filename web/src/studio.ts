@@ -723,7 +723,10 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   void recover.refresh().catch(() => undefined)
   void shots.refresh().catch(() => undefined)
 
-  const hint = h('span', { class: 'rv-hint studio-hidden-hint', 'data-studio-hidden-hint': '' }, 'Controls hidden while recording: Alt+Shift+P pauses, Alt+Shift+S stops.')
+  const recbarSlots = studioPlugins.all().flatMap((p) => {
+    try { const el = p.recbar?.(pluginCtx()); return el ? [el] : [] } catch { return [] }
+  })
+  const hint = h('span', { class: 'rv-hint studio-hidden-hint', 'data-studio-hidden-hint': '' },'Controls hidden while recording: Alt+Shift+P pauses, Alt+Shift+S stops.')
   const recbar = h('div', { class: 'rv-recbar', 'data-recbar': '' },
     h('div', { class: 'rv-recbar-row' },
       h('div', { class: 'rv-recbar-group' }, ready, record, pause, stop),
@@ -734,7 +737,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       h('div', { class: 'rv-recbar-group' }, restart, cancel, rewind),
       h('div', { class: 'rv-recbar-group rv-recbar-end' }, camToggle, shot),
     ),
-    h('div', { class: 'rv-recbar-status', 'aria-live': 'polite' }, status, hint),
+    h('div', { class: 'rv-recbar-status', 'aria-live': 'polite' }, ...recbarSlots, status, hint),
   )
   // Feature panels (web/src/features/registry.ts studioPlugins) join the side column in the view's first frame.
   const pluginPanels = studioPlugins.all().flatMap((p) => {

@@ -131,6 +131,8 @@ export interface StudioPlugin {
   screen?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
   /** Change a captured microphone stream (noise suppression). */
   mic?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
+  /** A fixed-size indicator at the end of the record bar's status line, in the view's first frame (live streaming). */
+  recbar?(ctx: StudioContext): HTMLElement | null
   /** Draw over the studio's stage while recording (drawing tools, the teleprompter). */
   stage?(ctx: StudioContext, stage: HTMLElement): HTMLElement | null
   /** Recording lifecycle: started, paused, resumed, stopped, saved (with the saved recording's id). */

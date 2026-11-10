@@ -1,0 +1,23 @@
+/* The live feature's styles. Tokens only (app.css :root, views.css .rv); its own sizes are defined here, scoped to the studio. */
+.rv[data-view="studio"] {
+  --live-chip-w: 200px;
+  --live-dot: 8px;
+}
+
+/* The record bar's indicator: a fixed box at the end of the status line, in the first frame. Only attributes change it. */
+.rv .live-chip { float: right; display: inline-flex; align-items: center; gap: var(--space-1); box-sizing: border-box; width: var(--live-chip-w); height: 18px; margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--bg-input); color: var(--text-secondary); font: 600 var(--fs-11)/18px var(--font); overflow: hidden; white-space: nowrap; }
+.rv .live-chip > [data-live-chip-text] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rv .live-chip[data-live-quiet="true"] { visibility: hidden; }
+.rv .live-dot { flex: none; width: var(--live-dot); height: var(--live-dot); border-radius: var(--radius-pill); background: var(--text-muted); }
+.rv .live-chip[data-live-state="live"] { color: var(--text); }
+.rv .live-chip[data-live-state="live"] .live-dot { background: var(--bad); }
+.rv .live-chip[data-live-state="connecting"] .live-dot, .rv .live-chip[data-live-state="reconnecting"] .live-dot { background: var(--warn); }
+.rv .live-chip[data-live-state="failed"] { color: var(--bad); }
+.rv .live-chip[data-live-state="failed"] .live-dot { background: var(--bad); }
+
+/* The destinations panel (a closed disclosure). */
+.rv .live-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.rv .live-item { display: flex; align-items: center; gap: var(--space-2); }
+.rv .live-item-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.rv .live-item-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .live-note { min-height: 18px; }
