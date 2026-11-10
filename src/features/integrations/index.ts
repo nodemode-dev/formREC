@@ -18,6 +18,9 @@
  *                                                   fields use the saved ones, so the token is never sent back to the client)
  *   POST   /api/integrations/send/:recording       { to: slack|teams|jira|linear|github|formmd|confluence, note, title, transcript }
  *                                                   (formmd: the page link comes back; a second send replaces the same page)
+ *   POST   /api/integrations/agent-work-item/:recording  { target?: claude|cursor|codex, assignee?: { kind: agent|person, accountId? | query? }, title?, issueType? }
+ *                                                   the recording's prompt for an agent as a Jira work item, assigned to an agent account or a
+ *                                                   person (agent-work-item.ts); answers { service, id, url, assignee?, truncated }
  *   GET    /api/integrations/page/:recording       ?format=md|html, the recording as a page (a download)
  *   GET    /api/integrations/meetings              upcoming meetings from the connected calendar
  *   GET    /api/integrations/cta-presets           scheduling-link CTA presets (cta-presets.ts)
@@ -25,8 +28,8 @@
  *   PUT    /api/integrations/sdk                   { enabled, port }
  *   POST   /api/integrations/sdk/pairings/:id      { approve } a page's pairing request
  *   DELETE /api/integrations/sdk/paired            ?origin= forget a paired page
- * MCP: formrec_integrations, formrec_post_message, formrec_create_issue, formrec_export_page, formrec_share_links,
- * formrec_webhook_test, formrec_meetings.
+ * MCP: formrec_integrations, formrec_post_message, formrec_create_issue, formrec_agent_prompt_to_jira, formrec_export_page,
+ * formrec_share_links, formrec_webhook_test, formrec_meetings.
  * Webhooks fire on the library's saved, and (notices.ts) on share's new shares, views and one-time codes and engage's
  * comments, notifications and digest.
  */
@@ -49,6 +52,9 @@ import { subjectOf, type Subject } from './subject.js'
 import { slackMessage, teamsMessage } from './messages.js'
 import { gmail, mailto, newIssueLinks, outgoingLinks, richLinkHtml, richLinkMarkdown, social } from './links.js'
 import { createIssue, type IssueService } from './issues.js'
+import { AssigneeSchema, createAgentWorkItem } from './agent-work-item.js'
+import { TargetSchema } from '../ai/schema.js'
+import { OPEN_WORLD, reply as structuredReply } from '../../mcp/reply.js'
 import { pageHtml, pageMarkdown, publishConfluence } from './pages.js'
 import { formmdMe, pageIdFrom, publishToFormmd, testFormmd } from './formmd.js'
 import { dispatch, readDeliveries, setSink, testWebhook } from './webhooks.js'
@@ -75,6 +81,26 @@ export async function sendTo(library: Library, c: Connections, to: SendTarget, s
   if (to === 'formmd') return { to, ...(await publishToFormmd(library, c, s, { transcript: opts.transcript })) }
   if (to === 'confluence') return { to, ...(await publishConfluence(c, s)) }
   return { to, ...(await createIssue(c, to as IssueService, s, opts.title)) }
+}
+
+const AgentWorkItemOutput = {
+  service: z.literal('jira'),
+  id: z.string().describe('the work item key, for example OPS-123'),
+  url: z.string().describe('the work item in Jira'),
+  assignee: z.object({ accountId: z.string(), displayName: z.string().optional(), kind: z.enum(['agent', 'person']) }).optional().describe('absent when the work item is unassigned'),
+  truncated: z.boolean().describe('the prompt was cut to fit Jira\'s description limit'),
+}
+
+export const AgentWorkItemBody = z.object({
+  target: TargetSchema.default('claude'),
+  assignee: AssigneeSchema.optional(),
+  title: z.string().max(250).optional(),
+  issueType: z.string().min(1).max(60).optional(),
+})
+
+/** The prompt for an agent as a Jira work item; `prompt` reads the recording's prompt for the target (the ai feature). */
+export async function sendAgentWorkItem(c: Connections, s: Subject, input: z.infer<typeof AgentWorkItemBody>, prompt: (target: z.infer<typeof TargetSchema>) => Promise<string>) {
+  return createAgentWorkItem(c, s, { prompt: await prompt(input.target), assignee: input.assignee, title: input.title, issueType: input.issueType })
 }
 
 export function targets(c: Connections, s: Subject) {
@@ -321,7 +347,7 @@ function routes(ctx: FeatureContext) {
         void dispatch(ctx.dataDir, input.event, { ...input.data, recording: { id: rec.id, title: s.title, link: s.link } })
         return json(res, 202, { queued: c.webhooks.filter((w) => w.events.includes(input.event)).length })
       }
-      if ((kind === 'targets' || kind === 'send' || kind === 'page') && arg) {
+      if ((kind === 'targets' || kind === 'send' || kind === 'page' || kind === 'agent-work-item') && arg) {
         const rec = await recordingOf(ctx.library, arg)
         if (!rec) return json(res, 404, { error: `no recording ${arg}` })
         const c = await readConnections(ctx.dataDir)
@@ -336,6 +362,16 @@ function routes(ctx: FeatureContext) {
           const input = await body(req, z.object({ to: z.enum(SEND_TARGETS), note: z.string().max(2000).optional(), title: z.string().max(250).optional(), transcript: z.boolean().optional() }))
           try {
             return json(res, 200, await sendTo(ctx.library, c, input.to, s, input))
+          } catch (error) {
+            return json(res, error instanceof OutgoingError && !error.status ? 400 : 502, { error: (error as Error).message })
+          }
+        }
+        if (kind === 'agent-work-item' && method === 'POST') {
+          const input = await body(req, AgentWorkItemBody)
+          try {
+            const { engineFor } = await import('../ai/index.js')
+            const { agentPromptText } = await import('../ai/prompt-text.js')
+            return json(res, 200, await sendAgentWorkItem(c, s, input, (target) => agentPromptText(engineFor(ctx), rec.id, target)))
           } catch (error) {
             return json(res, error instanceof OutgoingError && !error.status ? 400 : 502, { error: (error as Error).message })
           }
@@ -465,6 +501,25 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
     }
     return { created: true, ...(await createIssue(c, input.service, s, input.title)) }
   }))
+  server.registerTool('formrec_agent_prompt_to_jira', {
+    title: 'Send the prompt for an agent to Jira as a work item',
+    description: "Record for agent, handed on: open the recording's prompt for an agent (formrec_agent_prompt) as a Jira work item through the Jira connection the person saved, assigned to an agent account or a person. assignee.query is a name or email looked up with Jira's Find users (kind agent matches app accounts, kind person regular accounts; an unclear match is an error naming the candidates); assignee.accountId is used as given. Without an assignee the work item is unassigned. The description holds the recording link and the prompt (cut at 30000 characters). Creates one work item per call.",
+    inputSchema: {
+      recording,
+      target: TargetSchema.default('claude').describe('which agent the prompt is written for'),
+      assignee: AssigneeSchema.optional().describe('who the work item is assigned to: { kind: "agent" | "person", accountId? | query? }'),
+      title: z.string().max(250).optional(),
+      issueType: z.string().min(1).max(60).optional().describe('overrides the issue type saved with the connection'),
+    },
+    outputSchema: AgentWorkItemOutput,
+    annotations: OPEN_WORLD,
+  }, (input) => structuredReply(async () => {
+    const { c, s } = await mcpSubject(deps, input.recording)
+    const { AiEngine } = await import('../ai/engine.js')
+    const { agentPromptText } = await import('../ai/prompt-text.js')
+    const engine = new AiEngine({ library: deps.library, dataDir: deps.dataDir, player: async (id) => { const base = await deps.playerBase(); return base ? `${base}#/f/${id}` : undefined } })
+    return sendAgentWorkItem(c, s, input, (target) => agentPromptText(engine, input.recording, target))
+  }, { structured: true }))
   server.registerTool('formrec_export_page', {
     title: 'Export a recording as a page',
     description: 'The recording as a page with its link (paste it on its own line in form.md, Confluence, Trello or Medium: form.md makes a bookmark card, Trello and Medium a player), poster, summary and chapters: Markdown or HTML returned as text, or published to form.md or Confluence with the token the person saved. Publishing to form.md writes the share link, summary, chapters as timestamped links and tasks (and the transcript when transcript is true or the person turned it on) to a page in the workspace they chose; calling it again for the same recording replaces that page body instead of making a second page, and the reply has the page link. Confluence creates a new page each time.',

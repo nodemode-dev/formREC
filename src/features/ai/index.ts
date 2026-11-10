@@ -48,7 +48,7 @@ import { ProviderError } from './provider.js'
 import { ToolMissing } from './media.js'
 import { materialText } from './material.js'
 import { instruction } from './provider.js'
-import { agentPrompt, steps } from './heuristic.js'
+import { agentPromptText } from './prompt-text.js'
 import { jiraUpdates } from './apply.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
@@ -276,12 +276,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
     description: 'Record for agent: turn a recording (narration, chapters, pages, code anchors, frames) into a step-by-step task prompt with timestamps, for Claude Code, Cursor or Codex. Read it and do the task, or hand it on.',
     inputSchema: { id: rid, target: TargetSchema.default('claude') },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  }, (input) => reply(async () => {
-    const saved = (await engine.read(input.id)).outputs['agent-prompt']
-    if (saved && saved.provider !== 'local' && (saved.target ?? 'claude') === input.target) return saved.text
-    const m = await engine.material(input.id)
-    return agentPrompt(m, steps(m), input.target)
-  }))
+  }, (input) => reply(() => agentPromptText(engine, input.id, input.target)))
   server.registerTool('formrec_search', {
     title: 'Search recordings',
     description: 'Search inside recordings by words and by meaning (hybrid: keyword ranking and vector similarity, merged). Covers transcripts, titles, summaries, chapters, comments and documents. Answers with moments, best first: recording id, title, atMs and endMs, time (m:ss), speaker, the words, and a formrec://f/<id>?t=<seconds> link that opens the player at that moment. Filters: id, space, tag, from and to (YYYY-MM-DD), person.',

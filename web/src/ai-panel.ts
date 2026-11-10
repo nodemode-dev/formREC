@@ -5,6 +5,7 @@
  */
 import { h } from './dom.js'
 import type { PlayerContext } from './features/registry.js'
+import { jiraRow } from './ai-jira.js'
 import { ai, aiIcon, clock, copyButton, download, LABELS, markdownToHtml, PROVIDER_LABEL, takeSeek, type AiFile, type Item, type Output, type Target, type Tone } from './ai-client.js'
 
 const DOCS = ['doc-guide', 'doc-sop', 'doc-pr', 'doc-qa', 'doc-code', 'doc-confluence', 'issue-jira', 'issue-linear', 'issue-github']
@@ -288,11 +289,13 @@ export function promptAction(ctx: PlayerContext): HTMLElement {
   const status = h('span', { class: 'ai-by', 'data-ai-prompt-by': '' }, '')
   const remake = h('button', { type: 'button', class: 'ai-btn', 'data-ai-prompt-regen': '' }, aiIcon('spark'), 'Make with the provider')
   const close = h('button', { type: 'button', class: 'ai-btn', 'data-ai-prompt-close': '' }, 'Close')
+  const jira = jiraRow(ctx, () => target.value as Target)
   const dialog = h('dialog', { class: 'ai-dialog', 'data-ai-prompt-dialog': '', 'aria-label': 'Prompt for agent' },
     h('div', { class: 'ai-editor-head' }, h('strong', { class: 'ai-editor-title' }, 'Prompt for agent'), target, status,
       h('span', { class: 'ai-editor-tools' }, copyButton(() => text.value, { 'data-ai-prompt-copy': '' }), remake, close)),
     h('p', { class: 'ai-by' }, 'Paste it into your agent, or let an agent with FormRec\'s MCP server call formrec_agent_prompt with this recording\'s id.'),
     text,
+    jira.root,
   ) as HTMLDialogElement
   const show = (out: Output | undefined): void => {
     text.value = out?.text ?? ''
@@ -310,7 +313,7 @@ export function promptAction(ctx: PlayerContext): HTMLElement {
       setText(status, (error as Error).message)
     }
   }
-  open.addEventListener('click', () => { dialog.showModal(); void load('local') })
+  open.addEventListener('click', () => { dialog.showModal(); void load('local'); jira.refresh() })
   target.addEventListener('change', () => void load('local'))
   remake.addEventListener('click', () => void load())
   close.addEventListener('click', () => dialog.close())

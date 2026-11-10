@@ -58,6 +58,17 @@ a.ai-row-text { color: var(--accent-ink); }
 .ai-dialog .ai-text { padding: var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); }
 .ai-dialog .ai-select, .ai-dialog .ai-btn, .ai-dialog .ai-iconbtn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); cursor: pointer; }
 .ai-dialog .ai-by { white-space: normal; }
+/* The Jira row: its two lines are always there at a fixed height; opening the dialog and sending only change attributes and text. */
+.ai-dialog .ai-jira { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); height: calc(var(--ctl-md) + var(--ai-note-h) + var(--space-1)); }
+.ai-dialog .ai-jira-row { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); }
+.ai-dialog .ai-jira-row .ai-select { flex: none; max-width: none; }
+.ai-dialog .ai-jira-row .ai-input { flex: 1 1 0; height: var(--ctl-md); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font-size: var(--fs-12); }
+.ai-dialog .ai-jira-row .ai-btn { flex: none; }
+.ai-dialog .ai-btn[data-ready="false"] { opacity: 0.6; }
+.ai-dialog .ai-jira-out { display: flex; align-items: center; gap: var(--space-2); height: var(--ai-note-h); min-width: 0; }
+.ai-dialog .ai-jira-status { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-11); }
+.ai-dialog .ai-jira-link { flex: none; color: var(--accent-ink); font-size: var(--fs-11); }
+.ai-dialog .ai-jira-link[hidden] { display: none; }
 .ai-ask { display: flex; flex-direction: column; gap: var(--ai-gap); max-width: var(--ai-ask-w); }
 .ai-ask-form { display: flex; gap: var(--space-2); }
 .ai-ask-form .ai-btn { height: var(--ctl); flex: none; }
