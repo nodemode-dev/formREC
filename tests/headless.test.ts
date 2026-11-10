@@ -68,6 +68,19 @@ describe('recordWalkthrough', () => {
     expect(rec.chapters[3]?.error).toBeUndefined()
     expect(rec.chapters[4]?.error).toMatch(/Timeout|waiting/i)
     expect(rec.chapters[5]?.pageUrl).toBe(`${baseUrl}/settings.html`)
+    const save = rec.chapters[2]!
+    expect(save.action).toBe('click')
+    expect(save.actionMs).toBeGreaterThanOrEqual(save.startMs)
+    expect(save.actionMs).toBeLessThanOrEqual(save.endMs)
+    expect(save.box!.width).toBeGreaterThan(10)
+    expect(save.box!.x + save.box!.width).toBeLessThanOrEqual(800)
+    expect(save.box!.y + save.box!.height).toBeLessThanOrEqual(600)
+    expect(rec.chapters[0]).toMatchObject({ action: 'goto' })
+    expect(rec.chapters[0]!.box).toBeUndefined()
+    expect(rec.chapters[3]!.action).toBeUndefined()
+    expect(rec.chapters[3]!.box!.height).toBeGreaterThan(0)
+    expect(rec.chapters[4]).toMatchObject({ action: 'click' })
+    expect(rec.chapters[4]!.actionMs).toBeUndefined()
     for (let i = 1; i < rec.chapters.length; i += 1) {
       expect(rec.chapters[i]!.startMs).toBeGreaterThanOrEqual(rec.chapters[i - 1]!.endMs)
     }

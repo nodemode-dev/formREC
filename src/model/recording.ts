@@ -28,6 +28,12 @@ export const ChapterSchema = z.object({
   pageUrl: z.string().optional(),
   code: z.array(ResolvedAnchorSchema),
   error: z.string().optional(),
+  /** The step's action kind (click, fill, press, goto and the rest), when it had one. */
+  action: z.string().max(20).optional(),
+  /** When the action began on the timeline. */
+  actionMs: z.number().min(0).optional(),
+  /** The element the step pointed at, in the viewport's CSS pixels just before the action (the recording's viewport). */
+  box: z.object({ x: z.number(), y: z.number(), width: z.number().min(0), height: z.number().min(0) }).optional(),
 })
 
 export const TRACK_ID = /^[a-z0-9][a-z0-9-]{0,40}$/

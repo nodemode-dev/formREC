@@ -307,10 +307,17 @@ export function overlay(page: Page, ...call: OverlayCall): Promise<void> {
   return withDeadline(run, OVERLAY_TIMEOUT_MS, 'overlay timed out').catch(() => undefined)
 }
 
+/** What a step's action touched: the focus element's box in the viewport's CSS pixels, and when the action began. */
+interface StepSeen {
+  box?: { x: number; y: number; width: number; height: number }
+  actionMs?: number
+}
+
 export async function playStep(run: Run, step: Step, t0: number): Promise<Chapter> {
   const startMs = Date.now() - t0
   const code = await resolveAnchors(step.code, run.ctx)
-  const error = await perform(run, step).then(
+  const seen: StepSeen = {}
+  const error = await perform(run, step, t0, seen).then(
     () => undefined,
     (e: unknown) => (e as Error).message.split('\n')[0],
   )
@@ -324,15 +331,19 @@ export async function playStep(run: Run, step: Step, t0: number): Promise<Chapte
     pageUrl: run.page.url(),
     code,
     ...(error ? { error } : {}),
+    ...(step.action ? { action: step.action.kind } : {}),
+    ...(seen.actionMs !== undefined ? { actionMs: seen.actionMs } : {}),
+    ...(seen.box ? { box: seen.box } : {}),
   }
 }
 
-async function perform(run: Run, step: Step): Promise<void> {
+async function perform(run: Run, step: Step, t0: number, seen: StepSeen): Promise<void> {
   const { walk } = run
   const pace = walk.pace ?? {}
   const cursorMs = pace.cursorMs ?? CURSOR_MS
   const action = step.action
   if (action?.kind === 'goto') {
+    seen.actionMs = Date.now() - t0
     await run.page.goto(resolveUrl(action.url, walk.baseUrl), { waitUntil: 'load' })
   }
   const page = run.page
@@ -341,6 +352,7 @@ async function perform(run: Run, step: Step): Promise<void> {
   const focus = step.highlight ?? (action && 'target' in action ? action.target : undefined)
   const box = focus ? await locate(page, focus).boundingBox({ timeout: ACTION_TIMEOUT_MS }) : null
   if (box) {
+    seen.box = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
     await overlay(page, 'cursor', box.x + box.width / 2, box.y + box.height / 2, cursorMs)
     await page.waitForTimeout(cursorMs)
     await overlay(page, 'ring', box)
@@ -348,7 +360,10 @@ async function perform(run: Run, step: Step): Promise<void> {
   await page.waitForTimeout(readingMs(step.say, step.holdMs, pace))
   const before = new Set(run.context.pages())
   try {
-    if (action && action.kind !== 'goto') await act(run, action, cursorMs)
+    if (action && action.kind !== 'goto') {
+      seen.actionMs = Date.now() - t0
+      await act(run, action, cursorMs)
+    }
   } finally {
     await overlay(run.page, 'ring', null)
     await run.page.waitForTimeout(pace.settleMs ?? SETTLE_MS)
