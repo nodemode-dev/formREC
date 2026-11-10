@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.2.0
-Last updated: 2026-11-10 · v0.2.0 the family shell, Home and the in-app demos (#shell-home-demos)
+Current build version: v0.3.0
+Last updated: 2026-11-10 · v0.3.0 the working views in views.css (#views)
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 

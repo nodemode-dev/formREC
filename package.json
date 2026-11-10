@@ -1,6 +1,6 @@
 {
   "name": "formrec",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Recording for walkthroughs, podcasts, corporate messages and live feeds, by a person or by an agent over MCP; walkthrough steps link to the UI and the code behind them.",
   "license": "Apache-2.0",
   "type": "module",
