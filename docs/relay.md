@@ -85,11 +85,21 @@ Optional, owner-only, and only on a relay. Everything is configured from the own
   (`_formrec-challenge.<domain>` = `formrec-domain-verification=<token>`, read with `node:dns/promises`) or by a one-time
   link emailed to `admin@`, `administrator@`, `hostmaster@`, `postmaster@` or `webmaster@` the domain (24 hours, needs the
   relay's mail). Public mail providers (gmail.com and the like) cannot be claimed. The list shows the method and the date.
-- **SSO is OpenID Connect, not SAML.** A verified domain gets one OpenID Connect connection (`src/features/share/oidc.ts`:
-  discovery, PKCE, state, nonce, RS256 and ES256 ID tokens) that works with Okta, Microsoft Entra, Google Workspace and any
-  issuer with discovery. FormRec does not implement SAML 2.0: doing it safely needs XML canonicalization and signature
-  verification that has not been built and tested against an identity provider's real signed samples, so it is left out
-  rather than half done.
+- **SSO is OpenID Connect or SAML 2.0.** A verified domain gets one connection of either kind. OpenID Connect
+  (`src/features/share/oidc.ts`: discovery, PKCE, state, nonce, RS256 and ES256 ID tokens) works with Okta, Microsoft
+  Entra, Google Workspace and any issuer with discovery. SAML 2.0 (`src/features/sso/saml.ts`, over @node-saml/node-saml
+  5.2.0 and its xml-crypto) is Web Browser SSO, service-provider initiated: the AuthnRequest goes by HTTP-Redirect and the
+  response comes back by HTTP-POST. Routes on any share server: `/s-api/auth/saml/sso-<hash>/metadata` (the service
+  provider's metadata, to hand to the identity provider), `/login` and `/acs`. The owner gives the identity provider's
+  metadata (address or pasted XML) or types the entity id, sign-in address (https) and certificates (up to 6, so a
+  certificate can be rotated). Checks, all refused with a clear message and no session: the assertion must be signed
+  (a response signed only on the outside is refused, so in Microsoft Entra set the signing option to sign the SAML
+  assertion), by one of the listed certificates with SHA-256; Audience equals the service provider entity id; Destination
+  and Recipient equal the ACS address; InResponseTo is a request this relay made in the last 5 minutes and is used once;
+  an assertion id is used once; the time window is checked with 60 seconds of skew; a NameID or attribute with an XML
+  comment inside is refused; the email must be in the verified domain; DOCTYPE and entities are refused. Requests and
+  assertion ids are kept in `<data>/sso/saml-state.json`. After the identity is known SAML and OpenID Connect share one
+  path (session, Domain Capture, role, Enforce SSO), so they cannot drift. Single logout is not built.
 - **Domain Capture.** A person who signs in through the domain's SSO joins the workspace on the spot (just-in-time) with the
   role from the ID token claim the owner names (`default`, `creator`, `viewer`, `admin`; `default` is a viewer, like Loom's
   `loomMemberRole`) or the domain's default role. A person the workspace deactivated stays out. With Domain Capture off, only
