@@ -172,7 +172,10 @@ describe('annotate in a browser', () => {
     shifts['player'] = await shiftOf(page, `/f/${savedId}`, async (p) => {
       await expect.poll(() => p.locator('[data-annotate-layer]').getAttribute('data-items'), { timeout: 60_000 }).toBe('7')
     })
-    const at = Math.max(...track.items.filter((i: { kind: string }) => i.kind !== 'confetti').map((i: { startMs: number }) => i.startMs)) + 50
+    // The picture's ms 0 is its track's offset on the recording's timeline: seek the video to timeline ms minus that.
+    const rec = await api(`/api/recordings/${savedId}`)
+    const offset = rec.tracks.find((t: { file: string; offsetMs: number }) => t.file === rec.video)?.offsetMs ?? 0
+    const at = Math.max(...track.items.filter((i: { kind: string }) => i.kind !== 'confetti').map((i: { startMs: number }) => i.startMs)) + 50 - offset
     await page.evaluate((ms) => {
       const v = document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!
       v.pause()
@@ -190,7 +193,7 @@ describe('annotate in a browser', () => {
     expect(await page.locator('[data-annotate-blur]:not([hidden])').count()).toBe(1)
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'annotate-player-layer.png') })
     // During the zoom the picture is shown through the zoomed view.
-    await page.evaluate((ms) => { document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!.currentTime = ms / 1000 }, box.startMs + 300)
+    await page.evaluate((ms) => { document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!.currentTime = ms / 1000 }, box.startMs + 300 - offset)
     await page.waitForTimeout(500)
     const zoomed = await page.evaluate(() => {
       const v = document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!
