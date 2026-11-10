@@ -7,6 +7,11 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises
 import path from 'node:path'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { logActivity } from '../workspace/activity.js'
+import { playHistory, readPlays } from '../engage/store.js'
+import { z } from 'zod'
+
+/** When the History tab was last cleared (<data>/library/history-cleared.json). */
+const ClearedSchema = z.object({ at: z.string() })
 import type { Events } from '../types.js'
 import { newId, type Library } from '../../store/library.js'
 import { RecordingSchema, type Recording } from '../../model/recording.js'
@@ -452,25 +457,38 @@ export class LibraryStore {
 
   // History ------------------------------------------------------------------------------------------------------
 
+  /**
+   * The History tab and view counts, read from the one play log (engage's plays.json, each play logged once by the
+   * player): the recently watched recordings newest first (since the history was last cleared), and per recording the
+   * number of plays (viewing sessions that started).
+   */
   async history(): Promise<History> {
-    return (await readFeatureJson(this.dataDir, FEATURE_ID, 'history', HistorySchema)) ?? { entries: [], views: {} }
+    const plays = await readPlays(this.dataDir)
+    const cleared = (await readFeatureJson(this.dataDir, FEATURE_ID, 'history-cleared', ClearedSchema).catch(() => undefined))?.at ?? ''
+    const views: Record<string, number> = {}
+    const sessions = new Set<string>()
+    for (const p of plays) {
+      if (p.type !== 'start' || !REC_ID.test(p.recordingId) || sessions.has(`${p.recordingId} ${p.viewId}`)) continue
+      sessions.add(`${p.recordingId} ${p.viewId}`)
+      views[p.recordingId] = (views[p.recordingId] ?? 0) + 1
+    }
+    const entries = playHistory(plays.filter((p) => p.at > cleared && REC_ID.test(p.recordingId))).map((e) => ({ id: e.recordingId, at: e.at }))
+    return HistorySchema.parse({ entries, views })
   }
 
-  /** A recording was opened in the player: it goes to the top of the history and its view count goes up. */
+  /**
+   * A recording was opened in the player. The play itself is logged once, by the player's play log (engage), so this
+   * writes nothing; it answers with the history as it stands.
+   */
   async viewed(id: string): Promise<History> {
     await this.mustExist(id)
-    return this.serial(async () => {
-      const h = await this.history()
-      h.entries = [{ id, at: this.now().toISOString() }, ...h.entries.filter((e) => e.id !== id)].slice(0, 200)
-      h.views[id] = (h.views[id] ?? 0) + 1
-      return writeFeatureJson(this.dataDir, FEATURE_ID, 'history', HistorySchema, h)
-    })
+    return this.history()
   }
 
+  /** Clear the History tab (the view counts stay): plays before now are no longer listed. */
   async clearHistory(): Promise<void> {
     await this.serial(async () => {
-      const h = await this.history()
-      await writeFeatureJson(this.dataDir, FEATURE_ID, 'history', HistorySchema, { entries: [], views: h.views })
+      await writeFeatureJson(this.dataDir, FEATURE_ID, 'history-cleared', ClearedSchema, { at: this.now().toISOString() })
     })
   }
 

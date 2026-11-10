@@ -11,11 +11,42 @@ import type { z } from 'zod'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
+import { logActivity, readActivity } from '../workspace/activity.js'
+import { readAccount, readPeople, setAccount } from '../workspace/people.js'
+import { ACTIVITY_KINDS, type History } from './model.js'
 import {
   ActivitySchema, EngageSchema, FEATURE_ID, HistorySchema, NotificationsSchema, PeopleSchema, PlaysSchema, RequestsSchema,
   SettingsSchema, ShareEventSchema,
   type Activity, type Engage, type Notification, type NotifyKind, type Person, type Settings,
 } from './model.js'
+
+type Play = z.infer<typeof PlaysSchema>['items'][number]
+const WEEK_MS = 7 * 24 * 3600_000
+
+/** The one play log (<data>/engage/plays.json): every play in the owner's app, logged once. The library reads it too. */
+export async function readPlays(dataDir: string): Promise<Play[]> {
+  return ((await readFeatureJson(dataDir, FEATURE_ID, 'plays', PlaysSchema).catch(() => undefined)) ?? { items: [] }).items
+}
+
+/**
+ * The video history from the plays: one entry per recording, newest first, with where it was last left; it starts over
+ * after a week without watching (R4-20), so plays before a gap longer than a week are left out.
+ */
+export function playHistory(plays: readonly Play[], limit = 200): { recordingId: string; at: string; positionMs: number }[] {
+  const sorted = [...plays].sort((a, b) => b.at.localeCompare(a.at))
+  const out: { recordingId: string; at: string; positionMs: number }[] = []
+  const seen = new Set<string>()
+  let previous: string | undefined
+  for (const p of sorted) {
+    if (previous && Date.parse(previous) - Date.parse(p.at) > WEEK_MS) break
+    previous = p.at
+    if (seen.has(p.recordingId)) continue
+    seen.add(p.recordingId)
+    out.push({ recordingId: p.recordingId, at: p.at, positionMs: p.positionMs })
+    if (out.length >= limit) break
+  }
+  return out
+}
 
 /** Who is acting: the owner of this FormRec, or a viewer the share page identified (name, maybe email). */
 export interface Viewer {
@@ -104,19 +135,38 @@ export class EngageStore {
     return this.serial(`lib:${name}`, async () => writeFeatureJson(this.dataDir, FEATURE_ID, name, schema, fn(await this.readLib(name, schema))))
   }
 
-  settings(): Promise<Settings> {
-    return this.readLib('settings', SettingsSchema)
+  /**
+   * The notification settings. The owner's name and email are the workspace account's (Settings, People: the one
+   * owner identity); engage's own ownerName is only the fallback while the account has no name.
+   */
+  async settings(): Promise<Settings> {
+    const [s, account] = await Promise.all([this.readLib('settings', SettingsSchema), readAccount(this.dataDir)])
+    return { ...s, ownerName: account.name || s.ownerName, ownerEmail: account.email || s.ownerEmail }
   }
 
-  setSettings(patch: unknown): Promise<Settings> {
-    return this.updateLib('settings', SettingsSchema, (current) => SettingsSchema.parse(deepMerge(current, patch)))
+  /** Change the settings; a new owner name or email goes to the workspace account, its one owner. */
+  async setSettings(patch: unknown): Promise<Settings> {
+    const p = (patch ?? {}) as { ownerName?: unknown; ownerEmail?: unknown }
+    const saved = await this.updateLib('settings', SettingsSchema, (current) => SettingsSchema.parse(deepMerge(current, patch)))
+    if (p.ownerName !== undefined || p.ownerEmail !== undefined) {
+      await setAccount(this.dataDir, { ...(p.ownerName !== undefined ? { name: saved.ownerName } : {}), ...(p.ownerEmail !== undefined ? { email: saved.ownerEmail ?? '' } : {}) })
+    }
+    return this.settings()
   }
 
+  /**
+   * Who mentions can name: the owner (the workspace account), the active people the workspace knows (Settings,
+   * People, the one contact list; their ids are the ones a share page gives the same email), and viewers share pages
+   * identified who are not in it.
+   */
   async people(): Promise<Person[]> {
     const settings = await this.settings()
-    const { people } = await this.readLib('people', PeopleSchema)
+    const [{ people }, known] = await Promise.all([this.readLib('people', PeopleSchema), readPeople(this.dataDir).catch(() => ({ people: [], groups: [] }))])
     const owner: Person = { id: OWNER_ID, name: settings.ownerName, email: settings.ownerEmail, kind: 'owner', firstSeen: '1970-01-01T00:00:00.000Z', lastSeen: this.iso() }
-    return [owner, ...people.filter((p) => p.id !== OWNER_ID)]
+    const contacts: Person[] = known.people.filter((p) => p.active).map((p) => ({ id: viewerIdFor({ email: p.email }), name: p.name, email: p.email, kind: 'viewer', firstSeen: p.addedAt, lastSeen: p.addedAt }))
+    const ids = new Set([OWNER_ID, ...contacts.map((c) => c.id)])
+    const inactive = new Set(known.people.filter((p) => !p.active).map((p) => p.email))
+    return [owner, ...contacts, ...people.filter((p) => !ids.has(p.id) && !(p.email && inactive.has(p.email)))]
   }
 
   /** Remember a viewer the share page identified, so mentions can find them later. */
@@ -155,28 +205,43 @@ export class EngageStore {
     return this.updateLib('notifications', NotificationsSchema, (value) => ({ ...value, scannedBytes: { ...value.scannedBytes, [file]: bytes } }))
   }
 
+  /**
+   * Engage's view of the one activity log (the workspace's activity.jsonl): its own kinds, oldest first, in engage's
+   * shape for the Activity route and CSV. Everything else in the log is in Settings, Activity.
+   */
   async activity(): Promise<Activity[]> {
-    return (await this.readLib('activity', ActivitySchema)).items
+    const [{ entries }, settings] = await Promise.all([readActivity(this.dataDir, { limit: 10_000 }), this.settings()])
+    const kinds = new Set<string>(ACTIVITY_KINDS)
+    const out: Activity[] = []
+    for (const e of entries) {
+      if (!kinds.has(e.action)) continue
+      const own = e.actor === 'owner' || e.actor === 'agent' || e.actor === 'system'
+      out.push({
+        at: e.at, kind: e.action as Activity['kind'],
+        actorId: own ? OWNER_ID : e.actor.includes('@') ? viewerIdFor({ email: e.actor }) : viewerIdFor({ name: e.actor }),
+        actorName: (own ? settings.ownerName : e.actor).slice(0, 80),
+        recordingId: e.target, detail: (e.detail ?? '').slice(0, 300),
+      })
+    }
+    return out.reverse()
   }
 
-  log(viewer: Viewer, kind: Activity['kind'], recordingId: string | undefined, detail = ''): Promise<unknown> {
-    const item: Activity = { at: this.iso(), kind, actorId: viewer.id, actorName: viewer.name, recordingId, detail: detail.slice(0, 300) }
-    return this.updateLib('activity', ActivitySchema, (value) => ({ items: [...value.items, item].slice(-5000) }))
+  /** Comments, reactions, views and the rest go in the workspace's one activity log (engage keeps none of its own). */
+  async log(viewer: Viewer, kind: Activity['kind'], recordingId: string | undefined, detail = ''): Promise<unknown> {
+    return logActivity(this.dataDir, { actor: viewer.owner ? 'owner' : (viewer.email ?? viewer.name).slice(0, 254) || 'viewer', action: kind, target: recordingId, detail: detail.slice(0, 300) || undefined }, this.now())
   }
 
-  history() {
-    return this.readLib('history', HistorySchema)
+  /** Video history (R4-20), read from the one play log (plays.json): see playHistory. */
+  async history(): Promise<History> {
+    return { items: playHistory(await this.plays()) }
   }
 
-  /** Video history: one entry per recording, newest first; it starts over after a week without watching (R4-20). */
-  watched(recordingId: string, positionMs: number): Promise<unknown> {
-    const at = this.now()
-    return this.updateLib('history', HistorySchema, (value) => {
-      const last = value.items[0]
-      const stale = last && at.getTime() - Date.parse(last.at) > 7 * 24 * 3600_000
-      const kept = stale ? [] : value.items.filter((i) => i.recordingId !== recordingId)
-      return { items: [{ recordingId, at: at.toISOString(), positionMs }, ...kept].slice(0, 200) }
-    })
+  /**
+   * Kept for callers: a play is logged once, by addPlay, and the history is read from the plays, so there is nothing
+   * more to write here.
+   */
+  watched(_recordingId: string, _positionMs: number): Promise<unknown> {
+    return Promise.resolve()
   }
 
   async requests() {

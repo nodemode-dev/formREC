@@ -178,7 +178,7 @@ describe('engage handlers', () => {
     await handleEngage(store, owner, 'demo-rec', { method: 'POST', path: ['plays'], body: { type: 'start', positionMs: 0, viewId: 'local-1' } })
     expect((await recentlyWatched(store)).map((h) => h.recordingId)).toEqual(['demo-rec'])
     tick(8 * 24 * 3600_000)
-    await store.watched('other-rec', 0)
+    await store.addPlay({ recordingId: 'other-rec', viewerId: OWNER_ID, viewId: 'local-2', type: 'start', positionMs: 0, at: store.iso() })
     expect((await store.history()).items.map((h) => h.recordingId)).toEqual(['other-rec'])
     // Muting a kind in the settings stops it.
     await store.setSettings({ kinds: { comment: false } })

@@ -9,6 +9,8 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Library } from '../src/store/library.js'
 import { LibraryStore } from '../src/features/library/store.js'
+import { EngageStore, OWNER_ID } from '../src/features/engage/store.js'
+import { handleEngage } from '../src/features/engage/handlers.js'
 import { search, words } from '../src/features/library/search.js'
 import { handlers } from '../src/features/library/mcp.js'
 import { normaliseTag, orgId } from '../src/features/library/model.js'
@@ -154,14 +156,24 @@ describe('library store', () => {
     await store.updatePlaylist(p.id, { items: ['gamma', 'alpha'] })
     expect((await store.playlists())[0]?.items).toEqual(['gamma', 'alpha'])
     await expect(store.updatePlaylist(p.id, { add: ['missing'] })).rejects.toThrow(/no recording/)
-    await store.viewed('alpha')
-    await store.viewed('beta')
-    await store.viewed('alpha')
+    // One play history: plays logged once by the player (engage's play route) are the library's History and counts.
+    let t = Date.now() - 60_000
+    const engage = new EngageStore(store.library, store.dataDir, () => new Date(t += 1000))
+    const me = { id: OWNER_ID, name: 'Me', owner: true }
+    const play = (id: string, viewId: string) => handleEngage(engage, me, id, { method: 'POST', path: ['plays'], body: { type: 'start', positionMs: 0, viewId } })
+    expect((await play('alpha', 'local-1')).status).toBe(201)
+    await play('beta', 'local-2')
+    await play('alpha', 'local-3')
+    expect((await store.viewed('alpha')).views).toEqual({ alpha: 2, beta: 1 })
     const h = await store.history()
     expect(h.entries.map((e) => e.id)).toEqual(['alpha', 'beta'])
     expect(h.views).toEqual({ alpha: 2, beta: 1 })
+    expect((await engage.history()).items.map((i) => i.recordingId)).toEqual(['alpha', 'beta'])
+    const plays = JSON.parse(await readFile(path.join(store.dataDir, 'engage', 'plays.json'), 'utf8')) as { items: unknown[] }
+    expect(plays.items).toHaveLength(3)
     await store.clearHistory()
     expect((await store.history()).entries).toEqual([])
+    expect((await store.history()).views).toEqual({ alpha: 2, beta: 1 })
     await store.deletePlaylist(p.id)
     expect(await store.playlists()).toEqual([])
   })

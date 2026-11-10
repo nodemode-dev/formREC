@@ -106,7 +106,8 @@ describe('library routes', () => {
     expect((await call(`/api/library/title/${dup.id}`, 'PUT', { title: 'Numbers, again' })).json.title).toBe('Numbers, again')
     const pl = (await call('/api/library/playlists', 'POST', { name: 'Run', items: [dup.id, 'trash-me'] })).json
     expect(pl.items).toEqual([dup.id, 'trash-me'])
-    expect((await call('/api/library/history/trash-me', 'POST')).json).toEqual({ views: 1 })
+    // Opening writes nothing: the count comes from the one play log (engage's plays), where nothing played yet.
+    expect((await call('/api/library/history/trash-me', 'POST')).json).toEqual({ views: 0 })
     expect((await call('/api/library/folders/' + f.id, 'PATCH', { name: 'Customers' })).json.name).toBe('Customers')
     expect((await call('/api/library/folders/' + f.id, 'DELETE')).json.deleted).toEqual([f.id, sub.id])
   })
