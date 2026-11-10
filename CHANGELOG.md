@@ -2,6 +2,20 @@
 
 FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.5.0 · 2026-11-10
+
+- The Loom parity table has no Partial or Missing row left: of 289 rows (264 Loom features and 25 Form family gaps), 266 work the way Loom's do, 15 reach Loom's outcome another way or need real hardware or a vendor's approval to prove (each row says which), and 8 do not apply. An independent audit, by agents that had not built the features, read every row against the code and ran its tests; `docs/LOOM_PARITY.md` and `docs/parity/` are remade from it.
+- Public links: `formrec relay`, a share server you deploy (Cloud Run, a VPS, Docker): installs enroll with a one-time code and push only what a share page reads, signed with Ed25519; media can be sealed at rest; views, comments and replies sync home. Or a tunnel with no server (Cloudflare quick or named, Tailscale Funnel, ngrok) to a share-only server on 127.0.0.1:8776. The share dialog shows the public link first.
+- Viewers and accounts: sign-in by an emailed link or any OpenID Connect provider, Loom's privacy levels (Public, Open to workspace, Restricted, Password), owner, admin, creator and viewer roles with seats, invitations and hand-over when someone leaves, workspaces with a switcher, single sign-on per verified domain and SCIM 2.0 on the relay, and team spaces shared through the relay or a synced folder, with conflicted copies instead of lost edits.
+- Mail from your own SMTP, Gmail or Microsoft 365 account, for invitations, sign-in links, notifications and digests.
+- Twelve integration apps, each with its server half and the other product's half in `apps/`: Slack (unfurls that play, /formrec, App Home, one message per view), Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma. Zoom cloud recordings come in by hand or as they appear, with their transcript and chat.
+- Share pages: quality from 360p to 4K (renditions made by the one exporter), per-video settings owned by the workspace, the AI avatar drawn live over every quality.
+- AI and agents: Ask your recordings by words and by meaning with citations, more whisper models and live captions, MCP over Streamable HTTP (`/mcp` in the app, `formrec mcp --http` on 8775), remote agents on the relay with OAuth 2.1; 100 MCP tools.
+- Recording: RNNoise noise filtering live and in exports, the desktop's display picker, hidden desktop icons and Do Not Disturb with recovery, a meeting notetaker, an installable phone page with an upload queue, native iOS and Android recorders in `apps/`.
+- Beyond Loom: walkthrough freshness (`formrec check`, `formrec rerecord`), analytics export to PostgreSQL, BigQuery and Snowflake, a hosted recorder SDK.
+- Fixed: image slides in the Studio's Slides layout now draw (the page's content policy allowed no `blob:` images); the teleprompter scrolls at the default speed; a Zoom transcript is no longer replaced by automatic transcription; Settings, Privacy and security describes the relay, tunnel, mail, apps and SSO instead of saying nothing leaves the computer.
+- Ports: 8775 MCP over HTTP, 8776 the tunnel's share server and 8780 the relay, beside 8770 to 8774.
+
 ## v0.4.0 · 2026-11-10
 
 - Everything Loom does, on your computer, for any app, website or desktop. The feature list was researched from Loom's own Help Center, loom.com and atlassian.com (264 features) plus 25 Form family gaps; `docs/LOOM_PARITY.md` maps all 289 rows to the code and the tests (234 done, 44 done in a local form and said so, 9 not applicable, 2 partial, 0 missing).

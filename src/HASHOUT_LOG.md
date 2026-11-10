@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.4.0
-Last updated: 2026-11-10 · v0.4.0 feature modules, and every Loom feature (#features)
+Current build version: v0.5.0
+Last updated: 2026-11-10 · v0.5.0 the independent audit (#audit-050)
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
