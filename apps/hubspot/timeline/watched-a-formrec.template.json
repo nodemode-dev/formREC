@@ -1,0 +1,12 @@
+{
+  "name": "Watched a FormRec",
+  "objectType": "contacts",
+  "headerTemplate": "Watched [{{title}}]({{url}}) ({{percent}}%)",
+  "detailTemplate": "{{percent}}% of {{title}} was watched. Recording: {{url}}",
+  "tokens": [
+    { "name": "title", "label": "Recording title", "type": "string" },
+    { "name": "url", "label": "Recording link", "type": "string" },
+    { "name": "percent", "label": "Percent watched", "type": "number" },
+    { "name": "shareId", "label": "Share id", "type": "string" }
+  ]
+}
