@@ -4,7 +4,7 @@ Generated from the FormRec MCP server by `formrec agents sync` (`npm run agents:
 
 The tools FormRec's feature modules add next to the core tools in tools.md: editing, transcripts, sharing, comments, the library, documents, integrations and the rest. Each carries a title and annotations; trust "Changes anything" and ask the person before a tool that removes or reaches outside FormRec. They take a recording id from `formrec_list` or `formrec_record` unless they say otherwise.
 
-90 tools.
+91 tools.
 
 ## Tools
 
@@ -65,7 +65,7 @@ The tools FormRec's feature modules add next to the core tools in tools.md: edit
 | `formrec_open` | Open a recording in FormRec | yes | Mark a recording as opened (it goes to the top of Open Recent) and return the link that shows it: the player URL on the running FormRec (with its token) and the `formrec://f/<id>` deep link the desktop app answers. Give the person the player link. |
 | `formrec_package_export` | Export a recording as a FormRec package | yes | Write one recording (recording.json, its video or tracks, captions, chapters and every feature sidecar) to a single .frec file, to hand to a person or another computer. `path` is an absolute path ending in .frec under the home or temporary folder; an existing file is never replaced. |
 | `formrec_phone` | Record from a phone | yes | The link a person opens on their phone to record into this FormRec library over the local network (camera front or back, audio only, or screen where the browser allows), and whether a pairing code is live. enable turns on the HTTPS listener on this network; newCode makes a fresh six-digit code (it lasts five minutes, works once, and replaces the code the Studio shows). Tell the person the link and the code; never guess either. |
-| `formrec_policy_get` | Read the library policy | no | The library policy: who may make network links, default privacy for new shares, allowed email domains, link expiry, downloads, required passcode, retention rules, storage limits and per-recording defaults. |
+| `formrec_policy_get` | Read the library policy | no | The library policy: who may make network links, default privacy for new shares, allowed email domains, link expiry, downloads, required passcode, retention rules, storage limits and per-recording defaults. With a relay, also `sso`: the verified domains (method and date), each domain's single sign-on connection (Enforce SSO, Domain Capture, role claim; never a secret) and whether SCIM provisioning is on, as of the last sync. |
 | `formrec_policy_set` | Change the library policy | yes, removes or overwrites | Change some policy fields (the others stay). Retention rules can move old recordings to the trash on the next daily sweep, so confirm retention changes with the person first. Logged as policy-changed. |
 | `formrec_post_message` | Post a recording to Slack or Teams | yes, reaches outside FormRec | Post a recording's link, poster, title and summary (the ai feature's summary when there is one) to the Slack or Microsoft Teams channel the person connected with an incoming webhook. Add a short note above it if useful. Fails with a clear message when the service is not connected. |
 | `formrec_profile_switch` | Switch the active profile | yes | Make a profile the one the FormRec app opens (from formrec_profiles). It does not change the folder this MCP server reads; the answer gives the command to connect to that profile. |
@@ -100,6 +100,7 @@ The tools FormRec's feature modules add next to the core tools in tools.md: edit
 | `formrec_walkthrough_rerecord` | Record a walkthrough's changed steps again | yes, reaches outside FormRec | Make a new version of an agent's recording and keep the old one: by default only the steps the last check found changed or broken are recorded again and spliced between the unchanged parts of the video, with chapters and code anchors updated; steps "all" records the whole walkthrough again; or name step ids. The recording keeps its id and share link; a share page then shows "Updated on" the date. |
 | `formrec_walkthrough_schedule` | Schedule a walkthrough's freshness check | yes | Choose when a recording is checked by itself: "off" (only on demand), "daily", or "head" (when the git HEAD of its codebase changes; for walkthroughs with code anchors). A recording whose last check found it out of date shows a badge in the library. |
 | `formrec_webhook_test` | Send a webhook test | yes, reaches outside FormRec | Send one signed test delivery to an outgoing webhook (ids from formrec_integrations) and report the status. The receiver checks X-FormRec-Signature as docs/integrations.md shows. |
+| `formrec_zoom_import` | Import Zoom cloud recordings | yes, reaches outside FormRec | Zoom cloud recordings, through the Zoom app the person connected in Settings, Zoom. action "list": one page (30) of cloud meetings, newest range first, optional from and to (yyyy-mm-dd, at most a month apart) and next (the previous page's nextPageToken), each marked with whether it is imported. action "import": give uuids from a list; each meeting's MP4 is imported into the library (with its transcript VTT, chat and audio when Zoom has them), once only. action "status": the connection, auto-import, the last check and the last error. Reads from and downloads from Zoom, so it needs the internet. |
 
 ## Parameters and results
 
@@ -627,3 +628,13 @@ No parameters.
 ### formrec_webhook_test
 
 - `id`: string.
+
+### formrec_zoom_import
+
+- `action`: list|import|status.
+- `from` (optional): string. list: first day, yyyy-mm-dd UTC
+- `to` (optional): string. list: last day, yyyy-mm-dd UTC
+- `next` (optional): string. list: nextPageToken from the previous page
+- `uuids` (optional): array. import: meeting uuids from a list
+
+Returns structured content: `action`, `connected`, `autoImport`, `lastCheck`, `lastError`, `importedCount`, `meetings`, `nextPageToken`, `imported`, `skipped`, `errors`.

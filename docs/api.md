@@ -478,6 +478,7 @@ From `src/features/share/viewer-auth.ts`:
 | GET | `/s-api/auth/magic/:token` | starts the session and goes back to the page |
 | GET | `/s-api/auth/oidc/:provider/start?return=` | authorization code flow with PKCE, state and nonce |
 | GET | `/s-api/auth/oidc/:provider/callback` | the provider comes back here (oidc.ts checks the ID token) |
+| GET | `/s-api/auth/sso?email=&return=` | { sso, start?, enforced? } the domain's SSO connection for an address (src/features/sso) |
 | POST | `/s-api/auth/signout` | ends this browser's session |
 | GET | `/s-api/auth/me` | { viewer, signin } for the page |
 
@@ -500,6 +501,20 @@ From `src/features/studio/index.ts`:
 | GET | `/api/studio/screenshots/:id/image` | the PNG (?token= for <img>) |
 | PATCH | `/api/studio/screenshots/:id` | { title } |
 | DELETE | `/api/studio/screenshots/:id` |  |
+
+From `src/features/teamsync/routes.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/teamsync` | status: followed team spaces, last sync, device, conflicts waiting |
+| GET | `/api/teamsync/team[?refresh=1]` | the Team view: followed spaces and the recordings in them (pulled from the relay) |
+| GET | `/api/teamsync/posters?ids=a,b` | { posters } the team recordings' pictures as data URLs |
+| POST | `/api/teamsync/sync` | sync now: the synced spaces with their folders, the space directory, the Team index |
+| PUT | `/api/teamsync/follow` | { spaceId, followed } follow or stop following a team space on this computer |
+| POST | `/api/teamsync/publish` | { recordingId, spaceId, mode: add \| move \| remove } publish into a team space |
+| POST | `/api/teamsync/team/:id/copy` | Save a copy of a team recording into this library |
+| GET | `/api/teamsync/conflicts` | the conflicted copies waiting for a pick |
+| POST | `/api/teamsync/conflicts/:id/resolve` | { keep: mine \| theirs } |
 
 From `src/features/transcripts/index.ts`:
 
@@ -583,6 +598,22 @@ From `src/features/wtdiff/index.ts`:
 | PUT | `/api/wtdiff/recordings/:id/schedule` | { mode: "off" \| "daily" \| "head" } |
 | GET | `/api/wtdiff/stale` | { stale: { <id>: "stale" \| "broken" } }: which recordings are out of date |
 
+From `src/features/zoom/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/zoom` | the connection (never a secret): method, ids, auto-import, last check, last error, count |
+| PUT | `/api/zoom/settings` | { method, accountId, clientId, clientSecret (write-only), userId, scope, autoImport, pollMinutes } |
+| DELETE | `/api/zoom` | forget the app, the secret and the tokens (imported recordings stay) |
+| POST | `/api/zoom/test` | ask Zoom for a token now -> the connection |
+| POST | `/api/zoom/connect` | General app: start the PKCE sign-in -> { authUrl, redirectUri } |
+| GET | `/api/zoom/connect` | { state: waiting \| done \| failed \| none, error } |
+| GET | `/api/zoom/recordings?from&to&next` | one page (30) of cloud meetings, each marked imported or not |
+| POST | `/api/zoom/import` | { uuids: [...] } import the meetings picked (one at a time) |
+| POST | `/api/zoom/check` | look for new recordings now (what auto-import does on its timer) |
+| GET | `/api/zoom/imported` | { ids: [recording ids imported from Zoom] } for the Library's Zoom meetings filter |
+| GET | `/api/zoom/recordings/:id` | the meeting a recording came from (zoom.json) |
+
 From `src/relay/api.ts`:
 
 | method | path | what it does |
@@ -601,7 +632,7 @@ From `src/relay/api.ts`:
 | GET | `/relay-api/recordings/:id/codes` | one-time codes viewers are waiting for |
 | POST | `/relay-api/recordings/:id/engage` | { comments, reactions, follows, deleted } merged by id |
 | PUT | `/relay-api/workspace` | { policy, branding, people, visibility, logo, auth, mail } (owner or an admin key) |
-| GET | `/relay-api/workspace` | { people } what the relay's people did since the push (owner or an admin key) |
+| GET | `/relay-api/workspace[?scimSince=N]` | { people, requests, invitations, scim, sso } what the relay's people did since the push, the SCIM changes after revision N and the SSO state without secrets (owner or an admin key) |
 | POST | `/relay-api/enrollments` | { role?, email? } (owner) a code that enrolls a key with that role |
 | PUT | `/relay-api/requests` | { items } the owner's video requests (owner) |
 | PUT | `/relay-api/apps/:id` | { config } an integration app's fields (owner) |
@@ -647,6 +678,41 @@ From `src/relay/recsdk/server.ts`:
 | PUT | `/sdk/v1/recordings/:id/chunks/:n` | one chunk, in order (X-FormRec-Sha256 optional) |
 | POST | `/sdk/v1/recordings/:id/complete` | { durationMs, title? } -> { shareUrl, embedUrl, html } |
 | DELETE | `/sdk/v1/recordings/:id` | discard an unfinished recording (restart, cancel) |
+
+From `src/relay/scim/server.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/ServiceProviderConfig` | /ResourceTypes[/id], /Schemas[/id]       discovery |
+| GET | `/Users?filter=&startIndex=&count=` | list, filtered (userName eq "a@b.c"), paged (1-based, at most 200 a page) |
+| POST | `/Users` | create (201 and Location; 409 uniqueness for a userName in use) |
+| GET | `/Groups?filter=...` | POST /Groups   GET\|PUT\|PATCH\|DELETE /Groups/:id   members added and removed |
+
+From `src/relay/sso-api.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/relay-api/sso` | { domains, scim, relay }: the state without secrets, with each pending domain's challenge |
+| POST | `/relay-api/sso/domains` | { domain } claim a domain; answers its challenge (a DNS TXT record, or an email) |
+| POST | `/relay-api/sso/domains/:domain/verify` | { method: "dns" } check the record now; { method: "email", address: "admin" } mail a link |
+| DELETE | `/relay-api/sso/domains/:domain` | forget the domain and its SSO connection |
+| PUT | `/relay-api/sso/domains/:domain/sso` | the OpenID Connect connection of a verified domain (an empty clientSecret keeps the stored one) |
+| DELETE | `/relay-api/sso/domains/:domain/sso` | remove the connection |
+| PUT | `/relay-api/sso/scim` | { defaultRole, groupRoles } how SCIM-provisioned people get their role |
+| POST | `/relay-api/sso/scim/token` | make or rotate the SCIM bearer token; answered once, kept only as a hash |
+| DELETE | `/relay-api/sso/scim/token` | turn SCIM off |
+| GET | `/relay-api/sso/verify-email/:token` | (unsigned) the link in the email: verifies the domain, once |
+
+From `src/relay/team.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| PUT | `/relay-api/team/spaces` | { spaces } the owner's (or an admin's) space directory: id, name, open or closed, members, admins |
+| GET | `/relay-api/team/index` | the spaces this key may see and the recordings placed in them |
+| PUT | `/relay-api/team/recordings/:id/spaces` | { spaces, mode: add \| move \| remove } where a published recording sits |
+| GET | `/relay-api/team/recordings/:id` | the files of a recording this key may see, with their hashes |
+| GET | `/relay-api/team/recordings/:id/files/:name` | one of those files (unsealed), for "Save a copy" |
+| POST | `/relay-api/team/transfer` | { from, to, revoke? } (owner key) a leaving person's recordings change hands, their keys are revoked |
 
 ## The guest listener
 
