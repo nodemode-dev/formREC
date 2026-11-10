@@ -1,0 +1,481 @@
+/**
+ * The library's organisation store: one writer at a time (a promise chain), every write atomic through
+ * readFeatureJson/writeFeatureJson in <data>/library/. Recording folders move to <data>/trash/<id> when trashed and
+ * back when restored; the core list never sees the trash because it lives outside recordings/.
+ */
+import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { readFeatureJson, writeFeatureJson } from '../store.js'
+import type { Events } from '../types.js'
+import { newId, type Library } from '../../store/library.js'
+import { RecordingSchema, type Recording } from '../../model/recording.js'
+import {
+  ALL_SPACE, FEATURE_ID, HistorySchema, OrgSchema, PlaylistsSchema, REC_ID, SettingsSchema,
+  defaultSettings, emptyOrg, emptyPlacement, normaliseTag, orgId,
+  type Folder, type History, type LibrarySettings, type Org, type Placement, type Playlist, type Space,
+} from './model.js'
+
+export class LibraryError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** Sidecar files a duplicate leaves behind: views, comments and reactions belong to the original (as in Loom). */
+const NOT_DUPLICATED = /^(engage|share)[a-z0-9-]*\.json$|\.part$|\.tmp$/
+
+export interface TrashEntry { recording: Recording; trashedAt: string }
+
+export class LibraryStore {
+  private chain: Promise<unknown> = Promise.resolve()
+
+  constructor(readonly library: Library, readonly dataDir: string, readonly events?: Events, readonly now: () => Date = () => new Date()) {}
+
+  get trashRoot(): string {
+    return path.join(this.dataDir, 'trash')
+  }
+
+  /** One change at a time: each runs after the previous one finished, whatever it returned. */
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(work, work)
+    this.chain = next.catch(() => undefined)
+    return next
+  }
+
+  async org(): Promise<Org> {
+    return (await readFeatureJson(this.dataDir, FEATURE_ID, 'organisation', OrgSchema)) ?? emptyOrg()
+  }
+
+  private async changeOrg<T>(change: (org: Org) => T | Promise<T>): Promise<T> {
+    return this.serial(async () => {
+      const org = await this.org()
+      const result = await change(org)
+      await writeFeatureJson(this.dataDir, FEATURE_ID, 'organisation', OrgSchema, org)
+      return result
+    })
+  }
+
+  async settings(): Promise<LibrarySettings> {
+    return (await readFeatureJson(this.dataDir, FEATURE_ID, 'settings', SettingsSchema)) ?? defaultSettings()
+  }
+
+  async setSettings(value: LibrarySettings): Promise<LibrarySettings> {
+    return this.serial(() => writeFeatureJson(this.dataDir, FEATURE_ID, 'settings', SettingsSchema, value))
+  }
+
+  private static place(org: Org, id: string): Placement {
+    if (!REC_ID.test(id)) throw new LibraryError(400, `not a recording id: ${id}`)
+    org.placements[id] ??= emptyPlacement()
+    return org.placements[id]!
+  }
+
+  private async mustExist(id: string): Promise<void> {
+    if (!REC_ID.test(id) || !(await this.library.exists(id))) throw new LibraryError(404, `no recording ${id}`)
+  }
+
+  // Folders ------------------------------------------------------------------------------------------------------
+
+  async createFolder(name: string, parentId?: string, spaceId?: string): Promise<Folder> {
+    return this.changeOrg((org) => {
+      const parent = parentId ? org.folders.find((f) => f.id === parentId) : undefined
+      if (parentId && !parent) throw new LibraryError(404, `no folder ${parentId}`)
+      const space = parent ? parent.spaceId : spaceId
+      if (space && !org.spaces.some((s) => s.id === space) && space !== ALL_SPACE) throw new LibraryError(404, `no space ${space}`)
+      const folder: Folder = { id: orgId(name, (id) => org.folders.some((f) => f.id === id)), name: name.trim().slice(0, 120), parentId, spaceId: space, createdAt: this.now().toISOString() }
+      org.folders.push(folder)
+      return folder
+    })
+  }
+
+  async renameFolder(id: string, name: string): Promise<Folder> {
+    return this.changeOrg((org) => {
+      const folder = org.folders.find((f) => f.id === id)
+      if (!folder) throw new LibraryError(404, `no folder ${id}`)
+      folder.name = name.trim().slice(0, 120)
+      return folder
+    })
+  }
+
+  /**
+   * Move a folder under another (or to the top, parentId undefined). A folder stays in its place: the library or its
+   * space (Loom's rule); a folder never moves under itself or one of its own subfolders.
+   */
+  async moveFolder(id: string, parentId: string | undefined): Promise<Folder> {
+    return this.changeOrg((org) => {
+      const folder = org.folders.find((f) => f.id === id)
+      if (!folder) throw new LibraryError(404, `no folder ${id}`)
+      if (parentId) {
+        const parent = org.folders.find((f) => f.id === parentId)
+        if (!parent) throw new LibraryError(404, `no folder ${parentId}`)
+        if (parent.spaceId !== folder.spaceId) throw new LibraryError(409, 'a folder stays in its library or space; move its recordings instead')
+        for (let at: Folder | undefined = parent; at; at = org.folders.find((f) => f.id === at!.parentId)) {
+          if (at.id === id) throw new LibraryError(409, 'a folder cannot go inside itself')
+        }
+      }
+      folder.parentId = parentId
+      return folder
+    })
+  }
+
+  /** Delete a folder and its subfolders; their recordings go back to the top of the library (nothing is deleted). */
+  async deleteFolder(id: string): Promise<string[]> {
+    return this.changeOrg((org) => {
+      if (!org.folders.some((f) => f.id === id)) throw new LibraryError(404, `no folder ${id}`)
+      const gone = new Set([id])
+      for (let grew = true; grew;) {
+        grew = false
+        for (const f of org.folders) if (f.parentId && gone.has(f.parentId) && !gone.has(f.id)) { gone.add(f.id); grew = true }
+      }
+      org.folders = org.folders.filter((f) => !gone.has(f.id))
+      for (const p of Object.values(org.placements)) if (p.folderId && gone.has(p.folderId)) p.folderId = undefined
+      return [...gone]
+    })
+  }
+
+  // Spaces -------------------------------------------------------------------------------------------------------
+
+  async createSpace(input: { name: string; visibility: 'open' | 'closed'; kind: 'local' | 'synced'; syncPath?: string; owner?: string }): Promise<Space> {
+    const syncPath = input.kind === 'synced' ? await checkDirectory(input.syncPath) : undefined
+    return this.changeOrg((org) => {
+      const owner = input.owner?.trim() || 'me'
+      const space: Space = {
+        id: orgId(input.name, (id) => org.spaces.some((s) => s.id === id)),
+        name: input.name.trim().slice(0, 120), visibility: input.visibility, kind: input.kind, syncPath,
+        members: [owner], admins: [owner], archived: false, createdAt: this.now().toISOString(),
+      }
+      org.spaces.push(space)
+      return space
+    })
+  }
+
+  /**
+   * Space admin: rename, archive or unarchive, open to closed (never closed to open, as in Loom), members. Only an
+   * admin of the space may change it; the all-company space cannot be changed.
+   */
+  async updateSpace(id: string, by: string, change: { name?: string; archived?: boolean; visibility?: 'open' | 'closed'; members?: string[]; admins?: string[] }): Promise<Space> {
+    return this.changeOrg((org) => {
+      if (id === ALL_SPACE) throw new LibraryError(409, 'the all-company space cannot be changed')
+      const space = org.spaces.find((s) => s.id === id)
+      if (!space) throw new LibraryError(404, `no space ${id}`)
+      if (!space.admins.includes(by)) throw new LibraryError(403, `${by} is not an admin of ${space.name}`)
+      if (change.visibility === 'open' && space.visibility === 'closed') throw new LibraryError(409, 'a closed space stays closed')
+      if (change.name !== undefined) space.name = change.name.trim().slice(0, 120)
+      if (change.archived !== undefined) space.archived = change.archived
+      if (change.visibility) space.visibility = change.visibility
+      if (change.admins) space.admins = [...new Set(change.admins)]
+      if (change.members) space.members = [...new Set([...change.members, ...space.admins])]
+      if (space.admins.length === 0) throw new LibraryError(409, 'a space keeps at least one admin')
+      return space
+    })
+  }
+
+  /** Delete a space (admins only): its folders go with it; recordings stay in the library. */
+  async deleteSpace(id: string, by: string): Promise<void> {
+    await this.changeOrg((org) => {
+      if (id === ALL_SPACE) throw new LibraryError(409, 'the all-company space cannot be deleted')
+      const space = org.spaces.find((s) => s.id === id)
+      if (!space) throw new LibraryError(404, `no space ${id}`)
+      if (!space.admins.includes(by)) throw new LibraryError(403, `${by} is not an admin of ${space.name}`)
+      const folders = new Set(org.folders.filter((f) => f.spaceId === id).map((f) => f.id))
+      org.folders = org.folders.filter((f) => !folders.has(f.id))
+      org.spaces = org.spaces.filter((s) => s.id !== id)
+      for (const p of Object.values(org.placements)) {
+        p.spaces = p.spaces.filter((s) => s !== id)
+        if (p.folderId && folders.has(p.folderId)) p.folderId = undefined
+      }
+    })
+  }
+
+  // Placement ----------------------------------------------------------------------------------------------------
+
+  /**
+   * Put recordings somewhere. mode 'move': into one folder (and that folder's space), leaving any other space; mode
+   * 'add': share to a space as well, keeping where they are. A moved recording still shows in the library.
+   */
+  async place(ids: string[], target: { folderId?: string; spaceId?: string; mode: 'move' | 'add' }): Promise<Record<string, Placement>> {
+    for (const id of ids) await this.mustExist(id)
+    return this.changeOrg((org) => {
+      const folder = target.folderId ? org.folders.find((f) => f.id === target.folderId) : undefined
+      if (target.folderId && !folder) throw new LibraryError(404, `no folder ${target.folderId}`)
+      const spaceId = folder?.spaceId ?? target.spaceId
+      if (spaceId && spaceId !== ALL_SPACE) {
+        const space = org.spaces.find((s) => s.id === spaceId)
+        if (!space) throw new LibraryError(404, `no space ${spaceId}`)
+        if (space.archived) throw new LibraryError(409, `${space.name} is archived`)
+      }
+      const out: Record<string, Placement> = {}
+      for (const id of ids) {
+        const p = LibraryStore.place(org, id)
+        if (target.mode === 'move') {
+          p.folderId = folder?.id
+          p.spaces = spaceId ? [spaceId] : []
+        } else if (spaceId && !p.spaces.includes(spaceId)) {
+          p.spaces.push(spaceId)
+        }
+        out[id] = p
+      }
+      return out
+    })
+  }
+
+  async unshare(ids: string[], spaceId: string): Promise<void> {
+    await this.changeOrg((org) => {
+      for (const id of ids) {
+        const p = LibraryStore.place(org, id)
+        p.spaces = p.spaces.filter((s) => s !== spaceId)
+        const folder = org.folders.find((f) => f.id === p.folderId)
+        if (folder?.spaceId === spaceId) p.folderId = undefined
+      }
+    })
+  }
+
+  async tag(ids: string[], add: string[], remove: string[] = []): Promise<Record<string, string[]>> {
+    const plus = add.map(normaliseTag)
+    if (plus.some((t) => t === undefined)) throw new LibraryError(400, 'a tag is a word of letters, digits, dashes or underscores')
+    const minus = new Set(remove.map((t) => normaliseTag(t) ?? t))
+    for (const id of ids) await this.mustExist(id)
+    return this.changeOrg((org) => {
+      const out: Record<string, string[]> = {}
+      for (const id of ids) {
+        const p = LibraryStore.place(org, id)
+        p.tags = [...new Set([...p.tags.filter((t) => !minus.has(t)), ...(plus as string[])])].slice(0, 50)
+        out[id] = p.tags
+      }
+      return out
+    })
+  }
+
+  async pinTag(tag: string, pinned: boolean): Promise<string[]> {
+    const t = normaliseTag(tag)
+    if (!t) throw new LibraryError(400, `not a tag: ${tag}`)
+    return this.changeOrg((org) => {
+      org.pinnedTags = pinned ? [...new Set([...org.pinnedTags, t])] : org.pinnedTags.filter((x) => x !== t)
+      return org.pinnedTags
+    })
+  }
+
+  async archive(ids: string[], archived: boolean): Promise<string[]> {
+    for (const id of ids) await this.mustExist(id)
+    return this.changeOrg((org) => {
+      for (const id of ids) LibraryStore.place(org, id).archivedAt = archived ? this.now().toISOString() : undefined
+      return ids
+    })
+  }
+
+  // Trash --------------------------------------------------------------------------------------------------------
+
+  private trashFolder(id: string): string {
+    if (!REC_ID.test(id)) throw new LibraryError(400, `not a recording id: ${id}`)
+    return path.join(this.trashRoot, id)
+  }
+
+  /** Move recordings to <data>/trash/<id>; their folder, files and every feature's sidecar go with them. */
+  async trash(ids: string[]): Promise<string[]> {
+    for (const id of ids) await this.mustExist(id)
+    await mkdir(this.trashRoot, { recursive: true, mode: 0o700 })
+    return this.changeOrg(async (org) => {
+      for (const id of ids) {
+        await rm(this.trashFolder(id), { recursive: true, force: true })
+        await rename(this.library.folder(id), this.trashFolder(id))
+        LibraryStore.place(org, id).trashedAt = this.now().toISOString()
+      }
+      return ids
+    })
+  }
+
+  /** Move recordings back from the Trash to where they were (their folder and spaces were kept). */
+  async restore(ids: string[]): Promise<string[]> {
+    return this.changeOrg(async (org) => {
+      for (const id of ids) {
+        const from = this.trashFolder(id)
+        if (!(await stat(path.join(from, 'recording.json')).then(() => true, () => false))) throw new LibraryError(404, `${id} is not in the Trash`)
+        if (await this.library.exists(id)) throw new LibraryError(409, `a recording ${id} is already in the library`)
+        await mkdir(this.library.root, { recursive: true, mode: 0o700 })
+        await rm(this.library.folder(id), { recursive: true, force: true })
+        await rename(from, this.library.folder(id))
+        const p = LibraryStore.place(org, id)
+        p.trashedAt = undefined
+      }
+      return ids
+    })
+  }
+
+  async trashList(): Promise<TrashEntry[]> {
+    const org = await this.org()
+    const names = await readdir(this.trashRoot).catch(() => [] as string[])
+    const out: TrashEntry[] = []
+    for (const name of names.filter((n) => REC_ID.test(n))) {
+      try {
+        const recording = RecordingSchema.parse(JSON.parse(await readFile(path.join(this.trashRoot, name, 'recording.json'), 'utf8')))
+        const info = await stat(path.join(this.trashRoot, name))
+        out.push({ recording, trashedAt: org.placements[name]?.trashedAt ?? new Date(info.mtimeMs).toISOString() })
+      } catch {
+        // an unreadable folder in the Trash is left alone
+      }
+    }
+    return out.sort((a, b) => b.trashedAt.localeCompare(a.trashedAt))
+  }
+
+  /** Delete recordings in the Trash for good (all of them when ids is undefined). */
+  async purge(ids?: string[]): Promise<string[]> {
+    const list = ids ?? (await this.trashList()).map((t) => t.recording.id)
+    return this.changeOrg(async (org) => {
+      const gone: string[] = []
+      for (const id of list) {
+        const dir = this.trashFolder(id)
+        if (!(await stat(dir).then(() => true, () => false))) continue
+        await rm(dir, { recursive: true, force: true })
+        delete org.placements[id]
+        gone.push(id)
+        try { this.events?.emit('removed', id) } catch { /* listeners must not fail a purge */ }
+      }
+      await this.dropFromPlaylists(gone)
+      return gone
+    })
+  }
+
+  /** Empty what has been in the Trash longer than the setting allows. */
+  async sweepTrash(): Promise<string[]> {
+    const { trashDays } = await this.settings()
+    if (trashDays === 0) return []
+    const cutoff = this.now().getTime() - trashDays * DAY
+    const old = (await this.trashList()).filter((t) => new Date(t.trashedAt).getTime() <= cutoff).map((t) => t.recording.id)
+    return old.length === 0 ? [] : this.purge(old)
+  }
+
+  // Duplicate, rename ---------------------------------------------------------------------------------------------
+
+  /** "Copy of <title>": a new id, today's date, the same files and placement; views and comments are not copied. */
+  async duplicate(id: string): Promise<Recording> {
+    const rec = await this.library.get(id)
+    if (!rec) throw new LibraryError(404, `no recording ${id}`)
+    const copyId = newId(`copy of ${rec.title}`, this.now())
+    const from = this.library.folder(id)
+    const to = await this.library.prepare(copyId)
+    for (const name of await readdir(from)) {
+      if (name === 'recording.json' || NOT_DUPLICATED.test(name)) continue
+      const info = await stat(path.join(from, name))
+      if (info.isFile()) await cp(path.join(from, name), path.join(to, name), { mode: 0 })
+    }
+    const saved = await this.library.save({ ...rec, id: copyId, title: `Copy of ${rec.title}`.slice(0, 200), createdAt: this.now().toISOString() })
+    await this.changeOrg((org) => {
+      const p = org.placements[id]
+      if (p) org.placements[copyId] = { ...p, spaces: [...p.spaces], tags: [...p.tags], archivedAt: undefined, trashedAt: undefined }
+    })
+    return saved
+  }
+
+  /** A new version of recording.json with a new title (recordings are values: a new object is saved). */
+  async rename(id: string, title: string): Promise<Recording> {
+    const rec = await this.library.get(id)
+    if (!rec) throw new LibraryError(404, `no recording ${id}`)
+    const clean = title.trim().slice(0, 200)
+    if (!clean) throw new LibraryError(400, 'a title cannot be empty')
+    return this.library.save({ ...rec, title: clean })
+  }
+
+  // Playlists ----------------------------------------------------------------------------------------------------
+
+  async playlists(): Promise<Playlist[]> {
+    return (await readFeatureJson(this.dataDir, FEATURE_ID, 'playlists', PlaylistsSchema))?.playlists ?? []
+  }
+
+  private async changePlaylists<T>(change: (list: Playlist[]) => T): Promise<T> {
+    return this.serial(async () => {
+      const list = await this.playlists()
+      const out = change(list)
+      await writeFeatureJson(this.dataDir, FEATURE_ID, 'playlists', PlaylistsSchema, { playlists: list })
+      return out
+    })
+  }
+
+  async createPlaylist(name: string, description = '', items: string[] = []): Promise<Playlist> {
+    for (const id of items) await this.mustExist(id)
+    return this.changePlaylists((list) => {
+      const p: Playlist = { id: orgId(name, (id) => list.some((x) => x.id === id)), name: name.trim().slice(0, 120), description: description.slice(0, 2000), items: [...new Set(items)], createdAt: this.now().toISOString() }
+      list.push(p)
+      return p
+    })
+  }
+
+  async updatePlaylist(id: string, change: { name?: string; description?: string; items?: string[]; add?: string[] }): Promise<Playlist> {
+    for (const r of [...(change.items ?? []), ...(change.add ?? [])]) await this.mustExist(r)
+    return this.changePlaylists((list) => {
+      const p = list.find((x) => x.id === id)
+      if (!p) throw new LibraryError(404, `no playlist ${id}`)
+      if (change.name !== undefined) p.name = change.name.trim().slice(0, 120)
+      if (change.description !== undefined) p.description = change.description.slice(0, 2000)
+      if (change.items) p.items = [...new Set(change.items)]
+      if (change.add) p.items = [...new Set([...p.items, ...change.add])]
+      return p
+    })
+  }
+
+  async deletePlaylist(id: string): Promise<void> {
+    await this.changePlaylists((list) => {
+      const at = list.findIndex((x) => x.id === id)
+      if (at < 0) throw new LibraryError(404, `no playlist ${id}`)
+      list.splice(at, 1)
+    })
+  }
+
+  private async dropFromPlaylists(ids: string[]): Promise<void> {
+    if (ids.length === 0) return
+    const list = await this.playlists()
+    if (!list.some((p) => p.items.some((i) => ids.includes(i)))) return
+    for (const p of list) p.items = p.items.filter((i) => !ids.includes(i))
+    await writeFeatureJson(this.dataDir, FEATURE_ID, 'playlists', PlaylistsSchema, { playlists: list })
+  }
+
+  // History ------------------------------------------------------------------------------------------------------
+
+  async history(): Promise<History> {
+    return (await readFeatureJson(this.dataDir, FEATURE_ID, 'history', HistorySchema)) ?? { entries: [], views: {} }
+  }
+
+  /** A recording was opened in the player: it goes to the top of the history and its view count goes up. */
+  async viewed(id: string): Promise<History> {
+    await this.mustExist(id)
+    return this.serial(async () => {
+      const h = await this.history()
+      h.entries = [{ id, at: this.now().toISOString() }, ...h.entries.filter((e) => e.id !== id)].slice(0, 200)
+      h.views[id] = (h.views[id] ?? 0) + 1
+      return writeFeatureJson(this.dataDir, FEATURE_ID, 'history', HistorySchema, h)
+    })
+  }
+
+  async clearHistory(): Promise<void> {
+    await this.serial(async () => {
+      const h = await this.history()
+      await writeFeatureJson(this.dataDir, FEATURE_ID, 'history', HistorySchema, { entries: [], views: h.views })
+    })
+  }
+
+  /** Record where an import came from (and, for a folder import, the file so a re-scan skips it). */
+  async noteImport(id: string, from: string, file?: { path: string; size: number; mtimeMs: number }): Promise<void> {
+    await this.changeOrg((org) => {
+      LibraryStore.place(org, id).importedFrom = from.slice(0, 2048)
+      if (file) org.imported = [...org.imported.filter((f) => f.path !== file.path), { ...file, id }].slice(-20000)
+    })
+  }
+
+  /** Forget a recording deleted outside the library view (the core DELETE route). */
+  async forget(id: string): Promise<void> {
+    const org = await this.org()
+    if (!org.placements[id] || org.placements[id]!.trashedAt) return
+    await this.changeOrg((o) => { delete o.placements[id] })
+  }
+}
+
+/** An existing directory, given as an absolute path; "~/" means the home folder. */
+export async function checkDirectory(input: string | undefined): Promise<string> {
+  if (!input) throw new LibraryError(400, 'a folder is needed')
+  const home = process.env['HOME'] ?? process.env['USERPROFILE'] ?? ''
+  const full = input.startsWith('~/') ? path.join(home, input.slice(2)) : input
+  if (!path.isAbsolute(full)) throw new LibraryError(400, `give a full path: ${input}`)
+  const info = await stat(full).catch(() => undefined)
+  if (!info?.isDirectory()) throw new LibraryError(404, `not a folder: ${input}`)
+  return path.resolve(full)
+}
