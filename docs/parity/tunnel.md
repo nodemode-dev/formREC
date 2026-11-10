@@ -12,6 +12,14 @@ Code: `src/features/tunnel/` (model, store, binary, supervisor, runtime, routes,
 | Share links | origin source order 20 from `<data>/tunnel/state.json` while its pid lives | tunnel-origin |
 | Lifecycle | Settings, Public link; the share dialog; app start when it was on; `formrec_tunnel` | tunnel-supervisor, tunnel-e2e, tunnel-mcp |
 
+Loom rows this feature serves (all tests ran on the audit base; `tunnel-supervisor` "custom: runs the person's command" failed once under load because it read the log before the second line arrived, and its assertion now waits for it). No test ran a real cloudflared, Tailscale or ngrok: the supervisor is tested against a fake command, and the download against a fake release server.
+
+| Row | Loom feature | What FormRec does | Where | Verified |
+| --- | --- | --- | --- | --- |
+| R3-62 | Live share pages for people off the network | A quick tunnel (random `trycloudflare.com` name), a named tunnel on the person's own host name, or their own command (Tailscale Funnel, ngrok) puts the share server on the internet while the app runs; the tunnel link comes before the LAN links in the share dialog, the Shared list and the MCP tools. For links that work with the computer off, use the relay (`relay.md`). | `src/features/tunnel/` | `tunnel-supervisor`, `tunnel-providers`, `tunnel-origin`, `tunnel-e2e` (layout shift 0), `tunnel-mcp` |
+| R3-03, R3-05, R3-06 | Privacy, spaces and "Shared with me" away from the LAN | The tunnel origin is share's `PublicShareServer`, so password, people, workspace, closed-space and sign-in gates run unchanged; its front page lists nothing to a stranger, shows a signed-in viewer only their own shares, and disallows robots; cookies are Secure and HttpOnly; limits are stricter than the LAN's and key on `CF-Connecting-IP`. It answers only the share routes: no owner API, no token. | `src/features/share/` over the tunnel origin | `tunnel-origin` (front page, own shares only, share routes only, cookies, limits, forwarded-for) |
+| R3-57, R3-58 | Owner told of views and comments | The integration apps are mounted at `/apps/<id>/` on the tunnel with settings kept on this computer (0600); a comment becomes a Slack DM with a tunnel link at its time, an identified view writes a Salesforce Task and a HubSpot timeline event; the apps stop answering when the tunnel stops. | `src/apps/`, tunnel origin | `apps-host-tunnel` |
+
 Vendor documentation relied on:
 
 - https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/

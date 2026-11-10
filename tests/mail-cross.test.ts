@@ -19,6 +19,7 @@ import { engageStore } from '../src/features/engage/index.js'
 import { addComment } from '../src/features/engage/handlers.js'
 import { addWebhook } from '../src/features/integrations/connections.js'
 import { hasFfmpeg } from '../src/features/share/media.js'
+import { appendEvent } from '../src/features/share/store.js'
 import { gifSize } from '../src/mail/templates.js'
 import { fakeHttp, find, parseMime, startSmtp, type FakeHttp, type MimePart, type SmtpServer } from './mail-helpers.js'
 import { tempDir } from './helpers.js'
@@ -169,6 +170,21 @@ describe.skipIf(!ffmpeg)('with mail set up', () => {
     expect(smtp.messages.length).toBe(before + 1)
     // The webhook is still told (an option, not the way).
     expect(hook.hits.filter((h) => h.headers['x-formrec-event'] === 'code').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('emails the owner the first time a viewer watches, once', async () => {
+    const before = mailTo('owner@example.com').length
+    const at = () => new Date().toISOString()
+    await appendEvent(app.features.library, REC, { type: 'view', atMs: 0, visit: 'visit-first-view', ts: at(), shareId, email: 'ana@example.com' })
+    await owner('/api/engage/notifications')
+    await expect.poll(() => mailTo('owner@example.com').length, { timeout: 10_000, interval: 100 }).toBeGreaterThan(before)
+    const mail = mailTo('owner@example.com').at(-1)!
+    expect(textOf(parseMime(mail.raw))).toContain('ana@example.com')
+    const after = mailTo('owner@example.com').length
+    await appendEvent(app.features.library, REC, { type: 'view', atMs: 0, visit: 'visit-second-view', ts: at(), shareId, email: 'ana@example.com' })
+    await owner('/api/engage/notifications')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(mailTo('owner@example.com').length).toBe(after)
   })
 
   it('emails the owner when a viewer comments', async () => {

@@ -214,7 +214,8 @@ describe('the other providers', () => {
     expect(s.url).toBe('https://box.tail9999.ts.net')
     expect((await readState(data))!.provider).toBe('custom')
     const port = (await rt.status()).port
-    expect(s.recent.some((l) => l.includes(`proxy http://127.0.0.1:${port}`))).toBe(true)
+    const seen = await rt.wait((x) => x.recent.some((l) => l.includes(`proxy http://127.0.0.1:${port}`)), 10_000)
+    expect(seen.recent.some((l) => l.includes(`proxy http://127.0.0.1:${port}`))).toBe(true)
   })
 
   it('custom: a command that is not installed is an error naming it, not a restart loop', async () => {
