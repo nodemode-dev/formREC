@@ -48,7 +48,12 @@
             <a class="menu-item" role="menuitem" href="#/record?mode=camera" data-cmd="new-camera">New Camera Recording</a>
             <a class="menu-item" role="menuitem" href="#/record?mode=audio" data-cmd="new-audio">New Audio Recording</a>
             <div class="menu-sep" role="separator"></div>
+            <button class="menu-item" role="menuitem" type="button" data-documents-cmd="documents-open">Open...<kbd class="menu-key" data-key="open">Ctrl O</kbd></button>
+            <div class="menu-label">Open Recent</div>
+            <div class="documents-recent" role="group" aria-label="Open Recent" data-documents-recent></div>
             <a class="menu-item" role="menuitem" href="#/library" data-cmd="library">Open the Library</a>
+            <div class="menu-sep" role="separator"></div>
+            <button class="menu-item" role="menuitem" type="button" data-documents-cmd="documents-export-package" data-documents-needs-recording>Export as FormRec Package...</button>
             <div class="menu-sep" role="separator"></div>
             <button class="menu-item" role="menuitem" type="button" data-settings-open="appearance" data-cmd="settings">Settings...</button>
           </div>
