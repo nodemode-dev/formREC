@@ -142,6 +142,8 @@ describe.skipIf(!ffmpeg)('with mail set up', () => {
   })
 
   it('emails the one-time code to the viewer, who can use it; a stranger gets nothing', async () => {
+    // With mail set up, viewers sign in by an emailed link; one-time codes are what remains when the owner turns that off.
+    expect((await owner('/api/share/auth', 'PUT', { email: { enabled: false } })).status).toBe(200)
     const before = smtp.messages.length
     const asked = await viewer('/s-api/verify/start', { shareId, email: 'ana@example.com' })
     expect(asked.status).toBe(200)
