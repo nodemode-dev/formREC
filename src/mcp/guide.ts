@@ -1,4 +1,5 @@
 import { demosGuide } from './demos.js'
+import { WALKTHROUGH_FORMAT } from '../runner/format-doc.js'
 
 /** What formrec_guide returns: enough for an agent to write a walkthrough first time. */
 export const GUIDE = `FormRec records any app, website or desktop, like Loom: a person records in the FormRec window,
@@ -53,12 +54,13 @@ An app you are building, with code anchors:
   ]
 }
 
-Actions: goto {url, empty = baseUrl} | click {target} | hover {target} | fill {target, value} | press {key, target?}
-| scroll {target} | wait {ms}. A target is {selector} or {role, name?} or {text}. "highlight"
-(a target) rings an element without acting on it. "holdMs" holds a step longer.
 Code anchors (optional, only with a codebase): {path (relative to codebase.root), line?, endLine?,
 symbol?, note?}. With a symbol and no line, formrec finds the definition. Anchors outside the root
 are refused. Without a codebase a step simply has no "code"; that is normal for a website.
+
+The full format follows (the same text formrec_walkthrough_format returns):
+
+${WALKTHROUGH_FORMAT}
 
 Studio takes and guests are made by a person in the FormRec window (Record), not over MCP: any
 screen, window or app, camera and microphone is its own track, guests on the same network join with a six-digit
