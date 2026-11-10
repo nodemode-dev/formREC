@@ -18,6 +18,7 @@ import type { FeatureContext } from '../types.js'
 import { readPrefs, type Prefs } from '../effects/index.js'
 import { Browsers, ExtensionError, PairSchema, type PairedBrowser } from './browsers.js'
 import { scopeOf, type Scope } from './scope.js'
+import { BugReportSchema, bugSummary, writeBugReport } from './bugreport.js'
 
 const JSON_LIMIT = 1024 * 1024
 const instances = new Map<string, Browsers>()
@@ -182,6 +183,14 @@ async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBr
     if (link) return send(res, 201, { url: link, via: 'share' })
     // No share feature (or it made no link): the player on this computer, which only this computer can open.
     return send(res, 201, { url: `http://127.0.0.1:${ctx.port()}/#/f/${encodeURIComponent(scope.recording)}`, via: 'local' })
+  }
+  if (scope.kind === 'bugreport') {
+    // A saved take keeps its session's id, so "this browser started that session" is "this browser recorded it".
+    if (!(await browsers.owns(browser.id, scope.recording))) throw new ExtensionError(403, 'that recording was not made from this browser')
+    if (!(await ctx.library.get(scope.recording))) throw new ExtensionError(404, 'no such recording')
+    const input = BugReportSchema.parse(await readJson(req))
+    const saved = await writeBugReport(ctx.library, scope.recording, { ...input, browser: { id: browser.id, name: browser.name }, savedAt: ctx.now().toISOString() })
+    return send(res, 201, { saved: true, ...bugSummary(saved) })
   }
   if (scope.session && !(await browsers.owns(browser.id, scope.session))) throw new ExtensionError(403, 'that session was not started from this browser')
   const up = await upstream(ctx, scope.method, scope.path, scope.method === 'POST' && !scope.creates ? req : undefined,

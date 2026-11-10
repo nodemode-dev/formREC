@@ -10,3 +10,39 @@
 .ext-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .ext-meta { color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; }
 .ext-browser .btn { height: var(--ctl-md); }
+
+/* The player's Bug report panel (web/src/bugreport-panel.ts). Fixed boxes: the strip has its own height, the list
+   fills the rest of the side page and scrolls; the report only fills them. */
+.bug-panel { --bug-strip-h: 28px; --bug-mark-w: 3px; --bug-time-w: 44px; --bug-kind-w: 60px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
+.bug-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); color: var(--text); }
+.bug-tally { margin-left: auto; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bug-device, .bug-note { margin: 0; font-size: var(--fs-12); color: var(--text-secondary); overflow-wrap: anywhere; }
+.bug-device { flex: none; line-height: 1.4; height: calc(var(--fs-12) * 1.4 * 3); overflow: auto; }
+.bug-note { color: var(--text-muted); }
+.bug-strip { position: relative; flex: none; height: var(--bug-strip-h); border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-input); overflow: hidden; }
+.bug-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--accent); pointer-events: none; }
+.bug-mark { position: absolute; top: var(--space-1); bottom: var(--space-1); width: var(--bug-mark-w); margin-left: calc(var(--bug-mark-w) / -2); padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--danger); cursor: pointer; }
+.bug-mark[data-bugreport-mark="request"] { background: var(--warning); }
+.bug-mark[data-bugreport-mark="warn"] { background: var(--text-muted); }
+.bug-filter { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); color: var(--text-secondary); }
+/* The player's generic .rv button and label rules would make these pills and grids: these are marks and links. */
+.rv .bug-panel .bug-mark, .rv .bug-panel .bug-time { display: block; height: auto; gap: 0; border: 0; box-shadow: none; transition: none; font-weight: 400; }
+.rv .bug-panel .bug-mark { position: absolute; top: var(--space-1); bottom: var(--space-1); width: var(--bug-mark-w); padding: 0; border-radius: var(--radius-sm); background: var(--danger); }
+.rv .bug-panel .bug-mark[data-bugreport-mark="request"] { background: var(--warning); }
+.rv .bug-panel .bug-mark[data-bugreport-mark="warn"] { background: var(--text-muted); }
+.rv .bug-panel .bug-time { padding: 0; background: none; color: var(--accent); font: var(--fs-12) var(--mono); line-height: 1.4; text-align: left; }
+.rv .bug-panel .bug-mark:hover:not(:disabled) { background: var(--text); }
+.rv .bug-panel .bug-time:hover:not(:disabled) { background: none; text-decoration: underline; color: var(--accent); }
+.rv .bug-panel .bug-filter { display: flex; flex-direction: row; justify-content: flex-start; margin: 0; }
+.rv .bug-panel .bug-filter input { flex: none; width: auto; height: auto; margin: 0; accent-color: var(--accent); }
+.bug-list { list-style: none; margin: 0; padding: 0; flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.bug-row { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--fs-12); }
+.bug-row + .bug-row { border-top: 1px solid var(--border-color); }
+.bug-empty { padding: var(--space-3); font-size: var(--fs-12); color: var(--text-muted); }
+.bug-time { flex: none; width: var(--bug-time-w); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-family: var(--mono); text-align: left; cursor: pointer; }
+.bug-kind { flex: none; width: var(--bug-kind-w); color: var(--text-secondary); }
+.bug-kind[data-kind="error"] { color: var(--danger); }
+.bug-kind[data-kind="request"] { color: var(--warning); }
+.bug-body { display: flex; flex-direction: column; min-width: 0; gap: var(--space-1); }
+.bug-title { color: var(--text); font-family: var(--mono); overflow-wrap: anywhere; }
+.bug-detail { color: var(--text-muted); overflow-wrap: anywhere; }

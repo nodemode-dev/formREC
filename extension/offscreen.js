@@ -30,7 +30,7 @@ async function start(message) {
     take = null
     throw error
   }
-  return { ok: true, session: take.session, mic: Boolean(streams.mic) }
+  return { ok: true, session: take.session, mic: Boolean(streams.mic), startedAt: take.startedAt }
 }
 
 async function stop() {

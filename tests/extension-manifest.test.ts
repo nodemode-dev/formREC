@@ -20,7 +20,7 @@ const JUSTIFIED: Record<string, string> = {
   activeTab: 'the popup and the Quick Record command invoke the extension on the tab to record it',
   tabCapture: 'records the current tab (R1-08)',
   offscreen: 'a service worker has no MediaRecorder: the tab is recorded in an offscreen document',
-  scripting: 'injects the camera bubble into the tab being recorded, whatever site it is',
+  scripting: 'injects the camera bubble into the tab being recorded, and with Bug report on, the console and request hook (no debugger permission)',
 }
 
 describe('extension manifest', () => {
@@ -32,7 +32,16 @@ describe('extension manifest', () => {
     expect(manifest.background.type).toBe('module')
     expect(manifest.browser_specific_settings.gecko.id).toMatch(/@/)
     expect(manifest.action.default_popup).toBe('popup.html')
-    expect(manifest.commands['quick-record'].suggested_key.default).toBe('Alt+Shift+R')
+    expect(manifest.commands['quick-record'].suggested_key.default).toBe('Alt+Shift+Q')
+  })
+
+  it('binds its commands to keys no studio or desktop shortcut uses (item 21)', async () => {
+    const { SHORTCUTS } = await import('../web/src/studio-logic.js')
+    const { DEFAULT_SHORTCUTS } = await import('../src/features/desktop/schema.js')
+    const taken = new Set([...SHORTCUTS.map((s) => s.shortcut), ...Object.values(DEFAULT_SHORTCUTS)].map((k) => k.toLowerCase()))
+    for (const command of Object.values(manifest.commands) as { suggested_key: { default: string } }[]) {
+      expect(taken.has(command.suggested_key.default.toLowerCase()), command.suggested_key.default).toBe(false)
+    }
   })
 
   it('asks for minimal, justified permissions only', () => {
