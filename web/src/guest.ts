@@ -26,11 +26,45 @@ async function json<T>(path: string, method = 'GET', body?: unknown): Promise<{ 
   return { status: res.status, body: (await res.json().catch(() => ({}))) as T }
 }
 
+/**
+ * The guest listener serves only a fixed list of files (src/guests/server.ts GUEST_FILES), so the guest page
+ * draws its few icons here rather than importing view-kit.js.
+ */
+const SVG = 'http://www.w3.org/2000/svg'
+const GLYPHS: Record<string, string> = {
+  mark: 'M12 5.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM5 17h5.5M12 17h7',
+  camera: 'M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 10l5-3v10l-5-3z',
+  mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3',
+  person: 'M12 4.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM5 20a7 7 0 0 1 14 0',
+  shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
+}
+function glyph(name: string, size = 16): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg')
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: String(size), height: String(size), fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'rv-icon' })) svg.setAttribute(k, v)
+  const path = document.createElementNS(SVG, 'path')
+  path.setAttribute('d', GLYPHS[name] ?? '')
+  svg.append(path)
+  return svg
+}
+
+/** The page's frame: the brand over one card, the same on a phone and a laptop. */
+function frame(card: HTMLElement): HTMLElement {
+  return h('div', { class: 'rv rv-guest', 'data-view': 'guest' },
+    h('header', { class: 'rv-guest-brand' }, h('span', { class: 'rv-guest-mark' }, glyph('mark', 20)), h('strong', {}, 'FormRec'), h('span', { class: 'rv-guest-role' }, 'Guest')),
+    card,
+    h('p', { class: 'rv-guest-foot' }, glyph('shield', 12), ' Only on this network: your recording goes straight to the host\'s computer.'),
+  )
+}
+
+function fieldOf(label: string, control: HTMLElement): HTMLElement {
+  return h('div', { class: 'rv-field' }, h('label', {}, label), control)
+}
+
 function pairView(): HTMLElement {
-  const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123 456' }) as HTMLInputElement
-  const name = h('input', { placeholder: 'Your name' }) as HTMLInputElement
-  const note = h('p', { class: 'muted' })
-  const go = h('button', { class: 'primary' }, 'Join') as HTMLButtonElement
+  const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123 456', class: 'rv-code-input', 'data-guest-code': '' }) as HTMLInputElement
+  const name = h('input', { placeholder: 'Your name', autocomplete: 'name', 'data-guest-name': '' }) as HTMLInputElement
+  const note = h('p', { class: 'rv-note', 'data-guest-note': '', 'aria-live': 'polite' })
+  const go = h('button', { type: 'button', class: 'primary rv-cta rv-wide', 'data-guest-pair': '' }, 'Join') as HTMLButtonElement
   go.addEventListener('click', async () => {
     go.disabled = true
     const res = await json<{ error?: string }>('/api/pair', 'POST', { code: code.value.replace(/\D/g, ''), name: name.value.trim() || 'Guest' })
@@ -38,12 +72,15 @@ function pairView(): HTMLElement {
     note.textContent = res.body.error ?? 'That did not work; ask the host for a new code.'
     go.disabled = false
   })
-  return h('section', { class: 'panel guest-card' },
-    h('h1', {}, 'Join the recording'),
-    h('label', {}, 'Code from the host'), code,
-    h('label', {}, 'Your name'), name,
-    h('div', { class: 'row gap-top' }, go), note,
-  )
+  return frame(h('section', { class: 'rv-panel guest-card', 'data-guest-step': 'pair' },
+    h('div', { class: 'rv-panel-body' },
+      h('h1', {}, 'Join the recording'),
+      h('p', { class: 'rv-sub' }, 'Enter the six-digit code the host sees in the Studio, and your name.'),
+      fieldOf('Code from the host', code),
+      fieldOf('Your name', name),
+      go, note,
+    ),
+  ))
 }
 
 async function start(): Promise<void> {
@@ -55,22 +92,33 @@ async function start(): Promise<void> {
 function joinView(room: RoomState): HTMLElement {
   const camera = h('select', {}) as HTMLSelectElement
   const mic = h('select', {}) as HTMLSelectElement
-  const useCamera = h('input', { type: 'checkbox', class: 'check', checked: room.session?.mode !== 'audio' }) as HTMLInputElement
-  const state = h('div', { class: 'state' }, 'Not joined')
-  const note = h('p', { class: 'muted' }, 'When the host records, this device records your camera and microphone at full quality and sends them as it goes. Keep this page open.')
+  const useCamera = h('input', { type: 'checkbox', class: 'check rv-switch-input', checked: room.session?.mode !== 'audio', 'data-guest-use-camera': '' }) as HTMLInputElement
+  const state = h('div', { class: 'state rv-guest-state', 'data-guest-state': 'idle', 'aria-live': 'polite' }, 'Not joined')
+  const note = h('p', { class: 'rv-note', 'data-guest-note': '' }, 'When the host records, this device records your camera and microphone at full quality and sends them as it goes. Keep this page open.')
   const me = h('video', { class: 'tile', autoplay: true, playsinline: true }) as HTMLVideoElement
   const host = h('video', { class: 'main', autoplay: true, playsinline: true }) as HTMLVideoElement
   host.muted = true // the host's voice plays through its own audio element
-  const join = h('button', { class: 'primary' }, 'Join with my camera and microphone') as HTMLButtonElement
+  const join = h('button', { type: 'button', class: 'primary rv-cta rv-wide', 'data-guest-join': '' }, 'Join with my camera and microphone') as HTMLButtonElement
   me.muted = true
+  /** The state line, written only when it changes (the poll repeats it twice a second). */
+  const say = (text: string): void => {
+    if (state.textContent === text) return
+    state.textContent = text
+    state.dataset['guestState'] = text.startsWith('Sending') ? 'sending' : text.startsWith('Sent') ? 'sent' : text === 'Recording' ? 'recording'
+      : text === 'Paused' ? 'paused' : text.startsWith('Some') ? 'warn' : 'waiting'
+  }
   join.addEventListener('click', async () => {
     join.disabled = true
     try {
       const sources = await openSources({ camera: useCamera.checked, mic: true, cameraId: camera.value || undefined, micId: mic.value || undefined })
       if (sources.camera) me.srcObject = sources.camera
+      selfTile.classList.toggle('has-picture', Boolean(sources.camera))
       void fill(camera, mic)
-      join.hidden = true
-      follow(sources, (text) => { state.textContent = text }, host, note)
+      // The button stays where it is, as a joined state, so nothing below it moves.
+      join.textContent = sources.camera ? 'Joined with your camera and microphone' : 'Joined with your microphone'
+      join.dataset['joined'] = ''
+      camera.disabled = mic.disabled = useCamera.disabled = true
+      follow(sources, say, host, note)
     } catch (error) {
       void json('/api/room?status=no-devices')
       note.textContent = `Your camera or microphone could not be opened: ${(error as Error).message}`
@@ -78,14 +126,25 @@ function joinView(room: RoomState): HTMLElement {
     }
   })
   void fill(camera, mic)
-  return h('section', { class: 'panel guest-card' },
-    h('h1', {}, room.session?.title ?? 'Waiting for the host'),
-    h('p', { class: 'muted' }, `Joined as ${room.me.name}`),
-    h('label', { class: 'row toggle' }, useCamera, h('span', {}, 'Use my camera')),
-    h('label', {}, 'Camera'), camera, h('label', {}, 'Microphone'), mic,
-    h('div', { class: 'row gap-top' }, join),
-    state, host, me, note,
-  )
+  const selfTile = h('div', { class: 'rv-tile rv-guest-self', 'data-guest-self': '' },
+    h('span', { class: 'rv-tile-avatar', 'aria-hidden': 'true' }, glyph('person', 20)), me, h('span', { class: 'rv-tile-name' }, 'You'))
+  return frame(h('section', { class: 'rv-panel guest-card', 'data-guest-step': 'join' },
+    h('div', { class: 'rv-panel-body' },
+      h('div', { class: 'rv-guest-title' },
+        h('div', {}, h('h1', {}, room.session?.title ?? 'Waiting for the host'), h('p', { class: 'rv-sub' }, `Joined as ${room.me.name}`)),
+        state),
+      h('div', { class: 'rv-stage rv-guest-stage', 'data-guest-stage': '' },
+        h('div', { class: 'rv-stage-screen' },
+          h('div', { class: 'rv-stage-empty' }, glyph('person', 36), h('span', {}, 'The host appears here once you join')),
+          host),
+        selfTile),
+      h('label', { class: 'row toggle rv-toggle-row' }, h('span', {}, 'Use my camera'),
+        h('span', { class: 'rv-switch' }, useCamera, h('span', { class: 'rv-switch-track', 'aria-hidden': 'true' }, h('span', { class: 'rv-switch-knob' })))),
+      h('div', { class: 'rv-field-pair' }, fieldOf('Camera', camera), fieldOf('Microphone', mic)),
+      join,
+      note,
+    ),
+  ))
 }
 
 async function fill(camera: HTMLSelectElement, mic: HTMLSelectElement): Promise<void> {
