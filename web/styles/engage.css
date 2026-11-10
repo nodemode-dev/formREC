@@ -80,6 +80,9 @@
 .eg-at-time { display: inline-block; min-width: var(--eg-time-w); font-family: var(--eg-mono); color: var(--eg-text); }
 
 /* The composer. */
+.eg-gate { position: relative; }
+.eg-gate[data-eg-gate="pending"] .eg-composer, .eg-gate[data-eg-gate="off"] .eg-composer { visibility: hidden; }
+.eg-gate .eg-gate-off { position: absolute; inset: 0; }
 .eg-composer { display: flex; flex-direction: column; gap: var(--eg-s2); margin: 0; }
 .eg-composer.is-thread { margin-top: var(--eg-s2); }
 .eg-field { position: relative; }

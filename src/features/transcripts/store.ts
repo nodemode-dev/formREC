@@ -8,6 +8,7 @@ import path from 'node:path'
 import { atomicWrite, type Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { readFeatureJson, readSidecar, sidecarPath, writeFeatureJson, writeSidecar } from '../store.js'
+import { videoSettings } from '../workspace/video-settings.js'
 import { findSilences, markFillers } from './detect.js'
 import { segmentsFromWords, spreadWords, transcriptFiles } from './formats.js'
 import { SettingsSchema, TranscriptSchema, type Segment, type Settings, type Transcript, type Word } from './schema.js'
@@ -103,9 +104,12 @@ export async function writeSettings(dataDir: string, value: Settings): Promise<S
   return writeFeatureJson(dataDir, FEATURE, 'settings', SettingsSchema, value)
 }
 
-/** Whether the person hid this recording's transcript from viewers (share pages and embeds ask this). */
-export async function transcriptHidden(dataDir: string, id: string): Promise<boolean> {
-  return (await readSettings(dataDir)).hidden.includes(id)
+/**
+ * Whether this recording's transcript is hidden from viewers (share pages and embeds ask this). The setting is the
+ * recording's own, taken from the workspace's default when it was saved (workspace/video-settings.ts, transcriptShown).
+ */
+export async function transcriptHidden(library: Library, id: string): Promise<boolean> {
+  return !(await videoSettings(library, id)).transcriptShown
 }
 
 export interface SearchHit { id: string; title: string; hits: { startMs: number; text: string }[] }

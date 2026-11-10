@@ -10,6 +10,7 @@ import path from 'node:path'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
 import { readTranscript, transcriptHidden } from '../transcripts/store.js'
+import { videoSettings } from '../workspace/video-settings.js'
 import type { Branding, Share } from './model.js'
 
 export interface ViewCta {
@@ -139,9 +140,10 @@ export function ctasFrom(value: unknown): ViewCta[] {
 export async function viewData(library: Library, rec: Recording, share: Share, branding: Branding, opts: { downloadsAllowed: boolean; views: number }): Promise<ViewData> {
   const dir = library.folder(rec.id)
   const media = await mediaFiles(library, rec)
+  const own = await videoSettings(library, rec.id)
   // "Show to viewers" off in the transcripts feature hides the transcript panel; captions stay, because they are how
   // a viewer who cannot hear follows the video (Loom keeps captions when the transcript is hidden too).
-  const hidden = await transcriptHidden(library.dataDir, rec.id).catch(() => false)
+  const hidden = await transcriptHidden(library, rec.id).catch(() => false)
   const captions = !media.captions ? '' : await readFile(path.join(dir, media.captions), 'utf8').catch(() => '')
   const segments = hidden ? [] : ((await readTranscript(library, rec.id).catch(() => undefined))?.segments ?? [])
   const transcript = hidden
@@ -161,16 +163,18 @@ export async function viewData(library: Library, rec: Recording, share: Share, b
     chapters: rec.chapters.map((c) => ({ title: c.title, startMs: c.startMs })),
     transcript,
     ctas: ctasFrom(engage),
-    speed: share.speed,
-    download: share.download && opts.downloadsAllowed,
-    views: share.showViews ? opts.views : null,
+    speed: own.speed,
+    download: own.download && opts.downloadsAllowed,
+    views: own.viewCounts ? opts.views : null,
     hasPoster: Boolean(media.poster),
     hasCaptions: captions.includes('-->'),
-    brand: {
-      accent: share.branding.accent || branding.accent,
-      name: branding.name,
-      logo: branding.logo,
-      hideBranding: share.branding.hideBranding ?? branding.hideBranding,
-    },
+    brand: own.brandedPlayer
+      ? {
+        accent: share.branding.accent || branding.accent,
+        name: branding.name,
+        logo: branding.logo,
+        hideBranding: share.branding.hideBranding ?? branding.hideBranding,
+      }
+      : { accent: '', name: '', logo: false, hideBranding: false },
   }
 }

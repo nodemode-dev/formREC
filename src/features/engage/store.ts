@@ -13,12 +13,19 @@ import type { Recording } from '../../model/recording.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import { logActivity, readActivity } from '../workspace/activity.js'
 import { readAccount, readPeople, setAccount } from '../workspace/people.js'
+import { videoSettings, type VideoSettings } from '../workspace/video-settings.js'
 import { ACTIVITY_KINDS, type History } from './model.js'
 import {
   ActivitySchema, EngageSchema, FEATURE_ID, HistorySchema, NotificationsSchema, PeopleSchema, PlaysSchema, RequestsSchema,
   SettingsSchema, ShareEventSchema,
   type Activity, type Engage, type Notification, type NotifyKind, type Person, type Settings,
 } from './model.js'
+
+/** Engage's switch names as the workspace's video settings call them. */
+export function switchesToVideo(s: Partial<Engage['switches']>): Partial<VideoSettings> {
+  const { showViewCount, ...rest } = s
+  return showViewCount === undefined ? rest : { ...rest, viewCounts: showViewCount }
+}
 
 type Play = z.infer<typeof PlaysSchema>['items'][number]
 const WEEK_MS = 7 * 24 * 3600_000
@@ -115,8 +122,11 @@ export class EngageStore {
     }
   }
 
+  /** The recording's engage.json with its viewer switches from the workspace's per-video settings (their one owner). */
   async read(recordingId: string): Promise<Engage> {
-    return (await readSidecar(this.library, recordingId, FEATURE_ID, EngageSchema)) ?? EngageSchema.parse({})
+    const value = (await readSidecar(this.library, recordingId, FEATURE_ID, EngageSchema)) ?? EngageSchema.parse({})
+    const v = await videoSettings(this.library, recordingId)
+    return { ...value, switches: { comments: v.comments, reactions: v.reactions, replies: v.replies, showViewCount: v.viewCounts, notifyComments: v.notifyComments } }
   }
 
   /** Change one recording's engage.json: fn gets a copy and returns the new value (values, never edited in place). */

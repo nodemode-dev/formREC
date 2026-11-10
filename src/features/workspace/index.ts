@@ -18,6 +18,7 @@
  *   POST   /api/workspace/groups                   { name };  DELETE /api/workspace/groups/:id
  *   GET|PATCH /api/workspace/account               display name and email;  PUT|GET|DELETE /api/workspace/account/avatar
  *   GET|PATCH /api/workspace/policy                the policy (src/features/workspace/policy.ts)
+ *   GET|PATCH /api/workspace/recordings/:id/settings  one recording's video settings (video-settings.ts)
  *   GET|PATCH /api/workspace/branding              PUT|GET|DELETE /api/workspace/branding/logo (PNG or JPEG body)
  *   GET    /api/workspace/activity?action=&actor=&since=&until=&limit=   newest first;  GET /api/workspace/activity.csv
  *   GET    /api/workspace/insights                 counts, storage per profile, largest, per month; and usage
@@ -43,10 +44,12 @@ import { activityCsv, logActivity, readActivity } from './activity.js'
 import { insights, privacyCheck, usage } from './insights.js'
 import { DAY_MS, listTrash, planSweep, restoreRecording, setArchived, sweep } from './retention.js'
 import { registerTools } from './mcp.js'
+import { applyDefaults, setVideoSettings, videoSettings } from './video-settings.js'
 import { LibraryError } from '../library/store.js'
 
 export { policy, branding, PolicySchema, BrandingSchema, mayCreateLink, clampExpiry, passcodeAllowed, gatedEmailAllowed } from './policy.js'
 export { logActivity } from './activity.js'
+export { recordingDefault, recordingDefaults, recordingNoiseFilter, setVideoSettings, stitchAllowed, videoSettings, VIDEO_KEYS, VIDEO_LABELS } from './video-settings.js'
 export { knownEmail, groupsOf, readAccount, imagePath } from './people.js'
 export { activeDataDir } from './profiles.js'
 
@@ -167,6 +170,17 @@ function routes(ctx: FeatureContext): FeatureRoutes {
           return done(res, result.policy)
         }
       }
+      if (kind === 'recordings' && id && sub === 'settings') {
+        ctx.library.folder(id)
+        if (!(await ctx.library.exists(id))) throw new PeopleError(404, `no recording ${id}`)
+        if (method === 'GET') return done(res, await videoSettings(ctx.library, id))
+        if (method === 'PATCH') {
+          const patch = PolicyPatchSchema.shape.recordingDefaults.unwrap().parse(await body())
+          const value = await setVideoSettings(ctx.library, id, patch)
+          await log('video-settings-changed', id, Object.keys(patch).join(', '))
+          return done(res, value)
+        }
+      }
       if (kind === 'branding') {
         if (!id && method === 'GET') return done(res, await branding(data))
         if (!id && method === 'PATCH') {
@@ -264,6 +278,7 @@ export const feature: Feature = {
   routes,
   async start(ctx) {
     ctx.events.on('saved', (rec) => {
+      void applyDefaults(ctx.library, rec.id).catch(() => undefined)
       void logActivity(ctx.dataDir, { actor: rec.source === 'agent' ? 'agent' : 'owner', action: 'saved', target: rec.id, detail: rec.title.slice(0, 200) }, ctx.now())
     })
     ctx.events.on('removed', (id) => { void logActivity(ctx.dataDir, { actor: 'owner', action: 'removed', target: id }, ctx.now()) })

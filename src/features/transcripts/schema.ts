@@ -52,7 +52,7 @@ export const SettingsSchema = z.object({
   model: z.enum(['tiny', 'base']).default('base'),
   /** "auto" lets whisper detect it from the first 30 seconds. */
   language: z.union([z.literal('auto'), z.string().regex(LANGUAGE)]).default('auto'),
-  /** Recordings whose transcript the person hid from viewers (share pages read transcriptHidden()). */
+  /** Legacy: recordings hidden before per-video settings; workspace/video-settings.ts reads it once, then transcriptShown is the recording's own. */
   hidden: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/)).max(100_000).default([]),
 })
 export type Settings = z.infer<typeof SettingsSchema>

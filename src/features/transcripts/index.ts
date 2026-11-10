@@ -27,8 +27,9 @@ import { Queue } from './queue.js'
 import { LANGUAGE, SettingsSchema, WordSchema, type Transcript } from './schema.js'
 import {
   corrected, FEATURE, FILES, finish, fromCaptions, readSettings, readTranscript, removeTranscript, searchTranscripts,
-  writeSettings, writeTranscript,
+  transcriptHidden, writeSettings, writeTranscript,
 } from './store.js'
+import { setVideoSettings, videoSettings } from '../workspace/video-settings.js'
 import { NotConfigured, translateLines, translatorReady } from './translate.js'
 
 export { TranscriptSchema, type Transcript, type Word, type Segment } from './schema.js'
@@ -160,7 +161,7 @@ function routes(ctx: FeatureContext) {
       if (!(await library.exists(id))) return void sendJson(res, 404, { error: `no recording ${id}` }), true
       if (!second && method === 'GET') {
         const t = await transcriptOf(library, id)
-        const hidden = (await readSettings(dataDir)).hidden.includes(id)
+        const hidden = await transcriptHidden(library, id)
         return void sendJson(res, 200, { transcript: t ?? null, job: q.get(id) ?? null, hidden }), true
       }
       if (!second && method === 'PUT') {
@@ -177,6 +178,7 @@ function routes(ctx: FeatureContext) {
       if (second === 'transcribe' && method === 'POST') {
         const b = await body(req, TranscribeSchema)
         if (!b.ok) return void sendJson(res, 400, { error: b.error }), true
+        if (!(await videoSettings(library, id)).transcript) return void sendJson(res, 409, { error: 'transcripts are turned off for this recording; turn them on in its settings first' }), true
         return void sendJson(res, 202, q.transcribe(id, b.value)), true
       }
       if (second === 'job' && method === 'GET') return void sendJson(res, 200, q.get(id) ?? null), true
@@ -193,9 +195,7 @@ function routes(ctx: FeatureContext) {
       if (second === 'visibility' && method === 'PUT') {
         const b = await body(req, z.object({ hidden: z.boolean() }).strict())
         if (!b.ok) return void sendJson(res, 400, { error: b.error }), true
-        const s = await readSettings(dataDir)
-        const hidden = b.value.hidden ? [...new Set([...s.hidden, id])] : s.hidden.filter((x) => x !== id)
-        await writeSettings(dataDir, { ...s, hidden })
+        await setVideoSettings(library, id, { transcriptShown: !b.value.hidden })
         return void sendJson(res, 200, { hidden: b.value.hidden }), true
       }
       return void sendJson(res, 404, { error: 'no such route' }), true
@@ -302,7 +302,7 @@ export const feature: Feature = {
           if (made) await writeTranscript(ctx.library, rec.id, made)
           return
         }
-        if ((await readSettings(ctx.dataDir)).auto) q.transcribe(rec.id)
+        if ((await readSettings(ctx.dataDir)).auto && (await videoSettings(ctx.library, rec.id)).transcript) q.transcribe(rec.id)
       })().catch(() => undefined)
     }
     const removed = (id: string): void => {

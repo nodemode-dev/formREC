@@ -139,9 +139,12 @@ describe('the workspace policy is the one the share listener enforces', () => {
     const stored = JSON.parse(await readFile(path.join(dataDir, 'share', 'settings.json'), 'utf8')) as Record<string, unknown>
     expect(stored['policy']).toBeUndefined()
     expect(stored['branding']).toBeUndefined()
-    // Branded player off in the recording defaults: share pages use FormRec's own look.
+    // Branded player off for this recording: its share page uses FormRec's own look. The default only reaches new ones.
     await policy({ recordingDefaults: { brandedPlayer: false } })
+    expect((await viewer(`/v/${id}`)).text).toContain('Workspace team')
+    await owner('/api/workspace/recordings/policy-a/settings', 'PATCH', { brandedPlayer: false })
     expect((await viewer(`/v/${id}`)).text).not.toContain('Workspace team')
+    await owner('/api/workspace/recordings/policy-a/settings', 'PATCH', { brandedPlayer: true })
     await policy({ recordingDefaults: { brandedPlayer: true } })
   })
 

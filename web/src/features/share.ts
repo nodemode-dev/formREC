@@ -11,6 +11,7 @@ import { api, token, type Recording } from '../api.js'
 import { h } from '../dom.js'
 import { button, icon } from '../view-kit.js'
 import { integrations } from './integrations-api.js'
+import { ws } from '../workspace-api.js'
 import { commands, playerActions, recordingActions, settingsSections, studioPlugins, viewRoutes, type PlayerContext } from './registry.js'
 
 type Privacy = 'link' | 'password' | 'people'
@@ -166,7 +167,8 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
           field('Accent colour', h('input', { class: 'sh-input sh-mono', 'data-share-field': 'accent', placeholder: '#f97316 (empty: the default)', maxlength: '7' })),
           field('Message', h('input', { class: 'sh-input', 'data-share-field': 'message', maxlength: '500', placeholder: 'Shown above the recording' }), { class: 'sh-field is-wide' }),
           h('div', { class: 'sh-checks is-wide' },
-            check('download', 'Viewers may download'), check('showViews', 'Show the view count'), check('listed', 'List on the network front page'), check('hideBranding', 'Hide FormRec branding')),
+            check('download', 'Viewers may download'), check('showViews', 'Show the view count'), check('listed', 'List on the network front page'), check('hideBranding', 'Hide FormRec branding'),
+            check('brandedPlayer', 'Branded player'), check('gifThumbnail', 'Animated GIF thumbnail')),
           h('div', { class: 'sh-row is-wide' },
             h('button', { type: 'button', class: 'sh-btn is-primary', 'data-share-save': '' }, icon('save', 14), 'Save link settings'),
             h('button', { type: 'button', class: 'sh-btn is-danger', 'data-share-stop': '' }, icon('trash', 14), 'Stop sharing')),
@@ -260,6 +262,10 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     f('showViews').checked = d?.showViews ?? true
     f('listed').checked = d?.listed ?? false
     f('hideBranding').checked = d?.branding.hideBranding ?? false
+    void ws<{ brandedPlayer: boolean; gifThumbnail: boolean }>(`recordings/${rec.id}/settings`).then((own) => {
+      f('brandedPlayer').checked = own.brandedPlayer
+      f('gifThumbnail').checked = own.gifThumbnail
+    }, () => undefined)
     q<HTMLButtonElement>('[data-share-stop]').disabled = !s
     say(s?.expiresAt ? `${v.expired ? 'Expired' : 'Expires'} ${new Date(s.expiresAt).toLocaleString()}` : s ? 'The link does not expire.' : '')
     paintLinks()
@@ -293,7 +299,10 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     const t = e.target as HTMLElement
     const act = (sel: string): HTMLElement | null => t.closest<HTMLElement>(sel)
     if (act('[data-share-save]')) {
-      void shareApi.save(rec.id, values()).then((v) => { paint(v); say('Saved.') }, (err: Error) => say(err.message))
+      void Promise.all([
+        shareApi.save(rec.id, values()),
+        ws(`recordings/${rec.id}/settings`, { method: 'PATCH', body: { brandedPlayer: f('brandedPlayer').checked, gifThumbnail: f('gifThumbnail').checked } }),
+      ]).then(([v]) => { paint(v); say('Saved.') }, (err: Error) => say(err.message))
     } else if (act('[data-share-stop]')) {
       if (!confirm('Stop sharing? The link stops working for everyone; a new share gets a new link.')) return
       void shareApi.stop(rec.id).then(() => shareApi.get(rec.id)).then((v) => { paint(v); say('Sharing stopped.') }, (err: Error) => say(err.message))

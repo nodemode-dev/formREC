@@ -31,6 +31,41 @@ export const RetentionRuleSchema = z.object({
 })
 export type RetentionRule = z.infer<typeof RetentionRuleSchema>
 
+/**
+ * Every per-video setting and the workspace default a new recording starts with (Loom's Settings tab: Enhancement and
+ * Audience). The one list: video-settings.ts keeps each recording's values under these names, and every feature reads
+ * a default only through recordingDefault() there.
+ */
+export const RecordingDefaultsSchema = z.object({
+  /** Viewers may comment. */
+  comments: z.boolean().default(true),
+  /** Viewers may react with emoji. */
+  reactions: z.boolean().default(true),
+  /** Viewers may answer with a recorded reply. */
+  replies: z.boolean().default(true),
+  /** The owner is told of new comments (and by email when integrations has mail). */
+  notifyComments: z.boolean().default(true),
+  /** A transcript is made for the recording (automatically, when the transcripts feature is set to). */
+  transcript: z.boolean().default(true),
+  /** Viewers see the transcript on share pages (off: hidden from viewers; captions stay). */
+  transcriptShown: z.boolean().default(true),
+  /** Viewers see how many have watched (Loom's "show analytics to viewer"). */
+  viewCounts: z.boolean().default(false),
+  /** Share pages use the workspace branding. */
+  brandedPlayer: z.boolean().default(true),
+  /** The recommended playback speed of a share. */
+  speed: z.number().min(0.5).max(2.5).default(1),
+  /** Share pages offer the video for download (the policy's downloads switch still wins). */
+  download: z.boolean().default(false),
+  /** Link previews may use the animated GIF thumbnail. */
+  gifThumbnail: z.boolean().default(true),
+  /** The recording may be used as a clip in another recording's stitch. */
+  stitch: z.boolean().default(true),
+  /** The noise filter is on for the recording (built by the effects feature; it reads this default through video-settings.ts). */
+  noiseFilter: z.boolean().default(false),
+})
+export type RecordingDefaults = z.infer<typeof RecordingDefaultsSchema>
+
 export const PolicySchema = z.object({
   /** Who may make an on-network link: anyone using this library, only the owner, people in the named groups, or nobody. */
   networkLinks: z.enum(['anyone', 'owner', 'groups', 'nobody']).default('anyone'),
@@ -71,13 +106,7 @@ export const PolicySchema = z.object({
     maxDurationMinutes: z.number().int().min(1).nullable().default(null),
   }).default({ maxBytes: null, maxRecordings: null, maxDurationMinutes: null }),
   /** Per-recording defaults for new recordings (Loom's video settings, defaults apply to new videos only). */
-  recordingDefaults: z.object({
-    comments: z.boolean().default(true),
-    reactions: z.boolean().default(true),
-    transcript: z.boolean().default(true),
-    viewCounts: z.boolean().default(false),
-    brandedPlayer: z.boolean().default(true),
-  }).default({ comments: true, reactions: true, transcript: true, viewCounts: false, brandedPlayer: true }),
+  recordingDefaults: RecordingDefaultsSchema.default(RecordingDefaultsSchema.parse({})),
 })
 export type Policy = z.infer<typeof PolicySchema>
 
@@ -107,10 +136,18 @@ export const PolicyPatchSchema = z.object({
   recordingDefaults: z.object({
     comments: z.boolean().optional(),
     reactions: z.boolean().optional(),
+    replies: z.boolean().optional(),
+    notifyComments: z.boolean().optional(),
     transcript: z.boolean().optional(),
+    transcriptShown: z.boolean().optional(),
     viewCounts: z.boolean().optional(),
     brandedPlayer: z.boolean().optional(),
-  }).optional(),
+    speed: z.number().min(0.5).max(2.5).optional(),
+    download: z.boolean().optional(),
+    gifThumbnail: z.boolean().optional(),
+    stitch: z.boolean().optional(),
+    noiseFilter: z.boolean().optional(),
+  }).strict().optional(),
 }).strict()
 export type PolicyPatch = z.infer<typeof PolicyPatchSchema>
 

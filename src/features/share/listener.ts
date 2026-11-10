@@ -41,6 +41,7 @@ import type { Recording } from '../../model/recording.js'
 import { fulfilRequest, handleEngage, requestInfo } from '../engage/handlers.js'
 import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
+import { videoSettings } from '../workspace/video-settings.js'
 import { Access, cookie, gateFor, mayPreview, mayWatch, parseCookies } from './access.js'
 import { mediaFiles, mimeOf, MP4, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
@@ -418,7 +419,8 @@ async function logo(deps: ListenerDeps, req: IncomingMessage, res: ServerRespons
 
 async function brandCss(deps: ListenerDeps, res: ServerResponse, shareId: string): Promise<void> {
   const found = await load(deps, shareId)
-  const accent = found ? found.share.branding.accent || found.settings.branding.accent : ''
+  const branded = found ? (await videoSettings(deps.library, found.rec.id)).brandedPlayer : false
+  const accent = found && branded ? found.share.branding.accent || found.settings.branding.accent : ''
   res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' })
   res.end(/^#[0-9a-fA-F]{6}$/.test(accent) ? `html:root { --accent-color: ${accent}; }\n` : '')
 }
@@ -434,10 +436,12 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
   const open = !gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), now)
   const previewable = (kind === 'poster' || kind === 'gif') && mayPreview(share, settings, now)
   if (!open && !previewable) return sendJson(res, 403, { error: 'this recording is protected' })
+  const own = await videoSettings(deps.library, rec.id)
+  if (kind === 'gif' && !own.gifThumbnail) return sendJson(res, 404, { error: 'not found' })
   const files = await mediaFiles(deps.library, rec)
   const dir = deps.library.folder(rec.id)
   if (kind === 'download') {
-    if (!share.download || !settings.policy.downloads) return sendJson(res, 403, { error: 'downloads are turned off for this recording' })
+    if (!own.download || !settings.policy.downloads) return sendJson(res, 403, { error: 'downloads are turned off for this recording' })
     const name = (await fsAccess(path.join(dir, MP4)).then(() => MP4, () => undefined)) ?? files.video
     if (!name) return sendJson(res, 404, { error: 'not found' })
     const slug = rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'recording'

@@ -18,8 +18,30 @@ export interface Policy {
   previews: 'off' | 'public' | 'all'
   retention: { library: Rule | null; folders: Record<string, Rule> }
   limits: { maxBytes: number | null; maxRecordings: number | null; maxDurationMinutes: number | null }
-  recordingDefaults: { comments: boolean; reactions: boolean; transcript: boolean; viewCounts: boolean; brandedPlayer: boolean }
+  recordingDefaults: VideoSettings
 }
+/** A recording's settings, and the workspace default of each (src/features/workspace/video-settings.ts). */
+export interface VideoSettings {
+  comments: boolean; reactions: boolean; replies: boolean; notifyComments: boolean; transcript: boolean; transcriptShown: boolean
+  viewCounts: boolean; brandedPlayer: boolean; speed: number; download: boolean; gifThumbnail: boolean; stitch: boolean; noiseFilter: boolean
+}
+export type VideoDefaultKey = { [K in keyof VideoSettings]: VideoSettings[K] extends boolean ? K : never }[keyof VideoSettings]
+/** The on/off settings with their labels, in the order Policies and each recording's dialogs list them. */
+export const VIDEO_DEFAULTS: [VideoDefaultKey, string, string][] = [
+  ['comments', 'Comments', 'Viewers may comment.'],
+  ['reactions', 'Emoji reactions', 'Viewers may react.'],
+  ['replies', 'Record a reply', 'Viewers may answer with a recording.'],
+  ['notifyComments', 'Notify me of comments', 'New comments reach you, and your email when mail is set up.'],
+  ['transcript', 'Transcripts', 'Make a transcript for the recording.'],
+  ['transcriptShown', 'Show the transcript to viewers', 'Off hides the transcript on share pages; captions stay.'],
+  ['viewCounts', 'Show analytics to viewer', 'Viewers see how many have watched.'],
+  ['brandedPlayer', 'Branded player', 'Share pages use your branding (Branding).'],
+  ['download', 'Allow downloads', 'Share pages offer the video; the Downloads policy still wins.'],
+  ['gifThumbnail', 'Animated GIF thumbnail', 'Link previews and email may use the animated picture.'],
+  ['stitch', 'Allow stitching', 'Others may use the recording as a clip in an edit.'],
+  ['noiseFilter', 'Noise filter', 'Clean the microphone sound of the recording.'],
+]
+export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
 export interface Branding { accent: string | null; logo: 'png' | 'jpg' | null; name: string; hideFormrec: boolean; promptViewers: boolean }
 export interface Activity { at: string; actor: string; action: string; target?: string; detail?: string }
 export interface Insights {

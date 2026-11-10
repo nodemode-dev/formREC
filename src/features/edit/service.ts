@@ -27,6 +27,7 @@ import {
   type EditFile, type EditState, type Segment,
 } from './schema.js'
 import { findTts, synthesize } from './tts.js'
+import { stitchAllowed } from '../workspace/video-settings.js'
 
 export class NotFound extends Error {}
 
@@ -184,6 +185,7 @@ export class EditService {
     if (op.recordingId) {
       if (op.recordingId === rec.id) throw new EditError('to repeat part of this recording, split it instead')
       const other = await this.recording(op.recordingId)
+      if (!(await stitchAllowed(this.library, other.id))) throw new EditError(`stitching is turned off for "${other.title.slice(0, 80)}" (its settings, Allow stitching)`)
       const startMs = op.startMs ?? 0
       return { source: 'recording', recordingId: other.id, title: other.title.slice(0, 200), startMs, endMs: Math.min(op.endMs ?? other.durationMs, other.durationMs) }
     }

@@ -199,9 +199,12 @@ export function mountComments(root: HTMLElement, ctx: EngageWidgetContext): Enga
   const composer = composerBox(client, ctx, {})
   const list = el('div', { class: 'eg-list', 'data-eg-list': '', role: 'list' })
   const empty = el('p', { class: 'eg-empty', 'data-eg-empty': '' }, 'No comments yet. Comments sit at the moment they were left.')
-  const off = el('p', { class: 'eg-empty', 'data-eg-off': '', hidden: true }, 'Comments are turned off for this recording.')
+  const off = el('p', { class: 'eg-empty eg-gate-off', 'data-eg-off': '', hidden: true }, 'Comments are turned off for this recording.')
   list.append(empty)
-  root.append(head, off, composer.box, list)
+  // The comment box and the "turned off" note share one place: the box keeps its height (hidden, not removed) and the
+  // note sits over it, so nothing below moves whichever the first state turns out to be.
+  const gate = el('div', { class: 'eg-gate', 'data-eg-gate': 'pending' }, composer.box, off)
+  root.append(head, gate, list)
 
   for (const seg of [segOpen, segAll]) seg.addEventListener('click', () => {
     filter = seg.dataset['egFilter'] as 'open' | 'all'
@@ -223,7 +226,7 @@ export function mountComments(root: HTMLElement, ctx: EngageWidgetContext): Enga
     setText(follow.querySelector('[data-eg-follow-label]')!, s.me.following ? 'Following' : 'Follow')
     const allowed = s.switches.comments || s.me.owner
     off.hidden = allowed
-    composer.box.hidden = !allowed
+    gate.dataset['egGate'] = allowed ? 'open' : 'off'
     composer.setReplies(s.switches.replies || s.me.owner)
     empty.hidden = shown.length > 0
     setText(empty, roots.length > 0 ? 'Every thread is resolved. Show All to see them.' : 'No comments yet. Comments sit at the moment they were left.')

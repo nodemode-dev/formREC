@@ -6,10 +6,10 @@
  */
 import { h } from '../dom.js'
 import { api } from '../api.js'
-import { settingsSections } from './registry.js'
+import { playerPanels, settingsSections } from './registry.js'
 import {
-  activityCsv, bytes, imageUrl, lastMonths, list, maybeInt, meter, verb, ws,
-  type Account, type Activity, type Branding, type Group, type Insights, type Person, type Policy, type ProfilesView,
+  activityCsv, bytes, imageUrl, lastMonths, list, maybeInt, meter, SPEEDS, verb, VIDEO_DEFAULTS, ws,
+  type Account, type Activity, type Branding, type Group, type Insights, type Person, type Policy, type ProfilesView, type VideoDefaultKey,
 } from '../workspace-api.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -308,7 +308,8 @@ function policiesSection(): HTMLElement {
   const maxGb = input({ 'data-ws-policy': 'maxBytes', type: 'number', min: '1', placeholder: 'No limit', class: 'ws-input ws-num' })
   const maxRecs = input({ 'data-ws-policy': 'maxRecordings', type: 'number', min: '1', placeholder: 'No limit', class: 'ws-input ws-num' })
   const maxMin = input({ 'data-ws-policy': 'maxDurationMinutes', type: 'number', min: '1', placeholder: 'No limit', class: 'ws-input ws-num' })
-  const defaults = (['comments', 'reactions', 'transcript', 'viewCounts', 'brandedPlayer'] as const).map((k) => { const c = check('data-ws-default'); c.dataset.wsDefault = k; return c })
+  const defaults = VIDEO_DEFAULTS.map(([k]) => { const c = check('data-ws-default'); c.dataset.wsDefault = k; return c })
+  const speedDefault = select('data-ws-default-speed', SPEEDS.map((s) => [String(s), `${s}x`] as [string, string]))
   const plan = h('span', { class: 'settings-value', 'data-ws-value': 'retention-plan' }, '')
 
   const GB = 1024 ** 3
@@ -331,7 +332,8 @@ function policiesSection(): HTMLElement {
     maxGb.value = p.limits.maxBytes ? String(Math.round(p.limits.maxBytes / GB)) : ''
     maxRecs.value = p.limits.maxRecordings ? String(p.limits.maxRecordings) : ''
     maxMin.value = p.limits.maxDurationMinutes ? String(p.limits.maxDurationMinutes) : ''
-    for (const c of defaults) c.checked = p.recordingDefaults[c.dataset.wsDefault as keyof Policy['recordingDefaults']]
+    for (const c of defaults) c.checked = Boolean(p.recordingDefaults[c.dataset.wsDefault as VideoDefaultKey])
+    speedDefault.value = String(p.recordingDefaults.speed)
     fill(folderRules, Object.entries(p.retention.folders).map(([id, r]) => h('div', { class: 'ws-item', 'data-ws-rule': id },
       h('div', { class: 'ws-item-main' }, h('strong', { class: 'mono' }, id), h('span', { class: 'ws-item-sub' }, r.action === 'keep' ? 'Keep forever' : `${r.action === 'trash' ? 'Move to trash' : 'Archive'} after ${r.days} days`)),
       btn('Remove', { 'data-ws-act': 'remove-rule', onclick: () => void save({ retention: { folders: { [id]: null } } }, 'Removed the folder rule.') }))), 'No folder rules: the library rule applies to every folder.')
@@ -368,6 +370,7 @@ function policiesSection(): HTMLElement {
   maxRecs.addEventListener('change', () => save({ limits: { maxRecordings: maybeInt(maxRecs.value) } }))
   maxMin.addEventListener('change', () => save({ limits: { maxDurationMinutes: maybeInt(maxMin.value) } }))
   for (const c of defaults) c.addEventListener('change', () => save({ recordingDefaults: { [c.dataset.wsDefault!]: c.checked } }))
+  speedDefault.addEventListener('change', () => save({ recordingDefaults: { speed: Number(speedDefault.value) } }))
 
   const sw = (c: HTMLInputElement): HTMLElement => h('span', { class: 'ws-switch' }, c)
   return h('div', { class: 'ws', 'data-ws': 'policies' },
@@ -404,12 +407,10 @@ function policiesSection(): HTMLElement {
       row('Recordings', 'At most this many in this library.', maxRecs),
       row('Length (minutes)', 'Longer recordings are flagged in Activity.', maxMin)),
     h('h4', { class: 'ws-sub' }, 'New recordings start with'),
+    h('p', { class: 'settings-hint' }, 'Each setting applies to recordings saved from now on; every recording keeps its own and you change it in its player or share dialog.'),
     h('div', { class: 'settings-group ws-defaults' },
-      row('Comments', 'Viewers may comment.', sw(defaults[0]!)),
-      row('Reactions', 'Viewers may react.', sw(defaults[1]!)),
-      row('Transcript', 'Share pages show the transcript.', sw(defaults[2]!)),
-      row('View counts', 'Viewers see how many have watched.', sw(defaults[3]!)),
-      row('Branded player', 'Share pages use your branding (Branding).', sw(defaults[4]!))),
+      ...VIDEO_DEFAULTS.map(([, label, hint], i) => row(label, hint, sw(defaults[i]!))),
+      row('Playback speed', 'The speed a share page starts at.', speedDefault)),
     status.el,
   )
 }
@@ -630,3 +631,39 @@ settingsSections.add({ id: 'policies', title: 'Policies', order: 62, icon: () =>
 settingsSections.add({ id: 'branding', title: 'Branding', order: 63, icon: () => ic(ICONS.branding), render: brandingSection })
 settingsSections.add({ id: 'activity', title: 'Activity', order: 64, icon: () => ic(ICONS.activity), render: activitySection })
 settingsSections.add({ id: 'privacy-security', title: 'Privacy and security', order: 65, icon: () => ic(ICONS.privacy), render: privacySection })
+
+// ---------------------------------------------------------------- one recording's settings
+
+/**
+ * Every per-video setting in one panel (R4-40): the rows exist before the values arrive, so nothing moves. A change
+ * saves at once and belongs to this recording alone; the workspace defaults (Settings, Policies) apply to new ones.
+ */
+function videoPanel(rec: string): HTMLElement {
+  const boxes = VIDEO_DEFAULTS.map(([k]) => { const c = check('data-ws-video-key'); c.dataset.wsVideoKey = k; c.disabled = true; return c })
+  const speed = select('data-ws-video-speed', SPEEDS.map((s) => [String(s), `${s}x`] as [string, string]))
+  speed.disabled = true
+  const status = statusLine('video')
+  const send = async (patch: Record<string, unknown>): Promise<void> => {
+    try {
+      await ws(`recordings/${rec}/settings`, { method: 'PATCH', body: patch })
+      status.say('Saved for this recording.')
+    } catch (error) {
+      status.say((error as Error).message, true)
+    }
+  }
+  for (const c of boxes) c.addEventListener('change', () => void send({ [c.dataset.wsVideoKey!]: c.checked }))
+  speed.addEventListener('change', () => void send({ speed: Number(speed.value) }))
+  void ws<Policy['recordingDefaults']>(`recordings/${rec}/settings`).then((v) => {
+    for (const c of boxes) { c.checked = Boolean(v[c.dataset.wsVideoKey as VideoDefaultKey]); c.disabled = false }
+    speed.value = String(v.speed)
+    speed.disabled = false
+  }, (error: Error) => status.say(error.message, true))
+  const sw = (c: HTMLInputElement): HTMLElement => h('span', { class: 'ws-switch' }, c)
+  return h('div', { class: 'ws', 'data-ws': 'video', 'data-ws-video': rec },
+    h('div', { class: 'settings-group' },
+      ...VIDEO_DEFAULTS.map(([, label, hint], i) => row(label, hint, sw(boxes[i]!))),
+      row('Playback speed', 'The speed a share page starts at.', speed)),
+    status.el)
+}
+
+playerPanels.add({ id: 'workspace-video', title: 'Settings', order: 90, render: (ctx) => videoPanel(ctx.rec.id) })

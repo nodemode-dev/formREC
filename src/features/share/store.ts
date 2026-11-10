@@ -22,6 +22,7 @@ import {
 } from '../workspace/policy.js'
 import { imagePath, readPeople, removeImage, saveImage, type People } from '../workspace/people.js'
 import { logActivity } from '../workspace/activity.js'
+import { setVideoSettings, videoSettings } from '../workspace/video-settings.js'
 
 export const FEATURE = 'share'
 const scrypt = promisify(scryptCb) as (password: string, salt: string, len: number) => Promise<Buffer>
@@ -65,9 +66,8 @@ export function policyView(rules: Policy, people: People): SharePolicy {
   }
 }
 
-/** The workspace's branding as share pages show it; FormRec's own when new recordings are not branded. */
-export function brandingView(rules: Policy, b: WorkspaceBranding): Branding {
-  if (!rules.recordingDefaults.brandedPlayer) return { accent: '', name: '', hideBranding: false, logo: false }
+/** The workspace's branding as share pages show it; a recording with the branded player off shows FormRec's own (content.ts). */
+export function brandingView(_rules: Policy, b: WorkspaceBranding): Branding {
   return { accent: b.accent ?? '', name: b.name, hideBranding: b.hideFormrec, logo: b.logo !== null }
 }
 
@@ -81,7 +81,10 @@ export async function readSettings(dataDir: string): Promise<Settings> {
   const privacy = rules.defaultPrivacy === 'network' ? 'link' : rules.defaultPrivacy === 'people' ? 'people' : stored.defaults.privacy
   return SettingsSchema.parse({
     ...stored,
-    defaults: { ...stored.defaults, privacy, expiryDays: rules.linkExpiryDefaultDays ?? 0, showViews: rules.recordingDefaults.viewCounts },
+    defaults: {
+      ...stored.defaults, privacy, expiryDays: rules.linkExpiryDefaultDays ?? 0,
+      showViews: rules.recordingDefaults.viewCounts, speed: rules.recordingDefaults.speed, download: rules.recordingDefaults.download,
+    },
     policy: policyView(rules, people),
     branding: brandingView(rules, brand),
   })
@@ -105,7 +108,11 @@ export async function writeSettings(dataDir: string, value: Settings): Promise<S
     if (p.domains.length > 0) patch.gatedAccess = 'domains'
   }
   if (value.defaults.expiryDays !== now.defaults.expiryDays) patch.linkExpiryDefaultDays = value.defaults.expiryDays > 0 ? value.defaults.expiryDays : null
-  if (value.defaults.showViews !== now.defaults.showViews) patch.recordingDefaults = { viewCounts: value.defaults.showViews }
+  const changedDefaults: Partial<Policy['recordingDefaults']> = {}
+  if (value.defaults.showViews !== now.defaults.showViews) changedDefaults.viewCounts = value.defaults.showViews
+  if (value.defaults.speed !== now.defaults.speed) changedDefaults.speed = value.defaults.speed
+  if (value.defaults.download !== now.defaults.download) changedDefaults.download = value.defaults.download
+  if (Object.keys(changedDefaults).length > 0) patch.recordingDefaults = changedDefaults
   if (value.defaults.privacy !== now.defaults.privacy && c.rules.defaultPrivacy !== 'private') {
     patch.defaultPrivacy = value.defaults.privacy === 'link' ? 'network' : value.defaults.privacy === 'people' ? 'people' : 'private'
   }
@@ -224,6 +231,14 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
     throw new ShareError(400, 'a people share needs at least one email address, domain or group')
   }
   const expiresAt = expiryFor(rules, old, input, now)
+  // Speed, download and view counts are the recording's own settings (workspace/video-settings.ts), which took the
+  // workspace's defaults when it was saved; what the person gave here overrides them for this recording.
+  const asked = {
+    ...(input.download === undefined ? {} : { download: input.download }),
+    ...(input.showViews === undefined ? {} : { viewCounts: input.showViews }),
+    ...(input.speed === undefined ? {} : { speed: input.speed }),
+  }
+  const own = Object.keys(asked).length > 0 ? await setVideoSettings(library, recordingId, asked) : await videoSettings(library, recordingId)
   const share: Share = ShareSchema.parse({
     shareId: old?.shareId ?? randomBytes(16).toString('base64url').slice(0, 22),
     createdAt: old?.createdAt ?? now.toISOString(),
@@ -237,9 +252,9 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
     message: input.message ?? old?.message ?? '',
     expiresAt,
     requireEmail: input.requireEmail ?? old?.requireEmail ?? d.requireEmail,
-    download: input.download ?? old?.download ?? d.download,
-    showViews: input.showViews ?? old?.showViews ?? d.showViews,
-    speed: input.speed ?? old?.speed ?? d.speed,
+    download: own.download,
+    showViews: own.viewCounts,
+    speed: own.speed,
     listed: input.listed ?? old?.listed ?? d.listed,
     branding: {
       ...(old?.branding ?? {}),

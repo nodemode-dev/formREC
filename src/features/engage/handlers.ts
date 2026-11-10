@@ -17,7 +17,8 @@ import {
   CTA_STYLES, CtaSchema, HttpUrl, REACTION_KINDS, RecordingSwitchesSchema,
   type Comment, type Cta, type Engage, type Person,
 } from './model.js'
-import { EngageStore, newId, OWNER_ID, type Viewer } from './store.js'
+import { EngageStore, newId, OWNER_ID, switchesToVideo, type Viewer } from './store.js'
+import { setVideoSettings } from '../workspace/video-settings.js'
 import { computeInsights, recordingCsv, type RecordingInsights } from './insights.js'
 
 export interface EngageRequest {
@@ -406,10 +407,11 @@ export async function setFollow(store: EngageStore, viewer: Viewer, recordingId:
 export async function setSwitches(store: EngageStore, viewer: Viewer, recordingId: string, input: unknown) {
   owner(viewer)
   await mustRecording(store, recordingId)
-  const patch = parse(RecordingSwitchesSchema.partial(), input)
-  const value = await store.update(recordingId, (v) => ({ ...v, switches: { ...v.switches, ...patch } }))
+  const given = parse(z.record(z.string(), z.unknown()), input)
+  const patch = Object.fromEntries(Object.entries(parse(RecordingSwitchesSchema, { ...(await store.read(recordingId)).switches, ...given })).filter(([k]) => k in given))
+  await setVideoSettings(store.library, recordingId, switchesToVideo(patch as Partial<Engage['switches']>))
   await store.log(viewer, 'switches', recordingId, JSON.stringify(patch).slice(0, 200))
-  return value.switches
+  return (await store.read(recordingId)).switches
 }
 
 /** A CTA click the viewer's page reports (the share page also writes it to share-events.jsonl for insights). */
