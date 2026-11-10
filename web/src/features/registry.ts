@@ -31,7 +31,7 @@ export interface PlayerContext {
   video: HTMLVideoElement | null
   /** Every element that makes sound in this player (the lead video and each track), including ones not in the page. */
   media(): HTMLMediaElement[]
-  /** The picture's box (position: relative, 16:9): overlays are absolutely positioned children of it. */
+  /** The picture's box (position: relative; the recording's shape, else 16:9): overlays are absolutely positioned children of it. */
   stage: HTMLElement
   /** Aborted when the view is replaced. */
   signal: AbortSignal
@@ -53,6 +53,17 @@ export interface PlayerPanel {
 
 /** A control in the player's header (Share, Edit, Download...). */
 export interface PlayerAction {
+  id: string
+  order: number
+  demo?: boolean
+  render(ctx: PlayerContext): HTMLElement
+}
+
+/**
+ * A button in the player's control bar under the picture (player-controls.ts), between the volume and the speed:
+ * captions, say. One square button of the bar's size (class `rv-pc-btn`), drawn in the first frame.
+ */
+export interface PlayerControl {
   id: string
   order: number
   demo?: boolean
@@ -152,6 +163,7 @@ function registry<T extends { id: string; order?: number }>() {
 
 export const playerPanels = registry<PlayerPanel>()
 export const playerActions = registry<PlayerAction>()
+export const playerControls = registry<PlayerControl>()
 export const playerLayers = registry<PlayerLayer>()
 export const recordingActions = registry<RecordingAction>()
 export const settingsSections = registry<SettingsSection>()

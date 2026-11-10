@@ -28,7 +28,7 @@
   --shadow-sm: 0 2px 8px rgb(0 0 0 / .3);
   --shadow-knob: 0 1px 3px rgb(0 0 0 / .4);
   --tile-w: 176px; --tile-h: 99px; --side-w: 340px; --chapters-w: 380px;
-  --stage-room: 400px; --player-room: 250px;
+  --stage-room: 400px; --player-room: 300px;
   --z-above: 1;
   --pulse: 1.2s;
 }
@@ -159,7 +159,9 @@
 
 /* ── the stage: one reserved 16:9 box for the placeholder, the preview and the audio view ── */
 .rv .rv-stage { position: relative; width: min(100%, calc((100vh - var(--stage-room)) * 16 / 9)); min-width: min(100%, 320px); aspect-ratio: 16 / 9; margin-inline: auto; background: var(--media-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
-.rv .rv-stage-screen { position: absolute; inset: 0; display: grid; place-items: center; }
+/* One track of the box's own size: a picture whose shape differs from the box (16:10 in 16:9) is fitted inside it
+   (object-fit) instead of growing an auto track and spilling out of the box, which hid its lower edge. */
+.rv .rv-stage-screen { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 .rv .rv-stage-screen > * { grid-area: 1 / 1; }
 .rv .rv-stage-screen > .composed { width: 100%; height: 100%; border-radius: 0; background: transparent; }
 .rv .rv-stage .composed video.main { width: 100%; height: 100%; object-fit: contain; border-radius: 0; background: transparent; }
@@ -270,10 +272,74 @@
 .rv-player-title { min-width: 0; }
 .rv .rv-player-grid { grid-template-columns: minmax(0, 1fr) var(--chapters-w); gap: var(--space-4); align-items: start; }
 .rv-player-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.rv .rv-player-stage { width: min(100%, calc((100vh - var(--player-room)) * 16 / 9)); margin-inline: 0; }
+/* The picture and its control bar are one frame (what full screen shows), as wide as the window's height lets the
+   picture be at the recording's shape (--stage-ar, set when the recording knows its size; 16:9 otherwise). */
+.rv .rv-player-frame { display: flex; flex-direction: column; gap: var(--space-2); width: min(100%, calc((100vh - var(--player-room)) * var(--stage-ar-n, 1.7778))); min-width: min(100%, 320px); }
+.rv .rv-player-stage { width: 100%; min-width: 0; margin-inline: 0; aspect-ratio: var(--stage-ar, 16 / 9); }
+/* The stage is a size container, so what is drawn over the picture (captions) can be sized by the picture. */
+.rv .rv-player-stage .rv-stage-screen { container-type: size; }
 .rv .rv-player-stage .rv-stage-screen > video { width: 100%; height: 100%; object-fit: contain; border-radius: 0; background: transparent; }
-.rv .rv-audio-controls { width: min(80%, 480px); }
-.rv .rv-audio-controls audio { width: 100%; }
+.rv .rv-player-frame:fullscreen { width: 100%; height: 100%; padding: var(--space-3); background: var(--media-bg); }
+.rv .rv-player-frame:fullscreen .rv-player-stage { flex: 1 1 auto; min-height: 0; aspect-ratio: auto; border: 0; border-radius: 0; }
+
+/* ── the player's control bar (player-controls.ts): one row of fixed size under the picture; state is attributes on
+   the frame and custom properties read by transforms, so playing, seeking and hovering move nothing ── */
+.rv .rv-pc { --pc-h: 44px; --pc-played: 0; --pc-loaded: 0; --pc-hover: 0; flex: none; display: flex; align-items: center; gap: 2px; height: var(--pc-h); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); container-type: inline-size; }
+.rv .rv-pc-btn { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.rv .rv-pc .rv-pc-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.rv .rv-pc-btn > span { display: grid; place-items: center; }
+.rv .rv-pc-btn.tx-cc[aria-pressed="true"] { color: var(--accent-ink); }
+.rv .rv-pc-btn:focus-visible, .rv .rv-pc-seek:focus-visible, .rv .rv-pc-speed:focus-visible, .rv .rv-pc-volume:focus-visible, .rv .rv-pc-bigplay:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+/* Each two-state button holds both icons; the frame's state picks one. */
+.rv .rv-pc-btn > .rv-pc-when-playing, .rv .rv-pc-btn > .rv-pc-when-muted, .rv .rv-pc-btn > .rv-pc-when-full { display: none; }
+.rv .rv-player-frame[data-playing] .rv-pc-when-paused, .rv .rv-player-frame[data-muted] .rv-pc-when-sound, .rv .rv-player-frame[data-full] .rv-pc-when-window { display: none; }
+.rv .rv-player-frame[data-playing] .rv-pc-btn > .rv-pc-when-playing, .rv .rv-player-frame[data-muted] .rv-pc-btn > .rv-pc-when-muted,
+.rv .rv-player-frame[data-full] .rv-pc-btn > .rv-pc-when-full { display: grid; }
+.rv .rv-pc-btn[data-pc-play] { color: var(--text-primary); }
+.rv .rv-pc-clock { flex: none; min-width: calc(var(--pc-clock-ch, 13) * 1ch); padding: 0 var(--space-1); font: 500 var(--fs-12)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text-muted); text-align: center; white-space: nowrap; }
+.rv .rv-pc-now { color: var(--text-primary); }
+.rv .rv-pc-sep { white-space: pre; }
+.rv .rv-pc-group { flex: none; display: flex; align-items: center; gap: 2px; }
+/* The volume: a thin track like the scrubber's, filled to the level (--vol, set by the bar). */
+.rv .rv-pc input.rv-pc-volume { --vol: 100%; -webkit-appearance: none; appearance: none; flex: none; width: 72px; height: var(--ctl-sm); margin: 0 var(--space-2) 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
+.rv .rv-pc input.rv-pc-volume:focus-visible { box-shadow: none; }
+.rv .rv-pc input.rv-pc-volume::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--text-secondary) var(--vol), var(--meter-track) var(--vol)); }
+.rv .rv-pc input.rv-pc-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--text-primary); box-shadow: var(--shadow-knob); }
+.rv .rv-pc input.rv-pc-volume::-moz-range-track { height: 4px; border-radius: var(--radius-pill); background: var(--meter-track); }
+.rv .rv-pc input.rv-pc-volume::-moz-range-progress { height: 4px; border-radius: var(--radius-pill); background: var(--text-secondary); }
+.rv .rv-pc input.rv-pc-volume::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--text-primary); box-shadow: var(--shadow-knob); }
+.rv .rv-pc-speed { flex: none; width: 64px; height: var(--ctl-md); margin: 0 2px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-input); color: var(--text-primary); font: 500 var(--fs-12)/1 var(--mono); cursor: pointer; }
+/* The scrubber: a 4 px track (6.4 px under the pointer) with the chapters marked by gaps; the played part, what has
+   loaded, the time under the pointer, the knob and the tip all move by transforms. */
+.rv .rv-pc-seek { position: relative; flex: 1 1 auto; min-width: 80px; height: var(--ctl); margin: 0 var(--space-2); cursor: pointer; touch-action: none; outline: none; }
+.rv .rv-pc-track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: var(--radius-pill); background: var(--meter-track); overflow: hidden; transition: transform .12s ease; }
+.rv .rv-pc-seek.is-hover .rv-pc-track, .rv .rv-pc-seek:focus-visible .rv-pc-track { transform: scaleY(1.6); }
+.rv .rv-pc-fill { position: absolute; inset: 0; transform-origin: left center; }
+.rv .rv-pc-loaded { background: color-mix(in srgb, var(--text-primary) 16%, transparent); transform: scaleX(var(--pc-loaded)); }
+.rv .rv-pc-hoverfill { background: color-mix(in srgb, var(--text-primary) 14%, transparent); transform: scaleX(var(--pc-hover)); visibility: hidden; }
+.rv .rv-pc-seek.is-hover .rv-pc-hoverfill { visibility: visible; }
+.rv .rv-pc-played { background: var(--accent); transform: scaleX(var(--pc-played)); }
+.rv .rv-pc-marks { position: absolute; inset: 0; }
+.rv .rv-pc-mark { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--panel); }
+.rv .rv-pc-mark:first-child { border-left: 0; }
+.rv .rv-pc-rail { position: absolute; inset: 0; pointer-events: none; transform: translateX(calc(var(--pc-played) * 100%)); }
+.rv .rv-pc-knob { position: absolute; left: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-knob); transform: scale(0); transition: transform .12s ease; }
+.rv .rv-pc-seek.is-hover .rv-pc-knob, .rv .rv-pc-seek:focus-visible .rv-pc-knob { transform: scale(1); }
+.rv .rv-pc-tiprail { transform: translateX(calc(var(--pc-hover) * 100%)); }
+/* Of one size whatever it names, so a longer chapter title moves nothing inside it. */
+.rv .rv-pc-tip { position: absolute; left: 0; bottom: calc(100% + 4px); display: grid; gap: 2px; width: 184px; padding: 4px var(--space-2); text-align: center; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow-sm); color: var(--text-primary); white-space: nowrap; transform: translateX(-50%); visibility: hidden; z-index: var(--z-raised); }
+.rv .rv-pc-seek.is-hover .rv-pc-tip { visibility: visible; }
+.rv .rv-pc-tip-time { font: 600 var(--fs-12)/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.rv .rv-pc-tip-title { min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-size: var(--fs-11); line-height: 1.2; }
+@container (max-width: 560px) { .rv .rv-pc input.rv-pc-volume { display: none; } }
+@container (max-width: 420px) { .rv .rv-pc-speed { width: 56px; } .rv .rv-pc-seek { margin: 0 var(--space-1); } }
+/* Over the picture: a surface that plays or pauses on a click (features' layers sit above it), and the big play button
+   while paused. */
+.rv .rv-pc-surface { position: absolute; inset: 0; cursor: pointer; }
+.rv .rv-pc-bigplay { position: absolute; left: 50%; top: 50%; z-index: var(--z-above); width: var(--mark-lg); height: var(--mark-lg); margin: calc(var(--mark-lg) / -2) 0 0 calc(var(--mark-lg) / -2); display: grid; place-items: center; padding: 0 0 0 4px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-sm); cursor: pointer; transition: transform .12s ease, opacity .12s ease; }
+.rv .rv-stage .rv-pc-bigplay:hover { background: var(--accent); color: var(--text-on-accent); transform: scale(1.06); }
+.rv .rv-player-frame[data-playing] .rv-pc-bigplay { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .rv .rv-pc-track, .rv .rv-pc-knob, .rv .rv-pc-bigplay { transition: none; } }
 .rv .rv-player-extra { display: flex; flex-direction: column; gap: var(--space-3); }
 .rv .rv-player-extra > .rv-tiles { margin-top: 0; min-height: 0; }
 .rv .rv-tracklist { list-style: none; margin: calc(-1 * var(--space-3)); padding: 0; }
@@ -360,7 +426,7 @@ body.guest main { max-width: none; }
 /* ── narrow windows and phones ── */
 @media (max-width: 900px) {
   .rv .rv-studio, .rv .rv-player-grid { grid-template-columns: minmax(0, 1fr); }
-  .rv .rv-stage, .rv .rv-player-stage { width: 100%; }
+  .rv .rv-stage, .rv .rv-player-stage, .rv .rv-player-frame { width: 100%; }
   .rv .rv-chapters-panel { position: static; max-height: none; }
 }
 @media (max-width: 560px) {

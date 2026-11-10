@@ -42,6 +42,12 @@ const ICONS: Record<string, [string, Record<string, string>][]> = {
   chevron: [['path', { d: 'M6 9l6 6 6-6' }]],
   shield: [['path', { d: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z' }]],
   more: [['circle', { cx: '6', cy: '12', r: '1.3', fill: 'currentColor', stroke: 'none' }], ['circle', { cx: '12', cy: '12', r: '1.3', fill: 'currentColor', stroke: 'none' }], ['circle', { cx: '18', cy: '12', r: '1.3', fill: 'currentColor', stroke: 'none' }]],
+  // The player's control bar (player-controls.ts).
+  volume: [['path', { d: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4z', fill: 'currentColor' }], ['path', { d: 'M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' }]],
+  muted: [['path', { d: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4z', fill: 'currentColor' }], ['path', { d: 'M16 9.5l5 5M21 9.5l-5 5' }]],
+  pip: [['rect', { x: '3', y: '5', width: '18', height: '14', rx: '2' }], ['rect', { x: '12', y: '11.5', width: '7', height: '5.5', rx: '1', fill: 'currentColor', stroke: 'none' }]],
+  fullscreen: [['path', { d: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' }]],
+  unfullscreen: [['path', { d: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' }]],
 }
 
 export type IconName = keyof typeof ICONS

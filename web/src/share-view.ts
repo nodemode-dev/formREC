@@ -301,6 +301,8 @@ export function fillView(d: ViewData): void {
 
 // ---- the player ----
 
+// The app's player has the same keys and speeds (player-keys.ts; tests/player-controls.test.ts keeps the two equal).
+// This page keeps its own copy because the share listener, the relay and static exports serve a fixed set of files.
 export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
 
 /** The keyboard map (R3-32): what a key does, or undefined. Exported for tests. */

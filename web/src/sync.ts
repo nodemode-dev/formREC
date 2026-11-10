@@ -40,10 +40,16 @@ export class Timeline {
     return this.lead.el.currentTime * 1000 + this.lead.offsetMs
   }
 
+  /** Go to `ms` and play (a chapter, a word in the transcript). */
   seek(ms: number): void {
+    this.place(ms)
+    void this.lead.el.play().catch(() => undefined)
+  }
+
+  /** Go to `ms` and keep playing or paused as before (the control bar's scrubber and keys). */
+  place(ms: number): void {
     this.lead.el.currentTime = Math.max(0, (ms - this.lead.offsetMs) / 1000)
     this.follow()
-    void this.lead.el.play().catch(() => undefined)
   }
 
   onTime(listener: (ms: number) => void): void {

@@ -1,13 +1,13 @@
 /**
  * The transcripts feature's client: the player's Transcript panel (search, click a word to seek, follows playback,
  * copy, download TXT/SRT/VTT, correct words, import or paste, transcribe, translate), the captions layer over the
- * picture (on/off, styles, drag, translated), skip silences while watching, a CC action in the header, and Settings,
+ * picture (on/off, styles, drag, translated), skip silences while watching, a CC button in the control bar, and Settings,
  * Transcripts. Everything is drawn in the view's first frame into reserved space; data fills it in place.
  */
 import './transcripts-live.js'
 import { h } from '../dom.js'
 import { button, icon, relabel, toggle } from '../view-kit.js'
-import { playerActions, playerLayers, playerPanels, settingsSections, type PlayerContext } from './registry.js'
+import { playerControls, playerLayers, playerPanels, settingsSections, type PlayerContext } from './registry.js'
 import { call, type Job, type Status } from './transcripts-api.js'
 import { settingsPage } from './transcripts-settings.js'
 import {
@@ -196,11 +196,11 @@ function captionsLayer(ctx: PlayerContext): HTMLElement {
   return box
 }
 
-/* The CC action: captions on and off, beside the player's other actions. */
+/* The CC control: captions on and off, in the player's control bar (also in demos). */
 function ccAction(ctx: PlayerContext): HTMLElement {
   const state = stateOf(ctx)
-  const btn = h('button', { type: 'button', class: 'rv-btn rv-ghost tx-cc', 'data-transcripts-cc': '', 'aria-pressed': String(state.prefs.captions), title: 'Captions' },
-    h('span', { class: 'tx-cc-mark', 'aria-hidden': 'true' }, 'CC'), h('span', { class: 'rv-label' }, 'Captions')) as HTMLButtonElement
+  const btn = h('button', { type: 'button', class: 'rv-pc-btn tx-cc', 'data-transcripts-cc': '', 'aria-pressed': String(state.prefs.captions), 'aria-label': 'Captions (C)' },
+    h('span', { class: 'tx-cc-mark', 'aria-hidden': 'true' }, 'CC')) as HTMLButtonElement
   btn.addEventListener('click', () => state.setPrefs({ captions: !state.prefs.captions }))
   state.onPrefs(() => btn.setAttribute('aria-pressed', String(state.prefs.captions)))
   return btn
@@ -518,5 +518,5 @@ function settingsIcon(): Element {
 
 playerPanels.add({ id: 'transcripts', title: 'Transcript', order: 20, demo: true, render: transcriptPanel })
 playerLayers.add({ id: 'transcripts-captions', order: 20, demo: true, place: 'stage', render: captionsLayer })
-playerActions.add({ id: 'transcripts-cc', order: 20, demo: true, render: ccAction })
+playerControls.add({ id: 'transcripts-cc', order: 20, demo: true, render: ccAction })
 settingsSections.add({ id: 'transcripts', title: 'Transcripts', order: 30, icon: settingsIcon, render: settingsPage })

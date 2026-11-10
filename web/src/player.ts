@@ -3,7 +3,8 @@ import { DEMOS, demoFile } from './demos.js'
 import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
 import { button, icon, length, panel, when } from './view-kit.js'
-import { playerActions, playerLayers, playerPanels, recordingActions, type PlayerContext, type RecordingAction } from './features/registry.js'
+import { playerActions, playerControls, playerLayers, playerPanels, recordingActions, type PlayerContext, type RecordingAction } from './features/registry.js'
+import { controlBar } from './player-controls.js'
 
 /** Where a recording's files come from: the library (with the token) or a demo shipped with the app. */
 type Src = (file: string) => string
@@ -70,12 +71,13 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
   const leave = new AbortController()
   window.addEventListener('formrec:leave', () => leave.abort(), { once: true })
   const box = stage.querySelector<HTMLElement>('.rv-stage-screen') ?? stage
+  const lead = timeline.elements[0]!
   const ctx: PlayerContext = {
     rec, demo, src,
     now: () => timeline.ms,
     seek: (ms) => timeline.seek(ms),
-    play: () => { void box.querySelector<HTMLMediaElement>('video, audio')?.play().catch(() => undefined) },
-    pause: () => { box.querySelector<HTMLMediaElement>('video, audio')?.pause() },
+    play: () => { void lead.play().catch(() => undefined) },
+    pause: () => { lead.pause() },
     onTime: (listener) => timeline.onTime(listener),
     video: box.querySelector<HTMLVideoElement>('video'),
     media: () => timeline.elements,
@@ -84,6 +86,20 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
     reload: () => window.dispatchEvent(new HashChangeEvent('hashchange')),
   }
   const shown = <T extends { demo?: boolean }>(list: readonly T[]): T[] => list.filter((x) => !demo || x.demo === true)
+  // The picture and its bar are one frame (what full screen shows), shaped like the recording when its size is known.
+  const frame = h('div', { class: 'rv-player-frame', 'data-player-frame': '' })
+  const shape = rec.viewport
+  if (shape && shape.width > 0 && shape.height > 0 && shape.width / shape.height >= 0.4 && shape.width / shape.height <= 3) {
+    frame.style.setProperty('--stage-ar', `${shape.width} / ${shape.height}`)
+    frame.style.setProperty('--stage-ar-n', (shape.width / shape.height).toFixed(4))
+  }
+  const controls = controlBar({
+    lead, timeline, durationMs: rec.durationMs, chapters: rec.chapters, frame, stage: box, video: ctx.video,
+    extra: shown(playerControls.all()).map((c) => c.render(ctx)), signal: leave.signal,
+  })
+  // Over the picture, under every feature's layer: a click plays or pauses, a double click goes full screen.
+  box.append(controls.surface, controls.bigPlay)
+  frame.append(stage, controls.bar)
   for (const layer of shown(playerLayers.all()).filter((l) => l.place === 'stage')) {
     const el = layer.render(ctx)
     if (el) box.append(el)
@@ -104,7 +120,7 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
     head,
     rec.summary ? h('p', { class: 'rv-sub rv-summary' }, rec.summary) : null,
     h('div', { class: 'player rv-player-grid' },
-      h('div', { class: 'rv-player-main' }, stage, ...below, extra),
+      h('div', { class: 'rv-player-main' }, frame, ...below, extra),
       h('aside', { class: 'rv-panel rv-chapters-panel', 'data-player-chapters-panel': '' },
         tabs?.strip ?? h('header', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Chapters'), h('span', { class: 'rv-count' }, String(rec.chapters.length))),
         h('div', { class: 'rv-side-page', 'data-player-side': 'chapters' }, codebaseLine(rec, demo), chapters),
@@ -154,7 +170,8 @@ function captions(video: HTMLVideoElement, src: Src): void {
 }
 
 function walkthroughStage(rec: Recording, src: Src) {
-  const video = h('video', { controls: true, preload: 'metadata', playsinline: true, src: src(rec.video ?? 'video.webm') }) as HTMLVideoElement
+  // No browser controls: the bar under the picture is FormRec's (player-controls.ts).
+  const video = h('video', { preload: 'metadata', playsinline: true, src: src(rec.video ?? 'video.webm') }) as HTMLVideoElement
   captions(video, src)
   scanDuration(video)
   const stage = h('div', { class: 'rv-stage rv-player-stage', 'data-player-stage': '' }, h('div', { class: 'rv-stage-screen' }, video))
@@ -175,7 +192,7 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
   const tiles: HTMLElement[] = []
   let stage: HTMLElement
   if (main) {
-    const lead = media(main, { controls: true, class: 'main', playsinline: true }) as HTMLVideoElement
+    const lead = media(main, { class: 'main', playsinline: true }) as HTMLVideoElement
     captions(lead, src)
     lanes.push({ el: lead, offsetMs: main.offsetMs })
     const parts: HTMLElement[] = [lead]
@@ -192,14 +209,12 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
   const box = h('div', { class: 'rv-stage-screen' }, stage)
   for (const t of tracks.filter((x) => x !== main && x !== bubble)) {
     const el = media(t, t.kind === 'mic' ? {} : { class: 'tile', muted: true, playsinline: true })
-    if (lanes.length === 0) el.controls = true
     lanes.push({ el, offsetMs: t.offsetMs })
     if (t.kind !== 'mic') {
       tiles.push(h('div', { class: 'rv-tile', 'data-track-tile': t.id },
         h('span', { class: 'rv-tile-avatar', 'aria-hidden': 'true' }, icon('person', 22)), el,
         h('span', { class: 'rv-tile-name' }, `${t.person} ${KIND_LABEL[t.kind].toLowerCase()}`)))
-    } else if (el.controls) stage.append(h('div', { class: 'rv-audio-controls' }, el))
-    else el.hidden = true
+    } else el.hidden = true // heard, not shown: an audio recording is played from the control bar
   }
   const handoff = button('Open in FormCut', 'scissors', { class: 'primary rv-cta', 'data-player-formcut': '' })
   const note = h('span', { class: 'rv-note', 'data-player-note': '' })

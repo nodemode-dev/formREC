@@ -84,13 +84,17 @@ export const CAPTION_STYLES = ['classic', 'color', 'outline', 'large'] as const
 export type CaptionStyle = (typeof CAPTION_STYLES)[number]
 
 export interface ViewerPrefs { captions: boolean; style: CaptionStyle; x: number; y: number; skip: boolean; language: string }
-export const DEFAULT_PREFS: ViewerPrefs = { captions: true, style: 'classic', x: 0.5, y: 0.8, skip: false, language: '' }
+/** Captions sit low on the picture by default, the bottom of their two lines just above its lower edge. */
+export const DEFAULT_PREFS: ViewerPrefs = { captions: true, style: 'classic', x: 0.5, y: 0.87, skip: false, language: '' }
+/** The default before 0.7.0, which every other pref change also stored: read as "never moved", so as the default. */
+const OLD_DEFAULT = { x: 0.5, y: 0.8 }
 
 /** Prefs read back from storage, every field checked (storage is not trusted to hold what we wrote). */
 export function readPrefs(raw: string | null): ViewerPrefs {
   try {
     const v = JSON.parse(raw ?? '{}') as Partial<ViewerPrefs>
-    const pos = clampPosition(Number(v.x ?? DEFAULT_PREFS.x), Number(v.y ?? DEFAULT_PREFS.y))
+    const untouched = v.x === OLD_DEFAULT.x && v.y === OLD_DEFAULT.y
+    const pos = untouched ? { x: DEFAULT_PREFS.x, y: DEFAULT_PREFS.y } : clampPosition(Number(v.x ?? DEFAULT_PREFS.x), Number(v.y ?? DEFAULT_PREFS.y))
     return {
       captions: typeof v.captions === 'boolean' ? v.captions : DEFAULT_PREFS.captions,
       style: CAPTION_STYLES.includes(v.style as CaptionStyle) ? (v.style as CaptionStyle) : DEFAULT_PREFS.style,

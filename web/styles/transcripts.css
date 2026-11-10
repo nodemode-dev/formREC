@@ -4,10 +4,12 @@
   --tx-body-h: max(200px, calc(100vh - 480px));
   --tx-row-h: var(--ctl);
   --tx-status-h: 30px;
-  --tx-cap-w: 80%;
+  --tx-cap-w: 86%;
   --tx-cap-h: 3.4em;
-  --tx-cap-fs: clamp(var(--fs-13), 2.1vw, var(--fs-20));
-  --tx-cap-fs-large: clamp(var(--fs-15), 2.9vw, var(--fs-28));
+  /* Sized by the picture's height (the stage is a size container), not the window's width, so a small player has small
+     captions and full screen has large ones. */
+  --tx-cap-fs: clamp(12px, 4.2cqh, 36px);
+  --tx-cap-fs-large: clamp(14px, 5.8cqh, 48px);
   --tx-cap-ink: var(--veil-ink);
   --tx-cap-bg: var(--veil);
   --tx-cap-now: var(--accent-color);
