@@ -98,7 +98,8 @@ export function freshnessPanel(ctx: PlayerContext): HTMLElement {
     allBtn.disabled = !ready
     changedBtn.disabled = !ready || changedIds(check).length === 0
     schedule.disabled = !summary.baseline || busy
-    if (schedule.value !== summary.schedule.mode) schedule.value = summary.schedule.mode
+    // While a change is being saved the select keeps what the person chose; it follows the saved value after.
+    if (!busy && schedule.value !== summary.schedule.mode) schedule.value = summary.schedule.mode
   }
 
   const run = async (working: string, work: () => Promise<void>): Promise<void> => {
@@ -130,10 +131,13 @@ export function freshnessPanel(ctx: PlayerContext): HTMLElement {
   })
   changedBtn.addEventListener('click', () => rerecord('changed'))
   allBtn.addEventListener('click', () => rerecord('all'))
-  schedule.addEventListener('change', () => void run('Saving...', async () => {
-    await call(`/api/wtdiff/recordings/${encodeURIComponent(rec.id)}/schedule`, 'PUT', { mode: schedule.value })
-    await load()
-  }))
+  schedule.addEventListener('change', () => {
+    const mode = schedule.value
+    void run('Saving...', async () => {
+      await call(`/api/wtdiff/recordings/${encodeURIComponent(rec.id)}/schedule`, 'PUT', { mode })
+      await load()
+    })
+  })
 
   void load().catch((error) => {
     if (!ctx.signal.aborted) setText(line, `Could not read the freshness data: ${(error as Error).message}`)

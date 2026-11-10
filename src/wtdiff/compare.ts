@@ -52,7 +52,7 @@ export function normalizeText(text: string): string {
     .replace(new RegExp(`\\b${MONTHS}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`, 'gi'), '#')
     .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTHS}\\.?(?:,?\\s+\\d{4})?\\b`, 'gi'), '#')
     .replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g, '#')
-    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\s?(?:[ap]\.?m\.?)?/gi, '#')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s?[ap]\.?m\.?\b)?/gi, '#')
     .replace(/\b(?:an?|\d+)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\b/gi, '#')
     .replace(/\bjust now\b|\byesterday\b|\btoday\b|\btomorrow\b/gi, '#')
     .replace(/\d{5,}/g, '#')
@@ -146,16 +146,17 @@ export function compareStep(stepId: string, before: StepSample | undefined, now:
   const details: string[] = []
   const a = before.fp
   const b = now.fp
-  const ta = normalizeText(a.text)
-  const tb = normalizeText(b.text)
-  if (a.role !== b.role || normalizeText(a.name) !== normalizeText(b.name) || ta !== tb) {
-    reasons.push('text')
-    const what = ta !== tb ? `text "${ta.slice(0, 60)}" is now "${tb.slice(0, 60)}"` : `name "${a.name.slice(0, 60)}" (${a.role || a.tag}) is now "${b.name.slice(0, 60)}" (${b.role || b.tag})`
-    details.push(what)
-  }
   // The surroundings count only for a step about the whole page: for an element, a neighbour that went is that
   // neighbour's step to report (its own target is missing), and the element's box and picture show a real shift.
   const wholePage = a.tag === 'body' || a.tag === 'html'
+  const ta = normalizeText(a.text)
+  const tb = normalizeText(b.text)
+  if (!wholePage && (a.role !== b.role || normalizeText(a.name) !== normalizeText(b.name) || ta !== tb)) {
+    reasons.push('text')
+    const long = ta.length > 60 || tb.length > 60
+    const what = ta !== tb ? (long ? `the text changed: ${wordDiff(ta, tb) || 'reworded'}` : `text "${ta}" is now "${tb}"`) : `name "${a.name.slice(0, 60)}" (${a.role || a.tag}) is now "${b.name.slice(0, 60)}" (${b.role || b.tag})`
+    details.push(what)
+  }
   const ra = normalizeText(a.regionText)
   const rb = normalizeText(b.regionText)
   if (wholePage && ra !== rb) {
