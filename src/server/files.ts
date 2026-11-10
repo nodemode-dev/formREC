@@ -12,6 +12,7 @@ export const TYPES: Record<string, string> = {
   '.vtt': 'text/vtt; charset=utf-8',
   '.webm': 'video/webm',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
 }
 
 /** Send a file, honouring a single byte Range so the player can seek. */

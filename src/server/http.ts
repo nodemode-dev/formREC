@@ -4,7 +4,8 @@
  * ?token= for media the <video> element fetches itself):
  *   GET  /                          the client
  *   GET  /demos/:demo/:file         a demo shipped with the client (fixed ids and file names, no token)
- *   GET  /api/info                      { version }
+ *   GET  /brand/:file               the app mark and favicon (a fixed list of names, no token)
+ *   GET  /api/info                      { version, dataDir, cli } (Settings shows the data folder and how to connect MCP)
  *   GET  /api/recordings                list
  *   GET  /api/recordings/:id            one recording
  *   GET  /api/recordings/:id/:file      video.webm, captions.vtt, chapters.vtt
@@ -33,6 +34,14 @@ const CLIENT_FILE = /^[a-z0-9-]+\.(html|js|css)$/
 /** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
 export const DEMO_IDS = new Set(['self-tour', 'studio-guest'])
 const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
+/** The official in-app mark at the sizes the shell shows, and the favicon (web/brand). Nothing else is served from there. */
+export const BRAND_FILES = new Set([
+  ...['dark', 'light'].flatMap((tone) => [40, 64, 128, 192].map((size) => `mark-${tone}-${size}.png`)),
+  'icon-dark-32.png',
+  'icon-light-32.png',
+])
+/** The command line this server runs from, shown in Settings so an agent can be connected over MCP. */
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
 
 /** More routes behind the token; returns false when it does not own the path. */
 export type ApiRoutes = (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL) => Promise<boolean>
@@ -70,7 +79,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
-  if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version() })
+  if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version(), dataDir: opts.library.dataDir, cli: CLI })
   if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
   if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
   if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
@@ -98,6 +107,7 @@ function authorized(req: IncomingMessage, url: URL, token: string): boolean {
 async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
   const name = parts.length === 0 ? 'index.html' : parts.join('/')
   if (parts[0] === 'demos' && req.method === 'GET') return serveDemo(req, res, webDir, parts)
+  if (parts[0] === 'brand' && req.method === 'GET') return serveBrand(req, res, webDir, parts)
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
   res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -111,6 +121,14 @@ async function serveDemo(req: IncomingMessage, res: ServerResponse, webDir: stri
   res.setHeader('Cache-Control', 'no-cache')
   const type = file.endsWith('.png') ? 'image/png' : TYPES[path.extname(file)] ?? 'application/octet-stream'
   return sendFile(req, res, path.join(webDir, 'demos', demo, file), type)
+}
+
+/** The mark and favicon: only names on BRAND_FILES, never a name the request made up. */
+async function serveBrand(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
+  const [, file] = parts
+  if (parts.length !== 2 || !file || !BRAND_FILES.has(file)) return sendJson(res, 404, { error: 'not found' })
+  res.setHeader('Cache-Control', 'no-cache')
+  return sendFile(req, res, path.join(webDir, 'brand', file), 'image/png')
 }
 
 async function getRecording(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {
