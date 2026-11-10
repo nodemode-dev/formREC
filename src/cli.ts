@@ -14,6 +14,7 @@ import { serveMcp } from './mcp/server.js'
 import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
 import { allowedRoots } from './anchors/codebase.js'
+import { activeDataDir } from './features/workspace/profiles.js'
 
 const HELP = `FormRec ${version()}: record any app, website or your whole screen, with camera, microphone and guests,
 or have an agent record a walkthrough of any website over MCP.
@@ -57,6 +58,8 @@ async function playerBase(): Promise<string> {
 
 async function serve(args: Args): Promise<void> {
   const config = loadConfig()
+  // The app opens the active library profile (Settings, Profiles) unless FORMREC_DATA names a folder.
+  if (process.env.FORMREC_DATA === undefined) config.dataDir = await activeDataDir(config.dataDir)
   const token = await loadToken(config.dataDir)
   const root = typeof args.flags.codebase === 'string' ? args.flags.codebase : undefined
   const repoUrl = typeof args.flags['repo-url'] === 'string' ? args.flags['repo-url'] : undefined
