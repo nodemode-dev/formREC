@@ -225,6 +225,7 @@ fn float<R: Runtime>(
     size: PhysicalSize<u32>,
     protect: bool,
     take: &serde_json::Value,
+    scale: f64,
 ) -> Option<tauri::WebviewWindow<R>> {
     if let Some(w) = app.get_webview_window(page) {
         let _ = w.set_position(at);
@@ -241,6 +242,12 @@ fn float<R: Runtime>(
     let url = page_url(&base, page)?;
     let w = WebviewWindowBuilder::new(app, page, WebviewUrl::External(url))
         .title("FormRec")
+        // Size and place at creation: GTK keeps a non-resizable window at the 800x600 default when it is resized
+        // before it is mapped (seen on X11 under Openbox: the bubble and the controls opened 800x600), so the
+        // set_size and set_position below are only for a window that already exists.
+        .inner_size(size.width as f64 / scale, size.height as f64 / scale)
+        .min_inner_size(size.width as f64 / scale, size.height as f64 / scale)
+        .position(at.x as f64 / scale, at.y as f64 / scale)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -280,6 +287,7 @@ fn open_windows<R: Runtime>(app: &AppHandle<R>, config: &Config, mode: &str, tak
             PhysicalSize::new(m.size().width, m.size().height),
             false,
             take,
+            scale,
         ) {
             let _ = o.set_ignore_cursor_events(true);
         }
@@ -293,13 +301,22 @@ fn open_windows<R: Runtime>(app: &AppHandle<R>, config: &Config, mode: &str, tak
                 PhysicalSize::new(side as u32, side as u32),
                 false,
                 take,
+                scale,
             );
         }
     }
     if config.controls {
         let (w, h) = (px(CONTROLS.0), px(CONTROLS.1));
         let at = PhysicalPosition::new(mx + ((mw - w) / 2.0) as i32, my + (mh - h - px(MARGIN)) as i32);
-        float(app, "controls", at, PhysicalSize::new(w as u32, h as u32), true, take);
+        float(
+            app,
+            "controls",
+            at,
+            PhysicalSize::new(w as u32, h as u32),
+            true,
+            take,
+            scale,
+        );
     }
 }
 
