@@ -1,0 +1,14 @@
+:root { --fr-fg: #2f3941; --fr-muted: #68737d; --fr-line: #d8dcde; --fr-accent: #1f73b7; --fr-gap: 8px; }
+body { margin: 0; padding: 8px; font: 13px/1.4 system-ui, sans-serif; color: var(--fr-fg); }
+[data-fr="bar"] { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+[data-fr="title"], [data-fr="ticket-title"] { margin: 0; font-size: 14px; }
+[data-fr="ticket-title"] { margin: 12px 0 4px; }
+[data-fr="status"] { min-height: 18px; margin: 4px 0; color: var(--fr-muted); }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: grid; grid-template-columns: 80px 1fr; gap: var(--fr-gap); padding: 6px 0; border-top: 1px solid var(--fr-line); }
+li img, li [data-fr="blank"] { width: 80px; height: 45px; object-fit: cover; border-radius: 4px; background: var(--fr-line); }
+[data-fr="name"] { font-weight: 600; overflow-wrap: anywhere; }
+[data-fr="meta"] { color: var(--fr-muted); }
+[data-fr="actions"] { display: flex; gap: var(--fr-gap); margin-top: 4px; }
+button, a[data-fr="record"] { font: inherit; color: var(--fr-accent); background: none; border: 1px solid var(--fr-accent); border-radius: 4px; padding: 2px 8px; cursor: pointer; text-decoration: none; }
+iframe[data-fr="player"] { grid-column: 1 / -1; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 4px; }

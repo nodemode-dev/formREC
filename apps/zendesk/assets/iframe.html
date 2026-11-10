@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormRec</title>
+<link rel="stylesheet" href="main.css">
+</head>
+<body>
+<main data-fr="app">
+  <header data-fr="bar">
+    <h1 data-fr="title">Recent recordings</h1>
+    <a data-fr="record" href="formrec://record?mode=screen" target="_blank" rel="noopener">Record</a>
+  </header>
+  <p data-fr="status" role="status" aria-live="polite"></p>
+  <ul data-fr="recent"></ul>
+  <section data-fr="ticket" hidden>
+    <h2 data-fr="ticket-title">In this ticket</h2>
+    <ul data-fr="linked"></ul>
+  </section>
+</main>
+<script src="https://static.zdassets.com/zendesk_app_framework_sdk/2.0/zaf_sdk.min.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
