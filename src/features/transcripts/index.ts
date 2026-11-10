@@ -2,9 +2,16 @@
  * Transcripts: timed words for every recording, made locally (whisper.cpp), imported (VTT, SRT, TXT), pasted, or taken
  * from a walkthrough's captions; corrected by hand; written as transcript.vtt/.srt/.txt; translated through the ai
  * feature's provider; searched by the library. Routes (behind the run's token):
- *   GET    /api/transcripts/status                engine, FFmpeg, models, settings, languages, translator, jobs
- *   PUT    /api/transcripts/settings              { auto?, model?, language? }
- *   POST   /api/transcripts/models/:name          download a model (opt-in, checksum-verified) -> job
+ *   GET    /api/transcripts/status                engine, build capabilities (Metal, CUDA, Vulkan, Core ML, OpenVINO), FFmpeg, models, settings, languages, translator, live captions, jobs
+ *   PUT    /api/transcripts/settings              { auto?, model?, language?, device? (auto|cpu|gpu), threads?, translate?, mixedSpeakers?, liveModel? }
+ *   POST   /api/transcripts/models/:name          download a model (opt-in, resumable, SHA-1 and SHA-256 checked) -> job
+ *   DELETE /api/transcripts/models/:name          delete a downloaded model
+ *   GET    /api/transcripts/live/status           how live captions would run here (stream, chunked, none) and why
+ *   POST   /api/transcripts/live/chunk            raw 16 kHz mono PCM (about 8 s) -> { words, text }; ?language=
+ *   POST   /api/transcripts/live/stream           start whisper-stream when installed -> { id }; GET/DELETE live/stream/:id
+ *   PUT    /api/transcripts/:id/draft             { words, language? } the live captions as a draft; queues the full pass
+ *   GET    /api/transcripts/:id/speakers          the speakers and their word counts
+ *   PUT    /api/transcripts/:id/speakers          { from, to } rename a speaker everywhere in this recording
  *   GET    /api/transcripts/search?q=             [{ id, title, hits: [{ startMs, text }] }]
  *   GET    /api/transcripts/:id                   { transcript, job, hidden } (transcript null when there is none)
  *   PUT    /api/transcripts/:id                   { words, language? } a corrected transcript
@@ -21,13 +28,18 @@ import { sendJson } from '../../server/http.js'
 import { readJsonBody } from '../../server/files.js'
 import { BadId, type Library } from '../../store/library.js'
 import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
-import { findFfmpeg, findWhisper, LANGUAGES, MODELS, modelPresent, type Engine, type ModelName } from './engine.js'
+import { backendNames, recommendedModel } from './capabilities.js'
+import {
+  capabilitiesFor, deleteModel, findFfmpeg, findWhisper, findWhisperStream, LANGUAGES, modelPartial, modelPresent, presentModels, type Engine,
+} from './engine.js'
 import { parseCues, parsePlain, sniff, toText, wordsFromCues } from './formats.js'
+import { LIVE_MAX_BYTES, liveStatus, LiveBusy, startStream, stopAllStreams, stopStream, streamById, transcribeChunk } from './live.js'
+import { isModelName, MODEL_NAMES, MODELS, modelUrl, type ModelName } from './models.js'
 import { Queue } from './queue.js'
 import { LANGUAGE, SettingsSchema, WordSchema, type Transcript } from './schema.js'
 import {
-  corrected, FEATURE, FILES, finish, fromCaptions, readSettings, readTranscript, removeTranscript, searchTranscripts,
-  transcriptHidden, writeSettings, writeTranscript,
+  corrected, draftFrom, FEATURE, FILES, finish, fromCaptions, readSettings, readTranscript, removeTranscript, renameSpeaker, searchTranscripts,
+  speakersOf, transcriptHidden, writeSettings, writeTranscript,
 } from './store.js'
 import { setVideoSettings, videoSettings } from '../workspace/video-settings.js'
 import { NotConfigured, translateLines, translatorReady } from './translate.js'
@@ -36,7 +48,7 @@ export { TranscriptSchema, type Transcript, type Word, type Segment } from './sc
 export { transcriptHidden, searchTranscripts, readTranscript } from './store.js'
 
 const IMPORT_LIMIT = 8 * 1024 * 1024
-const ModelSchema = z.enum(['tiny', 'base'])
+const ModelSchema = z.enum(MODEL_NAMES as [ModelName, ...ModelName[]])
 const TranscribeSchema = z.object({
   language: z.union([z.literal('auto'), z.string().regex(LANGUAGE)]).optional(),
   model: ModelSchema.optional(),
@@ -49,7 +61,13 @@ const ImportSchema = z.object({
   language: z.string().regex(LANGUAGE).optional(),
 }).strict()
 const TranslateSchema = z.object({ to: z.string().regex(LANGUAGE) }).strict()
-const SettingsPatch = SettingsSchema.pick({ auto: true, model: true, language: true }).partial().strict()
+const SettingsPatch = SettingsSchema.pick({ auto: true, model: true, language: true, device: true, threads: true, translate: true, mixedSpeakers: true, liveModel: true }).partial().strict()
+const SpeakerSchema = z.object({ from: z.string().min(1).max(80), to: z.string().trim().min(1).max(80) }).strict()
+const DraftSchema = z.object({ words: z.array(WordSchema).min(1).max(200_000), language: z.string().regex(LANGUAGE).optional() }).strict()
+const LiveLanguage = z.union([z.literal('auto'), z.string().regex(LANGUAGE)])
+const publicSettings = (s: z.infer<typeof SettingsSchema>) => ({
+  auto: s.auto, model: s.model, language: s.language, device: s.device, threads: s.threads, translate: s.translate, mixedSpeakers: s.mixedSpeakers, liveModel: s.liveModel,
+})
 
 /** One queue per data folder (an app, or the MCP server). */
 const queues = new Map<string, Queue>()
@@ -109,19 +127,26 @@ export async function translateTranscript(library: Library, dataDir: string, id:
 }
 
 async function status(library: Library, dataDir: string) {
-  const [whisper, ffmpeg, settings, translator] = await Promise.all([findWhisper(), findFfmpeg(), readSettings(dataDir), translatorReady()])
+  const [whisper, stream, ffmpeg, settings, translator] = await Promise.all([findWhisper(), findWhisperStream(), findFfmpeg(), readSettings(dataDir), translatorReady()])
   const q = queueFor(library, dataDir)
-  const models = await Promise.all((Object.keys(MODELS) as ModelName[]).map(async (name) => ({
-    name, bytes: MODELS[name].bytes, present: await modelPresent(dataDir, name), job: q.get(`model-${name}`) ?? null,
-  })))
+  const models = await Promise.all(MODEL_NAMES.map(async (name) => {
+    const m = MODELS[name]
+    return {
+      name, label: m.label, bytes: m.bytes, speed: m.speed, englishOnly: m.englishOnly, tdrz: m.tdrz === true, url: modelUrl(name),
+      present: await modelPresent(dataDir, name), partialBytes: await modelPartial(dataDir, name), job: q.get(`model-${name}`) ?? null,
+    }
+  }))
+  const caps = whisper ? await capabilitiesFor(dataDir, whisper) : undefined
   const fake = engineOverride && engineOverride.name !== 'whisper.cpp' ? engineOverride.name : undefined
   return {
-    engine: { name: fake ?? 'whisper.cpp', available: Boolean(fake ?? whisper), path: fake ? undefined : whisper },
+    engine: { name: fake ?? 'whisper.cpp', available: Boolean(fake ?? whisper), path: fake ? undefined : whisper, stream: stream ?? null },
+    capabilities: caps ? { ...caps, backends: backendNames(caps), recommended: recommendedModel(caps) } : null,
     ffmpeg: { available: Boolean(ffmpeg) },
     models,
-    settings: { auto: settings.auto, model: settings.model, language: settings.language },
+    settings: publicSettings(settings),
     languages: LANGUAGES,
     translator: { configured: translator },
+    live: await liveStatus(dataDir, settings),
     jobs: q.list().filter((j) => j.state === 'queued' || j.state === 'running'),
   }
 }
@@ -130,6 +155,54 @@ async function body<T>(req: IncomingMessage, schema: z.ZodType<T>, limit?: numbe
   const raw = await readJsonBody(req, limit).catch(() => undefined)
   const parsed = schema.safeParse(raw)
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }
+}
+
+async function readRaw(req: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length
+    if (size > limit) throw new Error('that is more than 12 seconds of sound')
+    chunks.push(chunk as Buffer)
+  }
+  return Buffer.concat(chunks)
+}
+
+/**
+ * Live captions (live.ts): GET status; POST chunk?language= with raw 16 kHz mono PCM -> words; POST stream (whisper-stream
+ * is installed) -> { id }; GET stream/:id -> { lines, current }; DELETE stream/:id.
+ */
+async function liveRoutes(req: IncomingMessage, res: ServerResponse, dataDir: string, [a, b, c]: (string | undefined)[], method: string): Promise<void> {
+  const settings = await readSettings(dataDir)
+  const language = LiveLanguage.safeParse(new URL(req.url ?? '/', 'http://localhost').searchParams.get('language') ?? settings.language)
+  if (a === 'status' && !b && method === 'GET') return sendJson(res, 200, await liveStatus(dataDir, settings))
+  if (a === 'chunk' && !b && method === 'POST') {
+    if (!language.success) return sendJson(res, 400, { error: 'language: not a language code' })
+    const pcm = await readRaw(req, LIVE_MAX_BYTES + 1024)
+    try {
+      const out = await transcribeChunk(dataDir, settings, pcm, { language: language.data })
+      return sendJson(res, 200, { language: out.language, model: out.model, words: out.words, text: out.words.map((w) => w.text).join(' ') })
+    } catch (error) {
+      if (error instanceof LiveBusy) return sendJson(res, 429, { error: error.message, busy: true })
+      const status = await liveStatus(dataDir, settings)
+      return sendJson(res, status.mode === 'none' ? 409 : 400, { error: (error as Error).message, code: status.mode === 'none' ? 'unavailable' : undefined })
+    }
+  }
+  if (a === 'stream' && !b && method === 'POST') {
+    if (!language.success) return sendJson(res, 400, { error: 'language: not a language code' })
+    try {
+      return sendJson(res, 200, { id: (await startStream(dataDir, settings, { language: language.data })).id })
+    } catch (error) {
+      return sendJson(res, 409, { error: (error as Error).message, code: 'unavailable' })
+    }
+  }
+  if (a === 'stream' && b && !c && /^[a-f0-9]{16}$/.test(b)) {
+    const stream = streamById(b)
+    if (!stream) return sendJson(res, 404, { error: 'no such live caption stream' })
+    if (method === 'GET') return sendJson(res, 200, { lines: stream.lines, current: stream.current, stopped: stream.exited ?? null })
+    if (method === 'DELETE') return sendJson(res, 200, { stopped: stopStream(b), lines: stream.lines })
+  }
+  return sendJson(res, 404, { error: 'no such route' })
 }
 
 function routes(ctx: FeatureContext) {
@@ -145,17 +218,21 @@ function routes(ctx: FeatureContext) {
         const b = await body(req, SettingsPatch)
         if (!b.ok) return void sendJson(res, 400, { error: b.error }), true
         const next = await writeSettings(dataDir, { ...(await readSettings(dataDir)), ...b.value })
-        return void sendJson(res, 200, { auto: next.auto, model: next.model, language: next.language }), true
+        return void sendJson(res, 200, publicSettings(next)), true
       }
-      if (first === 'models' && second && !third && method === 'POST') {
-        const name = ModelSchema.safeParse(second)
-        if (!name.success) return void sendJson(res, 404, { error: 'no such model' }), true
-        return void sendJson(res, 202, q.download(name.data)), true
+      if (first === 'models' && second && !third && (method === 'POST' || method === 'DELETE')) {
+        const name = isModelName(second) ? second : undefined
+        if (!name) return void sendJson(res, 404, { error: 'no such model' }), true
+        if (method === 'POST') return void sendJson(res, 202, q.download(name)), true
+        const running = q.get(`model-${name}`)
+        if (running && (running.state === 'queued' || running.state === 'running')) return void sendJson(res, 409, { error: 'that model is downloading: wait for it to finish' }), true
+        return void sendJson(res, 200, { deleted: name, had: await deleteModel(dataDir, name) }), true
       }
+      if (first === 'live') return await liveRoutes(req, res, dataDir, [second, third, parts[4]], method), true
       if (first === 'search' && !second && method === 'GET') {
         return void sendJson(res, 200, await searchTranscripts(library, url.searchParams.get('q') ?? '', { limit: 100 })), true
       }
-      if (!first || ['status', 'settings', 'models', 'search'].includes(first) || parts.length > 4) return void sendJson(res, 404, { error: 'no such route' }), true
+      if (!first || ['status', 'settings', 'models', 'search', 'live'].includes(first) || parts.length > 4) return void sendJson(res, 404, { error: 'no such route' }), true
       const id = first
       library.folder(id)
       if (!(await library.exists(id))) return void sendJson(res, 404, { error: `no recording ${id}` }), true
@@ -191,6 +268,32 @@ function routes(ctx: FeatureContext) {
         const b = await body(req, TranslateSchema)
         if (!b.ok) return void sendJson(res, 400, { error: b.error }), true
         return void sendJson(res, 200, await translateTranscript(library, dataDir, id, b.value.to)), true
+      }
+      if (second === 'speakers' && method === 'GET') {
+        const t = await readTranscript(library, id)
+        return void sendJson(res, 200, { speakers: t ? speakersOf(t) : [], names: t?.speakerNames ?? {} }), true
+      }
+      if (second === 'speakers' && method === 'PUT') {
+        const b = await body(req, SpeakerSchema)
+        if (!b.ok) return void sendJson(res, 400, { error: b.error }), true
+        const t = await readTranscript(library, id)
+        if (!t) return void sendJson(res, 404, { error: `recording ${id} has no transcript` }), true
+        if (!t.words.some((w) => w.speaker === b.value.from) && !t.segments.some((s) => s.speaker === b.value.from)) {
+          return void sendJson(res, 404, { error: `no speaker named ${b.value.from} in this transcript` }), true
+        }
+        return void sendJson(res, 200, await writeTranscript(library, id, renameSpeaker(t, b.value.from, b.value.to))), true
+      }
+      if (second === 'draft' && method === 'PUT') {
+        const b = await body(req, DraftSchema, 32 * 1024 * 1024)
+        if (!b.ok) return void sendJson(res, 400, { error: b.error }), true
+        const rec = await library.get(id)
+        const old = await readTranscript(library, id)
+        if (old && !old.draft) return void sendJson(res, 409, { error: 'this recording already has a transcript' }), true
+        const draft = await writeTranscript(library, id, draftFrom(b.value.words, { language: b.value.language ?? 'en', durationMs: rec?.durationMs }))
+        // The full pass replaces the draft when this computer can make one.
+        const settings = await readSettings(dataDir)
+        const ready = engineOverride ? true : Boolean(await findWhisper()) && (await presentModels(dataDir)).includes(settings.model)
+        return void sendJson(res, 200, { transcript: draft, job: ready ? q.transcribe(id) : null }), true
       }
       if (second === 'visibility' && method === 'PUT') {
         const b = await body(req, z.object({ hidden: z.boolean() }).strict())
@@ -320,6 +423,7 @@ export const feature: Feature = {
   },
   async stop() {
     for (const off of listening.splice(0)) off()
+    stopAllStreams()
     const all = [...queues.values()]
     queues.clear()
     for (const q of all) q.stop()

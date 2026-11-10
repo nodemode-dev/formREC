@@ -4,38 +4,19 @@
  * picture (on/off, styles, drag, translated), skip silences while watching, a CC action in the header, and Settings,
  * Transcripts. Everything is drawn in the view's first frame into reserved space; data fills it in place.
  */
-import { authHeaders } from '../api.js'
+import './transcripts-live.js'
 import { h } from '../dom.js'
 import { button, icon, relabel, toggle } from '../view-kit.js'
 import { playerActions, playerLayers, playerPanels, settingsSections, type PlayerContext } from './registry.js'
+import { call, type Job, type Status } from './transcripts-api.js'
+import { settingsPage } from './transcripts-settings.js'
 import {
-  activeAt, CAPTION_STYLES, clampPosition, correctWords, findWords, plainText, readPrefs, skipTarget, stamp, transcriptFromVtt,
+  activeAt, CAPTION_STYLES, clampPosition, correctWords, findWords, plainText, readPrefs, skipTarget, speakersOf, stamp, transcriptFromVtt,
   wordsBySegment, type CaptionStyle, type Segment, type Transcript, type ViewerPrefs, type Word,
 } from './transcripts-logic.js'
 
 const PREFS_KEY = 'formrec.transcripts'
 const STYLE_LABEL: Record<CaptionStyle, string> = { classic: 'Classic', color: 'Colour', outline: 'Outline', large: 'Large' }
-
-interface Job { state: 'queued' | 'running' | 'done' | 'error'; progress: number; message: string }
-interface Status {
-  engine: { name: string; available: boolean; path?: string }
-  ffmpeg: { available: boolean }
-  models: { name: 'tiny' | 'base'; bytes: number; present: boolean; job: Job | null }[]
-  settings: { auto: boolean; model: 'tiny' | 'base'; language: string }
-  languages: [string, string][]
-  translator: { configured: boolean }
-}
-
-async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: { ...authHeaders(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
-  const json = (await res.json().catch(() => ({}))) as T & { error?: unknown }
-  if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : `request failed (${res.status})`)
-  return json
-}
 
 const base = (id: string): string => `/api/transcripts/${encodeURIComponent(id)}`
 
@@ -283,6 +264,11 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
   visibleInput.checked = true
   const again = button('Transcribe again', 'refresh', { class: 'rv-ghost tx-small', 'data-transcripts-again': '' })
 
+  // Row 4 (library recordings): rename a speaker; it is renamed everywhere in this recording.
+  const who = select({ 'aria-label': 'Speaker', 'data-transcripts-speaker': '', class: 'tx-sel', disabled: '' }, [['', 'No speakers']], '')
+  const whoName = h('input', { type: 'text', class: 'tx-fix', placeholder: 'New name', maxlength: '80', 'aria-label': 'New speaker name', 'data-transcripts-speaker-name': '', disabled: true }) as HTMLInputElement
+  const whoSave = button('Rename', 'check', { class: 'tx-small', 'data-transcripts-speaker-rename': '', disabled: true })
+
   const status = h('p', { class: 'tx-status', 'data-transcripts-status': '', role: 'status' }, 'Loading the transcript')
   const list = h('ol', { class: 'tx-list', 'data-transcripts-list': '' })
 
@@ -301,6 +287,7 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
     h('div', { class: 'tx-row' }, style, lang),
     live ? h('div', { class: 'tx-row', 'data-transcripts-editbar': '' }, edit, fix, correct, all, remove) : null,
     live ? h('div', { class: 'tx-row' }, visible, again) : null,
+    live ? h('div', { class: 'tx-row', 'data-transcripts-speakers': '' }, who, whoName, whoSave) : null,
     status, body)
 
   let words: Word[] = []
@@ -332,7 +319,7 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
     picked = -1
     empty.hidden = Boolean(t)
     list.hidden = !t
-    if (t) say(`${words.length} words, ${t.engine}${t.edited ? ', corrected' : ''}`)
+    if (t) say(t.draft ? `${words.length} words from live captions, a draft until the full transcript is ready` : `${words.length} words, ${t.engine}${t.edited ? ', corrected' : ''}`)
     else if (ctx.demo) say('This demo has no captions.')
     else say(state.status?.engine.available ? 'No transcript yet.' : 'No transcript yet. whisper.cpp is not installed: import or paste one, or see Settings, Transcripts.')
     transcribe.disabled = state.status ? !state.status.engine.available : false
@@ -347,9 +334,22 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
     }
     lang.value = have.includes(state.prefs.language) ? state.prefs.language : ''
     visibleInput.checked = !state.hidden
+    fillSpeakers()
     syncTranslatedLink()
     applySearch()
     track(ctx.now())
+  }
+
+  /** The speakers of this transcript in the select (same options stay in place); the row keeps its size when there are none. */
+  const fillSpeakers = (): void => {
+    const names = speakersOf(words)
+    const offer: [string, string][] = names.length ? names.map((n): [string, string] => [n, n]) : [['', 'No speakers']]
+    if (who.options.length !== offer.length || offer.some(([v], i) => who.options[i]?.value !== v)) {
+      const keep = who.value
+      who.replaceChildren(...offer.map(([v, label]) => h('option', { value: v }, label)))
+      who.value = names.includes(keep) ? keep : (names[0] ?? '')
+    }
+    for (const el of [who, whoName, whoSave]) (el as HTMLInputElement).disabled = names.length === 0
   }
 
   const syncTranslatedLink = (): void => {
@@ -473,6 +473,19 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
       say((error as Error).message)
     }
   }
+  const rename = async (): Promise<void> => {
+    const to = whoName.value.trim()
+    if (!who.value || !to) return
+    say('Renaming')
+    try {
+      state.set(await call<Transcript>(`${base(id)}/speakers`, 'PUT', { from: who.value, to }))
+      whoName.value = ''
+    } catch (error) {
+      say((error as Error).message)
+    }
+  }
+  whoSave.addEventListener('click', () => void rename())
+  whoName.addEventListener('keydown', (e) => { if (e.key === 'Enter') void rename() })
   transcribe.addEventListener('click', () => void start(false))
   again.addEventListener('click', () => void start(true))
   const importText = async (text: string, format?: string): Promise<void> => {
@@ -497,71 +510,6 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
   state.onPrefs(() => { style.value = state.prefs.style; skipInput.checked = state.prefs.skip; ccInput.checked = state.prefs.captions; syncTranslatedLink() })
   ctx.onTime(track)
   return root
-}
-
-/* Settings, Transcripts: engine status, model, language, auto-transcribe. Rows of fixed height, values set in place. */
-function settingsPage(): HTMLElement {
-  const v = (key: string, text: string): HTMLElement => h('span', { class: 'settings-value', 'data-transcripts-setting': key, 'data-titled': '' }, text)
-  const row = (title: string, hint: string, control: HTMLElement): HTMLElement =>
-    h('div', { class: 'settings-row' }, h('div', { class: 'settings-label' }, h('strong', {}, title), h('span', {}, hint)), control)
-  const model = select({ 'data-transcripts-model': '', 'aria-label': 'Model' }, [['tiny', 'Tiny, 78 MB, fastest'], ['base', 'Base, 148 MB, more accurate']], 'base')
-  const download = h('button', { class: 'btn', type: 'button', 'data-transcripts-model-download': '' }, 'Download model') as HTMLButtonElement
-  const language = select({ 'data-transcripts-default-language': '', 'aria-label': 'Language' }, [['auto', 'Detect from the first 30 seconds']], 'auto')
-  const auto = select({ 'data-transcripts-auto': '', 'aria-label': 'Transcribe automatically' }, [['off', 'Off'], ['on', 'After each recording is saved']], 'off')
-  const page = h('div', { 'data-transcripts-settings': '' },
-    h('div', { class: 'settings-group' },
-      row('Engine', 'whisper.cpp on this computer: FORMREC_WHISPER, or whisper-cli on PATH (for example brew install whisper-cpp). Nothing leaves this computer.', v('engine', 'Checking')),
-      row('FFmpeg', 'Reads the recording\'s sound for whisper.cpp.', v('ffmpeg', 'Checking')),
-      row('Model', 'Multilingual, more than 50 languages. Downloaded only when you ask, into the data folder, and checked against a pinned SHA-256.', model),
-      row('Model file', 'The chosen model on this computer.', h('div', { class: 'tx-set-pair' }, v('model-state', 'Checking'), download)),
-      row('Language', 'Detected, or the one most recordings are in. Each recording can be transcribed again in another.', language),
-      row('Transcribe automatically', 'Starts a background transcription when a recording is saved. Walkthroughs always get theirs from their captions.', auto),
-    ),
-    h('p', { class: 'settings-note' }, 'Without whisper.cpp, import a VTT, SRT or TXT file, or paste a transcript, in the player\'s Transcript tab. Caption translation uses the AI provider in Settings, AI, when one is set up.'))
-  const set = (key: string, text: string): void => {
-    const el = page.querySelector<HTMLElement>(`[data-transcripts-setting="${key}"]`)
-    if (el && el.textContent !== text) { el.textContent = text; el.title = text }
-  }
-  let st: Status | null = null
-  let polling = false
-  const refresh = async (): Promise<void> => {
-    try {
-      st = await call<Status>('/api/transcripts/status')
-    } catch {
-      set('engine', 'Not available')
-      return
-    }
-    set('engine', st.engine.available ? `Found: ${st.engine.path ?? st.engine.name}` : 'Not installed')
-    set('ffmpeg', st.ffmpeg.available ? 'Found' : 'Not installed')
-    if (language.options.length === 1) language.append(...st.languages.map(([c, n]) => h('option', { value: c }, n)))
-    model.value = st.settings.model
-    language.value = st.settings.language
-    auto.value = st.settings.auto ? 'on' : 'off'
-    const m = st.models.find((x) => x.name === model.value)
-    const busy = m?.job && (m.job.state === 'queued' || m.job.state === 'running')
-    set('model-state', busy ? `Downloading ${Math.round((m!.job!.progress) * 100)}%` : m?.present ? 'Downloaded' : m?.job?.state === 'error' ? m.job.message : 'Not downloaded')
-    download.disabled = Boolean(busy || m?.present)
-    if (busy && !polling) {
-      polling = true
-      setTimeout(() => { polling = false; void refresh() }, 800)
-    }
-  }
-  const put = (patch: Record<string, unknown>): void => { void call('/api/transcripts/settings', 'PUT', patch).then(refresh, () => undefined) }
-  model.addEventListener('change', () => put({ model: model.value }))
-  language.addEventListener('change', () => put({ language: language.value }))
-  auto.addEventListener('change', () => put({ auto: auto.value === 'on' }))
-  download.addEventListener('click', () => {
-    const size = model.value === 'tiny' ? '78 MB' : '148 MB'
-    if (!confirm(`Download the ${model.value} model (${size}) from huggingface.co/ggerganov/whisper.cpp into the data folder?`)) return
-    download.disabled = true
-    void call(`/api/transcripts/models/${model.value}`, 'POST').then(refresh, (e: Error) => set('model-state', e.message))
-  })
-  // Filled before anyone opens Settings, and again each time the Transcripts tab is chosen.
-  void refresh()
-  document.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('[data-settings-tab="transcripts"], [data-settings-open="transcripts"]')) void refresh()
-  })
-  return page
 }
 
 function settingsIcon(): Element {

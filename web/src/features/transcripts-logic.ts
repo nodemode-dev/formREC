@@ -9,6 +9,15 @@ export interface Silence { startMs: number; endMs: number }
 export interface Transcript {
   language: string; engine: string; words: Word[]; segments: Segment[]; edited: boolean
   translations?: Record<string, Segment[]>; silences?: Silence[]
+  /** Live captions kept until the full pass replaces them; speaker names a person gave. */
+  draft?: boolean; speakerNames?: Record<string, string>
+}
+
+/** The speakers of a transcript in the order they first speak. */
+export function speakersOf(words: readonly Word[]): string[] {
+  const seen = new Set<string>()
+  for (const w of words) if (w.speaker) seen.add(w.speaker)
+  return [...seen]
 }
 
 /** The last item whose start is at or before ms (items sorted by startMs), or -1. */

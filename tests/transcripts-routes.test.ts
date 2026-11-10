@@ -158,7 +158,7 @@ describe('transcripts routes', () => {
   })
 
   it('keeps settings, transcribes new recordings when auto is on, hides from viewers', async () => {
-    expect((await call('/api/transcripts/settings', 'PUT', { auto: true, model: 'tiny', language: 'fr' })).json).toEqual({ auto: true, model: 'tiny', language: 'fr' })
+    expect((await call('/api/transcripts/settings', 'PUT', { auto: true, model: 'tiny', language: 'fr' })).json).toMatchObject({ auto: true, model: 'tiny', language: 'fr', device: 'auto', threads: 0, translate: false, mixedSpeakers: 'off' })
     expect((await call('/api/transcripts/settings', 'PUT', { model: 'large' })).status).toBe(400)
     expect((await call('/api/transcripts/settings', 'PUT', { hidden: ['x'] })).status).toBe(400)
     await person('auto-one')

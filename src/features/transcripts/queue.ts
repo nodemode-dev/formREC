@@ -6,7 +6,8 @@ import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
-import { downloadModel, keptWordsOf, whisperEngine, type Engine, type ModelName } from './engine.js'
+import { downloadModel, keptWordsOf, whisperEngine, type Engine } from './engine.js'
+import { MODELS, type ModelName } from './models.js'
 import type { Word } from './schema.js'
 import { finish, fromCaptions, readSettings, readTranscript, writeTranscript } from './store.js'
 
@@ -76,9 +77,12 @@ export class Queue {
       const old = await readTranscript(this.library, id)
       if (old?.edited && !opts.replace) throw new Error('This transcript was corrected by hand; transcribe again with replace to overwrite it.')
       const settings = await readSettings(this.dataDir)
-      const language = opts.language ?? settings.language
-      const model = opts.model ?? settings.model
       const sources = await mediaOf(this.library, rec)
+      // One mixed track and the person asked for it: tinydiarize marks the turns (Speaker 1, Speaker 2).
+      const tdrz = sources.length === 1 && !sources[0]!.speaker && settings.mixedSpeakers === 'tinydiarize'
+      const model: ModelName = tdrz ? 'small.en-tdrz' : opts.model ?? settings.model
+      const translate = settings.translate && !tdrz
+      const language = tdrz || MODELS[model].englishOnly ? 'en' : opts.language ?? settings.language
       if (sources.length === 0) {
         const captions = fromCaptions(rec)
         if (!captions) throw new Error('This recording has no sound to transcribe and no captions.')
@@ -86,26 +90,32 @@ export class Queue {
         return 'Made from the walkthrough captions'
       }
       const words: Word[] = []
+      const names = old?.speakerNames ?? {}
+      const notes = new Set<string>()
       let detected: string | undefined
       for (const [i, src] of sources.entries()) {
         job.message = sources.length > 1 ? `Transcribing ${src.speaker ?? 'track'} (${i + 1} of ${sources.length})` : 'Transcribing'
-        const result = await this.engine.transcribe(src.file, { language, model, signal: this.stopped.signal }, (p) => {
+        const result = await this.engine.transcribe(src.file, { language, model, signal: this.stopped.signal, device: settings.device, threads: settings.threads, translate, tdrz }, (p) => {
           job.progress = Math.min(0.99, (i + p) / sources.length)
         })
         detected ??= result.language
+        if (result.note) notes.add(result.note)
+        // Each track's words carry the track's person; names a person gave a speaker since are applied again.
         for (const w of result.words) {
-          words.push({ ...w, startMs: w.startMs + src.offsetMs, endMs: w.endMs + src.offsetMs, ...(src.speaker ? { speaker: src.speaker } : {}) })
+          const who = src.speaker ?? w.speaker
+          const label = who ? names[who] ?? who : undefined
+          words.push({ ...w, startMs: w.startMs + src.offsetMs, endMs: w.endMs + src.offsetMs, ...(label ? { speaker: label } : {}) })
         }
       }
       const t = finish({
-        language: language === 'auto' ? detected ?? 'en' : language,
-        engine: `${this.engine.name} ${model}`,
+        language: translate ? 'en' : language === 'auto' ? detected ?? 'en' : language,
+        engine: `${this.engine.name} ${model}${translate ? ' (translated to English)' : ''}`,
         words: await keptWordsOf(this.library, rec, words),
         edited: false,
         durationMs: rec.durationMs,
       })
-      await writeTranscript(this.library, id, t)
-      return `${t.words.length} words in ${t.language}`
+      await writeTranscript(this.library, id, { ...t, ...(Object.keys(names).length ? { speakerNames: names } : {}) })
+      return [`${t.words.length} words in ${t.language}`, ...notes].join('. ')
     })
   }
 

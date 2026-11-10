@@ -96,6 +96,37 @@ export function corrected(old: Transcript | undefined, words: readonly Word[], o
   })
 }
 
+/**
+ * Rename a speaker everywhere in one transcript: words, segments and every translation. The names are also kept
+ * (`speakerNames`) so a new transcription of the recording gives the same names again. Renaming to a name another
+ * speaker already has merges the two. Does not count as a correction (`edited` stays as it was).
+ */
+export function renameSpeaker(t: Transcript, from: string, to: string): Transcript {
+  const swap = <T extends { speaker?: string }>(items: readonly T[]): T[] => items.map((x) => (x.speaker === from ? { ...x, speaker: to } : x))
+  const names = { ...(t.speakerNames ?? {}) }
+  const keys = Object.keys(names).filter((k) => names[k] === from)
+  for (const k of keys.length ? keys : [from]) names[k] = to
+  return TranscriptSchema.parse({
+    ...t,
+    words: swap(t.words),
+    segments: swap(t.segments),
+    ...(t.translations ? { translations: Object.fromEntries(Object.entries(t.translations).map(([lang, segs]) => [lang, swap(segs)])) } : {}),
+    speakerNames: names,
+  })
+}
+
+/** The speakers named in a transcript, in the order they first speak, with how many words each said. */
+export function speakersOf(t: Transcript): { name: string; words: number }[] {
+  const counts = new Map<string, number>()
+  for (const w of t.words) if (w.speaker) counts.set(w.speaker, (counts.get(w.speaker) ?? 0) + 1)
+  return [...counts].map(([name, words]) => ({ name, words }))
+}
+
+/** Words said while recording (live captions) as a draft transcript, until the full pass after saving replaces it. */
+export function draftFrom(words: readonly Word[], opts: { language: string; durationMs?: number }): Transcript {
+  return { ...finish({ language: opts.language, engine: 'live captions (draft)', words, edited: false, durationMs: opts.durationMs }), draft: true }
+}
+
 export async function readSettings(dataDir: string): Promise<Settings> {
   return (await readFeatureJson(dataDir, FEATURE, 'settings', SettingsSchema).catch(() => undefined)) ?? SettingsSchema.parse({})
 }
