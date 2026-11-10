@@ -54,7 +54,7 @@ describe('demo files', () => {
   it('reports the version behind the token', async () => {
     expect((await fetch(`${base}/api/info`)).status).toBe(401)
     const res = await fetch(`${base}/api/info`, { headers: { Authorization: `Bearer ${TOKEN}` } })
-    expect(await res.json()).toEqual({ version: version() })
+    expect(await res.json()).toMatchObject({ version: version(), dataDir: library.dataDir })
   })
 })
 
@@ -66,6 +66,15 @@ describe('the demos in the repository', () => {
     const menu = readFileSync(path.join(ROOT, 'web/index.html'), 'utf8')
     expect(listed.sort()).toEqual([...DEMO_IDS].sort())
     for (const id of listed) expect(menu).toContain(`href="#/demo/${id}"`)
+  })
+
+  it('keeps one Help menu item per demo, and an About item', () => {
+    const page = readFileSync(path.join(ROOT, 'web/index.html'), 'utf8')
+    const help = page.slice(page.indexOf('data-menu="help"'), page.indexOf('</nav>', page.indexOf('data-menu="help"')))
+    const items = [...help.matchAll(/href="#\/demo\/([a-z0-9-]+)" data-demo="([a-z0-9-]+)"/g)]
+    expect(items.map((m) => m[1]).sort()).toEqual(listed.sort())
+    for (const m of items) expect(m[1]).toBe(m[2])
+    expect(help).toContain('data-settings-open="about"')
   })
 
   it('ships each demo with its recording, its media, a poster, a README and credits', () => {
