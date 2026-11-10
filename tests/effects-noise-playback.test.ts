@@ -199,8 +199,9 @@ describe('a share page applies the recording\'s Noise filter (effects meets shar
   }, 120_000)
 
   it('follows the workspace default when the recording has not chosen, and the recording\'s own off beats it', async () => {
-    await owner(`/api/effects/${ID}/noise-filter`, 'PUT', { enabled: null })
+    // The workspace owns both values: the default is set first, then the recording takes it as it is now (null).
     await owner(`/api/effects/-/noise`, 'PUT', { playerNoiseFilterDefault: true })
+    await owner(`/api/effects/${ID}/noise-filter`, 'PUT', { enabled: null })
     const followed = await open()
     expect(followed.boot.noiseFilter).toBe(true)
     await followed.page.evaluate(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).play())
