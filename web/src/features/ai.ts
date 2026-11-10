@@ -2,9 +2,11 @@
  * The ai feature's client side: the player's AI panel and its Prompt for agent action, the #/ask view (Ask your
  * recordings), a command to open it, and the AI section of Settings. Registered at module load (./registry.ts).
  */
-import { commands, playerActions, playerLayers, playerPanels, recordingActions, settingsSections, viewRoutes } from './registry.js'
+import { commands, playerActions, playerLayers, playerPanels, recordingActions, settingsSections, studioPlugins, viewRoutes } from './registry.js'
 import { token } from '../api.js'
 import { avatarLayer, toggleAvatar } from '../avatar-layer.js'
+import { avatarSettings } from '../avatar-settings.js'
+import { avatarStudioPlugin } from '../avatar-studio.js'
 import { aiPanel, promptAction } from '../ai-panel.js'
 import { askView } from '../ai-ask.js'
 import { aiSettings } from '../ai-settings.js'
@@ -96,3 +98,7 @@ recordingActions.add({
 })
 
 settingsSections.add({ id: 'ai', title: 'AI', order: 40, icon: () => aiIcon('spark', 16), render: aiSettings })
+// The AI avatar and voice (R2-45): the look (drawn, or your photo as a 2D puppet) and who speaks the voice-over.
+settingsSections.add({ id: 'ai-avatar', title: 'AI avatar and voice', order: 41, icon: () => aiIcon('spark', 16), render: avatarSettings })
+// The avatar in place of the camera in the studio (R1-05), recorded as the camera track and labelled.
+studioPlugins.add(avatarStudioPlugin)
