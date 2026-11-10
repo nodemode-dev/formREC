@@ -52,8 +52,8 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-tour.png" alt="The player on the self tour: the video with captions, and the chapters beside it with the code each one shows" width="100%">
-      <br><sub>An agent-made walkthrough: chapters with their routes and code.</sub>
+      <img src="docs/images/formrec-tour.png" alt="The player on the self tour: the video with captions low on the picture, FormRec's control bar under it with the chapters marked on the scrubber, and the chapters beside it with the code each one shows" width="100%">
+      <br><sub>An agent-made walkthrough: chapters with their routes and code, marked on the player's own control bar.</sub>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/formrec-studio-guest.png" alt="The player on a studio take: the host's camera as the main picture, the guest's camera as a tile, and the chapters" width="100%">
@@ -94,7 +94,7 @@ FormRec 0.6.0 covers every feature in Loom's Help Center, loom.com and Atlassian
 - **Engage.** Timestamped comments with threads, mentions and resolving, reactions, recorded replies, tasks, call-to-action buttons, video requests, viewer insights (views, completion, heatmap, CSV), notifications and a daily digest.
 - **Library and workspace.** Folders, spaces, tags, playlists, search across transcripts and comments, five sorts, archive, a Trash you can restore from, bulk actions, imports of MP4, MOV, WebM, M4V, WMV and AVI and of your Zoom cloud recordings (by hand or as they appear, with their transcript and chat), bulk export, `.frec` packages with Open and Open Recent, workspaces you switch between live in the same window, people and groups, policies, retention, branding, an activity log and insights.
 - **Accounts and teams.** Owner, admin, creator and viewer roles with seats, invitations and hand-over when someone leaves; single sign-on with SAML 2.0 (from FormRec or from the identity provider's app tile, with single logout) or OpenID Connect (Okta, Microsoft Entra, Google Workspace or any other identity provider) and SCIM 2.0 provisioning on the relay; team spaces that several FormRec installs share through one relay, with conflicted copies instead of lost edits.
-- **Integrations.** Twelve apps that open and post your recordings where you work: Slack, Google (Gmail, Docs, Slides, Calendar), Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma, plus Teams messages, Confluence pages, signed webhooks (Zapier, Make, n8n), calendar meetings and a meeting notetaker, a recorder SDK and an embed SDK for your own pages, analytics export, and the documented local API ([`docs/api.md`](docs/api.md)).
+- **Integrations.** Twelve apps that open and post your recordings where you work: Slack, Google (Gmail, Docs, Slides, Calendar), Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md (the Form family's workspace, in Notion's place: a recording becomes a form.md page with its link, summary, chapters and transcript) and Figma, plus Teams messages, Confluence pages, signed webhooks (Zapier, Make, n8n), calendar meetings and a meeting notetaker, a recorder SDK and an embed SDK for your own pages, analytics export, and the documented local API ([`docs/api.md`](docs/api.md)).
 
 ## Demos
 
