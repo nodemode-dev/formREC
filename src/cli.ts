@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
 import { parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
 import { Library } from './store/library.js'
@@ -12,8 +16,10 @@ import { allowedRoots } from './anchors/codebase.js'
 
 const HELP = `recording ${version()}: walkthrough videos linked to the UI and the code.
 
-  formrec serve [--codebase DIR] [--repo-url URL] [--guest-port N] [--open]
+  formrec serve [--codebase DIR] [--repo-url URL] [--guest-port N] [--open] [--desktop]
                                                            the studio, library and player
+                                                           (--desktop: for the FormRec app; prints one JSON line,
+                                                           opens no browser, stops when standard input closes)
   formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
                                                            make a recording without a person
   formrec validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
@@ -46,21 +52,80 @@ async function serve(args: Args): Promise<void> {
   const root = typeof args.flags.codebase === 'string' ? args.flags.codebase : undefined
   const repoUrl = typeof args.flags['repo-url'] === 'string' ? args.flags['repo-url'] : undefined
   const guestPort = stringFlag(args, 'guest-port')
-  const { server } = createApp({
+  const app = createApp({
     dataDir: config.dataDir,
     token,
     codebase: root ? { root, repoUrl } : undefined,
     guestPort: guestPort === undefined ? undefined : Number(guestPort),
   })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(config.port, config.host, resolve)
-  })
+  const { server } = app
+  const listen = (port: number): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, config.host, () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  const desktop = args.flags.desktop === true
+  try {
+    await listen(config.port)
+  } catch (error) {
+    // The app asks for its usual port so the page keeps its origin (and its saved settings) between launches;
+    // when another program holds it, any free loopback port will do.
+    if (!desktop || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+    await listen(0)
+  }
   const address = server.address()
   const port = typeof address === 'object' && address ? address.port : config.port
   const url = `http://${config.host}:${port}/?token=${token}`
+  if (desktop) return desktopReady(app, url, port, config.dataDir)
   print(`formrec ready ${url}`)
   if (args.flags.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => undefined)
+}
+
+/**
+ * Desktop mode, for the FormRec app's Tauri shell: one JSON line on standard output that the shell reads (the window
+ * address with its token, the port, and whether the headless recorder's browser is on this computer), no browser
+ * opened, and the server stops when standard input closes, so it never outlives the app, even one that crashed.
+ */
+function desktopReady(app: ReturnType<typeof createApp>, url: string, port: number, dataDir: string): void {
+  process.stdout.write(
+    `${JSON.stringify({ formrec: 'desktop', version: version(), url, port, data: dataDir, recorderBrowser: recorderBrowserReady() })}\n`,
+  )
+  let stopping = false
+  const stop = (): void => {
+    if (stopping) return
+    stopping = true
+    app.close().finally(() => process.exit(0))
+  }
+  process.stdin.on('end', stop)
+  process.stdin.on('error', stop)
+  process.stdin.resume()
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
+}
+
+/** Whether Playwright's headless Chromium (what `formrec record` launches) is already downloaded, without loading Playwright. */
+function recorderBrowserReady(env: NodeJS.ProcessEnv = process.env): boolean {
+  try {
+    const require = createRequire(import.meta.url)
+    const browsers = JSON.parse(readFileSync(require.resolve('playwright-core/browsers.json'), 'utf8')) as {
+      browsers: { name: string; revision: string }[]
+    }
+    const revision = browsers.browsers.find((b) => b.name === 'chromium-headless-shell')?.revision
+    const home = os.homedir()
+    const root = env.PLAYWRIGHT_BROWSERS_PATH && env.PLAYWRIGHT_BROWSERS_PATH !== '0'
+      ? env.PLAYWRIGHT_BROWSERS_PATH
+      : process.platform === 'darwin'
+        ? path.join(home, 'Library', 'Caches', 'ms-playwright')
+        : process.platform === 'win32'
+          ? path.join(env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local'), 'ms-playwright')
+          : path.join(env.XDG_CACHE_HOME ?? path.join(home, '.cache'), 'ms-playwright')
+    return revision !== undefined && existsSync(path.join(root, `chromium_headless_shell-${revision}`))
+  } catch {
+    return false
+  }
 }
 
 async function main(argv: readonly string[]): Promise<void> {
