@@ -63,6 +63,13 @@ From `src/apps/figma.ts`:
 | GET | `/apps/figma/frames/<shareId>` | {"shareId","title","url","embedUrl","steps":[{index,atMs,title,link,png}]} |
 | GET | `/apps/figma/frames/<shareId>/<n>.png` | step n's picture, a PNG (src/features/ai/figma.ts framePng) |
 
+From `src/apps/formmd.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/apps/formmd/card?url=<share` | link>       {"url","kind":"page","title","description","site","image","embedUrl"} |
+| GET | `/apps/formmd/markdown?url=<share` | link>   text/markdown: the body "Publish to form.md" writes (link on its own |
+
 From `src/apps/google.ts`:
 
 | method | path | what it does |
@@ -72,15 +79,6 @@ From `src/apps/google.ts`:
 | GET | `/apps/google/insert?shareId=<id>` | the email snippet: the GIF, sized, linked to the share page (R3-26) |
 | GET | `/apps/google/event?eventId=&start=&title=` | the deep link that starts the Meeting layout for a calendar event |
 | GET | `/apps/google/open?link=formrec://...` | a page that hands a FormRec deep link to the desktop app (Card links must be https) |
-
-From `src/apps/notion.ts`:
-
-| method | path | what it does |
-|---|---|---|
-| GET | `/apps/notion/unfurl?url=<share` | link>        the unfurl attributes {"attributes":[...]} (POST {"url"} too) |
-| GET | `/apps/notion/oauth/authorize?response_type=code&client_id=&redirect_uri=&state=` | redirects with a code |
-| POST | `/apps/notion/oauth/token` | grant_type=authorization_code (form body; client in Basic or body) |
-| POST | `/apps/notion/preview-deleted` | acknowledges a deleted preview (nothing is subscribed per preview) |
 
 From `src/apps/slack.ts`:
 
@@ -242,6 +240,16 @@ From `src/features/extension/index.ts`:
 | GET | `/api/extension/recordings/:id/bugreport` | { bugReport \| null, summary, code }: the take's console, failed requests and device (Bug report mode), and code: the stack frames and the failing step mapped to the codebase (ai/bugcode.ts) or null |
 | DELETE | `/api/extension/recordings/:id/bugreport` | forget it (the recording stays) |
 
+From `src/features/integrations/formmd.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/me` | who the token is, and the workspaces it may use (listed in Settings) |
+| GET | `/api/pages/{id}` | a page, to check the optional parent page and to find the page again |
+| POST | `/api/pages` | { workspace_id, parent_id?, title, kind: "doc" } makes the page |
+| PATCH | `/api/pages/{id}` | { title } keeps the title in step with the recording |
+| PUT | `/api/pages/{id}/markdown` | { markdown, mode: "replace" } writes the body (204) |
+
 From `src/features/integrations/index.ts`:
 
 | method | path | what it does |
@@ -258,7 +266,8 @@ From `src/features/integrations/index.ts`:
 | POST | `/api/integrations/webhooks/:id/test` | a signed test delivery |
 | POST | `/api/integrations/events` | { event: shared\|viewed\|commented, recording, data } for webhooks |
 | GET | `/api/integrations/targets/:recording` | email, Gmail, social, new-issue and rich-link links for one recording |
-| POST | `/api/integrations/send/:recording` | { to: slack\|teams\|jira\|linear\|github\|notion\|confluence, note, title } |
+| POST | `/api/integrations/formmd/workspaces` | { address?, token? } the workspaces that token may write to in form.md (blank |
+| POST | `/api/integrations/send/:recording` | { to: slack\|teams\|jira\|linear\|github\|formmd\|confluence, note, title, transcript } |
 | GET | `/api/integrations/page/:recording` | ?format=md\|html, the recording as a page (a download) |
 | GET | `/api/integrations/meetings` | upcoming meetings from the connected calendar |
 | GET | `/api/integrations/cta-presets` | scheduling-link CTA presets (cta-presets.ts) |
@@ -482,7 +491,7 @@ From `src/features/share/viewer-auth.ts`:
 | GET | `/s-api/auth/saml/sso-<id>/metadata` | the SP metadata of a verified domain (entity id, Assertion Consumer Service) |
 | GET | `/s-api/auth/saml/sso-<id>/login?return=` | SAML 2.0 SP-initiated sign-in: an AuthnRequest over the HTTP-Redirect binding |
 | POST | `/s-api/auth/saml/sso-<id>/acs` | the Assertion Consumer Service (HTTP-POST binding, form SAMLResponse and RelayState); |
-| POST | `/s-api/auth/signout` | ends this browser's session |
+| POST | `/s-api/auth/signout` | ends this browser's session; for a SAML session whose provider has a logout address the |
 | GET | `/s-api/auth/me` | { viewer, signin } for the page |
 
 From `src/features/studio/index.ts`:
