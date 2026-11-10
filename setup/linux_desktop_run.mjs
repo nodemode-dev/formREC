@@ -346,10 +346,10 @@ async function scenarioWindow(ctx) {
     const by = (w, h) => wins.find((x) => x.width === w && x.height === h)
     const overlay = by(1280, 800)
     const bubble = by(200, 200)
-    // GTK on X11 under Openbox keeps this window 200 high although 56 is asked (the width and the bottom edge are right):
-    // a known gap, recorded in docs/parity/desktop.md, so the check takes the height as found (56 to 200).
+    // 56 high exactly: GTK used to size this window to the web view's minimum (200) until `float` made it resizable with
+    // the minimum and the maximum both 420x56 on Linux (src-tauri/src/desktop.rs).
     const controls = wins.find((x) => x.width === 420 && x.height === 56 && x !== bubble)
-    check('window', 'the overlay covers the display, the bubble is 200x200 and the controls are 420 wide', Boolean(overlay && bubble && controls), wins.map((w) => [w.width, w.height, w.x, w.y]))
+    check('window', 'the overlay covers the display, the bubble is 200x200 and the controls are 420x56', Boolean(overlay && bubble && controls), wins.map((w) => [w.width, w.height, w.x, w.y]))
     for (const [name, w] of [['overlay', overlay], ['bubble', bubble], ['controls', controls]]) {
       if (!w) continue
       check('window', `${name} is always on top, off the taskbar and on every workspace (EWMH)`, /ABOVE/.test(w.props) && /SKIP_TASKBAR/.test(w.props) && /STICKY|4294967295/.test(w.props), w.props.replace(/\n/g, ' '))
