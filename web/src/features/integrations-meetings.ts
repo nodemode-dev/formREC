@@ -1,6 +1,6 @@
 /**
  * #/meetings: the coming week's meetings from the connected calendar, each with its join link and a Record button
- * that opens the studio's Meeting mode for it (#/record?mode=audio&meeting=<id>). The view waits for the list
+ * that opens the studio's Meeting mode for it (#/record/meeting?meeting=<id>). The view waits for the list
  * before it is drawn, so it appears whole. A reminder runs in the background on every view: shortly before a meeting
  * starts it shows a system notification (when the person allowed them) that opens the Meeting mode.
  */

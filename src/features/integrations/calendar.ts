@@ -180,7 +180,8 @@ export function meetingsFrom(text: string, from: Date, to: Date): Meeting[] {
       out.push({
         id, uid, title, start: at.toISOString(), end: new Date(at.getTime() + lengthMs).toISOString(), allDay: start.allDay,
         location, joinUrl, organizer: organizer?.slice(0, 200),
-        record: `#/record?mode=audio&meeting=${id}`,
+        // The studio's Meeting layout (web/src/features/studio.ts studio-layout route), carrying which meeting it is.
+        record: `#/record/meeting?meeting=${id}`,
       })
     }
   }

@@ -277,7 +277,7 @@ describe('meetings', () => {
     expect(m.connected).toBe(true)
     expect(m.meetings).toHaveLength(1)
     expect(m.meetings[0]).toMatchObject({ title: 'Standup', joinUrl: 'https://meet.google.com/abc-defg-hij' })
-    expect(m.meetings[0].record).toBe(`#/record?mode=audio&meeting=${m.meetings[0].id}`)
+    expect(m.meetings[0].record).toBe(`#/record/meeting?meeting=${m.meetings[0].id}`)
     expect((await api('POST', '/services/calendar/test')).body.detail).toContain('1 meetings')
   })
 })

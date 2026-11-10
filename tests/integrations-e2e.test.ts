@@ -147,9 +147,13 @@ describe('integrations in a browser', () => {
     const rows = page.locator('[data-ig-meeting]')
     expect(await rows.count()).toBe(3)
     const href = await page.locator('[data-ig-record]').first().getAttribute('href')
-    expect(href).toMatch(/^#\/record\?mode=audio&meeting=m-[a-f0-9]{16}$/)
+    expect(href).toMatch(/^#\/record\/meeting\?meeting=m-[a-f0-9]{16}$/)
     expect(await page.locator('[data-ig-join]').first().getAttribute('href')).toBe('https://meet.google.com/abc-defg-hij')
     await shot(page, 'meetings')
+    // Record opens the studio (not Home) with the Meeting layout chosen.
+    await page.locator('[data-ig-record]').first().click()
+    await page.locator('[data-view="studio"]').waitFor()
+    expect(await page.locator('[data-view="studio"] [data-mode="meeting"]').getAttribute('aria-pressed')).toBe('true')
     await page.context().close()
   })
 
