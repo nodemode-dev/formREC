@@ -119,6 +119,7 @@ describe('one of each, in the browser', () => {
     const card = page.locator(`[data-recording="${ids[0]}"]`)
     await card.locator('[data-library-card-menu] summary').click()
     await card.locator('[data-library-action="transfer"]').click()
+    await page.locator('select[name="profile"]').waitFor({ state: 'attached', timeout: 45_000 })
     const options = await page.locator('select[name="profile"] option').evaluateAll((o) => o.map((x) => [(x as HTMLOptionElement).value, x.textContent]))
     expect(options).toContainEqual([other, 'Team library'])
     await page.keyboard.press('Escape')
