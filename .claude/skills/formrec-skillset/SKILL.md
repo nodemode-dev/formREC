@@ -1,0 +1,67 @@
+---
+name: formrec-skillset
+description: Use for any change to FormRec's own code, the Form family's recording studio. Covers the Node 22 TypeScript server in src (formats in model, code anchors, the headless runner and overlay, the library and sessions store, studio finish and remux, the guest listener with pairing, room and TLS, the FormCut hand-off, the loopback HTTP API and its token), the vanilla TypeScript client in web (the family shell in index.html, tokens in app.css, Home, demos, library, studio, capture and chunked upload, the call and the guest page, the player), the MCP server in src/mcp and the agent kit (.mcp.json, Codex, Cursor, the formrec-harness skill and scripts/agents.mjs sync), the Tauri desktop shell in src-tauri, the demos and their remake, tests, CI and releases. Trigger on FormRec source files, a new route, tool, view, format field or demo, a recording, upload or guest bug, port 8770 or 8771, HASHOUT_LOG, or npm run check and npm test. Not for making recordings with FormRec (use formrec-harness).
+---
+
+# formrec skillset
+
+FormRec records; it does not edit. A person records in the studio (a track per source, uploaded as it records, guests on the local network who record themselves); an agent writes a walkthrough and the headless runner records it, chapters linked to the UI and the code. Node 22, TypeScript, no framework, no bundler.
+
+## Shape of the project
+
+```
+formrec/
+  src/            the server and CLI (dist/src/cli.js): model, anchors, runner, store, studio, guests, handoff, server, mcp
+  web/            the client, compiled by tsc to dist/web, copied by scripts/copy-web.mjs; index.html holds the static shell
+  demos/<id>/     the shipped demos (finished recordings), copied to dist/web/demos; remade by scripts/make-demos.mjs
+  examples/       walkthroughs; formrec-self-tour.json tours FormRec's own UI
+  src-tauri/      the Tauri 2 desktop shell (in progress for 0.3.0)
+  scripts/        copy-web.mjs, make-demos.mjs, agents.mjs (the agent kit)
+  tests/          vitest: unit, server, MCP, real headless recordings, the studio in Chromium with fake devices
+  .claude/skills/ formrec-harness (using FormRec) and formrec-skillset (this); .agents/skills mirrors them
+```
+
+## Subsystem map
+
+| Area | Files | Read first |
+| --- | --- | --- |
+| Formats | `src/model/walkthrough.ts`, `recording.ts`, `person.ts`, `session.ts`, `anchor-text.ts` | zod schemas are the contract; tests/walkthrough.test.ts, person.test.ts |
+| Code anchors | `src/anchors/codebase.ts` (allowed roots, confineRoot), `resolve.ts` (symlinks, symbols, ranges, snippets, looksSecret), `git.ts` | anchors.test.ts, hardening.test.ts |
+| Headless runner | `src/runner/headless.ts` (Playwright video, deadline), `overlay.ts` (cursor, ring, captions), `locate.ts` (targets, reading time) | headless.test.ts |
+| Store | `src/store/config.ts` (FORMREC_*), `library.ts` (folder per recording, atomic writes), `sessions.ts` (tracks, ordered chunks, one writer per track) | sessions.test.ts, captions-library.test.ts |
+| Studio | `src/studio/finish.ts` (offsets, main picture, chapters), `remux.ts` (FFmpeg seek index) | e2e-studio.test.ts |
+| Guests | `src/guests/server.ts` (HTTPS listener, its only routes), `devices.ts` (pairing, device cookie), `room.ts` (presence, signalling), `tls.ts` | guests.test.ts |
+| Hand-off | `src/handoff/formcut.ts` (FormCut engine JSON-RPC) | handoff.test.ts |
+| Server | `src/app.ts`, `src/server/http.ts` (route list in its header, DEMO_IDS), `studio-routes.ts`, `token.ts`, `files.ts` | http.test.ts, demos.test.ts |
+| MCP | `src/mcp/tools.ts` (handlers), `server.ts` (registration), `guide.ts`, `demos.ts` | mcp.test.ts, agents.test.ts |
+| Client | `web/index.html`, `web/app.css`, `web/src/*.ts` | web-logic.test.ts, e2e-studio.test.ts |
+| Desktop | `src-tauri/` | its HASHOUT_LOG when it lands |
+
+## Routing
+
+| If the work is about | Load |
+| --- | --- |
+| Anything unscoped, a feature that crosses server and client, planning | `sub-skills/skillset-director/SUB-SKILL.md` |
+| Formats, anchors, the runner, the store, the loopback API and its token | `sub-skills/server-and-store/SUB-SKILL.md` |
+| The client: shell, tokens, views, the player, zero flash | `sub-skills/client/SUB-SKILL.md` |
+| The studio, uploads, guests, pairing, the call, FormCut | `sub-skills/studio-and-guests/SUB-SKILL.md` |
+| MCP tools, the guide, the demos tool, the agent kit and its sync | `sub-skills/mcp-and-agents/SUB-SKILL.md` |
+| The Tauri desktop shell | `sub-skills/desktop-shell/SUB-SKILL.md` |
+| Versions, CHANGELOG, NOTICE, HASHOUT logs, demos remake, CI, commits | `sub-skills/release/SUB-SKILL.md` |
+
+## The rules (from CLAUDE.md, binding)
+
+- **Loopback only.** The main server listens on 127.0.0.1 and answers only loopback host names (DNS rebinding). Every `/api` route needs the run's token (bearer, or `?token=` for media). It sets no cookies.
+- **The guest listener is the one thing on the network.** HTTPS, on only while guests are on, serving the guest page and guest API only. A guest writes only its own tracks in the room's current session and signals only the host. Its only cookie is the paired device's (HttpOnly, Secure, SameSite=Strict).
+- **Anchors and walkthroughs are untrusted.** A codebase root must sit inside a root the operator gave; never read outside it, through symlinks included; never show secret-looking files; never serve a file by a name the request chose (fixed lists: `MEDIA`, `DEMO_FILE`, `DEMO_IDS`).
+- **Recordings are private** (0700 folders, 0600 files), **values** (build a new object, save atomically, never edit in place), and never overwritten by an upload.
+- **Bounded runs.** A recording has a deadline; every overlay call is bounded because the toured page can tamper with it. The runner opens http and https only.
+- **Client DOM by `h()`**, text never parsed as HTML, links rendered only when http(s).
+- **Zero DOM flash, zero layout shift.** The shell is static before first paint, views fill reserved space, images carry their size. Every colour, size, radius, spacing and z-index is a token. Icons are inline currentColor SVG; the app mark images are the only raster. Find elements by data attributes, never by visible text.
+- **Surgical edits by hand**, one region at a time; no scripted rewrites.
+- **No emoji anywhere, no em dash in Markdown.**
+- **Commits**: author and committer `nodemode-ai <mackin@nodemode.ai>`, no attribution trailers, no "Generated with" in pull requests. `.claude/settings.json` keeps Claude Code's attribution off.
+
+## Checks
+
+`npm run check` (tsc for server and client), `npm test` (build, then vitest; needs `npx playwright install chromium`), `npm run coverage` (above 80%), `node scripts/agents.mjs sync --check` (the tool reference and the mirror in step). CI runs them (`.github/workflows/ci.yml`, `agents.yml`).
