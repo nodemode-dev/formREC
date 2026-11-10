@@ -75,7 +75,31 @@ export interface Head {
   url?: string
   image?: string
   oembed?: string
+  oembedXml?: string
+  /** The embeddable player (/e/<id>) for Open Graph video tags and twitter:player; only where previews are allowed. */
+  player?: { url: string; width: number; height: number }
   accent?: string
+}
+
+/**
+ * Open Graph video tags (https://ogp.me/: og:video, og:video:secure_url, og:video:type, og:video:width and height; the
+ * spec says og:video:url is og:video's own alias) and the twitter:player card, so Slack, Discord, Notion and Iframely
+ * can play the embed. The player is an HTML page, so the type is text/html.
+ */
+function playerTags(p: Head['player']): string[] {
+  if (!p) return []
+  const secure = p.url.startsWith('https://')
+  return [
+    `<meta property="og:video" content="${esc(p.url)}">`,
+    `<meta property="og:video:url" content="${esc(p.url)}">`,
+    secure ? `<meta property="og:video:secure_url" content="${esc(p.url)}">` : '',
+    '<meta property="og:video:type" content="text/html">',
+    `<meta property="og:video:width" content="${p.width}">`,
+    `<meta property="og:video:height" content="${p.height}">`,
+    `<meta name="twitter:player" content="${esc(p.url)}">`,
+    `<meta name="twitter:player:width" content="${p.width}">`,
+    `<meta name="twitter:player:height" content="${p.height}">`,
+  ]
 }
 
 export function headHtml(head: Head): string {
@@ -86,11 +110,13 @@ export function headHtml(head: Head): string {
     `<meta property="og:site_name" content="FormRec">`,
     `<meta property="og:title" content="${esc(head.title)}">`,
     `<meta property="og:description" content="${esc(head.description)}">`,
-    `<meta name="twitter:card" content="${head.image ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:card" content="${head.player && head.image ? 'player' : head.image ? 'summary_large_image' : 'summary'}">`,
     `<meta name="twitter:title" content="${esc(head.title)}">`,
     head.url ? `<meta property="og:url" content="${esc(head.url)}">` : '',
     head.image ? `<meta property="og:image" content="${esc(head.image)}">` : '',
+    ...playerTags(head.player),
     head.oembed ? `<link rel="alternate" type="application/json+oembed" href="${esc(head.oembed)}" title="${esc(head.title)}">` : '',
+    head.oembedXml ? `<link rel="alternate" type="text/xml+oembed" href="${esc(head.oembedXml)}" title="${esc(head.title)}">` : '',
   ]
   return tags.filter(Boolean).join('\n')
 }

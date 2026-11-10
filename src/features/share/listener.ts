@@ -4,7 +4,8 @@
  *   GET  /                               the shares listed on this network, and those shared with a verified viewer
  *   GET  /v/:shareId[?t=&speed=&anon_email=]   the share page (or its gate)
  *   GET  /e/:shareId[?autoplay=1&t=&muted=1&hide_title=1&speed=&hide_speed=1]   the embeddable player
- *   GET  /oembed?url=&format=json&maxwidth=&maxheight=   oEmbed for /v/ and /e/ links
+ *   GET  /oembed?url=&format=json|xml&maxwidth=&maxheight=   oEmbed for /v/ and /e/ links (oembed.ts); share pages
+ *                                        advertise it with link rel=alternate tags and carry Open Graph video tags
  *   GET  /s/:file                        the page's script and styles (a fixed list)
  *   GET  /s-api/brand/logo               the uploaded logo
  *   GET  /s-api/:shareId/brand.css       the share's accent colour
@@ -49,6 +50,7 @@ import { videoSettings } from '../workspace/video-settings.js'
 import { Access, cookie, gateFor, mayOpen, mayPreview, parseCookies } from './access.js'
 import { avatarFiles, mediaFiles, mimeOf, MP4, pickRendition, qualityParam, renditionsOf, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
+import { aspectOf, buildOembed, oembedLinks, oembedXml, playerSize } from './oembed.js'
 import { esc, fill, frontBody, gateBody, loadTemplate, requestBody, viewerBody, type FrontRow, type Head, type Mode } from './page.js'
 import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
 import { handleAuth, safeReturn, signInOptions, viewerFrom, whoOf, type AuthDeps, type SignedInViewer } from './viewer-auth.js'
@@ -419,7 +421,9 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   const ogHead = head(preview ? rec.title : 'A FormRec recording', preview ? (rec.summary || 'A recording shared with FormRec').slice(0, 300) : 'A protected recording shared with FormRec', {
     url: pageUrl,
     image: preview && (await mediaFiles(deps.library, rec)).poster ? `${origin}/s-api/${share.shareId}/media/poster` : undefined,
-    oembed: `${origin}/oembed?format=json&url=${encodeURIComponent(pageUrl)}`,
+    oembed: oembedLinks(origin, pageUrl).json,
+    oembedXml: oembedLinks(origin, pageUrl).xml,
+    player: preview ? { url: `${origin}/e/${share.shareId}`, ...playerSize(aspectOf(rec.viewport), null, null) } : undefined,
   })
   const signed = await viewerFrom(deps, req)
   const gate = gateFor(deps.access, share, settings, cookies, now, whoOf(signed))
@@ -607,7 +611,7 @@ async function events(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
 
 async function oembed(deps: ListenerDeps, info: ListenerStatus, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   const format = url.searchParams.get('format') ?? 'json'
-  if (format !== 'json') return sendJson(res, 501, { error: 'only json' })
+  if (format !== 'json' && format !== 'xml') return sendJson(res, 501, { error: 'only json and xml' })
   let target: URL
   try {
     target = new URL(url.searchParams.get('url') ?? '')
@@ -620,23 +624,16 @@ async function oembed(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   const { share, rec, settings } = found
   if (!mayPreview(share, settings, deps.now())) return sendJson(res, 401, { error: 'this recording is protected' })
   const origin = originFor(info, target.host)
-  const maxW = Number(url.searchParams.get('maxwidth')) || 960
-  const width = Math.max(200, Math.min(1920, Math.round(maxW)))
-  const height = Math.round((width * 9) / 16)
+  const player = playerSize(aspectOf(rec.viewport), url.searchParams.get('maxwidth'), url.searchParams.get('maxheight'))
   const poster = (await mediaFiles(deps.library, rec)).poster
-  const src = `${origin}/e/${share.shareId}`
-  return sendJson(res, 200, {
-    version: '1.0',
-    type: 'video',
-    provider_name: 'FormRec',
-    provider_url: origin,
-    title: rec.title,
-    width,
-    height,
-    html: `<iframe src="${esc(src)}" width="${width}" height="${height}" frameborder="0" allow="fullscreen; picture-in-picture" allowfullscreen title="${esc(rec.title)}"></iframe>`,
-    ...(poster ? { thumbnail_url: `${origin}/s-api/${share.shareId}/media/poster`, thumbnail_width: 1280, thumbnail_height: 720 } : {}),
-    duration: Math.round(rec.durationMs / 1000),
+  const data = buildOembed({
+    title: rec.title, origin, shareId: share.shareId, player, durationMs: rec.durationMs,
+    poster: poster ? `${origin}/s-api/${share.shareId}/media/poster` : undefined,
   })
+  // Any website may ask from the browser (a CMS preview, an editor): the answer holds nothing a /v/ page does not.
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  if (format === 'json') return sendJson(res, 200, data)
+  res.writeHead(200, { 'Content-Type': 'text/xml; charset=utf-8' }).end(oembedXml(data))
 }
 
 /** The network's front page: listed shares (the local "all-company space", R3-05) and those shared with the viewer (R3-06). */
