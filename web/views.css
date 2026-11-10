@@ -245,7 +245,12 @@
 .rv .rv-empty-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--bg-input); color: var(--accent); }
 
 /* ── the player ── */
-.rv .rv-player-head { align-items: flex-start; }
+/* The title keeps a full line; the actions every feature adds sit on their own row under it and wrap. */
+.rv .rv-player-head { flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.rv .rv-player-head > .rv-actions { justify-content: flex-start; }
+/* In that row the More menu can sit anywhere, so it opens to the right, never under the sidebar. */
+.rv .rv-player-head .rv-more > .rv-menu { left: 0; right: auto; }
+.rv .rv-player-head > .rv-actions .rv-btn, .rv .rv-player-head > .rv-actions button, .rv .rv-player-head > .rv-actions > a { height: var(--ctl-md); font-size: var(--fs-12); }
 .rv .rv-player-head .rv-card-foot { margin-top: var(--space-1); }
 .rv .rv-player-head .rv-card-foot .rv-tag { margin-left: 0; }
 .rv-player-title { min-width: 0; }
@@ -273,8 +278,8 @@
 .rv .rv-chapters { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; gap: 2px; padding: 6px; }
 .rv .rv-chapters > li, .rv .rv-anchor, .rv .rv-chapters-panel { min-width: 0; }
 /* The side column's tabs (Chapters, then each feature's panel) and pages: every page exists, one is shown. */
-.rv .rv-side-tabs { gap: 2px; padding: 0 var(--space-1); overflow-x: auto; scrollbar-width: none; }
-.rv .rv-side-tab { flex: none; height: var(--ctl-md); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: 600 var(--fs-11) / 1 inherit; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; }
+.rv .rv-side-tabs { flex: none; flex-wrap: wrap; height: auto; min-height: var(--ctl-lg); gap: 2px; padding: var(--space-1); }
+.rv .rv-side-tab { flex: none; height: var(--ctl-md); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font-family: inherit; font-size: var(--fs-11); font-weight: 600; line-height: 1; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; }
 .rv .rv-side-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
 .rv .rv-side-tab[aria-selected="true"] { color: var(--accent-ink); background: var(--accent-wash); }
 .rv .rv-side-page { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }

@@ -223,7 +223,8 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 .settings { width: min(880px, calc(100vw - 2 * var(--space-6))); height: min(86vh, 720px); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; }
 .settings[open] { display: grid; grid-template-columns: var(--settings-rail-w) minmax(0, 1fr); gap: var(--space-4); }
 .settings::backdrop { background: var(--bg-scrim); }
-.settings-rail { align-self: start; padding: var(--space-2); background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-xl); box-shadow: var(--shadow-window); }
+/* With every feature's section the rail is taller than the dialog: it keeps the dialog's height and scrolls. */
+.settings-rail { align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: thin; padding: var(--space-2); background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-xl); box-shadow: var(--shadow-window); }
 .settings-nav { display: flex; flex-direction: column; gap: var(--space-1); padding: 6px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .settings-tab { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--ctl-xl); padding: 0 10px; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-sm); color: var(--text-secondary); font-size: var(--fs-13); font-weight: 500; text-align: left; white-space: nowrap; }
 .settings-tab .ic { color: var(--accent); }

@@ -502,7 +502,12 @@ export function mountTimeline(root: HTMLElement, ctx: EngageWidgetContext, durat
   const markers = new Map<string, HTMLElement>()
   let duration = durationMs
   const place = (ms: number) => `${Math.min(100, Math.max(0, (ms / Math.max(1, duration)) * 100)).toFixed(3)}%`
-  window.setInterval(() => { if (root.isConnected) head.style.left = place(ctx.now()) }, 250)
+  // The playhead moves by transform only: moving it with left would count as layout shift four times a second.
+  window.setInterval(() => {
+    if (!root.isConnected) return
+    const x = (Math.min(1, Math.max(0, ctx.now() / Math.max(1, duration))) * track.clientWidth).toFixed(1)
+    head.style.transform = `translateX(${x}px)`
+  }, 250)
   track.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-eg-marker]')
     if (target) { ctx.seek(Number(target.dataset['egAt'])); return }
