@@ -1,1 +1,86 @@
-/* The annotate feature's styles. Tokens only (app.css :root, views.css .rv). */
+/* The annotate feature's styles: the studio's drawing overlay, the player's layer and the editor (#/annotate/<id>).
+   Tokens only (app.css :root, views.css .rv); the few of its own are set on its roots. */
+.annotate-studio, .annotate-layer, .annotate-editor {
+  --annotate-tool: var(--ctl-md);
+  --annotate-gap: var(--space-1);
+  --annotate-bar-bg: color-mix(in srgb, var(--bg-node) 88%, transparent);
+  --annotate-row-h: 18px;
+  --annotate-rows: 6;
+  --annotate-z: var(--z-raised);
+}
+
+/* Over the studio's stage and the player's picture: fills the box, never moves anything. */
+.annotate-studio, .annotate-layer { position: absolute; inset: 0; z-index: var(--annotate-z); pointer-events: none; }
+.annotate-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.annotate-blurs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.annotate-blur { position: absolute; -webkit-backdrop-filter: blur(var(--annotate-blur, 12px)); backdrop-filter: blur(var(--annotate-blur, 12px)); background: rgb(128 128 128 / .08); }
+.annotate-layer .annotate-canvas { pointer-events: none; }
+[data-annotate-host] { overflow: hidden; }
+
+/* The studio canvas takes the pointer only while a tool is in hand during a take. */
+.annotate-studio[data-take="recording"]:not([data-tool="none"]) .annotate-canvas { pointer-events: auto; cursor: crosshair; }
+.annotate-studio[data-tool="eraser"] .annotate-canvas { cursor: cell; }
+.annotate-studio[data-tool="text"] .annotate-canvas { cursor: text; }
+
+.annotate-bar {
+  position: absolute; left: var(--space-3); bottom: var(--space-3); display: flex; align-items: center; gap: var(--annotate-gap);
+  padding: var(--space-1); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--annotate-bar-bg);
+  box-shadow: var(--shadow-sm); pointer-events: auto; max-width: calc(100% - 2 * var(--space-3)); overflow-x: auto; scrollbar-width: none;
+}
+.annotate-bar.is-static { position: static; max-width: none; box-shadow: none; flex-wrap: wrap; background: var(--bg-node); border-color: var(--line); }
+.annotate-studio:not([data-take="recording"]):not([data-take="paused"]) .annotate-bar { opacity: .55; }
+.rv .annotate-tool, .annotate-tool {
+  flex: none; width: var(--annotate-tool); height: var(--annotate-tool); padding: 0; display: inline-grid; place-items: center;
+  border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer;
+}
+.rv .annotate-tool:hover:not(:disabled), .annotate-tool:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.rv .annotate-tool[aria-pressed="true"], .annotate-tool[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.annotate-swatch {
+  flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border-radius: var(--radius-pill); cursor: pointer;
+  background: var(--annotate-swatch); border: 2px solid var(--border-soft);
+}
+.rv .annotate-swatch { height: var(--ctl-sm); padding: 0; background: var(--annotate-swatch); border: 2px solid var(--border-soft); }
+.annotate-swatch[aria-pressed="true"], .rv .annotate-swatch[aria-pressed="true"] { border-color: var(--text-primary); }
+.annotate-sep { flex: none; width: 1px; height: var(--ctl-sm); background: var(--line); margin-inline: var(--space-1); }
+.annotate-text-input {
+  flex: 0 1 168px; min-width: 96px; height: var(--annotate-tool); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg-input); color: var(--text-primary); font: var(--fs-12)/1 var(--font);
+}
+.annotate-count { flex: none; min-width: 3ch; padding-inline: var(--space-1); color: var(--text-muted); font: var(--fs-11)/1 var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* The editor. */
+.annotate-editor { display: grid; gap: var(--space-3); padding: var(--space-4); align-content: start; }
+.annotate-head { display: flex; align-items: center; gap: var(--space-3); min-height: var(--ctl); }
+.annotate-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-18); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annotate-status { flex: none; width: 22ch; color: var(--text-muted); font-size: var(--fs-12); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .annotate-btn { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; height: var(--ctl); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-node); color: var(--text-primary); font: 500 var(--fs-13)/1 var(--font); cursor: pointer; }
+.rv .annotate-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.annotate-clock { flex: none; width: 8ch; color: var(--text-secondary); font: var(--fs-12)/1 var(--mono); font-variant-numeric: tabular-nums; }
+.annotate-color { flex: none; width: var(--annotate-tool); height: var(--annotate-tool); padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-input); cursor: pointer; }
+.annotate-editor-stage { position: relative; width: min(100%, calc((100vh - 360px) * 16 / 9)); min-width: min(100%, 320px); aspect-ratio: 16 / 9; margin-inline: auto; background: var(--media-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.annotate-editor-screen { position: absolute; inset: 0; overflow: hidden; }
+.annotate-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; }
+.annotate-editor .annotate-canvas { cursor: crosshair; touch-action: none; }
+.annotate-editor[data-tool="select"] .annotate-canvas { cursor: default; }
+.annotate-inspector { display: flex; align-items: center; gap: var(--space-3); min-height: var(--ctl); flex-wrap: nowrap; overflow: hidden; }
+.annotate-kind { flex: none; width: 24ch; color: var(--text-secondary); font: var(--fs-12)/1 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annotate-field { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-12); }
+.annotate-field input { height: var(--ctl-md); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-input); color: var(--text-primary); font: var(--fs-12)/1 var(--font); }
+.annotate-field input[type="number"] { width: 9ch; }
+.annotate-field input[type="text"] { width: 24ch; }
+.annotate-timeline {
+  position: relative; height: calc(var(--annotate-rows) * var(--annotate-row-h) + var(--space-3)); padding-block: var(--space-1);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-secondary); overflow: hidden; cursor: pointer; touch-action: none;
+}
+.annotate-lanes { position: absolute; inset: var(--space-1) 0; }
+.annotate-span {
+  position: absolute; top: calc(var(--annotate-row) * var(--annotate-row-h)); height: calc(var(--annotate-row-h) - 3px); min-width: 6px;
+  display: flex; align-items: center; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 45%, var(--bg-tertiary));
+  color: var(--text-primary); font: var(--fs-10)/1 var(--font); overflow: hidden; cursor: grab;
+}
+.annotate-span[data-kind="blur"] { background: color-mix(in srgb, var(--text-secondary) 45%, var(--bg-tertiary)); }
+.annotate-span[data-kind="zoom"] { background: color-mix(in srgb, var(--success) 45%, var(--bg-tertiary)); }
+.annotate-span[aria-selected="true"] { outline: 1px solid var(--text-primary); }
+.annotate-span-label { flex: 1; min-width: 0; padding-inline: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.annotate-grip { flex: none; width: 5px; align-self: stretch; cursor: ew-resize; background: rgb(255 255 255 / .18); }
+.annotate-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent); pointer-events: none; }
