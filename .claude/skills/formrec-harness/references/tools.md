@@ -1,34 +1,48 @@
 # FormRec MCP tools
 
-Generated from the FormRec MCP server by `node scripts/agents.mjs sync`; do not edit by hand.
+Generated from the FormRec MCP server by `formrec agents sync` (`npm run agents:sync`); do not edit by hand.
 
 ## Contents
 
-- The tool table, below
-- Parameters, one heading per tool
+- The core tools, below (the feature tools are in feature-tools.md)
+- Parameters and results, one heading per tool
 - The demos, as formrec_demos returns them
 - Command line equivalents
 
 ## Tools
 
-| Tool | Changes anything | What it does |
-| --- | --- | --- |
-| `formrec_demos` | no | The demos that ship with FormRec: id, title, what each shows, its chapters, and the player link (`#/demo/<id>` on the running server) to point a person at. |
-| `formrec_get` | no | One recording: chapters with timestamps, captions, UI anchors and resolved code (path, line, snippet, commit, link). |
-| `formrec_guide` | no | How to write a recording walkthrough. Read this first. |
-| `formrec_list` | no | The saved recordings, newest first. |
-| `formrec_record` | yes, saves a recording | Record a walkthrough in a headless browser and save it as a recording: video, captions, chapters linked to UI and code. |
-| `formrec_validate` | no | Check a walkthrough and resolve its code anchors without recording. Fix every problem before formrec_record. |
+| Tool | Title | Changes anything | What it does |
+| --- | --- | --- | --- |
+| `formrec_delete` | Delete a recording | yes, removes or overwrites | Delete a recording and every file in its folder (video, tracks, captions, feature files). It cannot be undone: ask the person first, and pass confirm with the id again. |
+| `formrec_demos` | List the demos | no | The demos that ship with FormRec: id, title, what each shows, its chapters, and the player link (`#/demo/<id>` on the running server) to point a person at. |
+| `formrec_get` | Read a recording | no | One recording: chapters with timestamps and captions, tracks, UI anchors and resolved code anchors (path, line, snippet, commit, link) when it has any, its files on disk and the player link. |
+| `formrec_guide` | How to record with FormRec | no | How to write a walkthrough that records any website or web app (yours or anyone's), and what the other tools do. Read this first. |
+| `formrec_list` | List recordings | no | The saved recordings, newest first: id, title, who made it (person or agent), mode, length, chapters and tracks. Filter with query (words in the title or summary) and source; cut with limit. |
+| `formrec_open_in_formcut` | Open in FormCut | yes, reaches outside FormRec | Hand a recording to FormCut, the Form family video editor, as a new project with each track (or the video) on its own timeline track. Needs FormCut running on this computer; the error says so when it is not. |
+| `formrec_record` | Record a walkthrough | yes, reaches outside FormRec | Play a walkthrough in a headless browser on any http(s) website or web app and save it as a recording: video, captions and chapters (with code anchors when the walkthrough names a codebase). Sends a progress notification per step when the request has a progressToken, stops when the request is cancelled (nothing is saved), and stops after maxMinutes. Check failedSteps before reporting. |
+| `formrec_rename` | Rename a recording | yes | Set a recording's title and/or summary (what the library, the player and exports show). Nothing else changes. |
+| `formrec_validate` | Check a walkthrough | no | Parse a walkthrough and resolve its optional code anchors without recording. problems lists every anchor that is not ok; fix them (or drop the anchors) before formrec_record. An invalid walkthrough is an error naming each bad field. |
 
-## Parameters
+## Parameters and results
+
+### formrec_delete
+
+- `id`: string. recording id from formrec_list or formrec_record
+- `confirm`: string. the id again, to show the deletion is meant
+
+Returns structured content: `deleted`.
 
 ### formrec_demos
 
 No parameters.
 
+Returns structured content: `note`, `demos`.
+
 ### formrec_get
 
 - `id`: string. recording id from formrec_list or formrec_record
+
+Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `createdAt`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `files`, `player`.
 
 ### formrec_guide
 
@@ -36,19 +50,42 @@ No parameters.
 
 ### formrec_list
 
-No parameters.
+- `limit` (optional): integer. at most this many (default 100)
+- `query` (optional): string. words that must all be in the title, summary or id
+- `source` (optional): person|agent. only recordings a person made in the studio, or only agent walkthroughs
+
+Returns structured content: `recordings`, `count`, `total`.
+
+### formrec_open_in_formcut
+
+- `id`: string. recording id from formrec_list or formrec_record
+
+Returns structured content: `id`, `projectId`, `clips`.
 
 ### formrec_record
 
 - `walkthrough` (optional): object. the walkthrough object (see formrec_guide)
-- `file` (optional): string. or a path to a walkthrough JSON file
+- `file` (optional): string. or a path to a walkthrough JSON file inside the allowed folders
 - `headed` (optional): boolean. show the browser window while recording
-- `baseUrl` (optional): string. override the walkthrough's baseUrl, for example a dev server's port
+- `baseUrl` (optional): string. override the walkthrough's baseUrl, for example a dev server's port or a staging site
+- `maxMinutes` (optional): number. stop and fail the recording after this many minutes (default and most 15)
+
+Returns structured content: `id`, `title`, `durationMs`, `files`, `player`, `chapters`, `failedSteps`.
+
+### formrec_rename
+
+- `id`: string. recording id from formrec_list or formrec_record
+- `title` (optional): string. the new title
+- `summary` (optional): string. the new summary, empty to clear it
+
+Returns structured content: `id`, `title`, `summary`, `changed`.
 
 ### formrec_validate
 
 - `walkthrough` (optional): object. the walkthrough object (see formrec_guide)
-- `file` (optional): string. or a path to a walkthrough JSON file
+- `file` (optional): string. or a path to a walkthrough JSON file inside the allowed folders
+
+Returns structured content: `valid`, `title`, `steps`, `commit`, `problems`, `detail`.
 
 ## Demos
 
@@ -61,4 +98,4 @@ Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` retur
 
 ## Command line equivalents
 
-`node dist/src/cli.js validate FILE`, `record FILE [--base-url URL] [--headed]`, `list`, `url` (the player base with the token), `serve [--codebase DIR] [--repo-url URL] [--open]`. Output is the same JSON the tools return. The guide and the demos are MCP only.
+`formrec validate FILE`, `record FILE [--base-url URL] [--headed]`, `list`, `url` (the player base with the token), `serve [--codebase DIR] [--repo-url URL] [--open]`, `agents install|status|sync`. Output is the same JSON the tools return. The guide, the demos and the feature tools are MCP only.

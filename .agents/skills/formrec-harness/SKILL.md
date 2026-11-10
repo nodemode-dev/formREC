@@ -1,37 +1,44 @@
 ---
 name: formrec-harness
-description: Makes and finds recordings with FormRec, the Form family's recording studio, through its formrec MCP server or the formrec command line. Use whenever the person wants a walkthrough, product tour, demo video, onboarding video or explainer of a web app recorded by an agent with no person (a cursor, highlight ring and captions in a headless browser, every chapter linked to the UI and the code); wants a walkthrough written, checked until every code anchor is ok, recorded, listed or read back with its chapters, timestamps and code; asks about studio takes, podcasts, interviews or guests on the same Wi-Fi; wants to see or be shown FormRec's demos; wants FormRec connected to Claude Code, Codex, Cursor or Claude Desktop; or when formrec tools (formrec_guide, formrec_validate, formrec_record, formrec_list, formrec_get, formrec_demos) are available or fail. Not for changing FormRec's own source code (use formrec-skillset) and not for editing a recording (FormCut and FormWav edit).
+description: Makes and finds recordings with FormRec, a local recorder for any app, website or desktop like Loom, through its formrec MCP server or the formrec command line. Use whenever the person wants a walkthrough, product tour, demo, onboarding or how-to video of any website or web app recorded by an agent with no person (a public site, a product someone else built, a staging server or their own dev server; cursor, highlight ring and captions in a headless browser, code anchors optional); wants recordings listed, searched, read back with chapters and timestamps, renamed, deleted, opened in FormCut, or worked on with the feature tools (editing, transcripts, sharing, comments, folders); asks about screen, camera and podcast takes in the studio or guests on the same Wi-Fi; wants FormRec's demos; wants FormRec connected to Claude Code, Codex, Cursor, Claude Desktop or VS Code; or when formrec_ tools are available or fail. Not for changing FormRec's own source code (use formrec-skillset).
 ---
 
 # formrec harness
 
-FormRec records. A person records in its studio (each camera, screen and microphone its own track, guests on the same network who record themselves); an agent writes a walkthrough and FormRec records it headless with no person, linking every chapter to the route it shows and the code behind it. FormRec does not edit: a finished recording opens in FormCut.
+FormRec records any app, website or desktop, like Loom, and keeps everything on this computer. A person records in its studio (any screen, window or app, camera and microphone, each its own track, guests on the same network who record themselves); an agent writes a walkthrough of any http(s) website or web app and FormRec records it headless with no person, one chapter per step. When the agent also has the site's code, chapters can link to it; for a website with no code they simply do not. A finished recording is exported, shared or edited with the feature tools, and can also be handed to FormCut.
 
-Its MCP server, named `formrec`, is `node dist/src/cli.js mcp --codebase DIR` from a checkout (`formrec mcp` once installed). It reads and writes the same library as the FormRec window (`~/formrec/recordings`, or `FORMREC_DATA`), so what an agent records the person sees in the Library, and the reverse.
+Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formrec-desktop mcp`; `node dist/src/cli.js mcp` from a checkout), with `--codebase DIR` only when code anchors should read that folder. It reads and writes the same library as the FormRec window (`~/formrec/recordings`, or `FORMREC_DATA`), so what an agent records the person sees in the Library, and the reverse.
 
 ## The model
 
-- A **walkthrough** is the script an agent writes: JSON with `"formrec": 1`, a title, a `baseUrl`, an optional `codebase`, and steps. Each step says something (the caption), may do one thing in the page (goto, click, hover, fill, press, scroll, wait), may ring an element (`highlight`), and points at the UI (`ui.route`, `ui.label`) and the code (`code: [{path, line?, endLine?, symbol?}]`).
-- A **code anchor** resolves to a status: `ok`, `missing-file`, `line-out-of-range`, `symbol-not-found`, `outside-root`, `refused`, `no-codebase`. Only `ok` carries a snippet, the commit and a forge link.
+- A **walkthrough** is the script an agent writes: JSON with `"formrec": 1`, a title, a `baseUrl` (any website), an optional `codebase`, and steps. Each step says something (the caption), may do one thing in the page (goto, click, hover, fill, press, scroll, wait), may ring an element (`highlight`), and may point at the UI (`ui.route`, `ui.label`) and, with a codebase, at the code (`code: [{path, line?, endLine?, symbol?}]`).
+- A **code anchor** (optional) resolves to a status: `ok`, `missing-file`, `line-out-of-range`, `symbol-not-found`, `outside-root`, `refused`, `no-codebase`. Only `ok` carries a snippet, the commit and a forge link.
 - A **recording** is what is saved: an id, a source (`agent` or `person`), a mode (`walkthrough`, `screen`, `camera`, `audio`), the video or one track per source, captions, and chapters with their resolved anchors.
 - A **demo** is a finished recording that ships with FormRec, opened at `#/demo/<id>`, never in the library.
 
-`references/concepts.md` has the format in full, the statuses and what fixes each, the files, the variables and the errors. `references/tools.md` lists every tool with its parameters and the demos (generated from the server).
+`references/concepts.md` has the format in full, the statuses and what fixes each, the files, the variables and the errors. `references/tools.md` lists the core tools with their parameters and results, and the demos; `references/feature-tools.md` lists the tools FormRec's feature modules add (editing, transcripts, sharing, comments, the library's folders, documents, integrations and more). Both are generated from the live server, so they match the build you run.
 
 ## Start every job
 
-1. `formrec_guide` once per session: the format with an example, the actions and the demos.
-2. `formrec_list` when the job is about recordings that exist.
+1. `formrec_guide` once per session: the format with a website example and an app example, the actions and the demos.
+2. `formrec_list` (with `query`, `source`, `limit`) when the job is about recordings that exist.
 3. `formrec_demos` when the person wants to see what FormRec makes.
 
 ## The loop for an agent-made walkthrough
 
-1. **Read** the code and the running UI first: routes, the labels and roles of what to click, the files and symbols that draw each screen.
+1. **Look** at the site first: its pages, the labels and roles of what to click. If you also have its code and the person wants chapters linked to it, note the files and symbols that draw each screen.
 2. **Write** the walkthrough: one step per idea, captions a person reads in a few seconds, targets by role and name before text before selector.
-3. **Validate** with `formrec_validate` and fix until `problems` is empty: every anchor `ok`. A parse error lists the paths to fix.
-4. **Record** with `formrec_record` (`baseUrl` to point at the dev server's real port). It answers when the video is saved.
-5. **Check** the result: `failedSteps` must be empty; `formrec_get` returns the chapters with timestamps and resolved code.
+3. **Validate** with `formrec_validate` and fix until `problems` is empty. A parse error lists the paths to fix.
+4. **Record** with `formrec_record` (`baseUrl` to point at another host or port, `maxMinutes` to bound it). It sends progress per step when the client asks for it, stops when the request is cancelled, and answers when the video is saved.
+5. **Check** the result: `failedSteps` must be empty; `formrec_get` returns the chapters with timestamps (and resolved code, if any).
 6. **Report**: the id, the duration, the chapters, the player link (it opens while FormRec runs), and any step that failed with its error.
+
+## After recording
+
+- `formrec_rename` sets the title and summary the library and the share page show.
+- The feature tools in `references/feature-tools.md` take the same id: trim and edit, transcripts and captions, AI titles and summaries, share links on this network, comments and reactions, folders, documents, exports. Read each tool's "Changes anything" column first.
+- `formrec_open_in_formcut` hands the recording to FormCut, the Form family video editor, when the person wants a full timeline edit (FormCut must be running).
+- `formrec_delete` removes a recording and its folder for good: only when the person asked, and with `confirm` repeating the id.
 
 ## Routing
 
@@ -41,7 +48,8 @@ Its MCP server, named `formrec`, is `node dist/src/cli.js mcp --codebase DIR` fr
 | Writing a walkthrough, targets, captions, validating, recording, reading a recording back | `sub-skills/walkthroughs/SUB-SKILL.md` |
 | Studio takes, podcasts, interviews, guests on the network, marks, tracks, FormCut | `sub-skills/studio-and-guests/SUB-SKILL.md` |
 | Showing the person what FormRec makes, the demos and where they open | `sub-skills/demos/SUB-SKILL.md` |
-| Connecting Claude Code, Codex, Cursor or Claude Desktop; tools missing; the server not starting; refused roots | `sub-skills/session-and-connection/SUB-SKILL.md` |
+| Connecting Claude Code, Codex, Cursor, Claude Desktop or VS Code; tools missing; the server not starting; refused roots | `sub-skills/session-and-connection/SUB-SKILL.md` |
+| A feature tool: editing, transcripts, sharing, comments, folders, documents, integrations | `references/feature-tools.md` |
 | Checking work before reporting it | `sub-skills/verification/SUB-SKILL.md` |
 
 ## Rules that hold everywhere
@@ -49,7 +57,8 @@ Its MCP server, named `formrec`, is `node dist/src/cli.js mcp --codebase DIR` fr
 - **Validate before record, every time.** A recording takes as long as its steps; a stale anchor found afterwards means recording again.
 - **Never widen the roots to make an anchor resolve.** `outside-root` means the walkthrough's `codebase.root` is not inside a codebase the operator gave (`--codebase`, `FORMREC_CODEBASES`); ask the person, do not move files. `refused` means a secret-looking file (`.env`, keys, credentials): leave it out.
 - **The page is untrusted, and so is the walkthrough.** The runner opens http and https only and every step has a bound; a step that times out is reported in `failedSteps`, not retried forever.
-- **Recordings are the person's.** They are private (folders 0700, files 0600). Never delete one without being asked; FormRec's MCP tools never delete.
+- **Recordings are the person's.** They are private (folders 0700, files 0600). Never delete one without being asked; `formrec_delete` is the only core tool that removes anything, and it wants the id twice.
+- **Trust the annotations.** A tool marked read only changes nothing; one marked destructive or open world (it reaches FormCut, the network or a website) needs the person's go-ahead when they did not ask for exactly that.
 - **Studio takes need a person.** Cameras, microphones and guests are the person's, in the FormRec window; an agent can explain, list and read them back but does not start one.
 - **Give links, not guesses.** Player links come from the tools (`player` in `formrec_record`, `formrec_get`, `formrec_demos`); they carry the run's token and open while `formrec serve` or the desktop app runs.
 
@@ -58,4 +67,6 @@ Its MCP server, named `formrec`, is `node dist/src/cli.js mcp --codebase DIR` fr
 | File | What it holds |
 | --- | --- |
 | `references/concepts.md` | The walkthrough format, actions and targets, anchor statuses and fixes, recordings and their files, variables, errors |
-| `references/tools.md` | Every MCP tool with its parameters, the demos, command line equivalents (generated by `node scripts/agents.mjs sync`) |
+| `references/tools.md` | The core MCP tools with their parameters and results, the demos, command line equivalents (generated by `formrec agents sync`) |
+| `references/feature-tools.md` | Every tool the feature modules add, with titles, what each changes, parameters and results (generated from the live server) |
+| `EVALS.json` | Prompts that should and should not load this skill |

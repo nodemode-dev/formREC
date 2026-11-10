@@ -28,7 +28,7 @@ Guest tracks are named `track-g<device>-camera` and `-mic` in the recording, eac
 
 ## Edit it
 
-FormRec does not edit. In the player, Open in FormCut places every track on its own FormCut timeline track at the right offset (FormCut must be running). For audio clean-up, FormWav.
+A take is finished in FormRec itself (the feature tools in `references/feature-tools.md`: trim, transcripts, export, share). For a full timeline edit, Open in FormCut (`formrec_open_in_formcut`) places every track on its own FormCut timeline track at the right offset (FormCut must be running); for audio clean-up, FormWav.
 
 ## Show an example
 

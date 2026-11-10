@@ -11,6 +11,22 @@
 
 ## The walkthrough format
 
+A website, with no code (the common case):
+
+```json
+{
+  "formrec": 1,
+  "title": "Find a train on the timetable",
+  "baseUrl": "https://example.com",
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Start on the home page.", "action": { "kind": "goto", "url": "/" } },
+    { "id": "search", "title": "Search", "say": "Type the station.", "action": { "kind": "fill", "target": { "role": "searchbox" }, "value": "Leeds" } }
+  ]
+}
+```
+
+An app whose code you have, with code anchors:
+
 ```json
 {
   "formrec": 1,
@@ -71,7 +87,7 @@ A target is `{ "role": "button", "name": "New Project" }` (best: survives restyl
 | `symbol-not-found` | no definition of the symbol was found | use the exact declared name, or give a line |
 | `outside-root` | the path escapes the root, also through a symlink | anchor only files inside the codebase |
 | `refused` | a secret-looking file (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) | leave it out; it is never shown |
-| `no-codebase` | the walkthrough has no `codebase` | add `codebase.root` |
+| `no-codebase` | the step has code anchors but the walkthrough has no `codebase` | normal for a website: drop the anchors; add `codebase.root` only when you have the code |
 
 ## Recordings and their files
 
