@@ -5,8 +5,7 @@
  *   POST   /api/extension/code            a one-time pairing code { code, pairing: "<port>-ABCD-EFGH", expiresAt }
  *   GET    /api/extension/browsers        the paired browsers (never their tokens)
  *   DELETE /api/extension/browsers/:id    revoke one: its token stops working at once
- *   GET    /api/extension/recordings/:id/bugreport   { bugReport | null, summary }: the take's console, failed
- *                                        requests and device (Bug report mode, bugreport.ts), for the player panel
+ *   GET    /api/extension/recordings/:id/bugreport   { bugReport | null, summary }: the take's console, failed requests and device (Bug report mode)
  *   DELETE /api/extension/recordings/:id/bugreport   forget it (the recording stays)
  *
  * The extension's own routes (/api/extension/pair and /api/extension/x/...) are answered by gate.ts, which the app

@@ -14,9 +14,7 @@
  *   POST /api/ai/recordings/:id/frames            a frame at each step (ffmpeg)
  *   POST /api/ai/recordings/:id/voice             { script? } a synthesised voice-over (local TTS)
  *   POST /api/ai/recordings/:id/translate         { kind, to }
- *   POST /api/ai/recordings/:id/apply             { kind: title | summary } use it as the recording's own;
- *                                                 { kind: overlays } add the suggested overlays to the annotate track;
- *                                                 { kind: jira-updates, which? } create the Jira work items (integrations)
+ *   POST /api/ai/recordings/:id/apply             { kind: title | summary | overlays | jira-updates, which? } title or summary: use it as the recording's own; overlays: onto the annotate track; jira-updates: Jira work items (integrations)
  *   GET  /api/ai/recordings/:id/jira-updates      { updates }: the suggested updates, as apply would create them
  *   POST /api/ai/recordings/:id/avatar            { on } the synthetic avatar that speaks the voice-over (avatar.ts)
  *   GET  /api/ai/recordings/:id/figma            a zip: a PNG at each step and README.txt, for Figma (figma.ts)
