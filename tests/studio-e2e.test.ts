@@ -192,6 +192,12 @@ describe('the 0.4.0 studio', () => {
       await expect.poll(async () => (await api('/api/studio/state')).sessionId, { timeout: 15_000 }).not.toBe(first)
       await state(page).toBe('recording')
       expect((await api('/api/sessions?unsaved=1')).takes.some((t: any) => t.id === first)).toBe(false)
+      // The desktop app's floating controls: formrec:desktop-control with detail.action.
+      const control = (action: string) => page.evaluate((a) => window.dispatchEvent(new CustomEvent('formrec:desktop-control', { detail: { action: a } })), action)
+      await control('pause')
+      await state(page).toBe('paused')
+      await control('toggle-pause')
+      await state(page).toBe('recording')
       await page.waitForTimeout(1000)
       await page.locator('body').click({ position: { x: 5, y: 5 } })
       await page.keyboard.press('Alt+Shift+C')

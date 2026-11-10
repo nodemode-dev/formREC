@@ -1,7 +1,7 @@
 /** The studio's browser-free decisions (web/src/studio-logic.ts, web/src/studio-settings.ts). */
 import { describe, expect, it } from 'vitest'
 import {
-  cameraConstraints, displayOptions, fitSize, inRanges, keepMarks, layoutFor, layoutInfo, LAYOUTS, QUALITY, regionPixels, sessionMode, SHORTCUTS, skipTo, timeCheck, timerText,
+  DESKTOP_ACTIONS, DESKTOP_COMMANDS, cameraConstraints, displayOptions, fitSize, inRanges, keepMarks, layoutFor, layoutInfo, LAYOUTS, QUALITY, regionPixels, sessionMode, SHORTCUTS, skipTo, timeCheck, timerText,
 } from '../web/src/studio-logic.js'
 import { cleanSettings, DEFAULTS, TWO_HOURS } from '../web/src/studio-settings.js'
 
@@ -75,5 +75,12 @@ describe('studio settings and shortcuts', () => {
     expect(new Set(keys).size).toBe(keys.length)
     for (const k of keys) expect(k).toMatch(/^alt\+shift\+[a-z]$/)
     expect(SHORTCUTS.map((s) => s.id)).toContain('studio.screenshot')
+  })
+
+  it('maps every desktop control action to a registered studio command', () => {
+    const ids = new Set<string>([...SHORTCUTS, ...DESKTOP_COMMANDS].map((c) => c.id))
+    expect(Object.keys(DESKTOP_ACTIONS).sort()).toEqual(['cancel', 'pause', 'restart', 'resume', 'start', 'start-stop', 'stop', 'toggle-pause'])
+    for (const id of Object.values(DESKTOP_ACTIONS)) expect(ids.has(id), id).toBe(true)
+    for (const id of ['studio.start', 'studio.stop', 'studio.start-stop', 'studio.pause', 'studio.resume', 'studio.toggle-pause', 'studio.restart', 'studio.cancel']) expect(ids.has(id), id).toBe(true)
   })
 })

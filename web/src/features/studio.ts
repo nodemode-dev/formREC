@@ -11,7 +11,7 @@ import { api, authHeaders } from '../api.js'
 import { h } from '../dom.js'
 import { toggle } from '../view-kit.js'
 import { commands, playerLayers, recordingActions, settingsSections, viewRoutes } from './registry.js'
-import { SHORTCUTS, inRanges, skipTo, type Layout, type Range } from '../studio-logic.js'
+import { DESKTOP_ACTIONS, DESKTOP_COMMANDS, SHORTCUTS, inRanges, skipTo, type Layout, type Range } from '../studio-logic.js'
 import { runStudio } from '../studio-control.js'
 import { loadSettings, saveSettings, TWO_HOURS } from '../studio-settings.js'
 import { sicon } from '../studio-icons.js'
@@ -28,6 +28,16 @@ for (const s of SHORTCUTS) {
     },
   })
 }
+
+for (const c of DESKTOP_COMMANDS) commands.add({ id: c.id, label: c.label, run: () => { runStudio(c.id) } })
+
+// The desktop app's floating controls (desktop feature): window event formrec:desktop-control with detail.action.
+window.addEventListener('formrec:desktop-control', (e) => {
+  const action = (e as CustomEvent<{ action?: unknown }>).detail?.action
+  const id = typeof action === 'string' && Object.hasOwn(DESKTOP_ACTIONS, action) ? DESKTOP_ACTIONS[action] : undefined
+  if (!id) return
+  if (!runStudio(id) && (id === 'studio.start' || id === 'studio.start-stop')) location.hash = '#/record'
+})
 
 viewRoutes.add({
   id: 'studio-layout',

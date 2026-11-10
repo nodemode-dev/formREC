@@ -623,7 +623,13 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   // The studio's commands (R1-52), run by shortcut, menu or the desktop app through web/src/features/studio.ts.
   setActiveStudio({
     'studio.start': guard(async () => { if (!session) await getReady(); if (session?.state === 'ready') await start() }),
-    'studio.pause': guard(togglePause),
+    'studio.toggle-pause': guard(togglePause),
+    'studio.pause': guard(async () => { if (session?.state === 'recording') await togglePause() }),
+    'studio.resume': guard(async () => { if (session?.state === 'paused') await togglePause() }),
+    'studio.start-stop': guard(async () => {
+      if (session?.state === 'recording' || session?.state === 'paused') await finish()
+      else { if (!session) await getReady(); if (session?.state === 'ready') await start() }
+    }),
     'studio.stop': guard(finish),
     'studio.restart': guard(restartTake),
     'studio.cancel': guard(cancelTake),

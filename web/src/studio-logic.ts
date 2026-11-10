@@ -156,7 +156,7 @@ export function keepMarks<T extends { atMs: number }>(marks: readonly T[], nowMs
 /** The studio's commands and their shortcuts (registered in web/src/features/studio.ts). */
 export const SHORTCUTS = [
   { id: 'studio.start', label: 'Studio: get ready, then record', shortcut: 'alt+shift+l' },
-  { id: 'studio.pause', label: 'Studio: pause or resume', shortcut: 'alt+shift+p' },
+  { id: 'studio.toggle-pause', label: 'Studio: pause or resume', shortcut: 'alt+shift+p' },
   { id: 'studio.stop', label: 'Studio: stop the take', shortcut: 'alt+shift+s' },
   { id: 'studio.restart', label: 'Studio: restart the take', shortcut: 'alt+shift+r' },
   { id: 'studio.cancel', label: 'Studio: cancel the take', shortcut: 'alt+shift+c' },
@@ -166,4 +166,17 @@ export const SHORTCUTS = [
   { id: 'studio.notes', label: 'Studio: speaker notes on the stage', shortcut: 'alt+shift+n' },
   { id: 'studio.open', label: 'Open the Studio', shortcut: 'alt+shift+o' },
 ] as const
-export type StudioCommand = (typeof SHORTCUTS)[number]['id']
+
+/** Commands without a shortcut of their own, for the desktop app's floating controls (the desktop feature's contract). */
+export const DESKTOP_COMMANDS = [
+  { id: 'studio.start-stop', label: 'Studio: start or stop recording' },
+  { id: 'studio.pause', label: 'Studio: pause' },
+  { id: 'studio.resume', label: 'Studio: resume' },
+] as const
+
+/** The actions of the window event `formrec:desktop-control` (detail.action) and the command each runs. */
+export const DESKTOP_ACTIONS: Record<string, StudioCommand> = {
+  start: 'studio.start', stop: 'studio.stop', 'start-stop': 'studio.start-stop', pause: 'studio.pause', resume: 'studio.resume',
+  'toggle-pause': 'studio.toggle-pause', restart: 'studio.restart', cancel: 'studio.cancel',
+}
+export type StudioCommand = (typeof SHORTCUTS)[number]['id'] | (typeof DESKTOP_COMMANDS)[number]['id']
