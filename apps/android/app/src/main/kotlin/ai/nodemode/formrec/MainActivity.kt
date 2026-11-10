@@ -152,7 +152,9 @@ private fun RecordScreen(pairing: Pairing, onUnpair: () -> Unit) {
             Button(
                 onClick = {
                     last = null
-                    permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                    // POST_NOTIFICATIONS exists from Android 13; asking for it earlier only returns "denied".
+                    val asked = if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS) else arrayOf(Manifest.permission.RECORD_AUDIO)
+                    permissions.launch(asked)
                 },
                 Modifier.fillMaxWidth(),
             ) { Text("Record screen") }

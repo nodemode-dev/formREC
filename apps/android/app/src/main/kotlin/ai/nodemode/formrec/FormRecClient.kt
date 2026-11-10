@@ -1,5 +1,6 @@
 package ai.nodemode.formrec
 
+import android.annotation.SuppressLint
 import java.io.IOException
 import java.net.URL
 import java.security.MessageDigest
@@ -43,6 +44,9 @@ class FormRecClient(private val host: String, private val port: Int, private val
 
     constructor(pairing: Pairing) : this(pairing.host, pairing.port, pairing.fingerprint, pairing.cookie)
 
+    // Pinning on purpose: the computer's certificate is self-signed, so the only trust is the fingerprint the person
+    // confirmed at pairing (apps/mobile-api.md, 1). Every other certificate is refused, and so is a changed one.
+    @SuppressLint("CustomX509TrustManager")
     private val trust = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
             throw CertificateException("no client certificates")

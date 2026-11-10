@@ -36,8 +36,8 @@ class ScreenRecorder(
     }
 
     fun start() {
-        val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-        val (width, height) = encoderSize(bounds.width(), bounds.height())
+        val (screenWidth, screenHeight) = screenSize(context)
+        val (width, height) = encoderSize(screenWidth, screenHeight)
         val density = context.resources.configuration.densityDpi
         output.parentFile?.mkdirs()
 
@@ -87,6 +87,19 @@ class ScreenRecorder(
     }
 
     companion object {
+        /** The whole screen in pixels: WindowMetrics from Android 11, the display's real metrics on Android 10 (API 29). */
+        @Suppress("DEPRECATION")
+        fun screenSize(context: Context): Pair<Int, Int> {
+            val windows = context.getSystemService(WindowManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bounds = windows.maximumWindowMetrics.bounds
+                return bounds.width() to bounds.height()
+            }
+            val metrics = android.util.DisplayMetrics()
+            windows.defaultDisplay.getRealMetrics(metrics)
+            return metrics.widthPixels to metrics.heightPixels
+        }
+
         /** H.264 encoders want even sizes, and 1080p on the long side is plenty for a screen recording. */
         fun encoderSize(width: Int, height: Int, longSide: Int = 1920): Pair<Int, Int> {
             val longest = maxOf(width, height)
