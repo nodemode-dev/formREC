@@ -12,6 +12,7 @@
  *   POST /api/uploads            body = webm from the recorder; returns { id }
  *   PUT  /api/uploads/:id        body = PersonRecording JSON; saves the recording
  *   DELETE /api/recordings/:id
+ *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or the run's token)
  * The studio and the guests' admin add theirs through `routes` (studio-routes.ts).
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
@@ -58,6 +59,8 @@ export interface ServerOptions {
   mediaFile?: (name: string) => boolean
   /** Tried before the token check; each must answer only its own prefix and check its own credential. */
   gates?: ApiRoutes[]
+  /** MCP over Streamable HTTP at /mcp (src/mcp/http.ts); it checks its own bearer token and Origin. */
+  mcp?: (req: IncomingMessage, res: ServerResponse) => Promise<void>
 }
 
 export function defaultWebDir(): string {
@@ -80,6 +83,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
   if (!hostAllowed(req.headers.host)) return sendJson(res, 421, { error: 'formrec answers on loopback names only' })
   const parts = url.pathname.split('/').filter(Boolean)
+  if (parts[0] === 'mcp' && parts.length === 1 && opts.mcp) return opts.mcp(req, res)
   if (parts[0] !== 'api') return serveClient(req, res, webDir, parts)
   // Doors with their own proof (the browser extension's scoped token), each answering only its own fixed prefix.
   for (const gate of opts.gates ?? []) {

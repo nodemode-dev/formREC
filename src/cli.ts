@@ -11,6 +11,8 @@ import { Library } from './store/library.js'
 import { loadToken } from './server/token.js'
 import { createApp } from './app.js'
 import { serveMcp } from './mcp/server.js'
+import { DEFAULT_MCP_PORT, serveMcpHttp } from './mcp/http.js'
+import { rotateMcpToken } from './mcp/token.js'
 import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
 import { allowedRoots } from './anchors/codebase.js'
@@ -32,6 +34,9 @@ or have an agent record a walkthrough of any website over MCP.
   formrec url                                                the player's address with its token (the running
                                                            server's, the desktop app's first; else FORMREC_PORT)
   formrec mcp [--codebase DIR]                               MCP server on stdio, for Claude Code, Codex, Cursor...
+  formrec mcp --http [--port 8775] [--host 127.0.0.1] [--json-response]
+                                                           the same tools over Streamable HTTP at /mcp, with a bearer
+                                                           token (<data>/mcp/token); --rotate-token makes a new one
   formrec agents install|status|sync                         connect agent clients (formrec agents help)
   formrec relay [--port N] [--data DIR] [--public-url URL]   run a relay: your share links on the internet, from a
                                                            server you own (docs/relay.md); prints a single-use
@@ -166,6 +171,29 @@ function recorderBrowserReady(env: NodeJS.ProcessEnv = process.env): boolean {
   }
 }
 
+/** `formrec mcp --http`: MCP over Streamable HTTP on its own loopback port, until stopped. */
+async function serveHttp(args: Args, roots: readonly string[]): Promise<void> {
+  const config = loadConfig()
+  const port = stringFlag(args, 'port') === undefined ? DEFAULT_MCP_PORT : Number(stringFlag(args, 'port'))
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('--port must be a port number')
+  const host = stringFlag(args, 'host') ?? '127.0.0.1'
+  const library = new Library(config.dataDir)
+  const http = await serveMcpHttp({
+    deps: { library, playerBase, allowedRoots: roots },
+    version: version(),
+    dataDir: config.dataDir,
+    port,
+    host,
+    jsonResponse: args.flags['json-response'] === true,
+  })
+  print(`formrec mcp ready ${http.url}`)
+  print(`Authorization: Bearer ${http.token}`)
+  if (!['127.0.0.1', 'localhost', '::1'].includes(host)) process.stderr.write(`formrec: ${host} is not loopback: the endpoint is plain HTTP, put TLS in front of it\n`)
+  const stop = (): void => void http.close().finally(() => process.exit(0))
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
+}
+
 async function main(argv: readonly string[]): Promise<void> {
   const args = parseArgs(argv)
   const library = (): Library => new Library(loadConfig().dataDir)
@@ -195,6 +223,8 @@ async function main(argv: readonly string[]): Promise<void> {
     case 'url':
       return print(await playerBase())
     case 'mcp':
+      if (args.flags['rotate-token'] === true) return print(await rotateMcpToken(loadConfig().dataDir))
+      if (args.flags.http === true) return serveHttp(args, roots)
       // Asked on every call: the desktop app or `formrec serve` may start or stop while the MCP server runs.
       return serveMcp({ library: library(), playerBase, allowedRoots: roots }, version())
     case 'agents': {

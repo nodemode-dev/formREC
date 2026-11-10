@@ -10,8 +10,11 @@ import {
   clientStatus,
   currentEnv,
   findRoot,
+  HTTP_CLIENT_IDS,
   installClient,
+  installHttpClient,
   isClient,
+  isHttpClient,
   serverEntry,
   type Env,
 } from './clients.js'
@@ -27,6 +30,10 @@ export const AGENTS_USAGE = `formrec agents: connect Claude Code, Codex, Cursor,
                     Cursor by default), with a backup of every file changed, and copy the skills. It runs the
                     installed FormRec app (formrec-desktop mcp) when there is one, else this Node and build
                     (--node forces that). --codebase lets code anchors read that folder; any website records without.
+  formrec agents install [claude|codex|cursor|vscode ...] --http [--url URL] [--dry-run]
+                    connect over Streamable HTTP instead: the endpoint (default http://127.0.0.1:8775/mcp, from
+                    formrec mcp --http; the app's is http://127.0.0.1:8770/mcp) and the MCP token go into the
+                    client's settings (Claude Desktop cannot; it runs local programs only)
   formrec agents status       each client: here or not, connected or not, and the text to paste by hand
   formrec agents sync [--check]
                     in a checkout: regenerate the tool references from the live server, mirror .claude/skills to
@@ -60,11 +67,27 @@ export async function runAgents(argv: readonly string[], o: AgentsOptions = {}):
     return 0
   }
   if (action === 'install') {
-    const named = rest.filter((a, i) => !a.startsWith('--') && !(at >= 0 && i === at + 1))
+    const urlAt = rest.indexOf('--url')
+    const named = rest.filter((a, i) => !a.startsWith('--') && !(at >= 0 && i === at + 1) && !(urlAt >= 0 && i === urlAt + 1))
     const unknown = named.filter((n) => !isClient(n))
     if (unknown.length) {
       log(`unknown client ${unknown.join(', ')} (${CLIENT_IDS.join(', ')})`)
       return 2
+    }
+    if (rest.includes('--http')) {
+      const bad = named.filter((n) => !isHttpClient(n))
+      if (bad.length) {
+        log(`${bad.join(', ')} cannot connect over HTTP (${HTTP_CLIENT_IDS.join(', ')} can)`)
+        return 2
+      }
+      const { mcpToken } = await import('../mcp/token.js')
+      const { loadConfig } = await import('../store/config.js')
+      const { DEFAULT_MCP_PORT, MCP_PATH } = await import('../mcp/http.js')
+      const ep = { url: (urlAt >= 0 ? rest[urlAt + 1] : undefined) ?? `http://127.0.0.1:${DEFAULT_MCP_PORT}${MCP_PATH}`, token: await mcpToken(loadConfig().dataDir) }
+      for (const id of named.length ? named.filter(isHttpClient) : HTTP_CLIENT_IDS.filter((c) => DEFAULT_CLIENTS.includes(c))) {
+        for (const line of installHttpClient(id, { ep, e, dry: rest.includes('--dry-run'), claudeBin: o.claudeBin })) log(line)
+      }
+      return 0
     }
     if (entry.via === 'node' && !existsSync(cliPath(root))) log('note: dist/src/cli.js is not built yet; run npm run build before a client starts the server')
     for (const id of named.length ? named.filter(isClient) : DEFAULT_CLIENTS) {

@@ -9,7 +9,7 @@
  * still find it) running this build's cli.js. A codebase is optional: name one only to let code anchors read it.
  */
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -160,6 +160,8 @@ export interface ClientInfo {
   /** connected: the entry is the one FormRec would write; different: a formrec entry that runs something else. */
   state: 'connected' | 'different' | 'absent'
   snippet: string
+  /** The same client over HTTP, when an endpoint was given and the client supports it (not Claude Desktop). */
+  http?: { state: 'connected' | 'different' | 'absent'; snippet: string }
 }
 
 /** A command on the PATH, found by looking at the folders (no child process, so the server's event loop never waits). */
@@ -218,7 +220,7 @@ function stateOf(have: unknown, entry: Entry): ClientInfo['state'] {
 const NAMES: Record<ClientId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', desktop: 'Claude Desktop', vscode: 'VS Code' }
 
 /** Every client: where its config is, whether it is here, whether FormRec is set up in it, and the text to paste. */
-export function clientStatus(entry: Entry, e: Env = currentEnv(), find: (bin: string) => string | undefined = which): ClientInfo[] {
+export function clientStatus(entry: Entry, e: Env = currentEnv(), find: (bin: string) => string | undefined = which, ep?: HttpEndpoint): ClientInfo[] {
   const exists = e.exists ?? existsSync
   const dirOf = (file: string): boolean => exists(path.dirname(file))
   const rows: [ClientId, string, boolean, unknown][] = [
@@ -235,6 +237,7 @@ export function clientStatus(entry: Entry, e: Env = currentEnv(), find: (bin: st
     found,
     state: id === 'codex' ? (have as ClientInfo['state']) : stateOf(have, entry),
     snippet: snippet(id, entry, e.platform),
+    ...(ep && isHttpClient(id) ? { http: { state: httpState(id, ep, e), snippet: httpSnippet(id, ep, e.platform) } } : {}),
   }))
 }
 
@@ -374,4 +377,121 @@ export function installClient(id: ClientId, o: InstallOptions): string[] {
 
 export function isClient(name: string): name is ClientId {
   return (CLIENT_IDS as readonly string[]).includes(name)
+}
+
+/**
+ * The HTTP transport: clients that connect to a URL (the app's /mcp, or `formrec mcp --http`) with the MCP token in an
+ * Authorization header. Claude Desktop is left out: its config file runs local programs only. Each client's own docs:
+ *   Claude Code  https://code.claude.com/docs/en/mcp                      `claude mcp add --transport http NAME URL --header "..."`
+ *   Codex        https://learn.chatgpt.com/docs/extend/mcp                 [mcp_servers.NAME] url, http_headers
+ *   Cursor       https://cursor.com/docs/context/mcp                       mcpServers.NAME { url, headers }
+ *   VS Code      https://code.visualstudio.com/docs/agents/reference/mcp-configuration   servers.NAME { type: "http", url, headers }
+ * The entry keeps the name `formrec`, so a client has FormRec over stdio or over HTTP, never both at once.
+ */
+export const HTTP_CLIENT_IDS = ['claude', 'codex', 'cursor', 'vscode'] as const
+export type HttpClientId = (typeof HTTP_CLIENT_IDS)[number]
+
+export interface HttpEndpoint {
+  url: string
+  token: string
+}
+
+export function isHttpClient(name: string): name is HttpClientId {
+  return (HTTP_CLIENT_IDS as readonly string[]).includes(name)
+}
+
+const bearer = (ep: HttpEndpoint): Record<string, string> => ({ Authorization: `Bearer ${ep.token}` })
+
+/** The JSON entry a client keeps for the HTTP server (Claude Code, Cursor, VS Code). */
+export function httpEntry(id: Exclude<HttpClientId, 'codex'>, ep: HttpEndpoint): Record<string, unknown> {
+  if (id === 'cursor') return { url: ep.url, headers: bearer(ep) }
+  return { type: 'http', url: ep.url, headers: bearer(ep) }
+}
+
+export function codexHttpBlock(ep: HttpEndpoint): string {
+  return `[mcp_servers.${NAME}]\nurl = ${JSON.stringify(ep.url)}\nhttp_headers = { "Authorization" = ${JSON.stringify(`Bearer ${ep.token}`)} }\nstartup_timeout_sec = 60\ntool_timeout_sec = 1200\n`
+}
+
+/** What a person pastes to connect over HTTP. */
+export function httpSnippet(id: HttpClientId, ep: HttpEndpoint, platform: NodeJS.Platform = process.platform): string {
+  switch (id) {
+    case 'claude':
+      return `claude mcp add --scope user --transport http ${NAME} ${quote(ep.url, platform)} --header ${quote(`Authorization: Bearer ${ep.token}`, platform)}`
+    case 'codex':
+      return codexHttpBlock(ep).trimEnd()
+    case 'vscode':
+      return jsonBlock({ servers: { [NAME]: httpEntry('vscode', ep) } })
+    default:
+      return jsonBlock({ mcpServers: { [NAME]: httpEntry('cursor', ep) } })
+  }
+}
+
+/** Whether a client has FormRec set up over HTTP at this endpoint with this token. */
+export function httpState(id: HttpClientId, ep: HttpEndpoint, e: Env = currentEnv()): ClientInfo['state'] {
+  const same = (have: unknown, want: unknown): ClientInfo['state'] =>
+    have === undefined ? 'absent' : JSON.stringify(have) === JSON.stringify(want) ? 'connected' : 'different'
+  switch (id) {
+    case 'claude':
+      return same(jsonEntry(claudeJson(e), 'mcpServers'), httpEntry('claude', ep))
+    case 'cursor':
+      return same(jsonEntry(cursorJson(e), 'mcpServers'), httpEntry('cursor', ep))
+    case 'vscode':
+      return same(jsonEntry(vscodeConfig(e.home, e.platform, e.env), 'servers'), httpEntry('vscode', ep))
+    default: {
+      const have = codexEntry(codexToml(e))
+      if (!have) return 'absent'
+      return have.trim() === codexHttpBlock(ep).trim() ? 'connected' : 'different'
+    }
+  }
+}
+
+/** A file that now holds the MCP token: readable by this user only. */
+function keepPrivate(file: string, dry: boolean): void {
+  if (!dry && existsSync(file)) chmodSync(file, 0o600)
+}
+
+/** Set one client up over HTTP, replacing a `formrec` entry of either transport. Returns what it did, one line each. */
+export function installHttpClient(id: HttpClientId, o: { ep: HttpEndpoint; e: Env; dry?: boolean; claudeBin?: string | null }): string[] {
+  const said: string[] = [`${NAMES[id]} (HTTP):`]
+  const dry = o.dry === true
+  const { e, ep } = o
+  if (id === 'claude') {
+    const bin = o.claudeBin === undefined ? which('claude') : o.claudeBin ?? undefined
+    if (!bin) said.push(`  the claude command is not installed here; once it is, run: ${httpSnippet('claude', ep, e.platform)}`)
+    else if (httpState('claude', ep, e) === 'connected') said.push(`  MCP server ${NAME} already set over HTTP (user scope)`)
+    else {
+      said.push(`  claude mcp add --scope user --transport http ${NAME} ${ep.url} --header "Authorization: Bearer <MCP token>"`)
+      if (!dry) {
+        const saved = backup(claudeJson(e))
+        if (saved) said.push(`  backup ${saved}`)
+        spawnSync(bin, ['mcp', 'remove', NAME, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 })
+        const add = spawnSync(bin, ['mcp', 'add', '--scope', 'user', '--transport', 'http', NAME, ep.url, '--header', `Authorization: Bearer ${ep.token}`], { encoding: 'utf8', timeout: 15_000 })
+        if (add.status !== 0) said.push(`  claude mcp add failed: ${(add.stderr || add.stdout || '').trim()}`)
+      }
+    }
+  } else if (id === 'codex') {
+    const file = codexToml(e)
+    const block = codexHttpBlock(ep)
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const found = codexFind(text)
+    if (found && found[0].trim() === block.trim()) said.push(`  MCP server ${NAME} already in ${file}`)
+    else {
+      said.push(`  MCP server ${NAME} (HTTP) -> ${file}`)
+      if (!dry) {
+        const saved = backup(file)
+        if (saved) said.push(`  backup ${saved}`)
+        mkdirSync(path.dirname(file), { recursive: true })
+        const next = found
+          ? `${text.slice(0, found.index)}${block}\n${text.slice(found.index + found[0].length)}`
+          : `${text.trim() ? `${text.replace(/\n*$/, '')}\n\n` : ''}${block}`
+        writeFileSync(file, next)
+        keepPrivate(file, dry)
+      }
+    }
+  } else {
+    const file = id === 'cursor' ? cursorJson(e) : vscodeConfig(e.home, e.platform, e.env)
+    writeJsonEntry(file, id === 'cursor' ? 'mcpServers' : 'servers', httpEntry(id, ep), dry, said)
+    keepPrivate(file, dry)
+  }
+  return said
 }

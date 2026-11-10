@@ -11,6 +11,10 @@ import { FEATURES, featureFile } from './features/index.js'
 import type { FeatureContext } from './features/types.js'
 import { extensionGate } from './features/extension/gate.js'
 import { mailGate } from './features/mail/index.js'
+import { createMcpHttp } from './mcp/http.js'
+import { buildServer } from './mcp/server.js'
+import { mcpToken } from './mcp/token.js'
+import { version } from './version.js'
 
 export interface AppOptions {
   dataDir: string
@@ -58,9 +62,27 @@ export function createApp(opts: AppOptions): App {
     webDir,
     codebase: opts.codebase,
   }
+  const origin = (): string[] => {
+    const port = ctx.port()
+    return port === undefined ? [] : [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
+  }
+  const mcp = createMcpHttp({
+    build: () =>
+      buildServer(
+        {
+          library,
+          playerBase: async () => `${origin()[0] ?? 'http://127.0.0.1:8770'}/?token=${opts.token}`,
+          allowedRoots: opts.codebase ? [opts.codebase.root] : undefined,
+        },
+        version(),
+      ),
+    tokens: async () => [await mcpToken(opts.dataDir), opts.token],
+    allowedOrigins: origin,
+  })
   server = createServer({
     library,
     token: opts.token,
+    mcp: (req, res) => mcp.handle(req, res),
     codebase: opts.codebase,
     webDir,
     routes: [
@@ -83,6 +105,7 @@ export function createApp(opts: AppOptions): App {
     async close() {
       await Promise.allSettled(started)
       await Promise.allSettled(FEATURES.filter((f) => f.stop).map((f) => f.stop!()))
+      await mcp.close()
       await guests.stop()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))

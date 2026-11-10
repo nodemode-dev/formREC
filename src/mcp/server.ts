@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { GUIDE } from './guide.js'
@@ -39,8 +39,27 @@ export const CORE_TOOLS = [
   'formrec_demos',
 ] as const
 
-export function buildServer(deps: ToolDeps, version: string): McpServer {
+/**
+ * Which tools a server offers. Stdio, HTTP inside the app and `formrec mcp --http` offer all of them (no `ToolSet`);
+ * the relay passes the subset a remote agent may use. Names not listed are not registered at all.
+ */
+export interface ToolSet {
+  /** Core tool names (CORE_TOOLS); default all. */
+  core?: readonly string[]
+  /** Feature ids (src/features); default all. */
+  features?: readonly string[]
+}
+
+/** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */
+export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}): McpServer {
   const server = new McpServer({ name: 'formrec', version })
+  const registered = new Map<string, RegisteredTool>()
+  const register = server.registerTool.bind(server)
+  server.registerTool = ((name: string, ...rest: unknown[]) => {
+    const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest)
+    registered.set(name, tool)
+    return tool
+  }) as typeof server.registerTool
   server.registerTool(
     'formrec_guide',
     {
@@ -175,9 +194,10 @@ export function buildServer(deps: ToolDeps, version: string): McpServer {
     },
     () => reply(() => demosTool(deps), { structured: true }),
   )
+  if (tools.core) for (const [name, tool] of registered) if (!tools.core.includes(name)) tool.remove()
   // Each feature registers its own tools (src/features/<id>/index.ts `mcp`).
   const featureDeps = { library: deps.library, dataDir: deps.library.dataDir, playerBase: () => resolvePlayerBase(deps.playerBase) }
-  for (const feature of FEATURES) feature.mcp?.(server, featureDeps)
+  for (const feature of FEATURES) if (!tools.features || tools.features.includes(feature.id)) feature.mcp?.(server, featureDeps)
   return server
 }
 

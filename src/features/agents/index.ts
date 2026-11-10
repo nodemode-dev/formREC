@@ -3,8 +3,11 @@
  * one click, with the exact text to paste for each and whether each is connected. Loopback only, behind the run's
  * token like every /api route.
  *
- *   GET  /api/agents           { server, clients: [{ id, name, config, found, state, snippet }], tools: [names] }
- *   POST /api/agents/install   { client } -> { said: [lines], clients }   writes that client's config, with a backup
+ *   GET  /api/agents           { server, clients: [{ id, name, config, found, state, snippet, http? }], tools: [names],
+ *                                http: { url, token } }   http: this server's /mcp endpoint and the MCP token
+ *   POST /api/agents/install   { client, transport?: "stdio" | "http" } -> { said: [lines], clients }   writes that
+ *                                client's config, with a backup
+ *   POST /api/agents/mcp-token/rotate   -> { http, clients }   a new MCP token; the old one stops working at once
  *
  * The logic is src/agents/clients.ts, shared with `formrec agents` (src/cli.ts).
  */
@@ -12,7 +15,8 @@ import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Feature, FeatureContext } from '../types.js'
-import { CLIENT_IDS, clientStatus, currentEnv, findRoot, installClient, serverEntry } from '../../agents/clients.js'
+import { CLIENT_IDS, clientStatus, currentEnv, findRoot, installClient, installHttpClient, isHttpClient, serverEntry, type HttpEndpoint } from '../../agents/clients.js'
+import { mcpToken, rotateMcpToken } from '../../mcp/token.js'
 import { readJsonBody } from '../../server/files.js'
 import { version } from '../../version.js'
 import type { ServerResponse } from 'node:http'
@@ -22,7 +26,12 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
-const InstallBody = z.object({ client: z.enum(CLIENT_IDS) }).strict()
+const InstallBody = z.object({ client: z.enum(CLIENT_IDS), transport: z.enum(['stdio', 'http']).optional() }).strict()
+
+/** This server's own MCP endpoint and token, as Settings shows them. */
+async function endpoint(ctx: FeatureContext): Promise<HttpEndpoint> {
+  return { url: `http://127.0.0.1:${ctx.port() ?? 8770}/mcp`, token: await mcpToken(ctx.dataDir) }
+}
 
 let toolNames: Promise<string[]> | undefined
 
@@ -42,10 +51,10 @@ async function listTools(ctx: FeatureContext): Promise<string[]> {
   }
 }
 
-function state() {
+function state(ep: HttpEndpoint) {
   const e = currentEnv()
   const entry = serverEntry({ root: findRoot(), e })
-  return { entry, clients: clientStatus(entry, e) }
+  return { entry, clients: clientStatus(entry, e, undefined, ep) }
 }
 
 export const feature: Feature = {
@@ -55,8 +64,15 @@ export const feature: Feature = {
     const method = req.method ?? 'GET'
     if (parts.length === 2 && method === 'GET') {
       toolNames ??= listTools(ctx).catch(() => [])
-      const { entry, clients } = state()
-      sendJson(res, 200, { server: entry, clients, tools: await toolNames })
+      const http = await endpoint(ctx)
+      const { entry, clients } = state(http)
+      sendJson(res, 200, { server: entry, clients, tools: await toolNames, http })
+      return true
+    }
+    if (parts.length === 4 && parts[2] === 'mcp-token' && parts[3] === 'rotate' && method === 'POST') {
+      await rotateMcpToken(ctx.dataDir)
+      const http = await endpoint(ctx)
+      sendJson(res, 200, { http, clients: state(http).clients })
       return true
     }
     if (parts.length === 3 && parts[2] === 'install' && method === 'POST') {
@@ -67,9 +83,15 @@ export const feature: Feature = {
       }
       const e = currentEnv()
       const entry = serverEntry({ root: findRoot(), e })
+      const http = await endpoint(ctx)
       try {
-        const said = installClient(parsed.data.client, { root: findRoot(), entry, e })
-        sendJson(res, 200, { said, clients: clientStatus(entry, e) })
+        const id = parsed.data.client
+        if (parsed.data.transport === 'http' && !isHttpClient(id)) {
+          sendJson(res, 400, { error: `${id} cannot connect over HTTP` })
+          return true
+        }
+        const said = parsed.data.transport === 'http' && isHttpClient(id) ? installHttpClient(id, { ep: http, e }) : installClient(id, { root: findRoot(), entry, e })
+        sendJson(res, 200, { said, clients: clientStatus(entry, e, undefined, http) })
       } catch (error) {
         sendJson(res, 500, { error: (error as Error).message })
       }

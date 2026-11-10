@@ -14,6 +14,9 @@
 [data-settings-page="agents"] .agents-state[data-state="different"] { color: var(--warn); }
 [data-settings-page="agents"] .agents-connect { width: 104px; }
 [data-settings-page="agents"] .agents-connect[aria-busy="true"] { opacity: 0.6; }
+[data-settings-page="agents"] .agents-spacer { flex: none; width: 104px; }
+[data-settings-page="agents"] [data-agents-http] .settings-value { flex: none; width: min(46ch, 50%); }
+[data-settings-page="agents"] [data-agents-http] .agents-state { flex: none; margin-left: auto; }
 [data-settings-page="agents"] .agents-result {
   margin: 0; height: var(--agents-result-h); overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere;
   font: var(--fs-12)/1.5 var(--mono); color: var(--text-secondary);
