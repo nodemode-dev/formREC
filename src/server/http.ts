@@ -56,6 +56,8 @@ export interface ServerOptions {
   now?: () => Date
   /** Per-recording files features add (src/features/index.ts featureFile); checked after the core MEDIA names. */
   mediaFile?: (name: string) => boolean
+  /** Tried before the token check; each must answer only its own prefix and check its own credential. */
+  gates?: ApiRoutes[]
 }
 
 export function defaultWebDir(): string {
@@ -79,6 +81,10 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   if (!hostAllowed(req.headers.host)) return sendJson(res, 421, { error: 'formrec answers on loopback names only' })
   const parts = url.pathname.split('/').filter(Boolean)
   if (parts[0] !== 'api') return serveClient(req, res, webDir, parts)
+  // Doors with their own proof (the browser extension's scoped token), each answering only its own fixed prefix.
+  for (const gate of opts.gates ?? []) {
+    if (await gate(req, res, parts, url)) return
+  }
   if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
