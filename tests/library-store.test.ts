@@ -167,7 +167,9 @@ describe('library store', () => {
     expect((await store.playlists())[0]?.items).toEqual(['gamma', 'alpha'])
     await expect(store.updatePlaylist(p.id, { add: ['missing'] })).rejects.toThrow(/no recording/)
     // One play history: plays logged once by the player (engage's play route) are the library's History and counts.
-    let t = Date.now() - 60_000
+    // Plays happen in the minute before the store's clock (fixture), so clearing the history at that clock clears them
+    // whatever the real time is.
+    let t = new Date('2026-11-10T10:00:00Z').getTime() - 60_000
     const engage = new EngageStore(store.library, store.dataDir, () => new Date(t += 1000))
     const me = { id: OWNER_ID, name: 'Me', owner: true }
     const play = (id: string, viewId: string) => handleEngage(engage, me, id, { method: 'POST', path: ['plays'], body: { type: 'start', positionMs: 0, viewId } })
