@@ -249,4 +249,47 @@ describe('R1-57 slide chapters and keys', () => {
       await context.close()
     }
   }, 180_000)
+
+  it('a Live Rewind that trims off a slide change starts the kept footage with the slide still shown', async () => {
+    const context = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+    try {
+      const page = await context.newPage()
+      await page.addInitScript((s) => { localStorage.setItem('formrec.studio', JSON.stringify(s)) }, { countdownS: 0 })
+      await page.goto(`${base}/?token=${TOKEN}#/record`)
+      await page.locator('[data-view="studio"]').waitFor()
+      const count = page.locator('[data-studio-slide-count]')
+      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-studio-slides-file]').setInputFiles(SLIDES.map((s) => ({ name: s.name, mimeType: 'image/png', buffer: solidPng(s.rgb) })))
+      await page.locator('[data-mode="presentation"]').click()
+      await expect.poll(() => count.textContent()).toBe('Slide 1 of 3')
+      await act(page, 'ready').click()
+      await expect.poll(() => status(page).textContent(), { timeout: 20_000 }).toBe('Ready. Guests can join now.')
+      await page.locator('body').click({ position: { x: 5, y: 5 } })
+      await act(page, 'record').click()
+      await state(page).toBe('recording')
+      await page.waitForTimeout(3000)
+      // Step to the second slide, then rewind past that change: its chapter goes with the trimmed footage, but the
+      // picture still shows the second slide, so the kept footage after the trim must be the second slide's chapter.
+      await page.keyboard.press('PageDown')
+      await expect.poll(() => count.textContent()).toBe('Slide 2 of 3')
+      await page.waitForTimeout(1500)
+      await act(page, 'rewind').click()
+      await expect.poll(() => page.locator('[data-studio-rewind-sheet]').getAttribute('data-shown')).toBe('true')
+      await page.locator('[data-studio-rewind-range]').fill('2.5')
+      await page.locator('[data-studio-rewind="trim"]').click()
+      await state(page).toBe('recording')
+      await page.waitForTimeout(1500)
+      await act(page, 'stop').click()
+      await expect.poll(() => status(page).textContent(), { timeout: 20_000 }).toMatch(/^Stopped/)
+      await act(page, 'save').click()
+      await page.waitForURL(/#\/f\//, { timeout: 30_000 })
+      const rec = await api(`/api/recordings/${decodeURIComponent(page.url().split('#/f/')[1]!)}`)
+      const chapters = [...rec.chapters].sort((a: any, b: any) => a.startMs - b.startMs)
+      expect(chapters.map((c: any) => c.title)).toEqual(['intro', 'middle'])
+      // The second chapter starts where the kept footage resumes, after the trimmed part (about 4.5 s of take time).
+      expect(chapters[1].startMs).toBeGreaterThan(3500)
+    } finally {
+      await context.close()
+    }
+  }, 180_000)
 })

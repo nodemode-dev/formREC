@@ -130,6 +130,14 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let slideNames: string[] = []
   /** A slide's chapter title (R1-57): its file name without the extension, else "Slide N". */
   const slideTitle = (i: number): string => slideNames[i]?.replace(/\.[^.]*$/, '').trim() || `Slide ${i + 1}`
+  /** The slide each slide mark of this take shows, by its take time, so a Live Rewind can put the chapter right. */
+  let slideMarks: { atMs: number; slide: number }[] = []
+  const markSlide = (atMs?: number): void => {
+    const at = atMs ?? takeMs()
+    if (at === undefined) return
+    marks.add(slideTitle(slideAt), at)
+    slideMarks = [...slideMarks, { atMs: at, slide: slideAt }]
+  }
   /** Go to a slide; while recording the change is a mark at the take time (atMs 0 for the first slide at the start). */
   const goSlide = (to: number): void => {
     const next = Math.min(slides.length - 1, Math.max(0, to))
@@ -137,7 +145,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     slideAt = next
     showSlide()
     // Paused counts: the picture changes now, so the chapter must too (the mark lands at the paused take time).
-    if (session?.state === 'recording' || session?.state === 'paused') marks.add(slideTitle(slideAt))
+    if (session?.state === 'recording' || session?.state === 'paused') markSlide()
   }
   prevSlide.addEventListener('click', () => goSlide(slideAt - 1))
   nextSlide.addEventListener('click', () => goSlide(slideAt + 1))
@@ -480,7 +488,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
     if (system) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
     recorders.forEach((r) => r.start())
-    if (mode.value() === 'presentation' && slides.length) marks.add(slideTitle(slideAt), 0)
+    slideMarks = []
+    if (mode.value() === 'presentation' && slides.length) markSlide(0)
     say('Recording')
     buttons()
   }
@@ -509,6 +518,10 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     if (trimMs && trimMs > 0) {
       await studioApi(`/api/studio/takes/${encodeURIComponent(session.id)}/trims`, 'POST', { lengthMs: Math.round(trimMs) })
       marks.keepBefore(elapsed - trimMs)
+      // A slide change inside the trimmed part lost its chapter, but the picture keeps showing that slide: the kept
+      // footage after the trim starts with the current slide's chapter again.
+      slideMarks = slideMarks.filter((s) => s.atMs < elapsed - trimMs)
+      if (slides.length && slideMarks.length && slideMarks[slideMarks.length - 1]!.slide !== slideAt) markSlide(elapsed)
       say(`Trimmed the last ${(trimMs / 1000).toFixed(1)} s. The footage is kept and skipped in playback.`)
     }
     await togglePause(true)
