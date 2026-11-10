@@ -13,6 +13,7 @@ import { resolveAnchors, type CodebaseContext } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext } from '../anchors/codebase.js'
 import { atomicWrite, newId, type Library } from '../store/library.js'
 import { OVERLAY_SCRIPT, PULSE_SCRIPT } from './overlay.js'
+import { redactScript, typedSecrets, type RedactConfig } from './redact.js'
 import { locate, readingMs, resolveUrl } from './locate.js'
 import { Masker, readSecretsFile, resolveSecrets, secretsFile } from './secrets.js'
 import { contextSetup } from './context.js'
@@ -57,6 +58,8 @@ export interface RecordOptions {
   onNote?: (note: string) => void
   /** Keep each step's fingerprint, picture and hash for the freshness check (default true). */
   baseline?: boolean
+  /** Cover what looks secret on the page before any frame is captured (default true; see redact.ts). */
+  autoRedact?: boolean
   /**
    * Make the recording a new version of one that exists instead of a new recording (wtdiff/versions.ts): `before`
    * keeps the current version aside, `fail` puts it back when this run fails.
@@ -95,7 +98,7 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
     env: opts.env,
     file: names.length > 0 ? await readSecretsFile(secretsFile(dataDir)) : {},
   })
-  const masker = new Masker(secrets.values())
+  const masker = new Masker([...secrets.values(), ...(opts.autoRedact === false ? [] : typedSecrets(walk))])
   const setup = await contextSetup(walk, { dataDir, secrets })
   const quality = captureQuality(walk, opts)
   let browser: Browser | undefined
@@ -134,6 +137,7 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
       ctx,
       masker,
       secrets,
+      redact: { auto: opts.autoRedact !== false, targets: walk.redact ?? [] },
       cast,
       followNewTabs: setup.followNewTabs,
       uploadDir: opts.uploadDir ?? uploadDir(dataDir, opts.env),
@@ -196,6 +200,8 @@ export interface Run {
   ctx: CodebaseContext
   masker: Masker
   secrets: ReadonlyMap<string, string>
+  /** What the page covers by itself and the targets the walkthrough listed (redact.ts). */
+  redact: RedactConfig
   cast: Screencast | undefined
   followNewTabs: boolean
   uploadDir: string
@@ -213,6 +219,7 @@ async function playAll(run: Run) {
   const { context, walk } = run
   run.signal?.throwIfAborted()
   await context.addInitScript(OVERLAY_SCRIPT)
+  if (run.redact.auto || run.redact.targets.length > 0) await context.addInitScript(redactScript(run.redact))
   if (run.cast) await context.addInitScript(PULSE_SCRIPT)
   context.on('page', (p) => watchDialogs(run, p))
   const first = await context.newPage()

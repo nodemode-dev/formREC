@@ -219,6 +219,11 @@ export const WalkthroughSchema = z
     auth: AuthSchema.optional(),
     pace: PaceSchema.optional(),
     capture: CaptureSchema.optional(),
+    /**
+     * Places on the page to cover in the recording whatever they show (all matches of each target, not only the first).
+     * The runner also covers what looks secret by itself; see src/runner/redact.ts.
+     */
+    redact: z.array(TargetSchema).max(50).optional(),
     codebase: z
       .object({ root: z.string().min(1), repoUrl: z.string().url().optional() })
       .optional(),

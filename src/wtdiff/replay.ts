@@ -14,6 +14,7 @@ import { resolveUrl } from '../runner/locate.js'
 import { Masker, readSecretsFile, resolveSecrets, secretsFile } from '../runner/secrets.js'
 import { uploadDir } from '../runner/uploads.js'
 import { OVERLAY_SCRIPT, PULSE_SCRIPT } from '../runner/overlay.js'
+import { redactScript, type RedactConfig } from '../runner/redact.js'
 import { act, followOpened, switchTo, watchDialogs, withAbort, withDeadline, type Run } from '../runner/headless.js'
 import type { Screencast } from '../runner/capture.js'
 import { Snapshotter, type Ignore, type Snapshot } from './snapshot.js'
@@ -53,6 +54,7 @@ export async function openRun(walk: Walkthrough, opts: Pick<ReplayOptions, 'data
   const names = secretNames(walk)
   const secrets = resolveSecrets(names, { env: opts.env, file: names.length > 0 ? await readSecretsFile(secretsFile(opts.dataDir)) : {} })
   const masker = new Masker(secrets.values())
+  const redact: RedactConfig = { auto: true, targets: walk.redact ?? [] }
   const setup = await contextSetup(walk, { dataDir: opts.dataDir, secrets })
   const browser = opts.browser ?? (await chromium.launch().catch((e: Error) => { throw launchHelp(e, false) }))
   const context = await browser.newContext(setup.options)
@@ -66,6 +68,7 @@ export async function openRun(walk: Walkthrough, opts: Pick<ReplayOptions, 'data
     if (opts.overlay) {
       await context.addInitScript(OVERLAY_SCRIPT)
       await context.addInitScript(PULSE_SCRIPT)
+      if (redact.auto || redact.targets.length > 0) await context.addInitScript(redactScript(redact))
     }
     const run: Run = {
       context,
@@ -73,6 +76,7 @@ export async function openRun(walk: Walkthrough, opts: Pick<ReplayOptions, 'data
       ctx: {},
       masker,
       secrets,
+      redact,
       // A stand-in so a tab an action opens is followed the way a high-quality recording follows it.
       cast: { follow: async () => undefined } as unknown as Screencast,
       followNewTabs: setup.followNewTabs,

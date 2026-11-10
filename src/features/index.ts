@@ -33,6 +33,7 @@ import { feature as live } from './live/index.js'
 import { feature as objects } from './objects/index.js'
 import { feature as autozoom } from './autozoom/index.js'
 import { feature as keycast } from './keycast/index.js'
+import { feature as redact } from './redact/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -65,6 +66,7 @@ export const FEATURES: readonly Feature[] = [
   objects,
   autozoom,
   keycast,
+  redact,
 ]
 
 /** The per-recording files features add to the media route, as one test. */
