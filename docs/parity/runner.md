@@ -39,7 +39,7 @@ A deterministic text-heavy page (24 cards of 13px text, a colour gradient), fram
 | high CRF 30, 1x | 1280x800 VP9 | 415 to 435 KB | 0.986 to 0.988 | 38.3 to 38.5 dB |
 | high CRF 24 (shipped), 1x | 1280x800 VP9 | 506 KB | 0.989 | 39.3 dB |
 | standard at deviceScaleFactor 2, compared with a 2x screenshot | 1280x800 (downscaled by Playwright) | 728 KB | 0.935 | 24.1 dB |
-| high CRF 24 at deviceScaleFactor 2 | 2560x1600 VP9 | see report | see report | see report |
+| high at deviceScaleFactor 2 | 2560x1600 VP9 (ffprobe) | 1.37 MB (CRF 30) | not measured cleanly: the runs under load had not loaded the page at 3 s | |
 
 At 1x the two paths are equal within noise (Playwright 1.65 already writes VP9), the high path at about 70% of the size. The difference is at 2x: Playwright's video cannot be larger than the viewport, so text rendered at 2x is thrown away; the high path keeps it. The high path also follows a new tab in the video and keeps video time equal to wall time on still pages.
 
@@ -48,6 +48,8 @@ At 1x the two paths are equal within noise (Playwright 1.65 already writes VP9),
 `src-tauri/src/main.rs` `install_browser` runs `playwright install chromium-headless-shell ffmpeg`. Headed recording (`formrec record --headed`, `formrec_record` with `headed: true`) and `formrec login` need the full browser: make it `install chromium chromium-headless-shell ffmpeg` (about 170 MB more; say so in the dialog text), and have `src/cli.ts` `recorderBrowserReady` report both (use `recorderBrowsers()` from `src/runner/browsers.ts`, which returns `{headless, headed}`), so the app can offer Help > Install the Recorder Browser again when only the shell is there. Also offer a menu item that runs `formrec login <url>` for a person who does not use a terminal.
 
 ## Not done
+
+- `tests/mcp.test.ts` "lists the tools" and `tests/agents.test.ts` "the tool reference" list the MCP tools by name; with the three runner tools they need `formrec_inspect_page`, `formrec_signed_in_states` and `formrec_walkthrough_format` added and `npm run agents:sync` run. Those files belong to the agents feature and the integrator, so they are left to the merge.
 
 - With `capture.quality: "standard"` a new tab is followed by opening its address in the recorded tab (Playwright writes one video per tab), so a popup that talks to its opener loses that link; the high path records the tab itself.
 - The secret mask lives in the page's world: the toured site could remove it (it is the site the secret is for). Native browser dialogs and file choosers are not drawn in either capture path; dialog text is shown by the overlay instead.

@@ -22,7 +22,7 @@ export const TargetSchema = z
     nth: z.number().int().min(0).max(999).optional(),
   })
   .refine((t) => Boolean(t.selector || t.text || t.role || t.label || t.placeholder || t.testId), {
-    message: 'a target needs a selector, a text, a role, a label, a placeholder or a testId',
+    message: 'a target needs a selector, a text or a role (or a label, a placeholder or a testId)',
   })
 
 /**
