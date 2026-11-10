@@ -3,13 +3,21 @@
  * /phone/ over HTTPS on this network). Pair once with the six-digit code, then record on its own: the camera (front
  * or back, flip while recording) with the microphone, audio only, or the screen where the browser allows it, with a
  * three-second countdown, pause, resume and a timer. Each source goes up in chunks as it records and resumes where it
- * stopped after a dropped connection (phone-upload.ts); then a title, and it is saved in the computer's library.
+ * stopped after a dropped connection (phone-upload.ts); every chunk is also kept in IndexedDB until the computer has it
+ * (phone-queue.ts), so a closed or killed page loses nothing and the queue is replayed in order when the page opens
+ * again or the connection returns; then a title, and it is saved in the computer's library. The page is an installable
+ * web app (manifest, service worker in phone-sw.ts that caches the shell and replays the queue on a background sync,
+ * Add to Home Screen guidance from phone-install.ts). While recording it keeps the screen awake (and takes the wake
+ * lock back when the page returns), keeps the orientation it started in where the browser allows, and offers pause and
+ * stop through the system media controls (Media Session), which are not part of the recorded screen.
  *
  * Every part of the page exists from the first frame; a step only changes data-phone-step on the root (phone.css
  * shows the matching section) and text is updated in place.
  */
 import { h } from './dom.js'
 import { codeFromHash, phoneAbilities, ResumableUpload, timer, type ChunkTransport, type SendResult, type UploadProgress } from './phone-upload.js'
+import { PhoneQueue, queueSink, replayPending } from './phone-queue.js'
+import { featureFlags, installGuide } from './phone-install.js'
 
 type Mode = 'camera' | 'audio' | 'screen'
 type Kind = 'camera' | 'screen' | 'mic'
@@ -54,6 +62,7 @@ const GLYPHS: Record<string, string> = {
   play: 'M7 5l12 7-12 7z',
   shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
   check: 'M5 12.5l4.5 4.5L19 7',
+  install: 'M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
 }
 function glyph(name: string, size = 20): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
@@ -70,10 +79,58 @@ function setText(el: Element, text: string): void {
 
 const abilities = phoneAbilities(navigator, typeof MediaRecorder === 'undefined' ? undefined : MediaRecorder)
 const pick = (list: string[]): string | undefined => list.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m))
+const flags = featureFlags({
+  wakeLock: (navigator as { wakeLock?: unknown }).wakeLock,
+  orientation: window.screen.orientation as unknown as { lock?: unknown } | undefined,
+  mediaSession: (navigator as { mediaSession?: unknown }).mediaSession,
+  serviceWorker: 'serviceWorker' in navigator,
+  syncManager: typeof (window as { SyncManager?: unknown }).SyncManager !== 'undefined',
+})
+
+/** The offline queue; undefined where IndexedDB is not available (the in-memory queue still works). */
+let queue: PhoneQueue | undefined
+const queueReady: Promise<unknown> = typeof indexedDB === 'undefined' ? Promise.resolve() : PhoneQueue.open().then((q) => { queue = q }, () => undefined)
+
+/* ---------- install as a web app ---------- */
+
+interface InstallPromptEvent extends Event { prompt(): Promise<unknown> }
+const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+const guide = installGuide(navigator.userAgent, navigator.maxTouchPoints, standalone)
+const installButtons: HTMLButtonElement[] = []
+let installPrompt: InstallPromptEvent | undefined
+
+/** Add to Home Screen guidance: a closed disclosure of fixed height, with the steps this phone's browser needs. */
+function installBlock(): HTMLElement | null {
+  if (guide.installed) return null
+  const button = h('button', { type: 'button', class: 'rv-phone-ghost', 'data-phone-install-button': '', hidden: true }, 'Install') as HTMLButtonElement
+  button.addEventListener('click', () => {
+    const event = installPrompt
+    installPrompt = undefined
+    for (const b of installButtons) b.hidden = true
+    void event?.prompt()
+  })
+  installButtons.push(button)
+  return h('details', { class: 'rv-phone-install', 'data-phone-install': guide.platform },
+    h('summary', {}, glyph('install', 16), h('span', {}, guide.title)),
+    h('ol', {}, ...guide.steps.map((s) => h('li', {}, s))),
+    button)
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault()
+  installPrompt = e as InstallPromptEvent
+  for (const b of installButtons) b.hidden = false
+})
+window.addEventListener('appinstalled', () => { document.querySelectorAll('[data-phone-install]').forEach((el) => el.remove()) })
+
+/** The service worker: shell cache and background replay. Not every browser lets a page on a self-signed certificate have one; the page works without. */
+if ('serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/phone/sw.js', { scope: '/phone/', type: 'module' }).then(() => { root.dataset['phoneWorker'] = 'on' }, () => { root.dataset['phoneWorker'] = 'off' })
+}
 
 /* ---------- the page, built once ---------- */
 
-const root = h('div', { class: 'rv rv-phone', 'data-view': 'phone', 'data-phone-step': 'loading', 'data-phone-mode': 'camera' })
+const portraitQuery = window.matchMedia('(orientation: portrait)')
+const root = h('div', { class: 'rv rv-phone', 'data-view': 'phone', 'data-phone-step': 'loading', 'data-phone-mode': 'camera', 'data-phone-orientation': portraitQuery.matches ? 'portrait' : 'landscape' })
 const say = (step: Step): void => { root.dataset['phoneStep'] = step }
 
 // Pairing
@@ -125,13 +182,15 @@ root.append(
       pairButton,
       pairNote,
       h('p', { class: 'rv-phone-foot' }, glyph('shield', 12), h('span', {}, 'Only on this network: your recordings go straight to your computer, never to a cloud.')),
+      installBlock(),
     )),
   h('section', { class: 'rv-phone-recorder', 'data-phone-section': 'record' },
     stage,
     h('div', { class: 'rv-phone-modes', role: 'radiogroup', 'aria-label': 'What to record' }, ...modeButtons),
     modeNote,
-    h('div', { class: 'rv-phone-controls' }, flipButton, recordButton, pauseButton),
+    h('div', { class: 'rv-phone-controls', 'data-phone-controls': '' }, flipButton, recordButton, pauseButton),
     uploadLine,
+    installBlock(),
   ),
   h('section', { class: 'rv-panel rv-phone-card', 'data-phone-section': 'save' },
     h('div', { class: 'rv-panel-body' },
@@ -173,6 +232,8 @@ function noteMode(): void {
         ? 'Records the camera and microphone. Screen recording is not offered: Safari on iPhone and iPad does not let a web page record the screen.'
         : 'Records the microphone only. Screen recording is not offered: Safari on iPhone and iPad does not let a web page record the screen.'
   setText(modeNote, text + webm)
+  const empty = root.querySelector('[data-phone-empty-text]')
+  if (empty) setText(empty, mode === 'screen' ? 'Screen recording: switch to the app you want to show. Pause or stop from the notification, so the controls stay out of the recording.' : 'Audio only: nothing to see, everything to hear')
 }
 
 function setMode(next: Mode): void {
@@ -272,6 +333,14 @@ function transport(take: string, register: Promise<string>): ChunkTransport {
   }
 }
 
+/** Ask the browser to wake the service worker when the connection is back (Chrome on Android), once per lost connection. */
+let syncAsked = false
+function requestSync(): void {
+  if (syncAsked || !flags.backgroundSync) return
+  syncAsked = true
+  void navigator.serviceWorker.ready.then((r) => (r as unknown as { sync: { register(tag: string): Promise<void> } }).sync.register('formrec-phone-replay')).catch(() => undefined)
+}
+
 const progress = new Map<string, UploadProgress>()
 let sourceCount = 0
 function showUpload(): void {
@@ -282,6 +351,8 @@ function showUpload(): void {
   const failed = all.find((p) => p.error && !p.offline)
   const state = failed ? 'failed' : offline ? 'offline' : waiting > 0 ? 'sending' : 'sent'
   uploadLine.dataset['state'] = state
+  if (state === 'offline') requestSync()
+  else syncAsked = false
   const mb = (all.reduce((n, p) => n + p.bytes, 0) / 1_048_576).toFixed(1)
   setText(uploadLine,
     state === 'failed' ? `Upload stopped: ${failed!.error}`
@@ -326,7 +397,71 @@ async function begin(): Promise<void> {
   recordButton.setAttribute('aria-label', 'Stop')
   ticker = window.setInterval(tick, 250)
   tick()
-  void (navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((l) => { wakeLock = l }, () => undefined)
+  holdAwake()
+  lockOrientation()
+  startSystemControls()
+}
+
+/** Keep the screen on while recording; the browser drops the lock when the page is hidden, so take it back on return. */
+function holdAwake(): void {
+  if (!flags.wakeLock || !live) return
+  void (navigator as unknown as { wakeLock: { request(t: string): Promise<{ release(): Promise<void> }> } }).wakeLock.request('screen').then((l) => { wakeLock = l; root.dataset['phoneAwake'] = 'on' }, () => { root.dataset['phoneAwake'] = 'off' })
+}
+function releaseAwake(): void {
+  void wakeLock?.release().catch(() => undefined)
+  wakeLock = undefined
+  delete root.dataset['phoneAwake']
+}
+
+/** Keep the orientation the recording started in (a rotation would change the picture's size mid-take), where the browser allows it. */
+function lockOrientation(): void {
+  if (!flags.orientationLock) return
+  const o = window.screen.orientation as unknown as { type: string; lock(t: string): Promise<void> }
+  void o.lock(o.type).then(() => { root.dataset['phoneLocked'] = o.type }, () => undefined)
+}
+function unlockOrientation(): void {
+  if (flags.orientationLock) (window.screen.orientation as unknown as { unlock(): void }).unlock()
+  delete root.dataset['phoneLocked']
+}
+
+/**
+ * Pause, resume and stop from outside the page: the system media controls (lock screen and notification shade),
+ * which are not part of a screen recording. A silent looping sound makes the browser show them and keeps the page
+ * from being suspended while another app is in front.
+ */
+let keepAlive: HTMLAudioElement | undefined
+function silence(): string {
+  const rate = 8000
+  const view = new DataView(new ArrayBuffer(44 + rate))
+  const text = (at: number, s: string): void => { for (let i = 0; i < s.length; i += 1) view.setUint8(at + i, s.charCodeAt(i)) }
+  text(0, 'RIFF'); view.setUint32(4, 36 + rate, true); text(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true)
+  text(36, 'data'); view.setUint32(40, rate, true)
+  for (let i = 0; i < rate; i += 1) view.setUint8(44 + i, 128)
+  return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }))
+}
+function startSystemControls(): void {
+  if (!flags.mediaSession) return
+  const session = (navigator as unknown as { mediaSession: { metadata: unknown; playbackState: string; setActionHandler(a: string, f: (() => void) | null): void } }).mediaSession
+  const Meta = (window as unknown as { MediaMetadata?: new (init: unknown) => unknown }).MediaMetadata
+  if (Meta) session.metadata = new Meta({ title: 'FormRec is recording', artist: 'Tap pause or stop here, not on the recorded screen', artwork: [{ src: '/phone/icon-192.png', sizes: '192x192', type: 'image/png' }] })
+  keepAlive ??= Object.assign(new Audio(), { loop: true, src: silence() })
+  void keepAlive.play().catch(() => undefined)
+  session.playbackState = 'playing'
+  session.setActionHandler('pause', () => { if (live?.pausedAt === undefined) togglePause() })
+  session.setActionHandler('play', () => { if (live?.pausedAt !== undefined) togglePause() })
+  session.setActionHandler('stop', () => void stop())
+}
+function setPlayback(state: 'playing' | 'paused'): void {
+  if (flags.mediaSession) (navigator as unknown as { mediaSession: { playbackState: string } }).mediaSession.playbackState = state
+}
+function stopSystemControls(): void {
+  keepAlive?.pause()
+  if (!flags.mediaSession) return
+  const session = (navigator as unknown as { mediaSession: { playbackState: string; setActionHandler(a: string, f: (() => void) | null): void } }).mediaSession
+  session.playbackState = 'none'
+  for (const action of ['pause', 'play', 'stop']) session.setActionHandler(action, null)
 }
 
 function record(take: string, kind: Kind, stream: MediaStream): Source {
@@ -335,13 +470,17 @@ function record(take: string, kind: Kind, stream: MediaStream): Source {
   let settle: (id: string) => void = () => undefined
   const register = new Promise<string>((resolve) => { settle = resolve })
   const key = `${kind}-${(sourceCount += 1)}`
-  const upload = new ResumableUpload(transport(take, register), (p) => { progress.set(key, p); showUpload() })
+  const upload = new ResumableUpload(transport(take, register), (p) => { progress.set(key, p); showUpload() }, undefined, queue ? queueSink(queue, take, register) : undefined)
   const source: Source = { kind, recorder, upload, startedAt: 0 }
   recorder.addEventListener('start', () => {
     source.startedAt = Date.now()
     const nonce = crypto.randomUUID().replace(/-/g, '')
     void persist<{ id: string; error?: string }>(`${API}/takes/${encodeURIComponent(take)}/tracks`, 'POST', { kind, mime, startedAt: source.startedAt + offset, nonce })
-      .then((r) => { if (r.status === 201) settle(r.body.id); else setText(uploadLine, r.body.error ?? 'The computer refused a track.') })
+      .then(async (r) => {
+        if (r.status !== 201) return setText(uploadLine, r.body.error ?? 'The computer refused a track.')
+        await queue?.register({ take, track: r.body.id, kind, startedAt: source.startedAt }).catch(() => undefined)
+        settle(r.body.id)
+      })
   }, { once: true })
   recorder.addEventListener('dataavailable', (e) => upload.push(e.data))
   recorder.start(CHUNK_MS)
@@ -364,6 +503,7 @@ function togglePause(): void {
     live.sources.forEach((s) => s.recorder.state === 'recording' && s.recorder.pause())
     live.pausedAt = Date.now()
     say('paused')
+    setPlayback('paused')
     pauseButton.setAttribute('aria-label', 'Resume')
     void persist(`${API}/takes/${encodeURIComponent(live.take)}/control`, 'POST', { action: 'pause' })
   } else {
@@ -371,6 +511,7 @@ function togglePause(): void {
     live.pausedMs += Date.now() - live.pausedAt
     live.pausedAt = undefined
     say('recording')
+    setPlayback('playing')
     pauseButton.setAttribute('aria-label', 'Pause')
     void persist(`${API}/takes/${encodeURIComponent(live.take)}/control`, 'POST', { action: 'resume' })
   }
@@ -401,8 +542,9 @@ async function stop(): Promise<void> {
     stopStream(mic)
     stopStream(screen)
     mic = screen = undefined
-    void wakeLock?.release().catch(() => undefined)
-    wakeLock = undefined
+    releaseAwake()
+    unlockOrientation()
+    stopSystemControls()
     await persist(`${API}/takes/${encodeURIComponent(current.take)}/control`, 'POST', { action: 'stop' })
     const results = await Promise.allSettled(current.sources.map((s) => s.done ?? s.upload.finish(Date.now() - s.startedAt - current.pausedMs)))
     live = undefined
@@ -441,6 +583,7 @@ async function discard(): Promise<void> {
 
 function ready(): void {
   say('ready')
+  recordButton.disabled = !abilities.webm
   setText(clock, '0:00')
   progress.clear()
   uploadLine.dataset['state'] = 'idle'
@@ -480,14 +623,52 @@ async function pair(): Promise<void> {
   setText(pairNote, reply.body.error ?? 'That did not work; ask for a new code on the computer.')
 }
 
+const PAIRED_KEY = 'formrec.phone.paired'
+const wasPaired = (): boolean => { try { return localStorage.getItem(PAIRED_KEY) === '1' } catch { return false } }
+const rememberPaired = (): void => { try { localStorage.setItem(PAIRED_KEY, '1') } catch { /* private mode */ } }
+const forgetPaired = (): void => { try { localStorage.removeItem(PAIRED_KEY) } catch { /* private mode */ } }
+
+/** The app opened (from the cached shell) with the computer out of reach: say so, keep the queue, try again when the network is back. */
+function waitForComputer(): void {
+  say('ready')
+  recordButton.disabled = true
+  root.dataset['phoneOffline'] = 'on'
+  uploadLine.dataset['state'] = 'offline'
+  setText(uploadLine, 'The computer is not answering. Anything recorded earlier stays on this phone and is sent when it does.')
+}
+
+/** Send what an earlier visit left in the queue, in order; takes being recorded right now send themselves. */
+async function replayQueue(): Promise<void> {
+  await queueReady
+  if (!queue) return
+  const report = await replayPending(queue, { skipTakes: live ? [live.take] : [], endInterrupted: !live })
+  if (report.sent.length > 0) setText(uploadLine, `Sent ${report.sent.length} part${report.sent.length === 1 ? '' : 's'} that were waiting on this phone.`)
+}
+
+let loading = false
 async function load(): Promise<void> {
+  if (loading) return
+  loading = true
+  try {
+    await loadOnce()
+  } finally {
+    loading = false
+  }
+}
+
+async function loadOnce(): Promise<void> {
   const me = await call<Me>(`${API}/me`).catch(() => ({ status: 0, body: undefined as unknown as Me }))
+  if (me.status === 0 && wasPaired()) return waitForComputer()
   if (me.status !== 200) {
+    forgetPaired()
     codeInput.value = codeFromHash(location.hash)
     say('pair')
     return
   }
+  rememberPaired()
+  delete root.dataset['phoneOffline']
   setText(root.querySelector('[data-phone-device]')!, me.body.device.name)
+  await replayQueue().catch(() => undefined)
   // A take left from before (the page closed or the phone slept): save what arrived, or discard it.
   const left = me.body.takes[me.body.takes.length - 1]
   if (left) {
@@ -509,7 +690,12 @@ pairButton.addEventListener('click', () => void pair())
 saveButton.addEventListener('click', () => void save())
 discardButton.addEventListener('click', () => void discard())
 againButton.addEventListener('click', ready)
-window.addEventListener('online', () => live?.sources.forEach((s) => s.upload.wake()))
+window.addEventListener('online', () => {
+  live?.sources.forEach((s) => s.upload.wake())
+  if (root.dataset['phoneOffline'] === 'on') void load()
+})
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live) holdAwake() })
+portraitQuery.addEventListener('change', () => { root.dataset['phoneOrientation'] = portraitQuery.matches ? 'portrait' : 'landscape' })
 if (!abilities.webm) recordButton.disabled = true
 noteMode()
 

@@ -14,6 +14,8 @@
  *   POST /phone/api/takes/:id/tracks/:t/end    { durationMs }
  *   POST /phone/api/takes/:id/save             { title, summary? } -> { id, title, durationMs }
  *   POST /phone/api/takes/:id/discard          remove the unsaved take
+ *   /phone/api/native/uploads...               the native iOS and Android apps' MP4 upload (native.ts, apps/mobile-api.md)
+ *   GET  /phone/sw.js                          the service worker (shell cache, queued uploads replayed), scope /phone/
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -22,11 +24,12 @@ import { sendJson } from '../../server/http.js'
 import { readJsonBody, sendFile, TYPES } from '../../server/files.js'
 import { EndTrackSchema, NewTrackSchema, StudioModeSchema } from '../../model/session.js'
 import { PersonRecordingSchema } from '../../model/person.js'
-import { SessionError, type Sessions } from '../../store/sessions.js'
+import { CHUNK_LIMIT, SessionError, type Sessions } from '../../store/sessions.js'
 import { finishSession, takeDurationMs } from '../../studio/finish.js'
 import { writeSidecar } from '../store.js'
 import { tokenFromCookie, type Devices } from '../../guests/devices.js'
 import { OPEN_TAKES, PhoneTakes } from './takes.js'
+import { CompleteNativeSchema, NativeUploads, NewNativeSchema } from './native.js'
 
 export interface PhoneDeps {
   sessions: Sessions
@@ -39,6 +42,9 @@ export const PAGE_FILES: Readonly<Record<string, string>> = {
   '': 'phone.html',
   'phone.js': 'phone.js',
   'phone-upload.js': 'phone-upload.js',
+  'phone-queue.js': 'phone-queue.js',
+  'phone-install.js': 'phone-install.js',
+  'sw.js': 'phone-sw.js',
   'dom.js': 'dom.js',
   'icon-192.png': 'brand/phone-icon-192.png',
   'icon-512.png': 'brand/phone-icon-512.png',
@@ -55,7 +61,8 @@ export const MANIFEST = {
   start_url: '/phone/',
   scope: '/phone/',
   display: 'standalone',
-  orientation: 'portrait',
+  orientation: 'any',
+  categories: ['productivity', 'utilities'],
   background_color: '#111113',
   theme_color: '#111113',
   icons: [
@@ -114,6 +121,7 @@ export async function handlePhone(deps: PhoneDeps, req: IncomingMessage, res: Se
     }))
     return sendJson(res, 200, { device: { id: device.id, name: device.name }, now: deps.sessions.now(), takes: states.filter(Boolean) })
   }
+  if (what === 'native') return handleNative(deps, req, res, device, parts.slice(2), url)
   if (what !== 'takes') return sendJson(res, 404, { error: 'no such route' })
   if (!id) {
     if (method !== 'POST') return sendJson(res, 404, { error: 'no such route' })
@@ -183,8 +191,50 @@ async function save(deps: PhoneDeps, takes: PhoneTakes, req: IncomingMessage, re
   return sendJson(res, 200, { id: recording.id, title: recording.title, durationMs: recording.durationMs, tracks: (recording.tracks ?? []).map((t) => t.id) })
 }
 
-/** <recording>/phone.json: which paired phone recorded it. */
-export const PhoneSidecarSchema = z.object({ device: z.string(), name: z.string(), savedAt: z.string() })
+/** <recording>/phone.json: which paired phone recorded it (`source` is set for a native app's upload). */
+export const PhoneSidecarSchema = z.object({ device: z.string(), name: z.string(), savedAt: z.string(), source: z.string().optional() })
+
+const nativeStores = new Map<string, NativeUploads>()
+function nativeFor(deps: PhoneDeps): NativeUploads {
+  const key = path.resolve(deps.sessions.library.dataDir)
+  let store = nativeStores.get(key)
+  if (!store) {
+    store = new NativeUploads(deps.sessions.library, key)
+    nativeStores.set(key, store)
+  }
+  return store
+}
+
+/** The native apps' upload routes; `parts` is what follows /phone/api/native. */
+async function handleNative(deps: PhoneDeps, req: IncomingMessage, res: ServerResponse, device: { id: string; name: string }, parts: string[], url: URL): Promise<void> {
+  const method = req.method ?? 'GET'
+  const uploads = nativeFor(deps)
+  const now = new Date(deps.sessions.now())
+  const [what, id, action] = parts
+  if (what !== 'uploads') return sendJson(res, 404, { error: 'no such route' })
+  if (!id) {
+    if (method !== 'POST') return sendJson(res, 404, { error: 'no such route' })
+    const meta = await uploads.create(device, NewNativeSchema.parse(await readJsonBody(req, 4096)), now)
+    return sendJson(res, 201, { id: meta.id, next: 0, chunkLimit: CHUNK_LIMIT, now: deps.sessions.now() })
+  }
+  if (!action && method === 'GET') {
+    const meta = await uploads.get(device.id, id)
+    return sendJson(res, 200, { id: meta.id, state: meta.recording ? 'complete' : 'receiving', next: meta.chunks, bytes: meta.bytes, ...(meta.recording ? { recording: meta.recording } : {}) })
+  }
+  if (method !== 'POST') return sendJson(res, 404, { error: 'no such route' })
+  if (action === 'chunks') return sendJson(res, 200, await uploads.append(device.id, id, seqOf(url), req))
+  if (action === 'complete') {
+    const input = CompleteNativeSchema.parse(await readJsonBody(req, 4096))
+    const recording = await uploads.complete(device.id, id, input, now)
+    await writeSidecar(deps.sessions.library, recording.id, 'phone', PhoneSidecarSchema, { device: device.id, name: device.name, savedAt: now.toISOString(), source: 'native' })
+    return sendJson(res, 200, recording)
+  }
+  if (action === 'discard') {
+    await uploads.discard(device.id, id)
+    return sendJson(res, 200, { discarded: id })
+  }
+  return sendJson(res, 404, { error: 'no such route' })
+}
 
 function seqOf(url: URL): number {
   const seq = Number(url.searchParams.get('seq'))
@@ -204,5 +254,6 @@ async function servePage(deps: PhoneDeps, req: IncomingMessage, res: ServerRespo
   }
   const file = Object.hasOwn(PAGE_FILES, name) ? PAGE_FILES[name] : undefined
   if (file === undefined) return sendJson(res, 404, { error: 'not found' })
+  if (name === 'sw.js') res.setHeader('Service-Worker-Allowed', '/phone/')
   return sendFile(req, res, path.join(deps.webDir, file), TYPES[path.extname(file)] ?? 'application/octet-stream')
 }

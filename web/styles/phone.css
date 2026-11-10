@@ -103,3 +103,30 @@ body.phone main { max-width: none; padding: var(--space-3); padding-bottom: calc
 .rv .rv-phone-saved svg { color: var(--ok); }
 .rv .rv-phone-foot { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--fs-11); }
 @media (prefers-reduced-motion: reduce) { .rv-phone .rv-phone-dot { animation: none !important; } .rv .rv-phone-rec-core { transition: none; } }
+
+/* ---------- installable web app: Add to Home Screen guidance, floating controls, orientation ---------- */
+.rv .rv-phone-install { border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-secondary); font-size: var(--fs-12); }
+.rv .rv-phone-install summary { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-lg); padding: 0 var(--space-3); cursor: pointer; list-style: none; }
+.rv .rv-phone-install summary::-webkit-details-marker { display: none; }
+.rv .rv-phone-install ol { margin: 0; padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + var(--space-4)); line-height: 1.5; }
+.rv .rv-phone-install .rv-phone-ghost { margin: 0 var(--space-3) var(--space-3); width: calc(100% - var(--space-6)); }
+.rv .rv-phone-install [hidden] { display: none; }
+.rv-phone:not([data-phone-step="ready"]) [data-phone-section="record"] .rv-phone-install { visibility: hidden; }
+.rv-phone[data-phone-offline="on"] [data-phone-section="record"] .rv-phone-stage { opacity: .5; }
+
+/* The controls float: they stay in reach at the bottom of the screen while the page scrolls, in the page's own
+   flow so nothing moves when a recording starts. They are page furniture, never part of a recording: the camera
+   and the microphone are recorded as streams, and a screen recording is meant to be of another app (the system
+   media controls pause and stop it from the notification). */
+.rv-phone [data-phone-section="record"] .rv-phone-controls { position: sticky; bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); z-index: var(--z-raised); padding: var(--space-2) 0; background: var(--bg); }
+
+/* Landscape: the picture on the left, everything else beside it, so a rotated phone never needs a scroll to stop. */
+.rv-phone[data-phone-orientation="landscape"] { max-width: none; }
+.rv-phone[data-phone-orientation="landscape"]:is([data-phone-step="ready"], [data-phone-step="countdown"], [data-phone-step="recording"], [data-phone-step="paused"]) .rv-phone-recorder { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "stage modes" "stage note" "stage controls" "stage upload" "stage install"; align-content: start; column-gap: var(--space-4); }
+.rv-phone[data-phone-orientation="landscape"] .rv-phone-stage { grid-area: stage; --phone-stage-ratio: 16 / 9; max-height: 80vh; }
+.rv-phone[data-phone-orientation="landscape"] .rv-phone-modes { grid-area: modes; }
+.rv-phone[data-phone-orientation="landscape"] [data-phone-mode-note] { grid-area: note; }
+.rv-phone[data-phone-orientation="landscape"] .rv-phone-controls { grid-area: controls; }
+.rv-phone[data-phone-orientation="landscape"] [data-phone-upload] { grid-area: upload; }
+.rv-phone[data-phone-orientation="landscape"] .rv-phone-install { grid-area: install; }
+@media (display-mode: standalone) { .rv-phone .rv-phone-install { display: none; } }

@@ -16,6 +16,17 @@ export interface ChunkTransport {
   end(durationMs: number): Promise<SendResult>
 }
 
+/** Where recorded chunks are also kept until the computer has them (phone-queue.ts): survives a closed page. */
+export interface ChunkSink {
+  put(seq: number, blob: Blob): void
+  /** The computer holds chunks 0 to count-1. */
+  confirmed(count: number): void
+  /** The track has been stopped; this is its length. */
+  ending(durationMs: number): void
+  /** The computer has the whole track and its end. */
+  done(): void
+}
+
 export interface UploadProgress {
   /** Chunks the computer confirmed. */
   confirmed: number
@@ -51,6 +62,7 @@ export class ResumableUpload {
     private readonly transport: ChunkTransport,
     private readonly onChange: (p: UploadProgress) => void = () => undefined,
     private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void> = realSleep,
+    private readonly sink?: ChunkSink,
   ) {}
 
   progress(): UploadProgress {
@@ -60,6 +72,7 @@ export class ResumableUpload {
   push(blob: Blob): void {
     if (blob.size === 0 || this.fatal) return
     this.chunks.push(blob)
+    this.sink?.put(this.chunks.length - 1, blob)
     this.report()
     this.kick()
   }
@@ -73,6 +86,7 @@ export class ResumableUpload {
 
   /** Wait until every chunk is confirmed, then end the track. Retries as long as it takes. */
   async finish(durationMs: number): Promise<void> {
+    this.sink?.ending(durationMs)
     this.kick()
     while (this.running) await this.running
     if (this.fatal) throw new Error(this.error ?? 'the upload stopped')
@@ -84,6 +98,7 @@ export class ResumableUpload {
         this.ended = true
         this.offline = false
         this.error = undefined
+        this.sink?.done()
       } catch (error) {
         if (error instanceof Fatal) {
           this.error = error.message
@@ -151,7 +166,9 @@ export class ResumableUpload {
       this.bytes += this.chunks[i]?.size ?? 0
       this.chunks[i] = undefined
     }
+    const before = this.confirmed
     this.confirmed = Math.max(this.confirmed, upTo)
+    if (this.confirmed > before) this.sink?.confirmed(this.confirmed)
     this.offline = false
     this.error = undefined
     this.report()
