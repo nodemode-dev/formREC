@@ -107,6 +107,9 @@ describe('workspace settings in a browser', () => {
     expect(await page.locator('[data-ws-value="preview-name"]').textContent()).toBe('Acme Studio')
     expect(await page.locator('[data-ws-stat="recordings"]').textContent()).toBe('3')
     expect(await page.locator('[data-ws-value="folder-mode"]').textContent()).toBe('0700')
+    const claims = await page.locator('[data-ws-claims]').allTextContents()
+    expect(claims.join(' ')).toContain('relay you run')
+    expect(claims.join(' ')).not.toContain('sends nothing anywhere')
     const cls = await page.evaluate(() => {
       const w = window as unknown as { __cls: number; __shifts: string[] }
       return { __cls: w.__cls, __shifts: w.__shifts }

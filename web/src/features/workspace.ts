@@ -578,17 +578,17 @@ function privacySection(): HTMLElement {
   }
   refreshers.push(draw)
   const does = [
-    'Everything stays on this computer: recordings, transcripts, comments, people, policies and the activity log are files in the data folder. FormRec has no account server and sends nothing anywhere on its own.',
+    'Everything stays on this computer: recordings, transcripts, comments, people, policies and the activity log are files in the data folder. FormRec has no account server. Nothing leaves the computer on its own: only what you turn on does (a share listener, the tunnel, a relay you run, mail, an integration app or a webhook).',
     'The data folder and every folder in it are 0700 and every file 0600: only your user account can read them.',
     'The app\'s server listens on 127.0.0.1 only, answers only loopback host names, and every API call needs this run\'s token.',
     'Only what you share leaves the computer: guests and share links are served by their own listeners on this network, over TLS with a certificate made on this computer, on fixed routes with no access to the token.',
     'Policies here decide what a share may be: network links, expiry, passcodes, downloads, allowed email domains.',
   ]
   const doesNot = [
-    'Encryption at rest is your disk\'s: FormRec does not encrypt files itself. Turn on FileVault, BitLocker or LUKS.',
+    'Encryption at rest on this computer is your disk\'s: FormRec does not encrypt files itself. Turn on FileVault, BitLocker or LUKS. A relay you run can seal the media it keeps with AES-256-GCM when you set its seal key.',
     'No data residency choice is needed: data stays where this computer is. A share is reachable only from the networks this computer is on.',
     'FormRec makes no SOC 2, ISO 27001, HIPAA, GDPR or CCPA certification claim, and no uptime promise: it is software you run, not a service. Your organisation\'s controls over this computer apply.',
-    'No single sign-on or directory sync: people are the contacts you add or import here.',
+    'Single sign-on and directory sync (SCIM) exist only on a relay you run, set up from Settings; on this computer people are the contacts you add or import here.',
   ]
   return h('div', { class: 'ws', 'data-ws': 'privacy' },
     h('div', { class: 'settings-group' },
