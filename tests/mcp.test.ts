@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { readFileSync } from 'node:fs'
-import { buildServer } from '../src/mcp/server.js'
+import { buildServer, CORE_TOOLS } from '../src/mcp/server.js'
 import { DEMOS, demosTool } from '../src/mcp/demos.js'
 import { DEMO_IDS } from '../src/server/http.js'
 import { loadWalkthrough, validateTool, type ToolDeps } from '../src/mcp/tools.js'
@@ -28,7 +28,9 @@ describe('mcp server', () => {
   it('lists the tools', async () => {
     const client = await connect({ library: new Library(await tempDir()) })
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['formrec_demos', 'formrec_get', 'formrec_guide', 'formrec_list', 'formrec_record', 'formrec_validate'])
+    const names = tools.map((t) => t.name)
+    expect(names.slice(0, CORE_TOOLS.length)).toEqual([...CORE_TOOLS])
+    expect(names.every((n) => /^formrec_[a-z0-9_]+$/.test(n))).toBe(true)
     expect(text(await client.callTool({ name: 'formrec_guide', arguments: {} }))).toContain('"formrec": 1')
   })
 
@@ -91,7 +93,7 @@ describe('mcp server', () => {
     expect(recorded).toMatchObject({ id: 'tour-1', failedSteps: ['one'], player: 'http://127.0.0.1:8770/?token=x#/f/tour-1' })
     expect(recorded.chapters[0].code).toEqual(['a.ts:3 ok'])
     const list = JSON.parse(text(await client.callTool({ name: 'formrec_list', arguments: {} })))
-    expect(list).toEqual([expect.objectContaining({ id: 'tour-1', chapters: 1 })])
+    expect(list.recordings).toEqual([expect.objectContaining({ id: 'tour-1', chapters: 1 })])
     const got = JSON.parse(text(await client.callTool({ name: 'formrec_get', arguments: { id: 'tour-1' } })))
     expect(got.files.video).toBe(path.join(library.folder('tour-1'), 'video.webm'))
     const missing = (await client.callTool({ name: 'formrec_get', arguments: { id: 'nope' } })) as Text

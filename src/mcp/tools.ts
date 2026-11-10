@@ -9,8 +9,9 @@ import { parseWalkthrough, type Walkthrough } from '../model/walkthrough.js'
 import type { Recording } from '../model/recording.js'
 import { looksSecret, resolveAnchors } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext, confineRoot } from '../anchors/codebase.js'
-import type { Library } from '../store/library.js'
+import { BadId, type Library } from '../store/library.js'
 import { recordWalkthrough } from '../runner/headless.js'
+import { engineRpc, findEngine, openInFormcut } from '../handoff/formcut.js'
 
 export interface ToolDeps {
   library: Library
@@ -24,6 +25,8 @@ export interface ToolDeps {
   record?: typeof recordWalkthrough
   /** Where the shipped demos are (dist/web/demos or demos/ by default; see demos.ts). */
   demosDir?: string
+  /** Open a recording in FormCut (tests); default: find FormCut's engine and call it over JSON-RPC. */
+  formcut?: (rec: Recording) => Promise<{ projectId: string; clips: number }>
 }
 
 export type PlayerBase = string | (() => Promise<string | undefined>)
@@ -83,33 +86,106 @@ export async function validateTool(deps: Pick<ToolDeps, 'allowedRoots'>, input: 
   return { valid: true, title: walk.title, steps: steps.length, commit: ctx.commit, problems, detail: steps }
 }
 
+/** The longest a recording may run (RUN_DEADLINE_MS); an agent may ask for less with maxMinutes. */
+export const RECORD_MAX_MINUTES = 15
+
+export interface RecordHooks {
+  /** Called as each step starts. */
+  onStep?: (index: number, total: number, title: string) => void
+  /** Aborting stops the recording; nothing is saved. */
+  signal?: AbortSignal
+}
+
 export async function recordTool(
   deps: ToolDeps,
-  input: { walkthrough?: unknown; file?: string; headed?: boolean; baseUrl?: string },
+  input: { walkthrough?: unknown; file?: string; headed?: boolean; baseUrl?: string; maxMinutes?: number },
+  hooks: RecordHooks = {},
 ) {
   const loaded = await loadWalkthrough(input, deps.allowedRoots ?? allowedRoots([]))
   const walk = input.baseUrl ? await loadWalkthrough({ walkthrough: { ...loaded, baseUrl: input.baseUrl } }) : loaded
   const record = deps.record ?? recordWalkthrough
-  const rec = await record(walk, { library: deps.library, headed: input.headed, allowedRoots: deps.allowedRoots })
+  const minutes = Math.min(RECORD_MAX_MINUTES, Math.max(0.1, input.maxMinutes ?? RECORD_MAX_MINUTES))
+  const rec = await record(walk, {
+    library: deps.library,
+    headed: input.headed,
+    allowedRoots: deps.allowedRoots,
+    deadlineMs: Math.round(minutes * 60_000),
+    signal: hooks.signal,
+    onStep: hooks.onStep ? (i, n, step) => hooks.onStep?.(i, n, step.title) : undefined,
+  })
   return summarize(deps, rec, await resolvePlayerBase(deps.playerBase))
 }
 
 export async function listTool(deps: ToolDeps) {
-  const recordings = await deps.library.list()
+  return listItems(await deps.library.list())
+}
+
+function listItems(recordings: Recording[]) {
   return recordings.map((f) => ({
     id: f.id,
     title: f.title,
     source: f.source,
+    mode: f.mode,
     createdAt: f.createdAt,
     durationMs: f.durationMs,
     chapters: f.chapters.length,
+    tracks: f.tracks.length,
   }))
+}
+
+/** formrec_list: newest first, optionally filtered by words in the title or summary and by who made it, then cut to limit. */
+export async function listPage(deps: ToolDeps, input: { limit?: number; query?: string; source?: 'person' | 'agent' } = {}) {
+  const all = await deps.library.list()
+  const words = (input.query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  const found = all.filter((r) => {
+    if (input.source && r.source !== input.source) return false
+    const hay = `${r.title} ${r.summary} ${r.id}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+  const recordings = listItems(found.slice(0, input.limit ?? 100))
+  return { recordings, count: recordings.length, total: all.length }
 }
 
 export async function getTool(deps: ToolDeps, input: { id: string }) {
   const rec = await deps.library.get(input.id)
   if (!rec) throw new Error(`no recording ${input.id}`)
   return { ...rec, files: files(deps, rec), player: player(await resolvePlayerBase(deps.playerBase), rec) }
+}
+
+async function mustGet(deps: ToolDeps, id: string): Promise<Recording> {
+  const rec = await deps.library.get(id).catch((error: Error) => {
+    throw new Error(error instanceof BadId ? `not a recording id: ${id}` : error.message)
+  })
+  if (!rec) throw new Error(`no recording ${id}; formrec_list has the ids`)
+  return rec
+}
+
+/** formrec_rename: a new title and/or summary, saved as a new value (captions and chapters files are written again). */
+export async function renameTool(deps: ToolDeps, input: { id: string; title?: string; summary?: string }) {
+  const rec = await mustGet(deps, input.id)
+  if (input.title === undefined && input.summary === undefined) throw new Error('pass a title, a summary or both')
+  const title = input.title?.trim() ?? rec.title
+  if (!title) throw new Error('the title cannot be empty')
+  const summary = input.summary ?? rec.summary
+  const changed = title !== rec.title || summary !== rec.summary
+  if (changed) await deps.library.save({ ...rec, title, summary })
+  return { id: rec.id, title, summary, changed }
+}
+
+/** formrec_delete: removes the recording's whole folder. The caller must pass confirm: the id again. */
+export async function deleteTool(deps: ToolDeps, input: { id: string; confirm: string }) {
+  if (input.confirm !== input.id) throw new Error('confirm must repeat the id: deleting removes the folder and cannot be undone')
+  await mustGet(deps, input.id)
+  await deps.library.remove(input.id)
+  return { deleted: input.id }
+}
+
+/** formrec_open_in_formcut: a new FormCut project with the recording's tracks (or its video) on the timeline. */
+export async function formcutTool(deps: ToolDeps, input: { id: string }) {
+  const rec = await mustGet(deps, input.id)
+  const open = deps.formcut ?? (async (r: Recording) => openInFormcut(r, deps.library, engineRpc(await findEngine())))
+  const done = await open(rec)
+  return { id: rec.id, ...done }
 }
 
 function summarize(deps: ToolDeps, rec: Recording, base: string | undefined) {
