@@ -4,6 +4,7 @@
  * Every write is atomic and private (store.ts), the events file is appended with 0600.
  */
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { appendFile, readFile, stat, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -27,6 +28,16 @@ const scrypt = promisify(scryptCb) as (password: string, salt: string, len: numb
 /** The events file stops growing past this; a share page cannot fill the disk. */
 export const EVENTS_CAP = 20 * 1024 * 1024
 export const EVENTS_FILE = 'share-events.jsonl'
+
+/**
+ * What shares announce for other features (integrations' webhooks): `shared` after a share is saved (`created` true
+ * when it is new), `event` after a view event is appended. Each names its library's data folder, so a listener hears
+ * only its own app's. Listeners must not throw.
+ */
+export const shareNews = new EventEmitter<{
+  shared: [dataDir: string, recordingId: string, share: Share, created: boolean]
+  event: [dataDir: string, recordingId: string, event: ShareEvent]
+}>()
 
 export class ShareError extends Error {
   constructor(readonly status: number, message: string) {
@@ -240,6 +251,7 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
   const index = await readIndex(library.dataDir)
   if (index[share.shareId] !== recordingId) await writeIndex(library.dataDir, { ...index, [share.shareId]: recordingId })
   await logActivity(library.dataDir, { actor: by === 'agent' ? 'agent' : 'owner', action: old ? 'share-changed' : 'shared', target: recordingId, detail: share.privacy }, now)
+  shareNews.emit('shared', library.dataDir, recordingId, share, !old)
   return share
 }
 
@@ -276,6 +288,7 @@ export async function appendEvent(library: Library, recordingId: string, event: 
   const size = (await stat(file).catch(() => undefined))?.size ?? 0
   if (size > EVENTS_CAP) return false
   await appendFile(file, `${JSON.stringify(event)}\n`, { mode: 0o600 })
+  shareNews.emit('event', library.dataDir, recordingId, event)
   return true
 }
 
