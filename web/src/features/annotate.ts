@@ -8,7 +8,8 @@
 import { h } from '../dom.js'
 import { annotateApi } from '../annotate-api.js'
 import { applyZoom, blurBoxes, paint, pictureRect } from '../annotate-draw.js'
-import { viewAt, type Item } from '../annotate-math.js'
+import { FULL, viewAt, type Item } from '../annotate-math.js'
+import { onExtra, withExtras } from '../annotate-preview.js'
 import { editorView } from '../annotate-editor.js'
 import { glyphFor, overlayFor, studioCommand, studioOverlay } from '../annotate-studio.js'
 import { commands, playerActions, playerLayers, studioPlugins, viewRoutes, type PlayerContext } from './registry.js'
@@ -20,6 +21,7 @@ export function playerLayer(ctx: PlayerContext): HTMLElement {
   const root = h('div', { class: 'annotate-layer', 'data-annotate-layer': '', 'data-items': '0' }, blurHost, canvas)
   ctx.stage.setAttribute('data-annotate-host', '')
   let items: Item[] = []
+  let zoomed = false
   const placeBlur = blurBoxes(blurHost)
   const draw = (): void => {
     const w = root.clientWidth, hh = root.clientHeight
@@ -31,13 +33,19 @@ export function playerLayer(ctx: PlayerContext): HTMLElement {
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, hh)
-    if (items.length === 0) return
+    const shown = withExtras(ctx.rec.id, items)
+    if (shown.length === 0) {
+      // A preview that ended leaves the picture whole again.
+      if (zoomed) { applyZoom(ctx.video, { x: 0, y: 0, w, h: hh }, pictureRect(w, hh, ctx.video), FULL); zoomed = false }
+      return
+    }
+    zoomed = true
     const ms = ctx.now()
     const pic = pictureRect(w, hh, ctx.video)
-    const view = viewAt(items, ms)
+    const view = viewAt(shown, ms)
     applyZoom(ctx.video, { x: 0, y: 0, w, h: hh }, pic, view)
-    paint(g, items, ms, pic, view)
-    placeBlur(items, ms, pic, view)
+    paint(g, shown, ms, pic, view)
+    placeBlur(shown, ms, pic, view)
   }
   // Smooth while playing (every frame), and once after a seek or a pause.
   let raf = 0
@@ -50,6 +58,7 @@ export function playerLayer(ctx: PlayerContext): HTMLElement {
   ctx.video?.addEventListener('seeked', kick, { signal: ctx.signal })
   ctx.video?.addEventListener('loadedmetadata', kick, { signal: ctx.signal })
   ctx.onTime(() => kick())
+  onExtra((id) => { if (id === ctx.rec.id) kick() }, ctx.signal)
   const resize = new ResizeObserver(kick)
   resize.observe(root)
   ctx.signal.addEventListener('abort', () => { cancelAnimationFrame(raf); resize.disconnect() })

@@ -7,13 +7,15 @@
  * - list recordings and read one (its details and its media, for the inline player);
  * - create a share link through the share feature (when present);
  * - read the camera bubble's layout;
- * - attach a bug report (console, failed requests, device) to a recording this browser recorded (bugreport.ts).
+ * - attach a bug report (console, failed requests, device) to a recording this browser recorded (bugreport.ts);
+ * - attach the recorded tab's click positions to a recording this browser recorded (autozoom/clicks.ts).
  */
 
 export type Scope =
   | { kind: 'proxy'; method: 'GET' | 'POST'; path: string; session?: string; creates?: 'session'; stream?: boolean }
   | { kind: 'share'; recording: string }
   | { kind: 'bugreport'; recording: string }
+  | { kind: 'clicks'; recording: string }
   | { kind: 'hello' }
   | { kind: 'bubble' }
   | { kind: 'refused'; status: 403 | 404; reason: string }
@@ -56,7 +58,9 @@ export function scopeOf(method: string, rest: string[]): Scope {
     if (sub === 'share' && rest.length === 3 && method === 'POST') return { kind: 'share', recording: id }
     // Bug report mode: the take's console, failed requests and device, for a recording this browser recorded.
     if (sub === 'bugreport' && rest.length === 3 && method === 'POST') return { kind: 'bugreport', recording: id }
-    return refused('the extension may list and play recordings, share them and attach a bug report to its own; nothing else')
+    // Click positions of the recorded tab, for automatic zoom (autozoom/clicks.ts): a recording this browser recorded.
+    if (sub === 'clicks' && rest.length === 3 && method === 'POST') return { kind: 'clicks', recording: id }
+    return refused('the extension may list and play recordings, share them and attach a bug report or click positions to its own; nothing else')
   }
   return refused('outside what an extension token may do')
 }

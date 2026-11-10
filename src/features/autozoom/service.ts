@@ -91,12 +91,12 @@ export async function apply(library: Library, id: string, body: z.infer<typeof A
 }
 
 /** Take the automatic zooms off the track again (zooms the person made stay). */
-export async function clear(library: Library, id: string): Promise<{ removed: number }> {
+export async function clear(library: Library, id: string): Promise<{ removed: number; ids: string[] }> {
   await recordingOf(library, id)
   const track = await readTrack(library, id)
   const ids = track.items.filter((i) => i.kind === 'zoom' && AUTO.test(i.id)).map((i) => i.id)
-  if (ids.length === 0) return { removed: 0 }
-  return { removed: (await removeItems(library, id, ids)).removed }
+  if (ids.length === 0) return { removed: 0, ids }
+  return { removed: (await removeItems(library, id, ids)).removed, ids }
 }
 
 export { DEFAULTS }

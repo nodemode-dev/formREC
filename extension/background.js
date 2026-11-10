@@ -8,6 +8,7 @@
  */
 import { pairing, x } from './lib/client.js'
 import { addEntries, deviceInfo, emptyReport, fitReport, pageHook, pageUnhook, redactUrl, relay } from './lib/bugreport.js'
+import { addClick, clickCapture, clickLine, clickRelease } from './lib/clicks.js'
 
 const STATE = 'formrec.recording'
 const PREFS = 'formrec.prefs'
@@ -61,6 +62,42 @@ async function sendBugReport(recordingId, report) {
   const p = await pairing()
   if (!p || !report) return
   await x(p, `recordings/${encodeURIComponent(recordingId)}/bugreport`, { method: 'POST', body: JSON.stringify(fitReport(report)) }).catch(() => undefined)
+}
+
+/*
+ * Click positions of the recorded tab (lib/clicks.js): kept in storage.session while the take runs, one write at a
+ * time, and sent when the take is saved so the recording can zoom to the action.
+ */
+const CLICKS = 'formrec.clicks'
+let clickQueue = Promise.resolve()
+const clickWrite = (change) => (clickQueue = clickQueue.then(async () => {
+  const current = (await session.get(CLICKS))[CLICKS]
+  if (!current) return
+  const next = change(current)
+  if (next) await session.set({ [CLICKS]: next })
+}).catch(() => undefined))
+
+async function startClickLog(tabId, startedAt) {
+  const channel = `formrec-click-${crypto.randomUUID()}`
+  await session.set({ [CLICKS]: { tabId, channel, startedAt, lines: [] } })
+  await chrome.scripting.executeScript({ target: { tabId }, func: clickCapture, args: [channel] })
+}
+
+/** The take ended: the lines so far, and the page told to stop reporting. */
+async function endClickLog() {
+  await new Promise((r) => setTimeout(r, 150))
+  await clickQueue
+  const current = (await session.get(CLICKS))[CLICKS]
+  await session.remove(CLICKS)
+  if (!current) return []
+  await chrome.scripting.executeScript({ target: { tabId: current.tabId }, func: clickRelease, args: [current.channel] }).catch(() => undefined)
+  return current.lines
+}
+
+async function sendClicks(recordingId, lines) {
+  const p = await pairing()
+  if (!p || !lines.length) return
+  await x(p, `recordings/${encodeURIComponent(recordingId)}/clicks`, { method: 'POST', body: JSON.stringify({ clicks: lines }) }).catch(() => undefined)
 }
 
 async function getState() {
@@ -117,6 +154,7 @@ async function startTab(tabId, options) {
   await setState({ where: 'offscreen', tabId, title, startedAt, composeTab: options.composeTab ?? null, camera: Boolean(options.camera), bugReport })
   // A page that refuses scripts (the Web Store, chrome:// pages) records without a report; the take goes on.
   if (bugReport) await startBugReport(tabId, startedAt).catch(() => undefined)
+  await startClickLog(tabId, startedAt).catch(() => undefined)
   return { ok: true, bugReport }
 }
 
@@ -139,10 +177,12 @@ async function stop() {
   if (state.where !== 'offscreen') return { ok: false, error: 'Stop it in the recorder window.' }
   if (state.camera) await hideBubble(state.tabId)
   const report = state.bugReport ? await endBugReport() : null
+  const clicks = await endClickLog().catch(() => [])
   const reply = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'stop' })
   await setState(null)
   if (!reply?.ok) return { ok: false, error: reply?.error ?? 'The take did not save.' }
   if (report) await sendBugReport(reply.recording.id, report)
+  await sendClicks(reply.recording.id, clicks)
   return saved(reply.recording, state.composeTab)
 }
 
@@ -208,6 +248,13 @@ async function handle(message, sender) {
       bugWrite((current) => (current.channel === message.channel && current.tabId === sender.tab?.id && Array.isArray(message.entries)
         ? { ...current, report: addEntries(current.report, message.entries.slice(0, 200)) } : null))
       return Promise.resolve({ ok: true })
+    case 'formrec-click':
+      // Only the tab being recorded, on the channel made for this take, adds a click.
+      clickWrite((current) => {
+        const line = current.channel === message.channel && current.tabId === sender.tab?.id ? clickLine(message, current.startedAt) : null
+        return line ? { ...current, lines: addClick(current.lines, line) } : null
+      })
+      return Promise.resolve({ ok: true })
     case 'share-origins':
       return { ok: true, origins: (await chrome.storage.local.get(ORIGINS))[ORIGINS] ?? [] }
     case 'paired':
@@ -244,6 +291,10 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   void session.get(BUG).then((got) => {
     const current = got[BUG]
     if (current?.tabId === tabId) void hookTab(tabId, current.channel).catch(() => undefined)
+  })
+  void session.get(CLICKS).then((got) => {
+    const current = got[CLICKS]
+    if (current?.tabId === tabId) void chrome.scripting.executeScript({ target: { tabId }, func: clickCapture, args: [current.channel] }).catch(() => undefined)
   })
 })
 

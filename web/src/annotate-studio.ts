@@ -9,6 +9,7 @@
  */
 import { h } from './dom.js'
 import { annotateApi } from './annotate-api.js'
+import { autozoomApi, type ClickLine } from './autozoom-api.js'
 import { blurBoxes, bounds, capture, paint, pictureRect } from './annotate-draw.js'
 import { FULL, TakeClock, clamp, contentRect, itemId, type Item, type Point } from './annotate-math.js'
 import type { StudioContext } from './features/registry.js'
@@ -229,8 +230,11 @@ export function studioOverlay(ctx: StudioContext, stage: HTMLElement): HTMLEleme
 
   // Clicks this page sees: when the take records this tab, a click anywhere on the page is where it shows in the picture.
   const onClick = (e: PointerEvent): void => {
-    if (!clicks || !drawing() || root.contains(e.target as Node)) return
+    if (!drawing() || root.contains(e.target as Node)) return
     const ms = take.clock.ms()
+    // Where this tab was clicked, kept with the take for automatic zoom (src/features/autozoom), whatever the highlight is set to.
+    if (surface === 'browser' && clickLog.length < 5000) clickLog.push({ t: ms, x: e.clientX, y: e.clientY, w: window.innerWidth, h: window.innerHeight, button: e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left', source: 'studio' })
+    if (!clicks) return
     const x = clamp(e.clientX / window.innerWidth, 0, 1)
     const y = clamp(e.clientY / window.innerHeight, 0, 1)
     take.add({ kind: 'click', id: take.id('click'), startMs: ms, endMs: ms + 700, fadeMs: 0, x, y, button: e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left', source: 'studio', color: '#ffd400' })
@@ -269,10 +273,11 @@ export function studioOverlay(ctx: StudioContext, stage: HTMLElement): HTMLEleme
   // The take's life, from the studio (onState): the clock follows it, and the drawings are saved with the recording.
   let started = false
   let closed: Item[] = []
+  let clickLog: ClickLine[] = []
   const api = {
     state(next: 'recording' | 'paused' | 'stopped' | 'saved', savedId?: string): void {
       if (next === 'recording') {
-        if (!started) { take.clock.start(); started = true; take.items = [] } else take.clock.resume()
+        if (!started) { take.clock.start(); started = true; take.items = []; clickLog = [] } else take.clock.resume()
         state = 'recording'
       } else if (next === 'paused') { take.clock.pause(); state = 'paused' }
       else if (next === 'stopped') {
@@ -282,6 +287,7 @@ export function studioOverlay(ctx: StudioContext, stage: HTMLElement): HTMLEleme
         setTool('none')
       } else if (next === 'saved' && savedId) {
         if (closed.length > 0) void annotateApi.put(savedId, closed).catch(() => undefined)
+        if (clickLog.length > 0) void autozoomApi.putClicks(savedId, clickLog).catch(() => undefined)
         state = 'idle'
       }
       root.dataset['take'] = state
