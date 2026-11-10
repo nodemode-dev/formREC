@@ -98,9 +98,8 @@ From `src/features/desktop/index.ts`:
 |---|---|---|
 | GET | `/api/desktop/settings` | the desktop app's settings (defaults until saved) |
 | PUT | `/api/desktop/settings` | save them (validated; the page then hands them to the shell) |
-| PUT | `/api/desktop/recordings/:id/clicks` | the take's system-wide click log (desktop-clicks.json) |
-| GET | `/api/desktop/recordings/:id/clicks` | read it back (the annotate feature imports it as click items) |
-| POST | `/api/desktop/link` | {link}              FormRec's own reading of a formrec:// link, when the documents |
+| PUT | `/api/desktop/recordings/:id/clicks` | the take's system-wide click log (desktop-clicks.json), then imported |
+| GET | `/api/desktop/recordings/:id/clicks` | read it back |
 
 From `src/features/documents/index.ts`:
 
@@ -129,6 +128,8 @@ From `src/features/effects/index.ts`:
 | PUT | `/api/effects/:id` | EffectsPatch JSON -> the stored effects (merged over what is there) |
 | DELETE | `/api/effects/:id` | forget the layout (the player falls back to the default bubble) |
 | PUT | `/api/effects/:id/avatar` | body = PNG, at most 512 KB -> saved as effects-avatar.png beside the recording |
+| GET | `/api/effects/-/prefs` | { stored, prefs: { bubble, mirror } } the viewer's current bubble choices |
+| PUT | `/api/effects/-/prefs` | { bubble?, mirror? } -> saved by the studio's effects panel; read by the desktop |
 
 From `src/features/engage/routes.ts`:
 
