@@ -72,7 +72,7 @@ export const integrations = {
   removeWebhook: (id: string) => call<unknown>(`/webhooks/${id}`, { method: 'DELETE' }),
   testWebhook: (id: string) => call<{ ok: boolean; detail: string }>(`/webhooks/${id}/test`, { method: 'POST' }),
   targets: (rec: string, link?: string) => call<Targets>(`/targets/${encodeURIComponent(rec)}${link ? `?link=${encodeURIComponent(link)}` : ''}`),
-  send: (rec: string, to: string, transcript?: boolean) => call<{ url?: string; posted?: boolean; local?: boolean; updated?: boolean }>(`/send/${encodeURIComponent(rec)}`, { method: 'POST', body: JSON.stringify({ to, ...(transcript === undefined ? {} : { transcript }) }) }),
+  send: (rec: string, to: string, transcript?: boolean) => call<{ url?: string; posted?: boolean; local?: boolean; updated?: boolean; video?: 'uploaded' | 'unchanged' | 'card'; videoNote?: string }>(`/send/${encodeURIComponent(rec)}`, { method: 'POST', body: JSON.stringify({ to, ...(transcript === undefined ? {} : { transcript }) }) }),
   formmdWorkspaces: (address: string, token: string) => call<{ user: string; workspaces: { id: string; name: string; role: string }[] }>('/formmd/workspaces', { method: 'POST', body: JSON.stringify({ address, token }) }),
   page: async (rec: string, format: 'md' | 'html'): Promise<Blob> => {
     const res = await fetch(`/api/integrations/page/${encodeURIComponent(rec)}?format=${format}`, { headers: { Authorization: `Bearer ${token()}` } })

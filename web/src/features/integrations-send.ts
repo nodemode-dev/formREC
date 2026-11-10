@@ -96,7 +96,11 @@ export function sendMenu(ctx: PlayerContext): HTMLElement {
         }
         setText(status, 'Sending...')
         const done = await integrations.send(ctx.rec.id, p.to, p.transcript)
-        if (done.url) { setText(status, `${done.updated ? 'Updated' : 'Created'}: ${done.url}${done.local ? ' (the recording link opens on this computer only)' : ''}`); window.open(done.url, '_blank', 'noopener') }
+        if (done.url) {
+          const how = done.video === 'uploaded' ? ' (with the video)' : done.video === 'unchanged' ? ' (the video there is current)' : done.videoNote ? ` (${done.videoNote}; the link is a card)` : ''
+          setText(status, `${done.updated ? 'Updated' : 'Created'}: ${done.url}${how}${done.local ? ' (the recording link opens on this computer only)' : ''}`)
+          window.open(done.url, '_blank', 'noopener')
+        }
         else setText(status, done.local ? 'Posted (the link opens on this computer only).' : 'Posted.')
       } catch (error) {
         setText(status, (error as Error).message)
