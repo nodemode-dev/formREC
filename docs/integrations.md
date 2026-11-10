@@ -1,9 +1,36 @@
 # Integrations
 
-FormRec is local, so it does not install apps inside other products the way Loom does. It sends a recording to the
-tools people work in through each tool's own public door: an incoming webhook, a REST API with a token you create, or
-a link that opens the tool with the recording filled in. Everything is set up in Settings, Integrations, and used
-from the player's Send to menu or by an agent over MCP.
+FormRec reaches the tools people work in two ways. It sends a recording out through each tool's own public door: an
+incoming webhook, a REST API with a token you create, or a link that opens the tool with the recording filled in. And
+twelve apps run inside the other products (below), so a link pasted there previews, a comment becomes a notification,
+a view reaches the CRM. Everything is set up in Settings, Integrations, and used from the player's Send to menu or by
+an agent over MCP.
+
+## Apps inside other products
+
+Slack, Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma each
+have two halves. The half that runs inside the other product (a Slack app manifest, an Apps Script add-on, a Lightning
+web component, a Figma plugin...) lives in `apps/<id>/` of the repository with an `INSTALL.md` (Notion and Figma: their
+`README.md`); you install it there once. The server half (`src/apps/<id>.ts`) answers at `/apps/<id>/` on a public
+address, because the other product has to call an HTTPS address:
+
+- your relay, when one is connected (Settings, Relay), or
+- the public link (the tunnel) while FormRec and the tunnel run. Nothing needs a relay for that: the apps work from this
+  computer's own data while the tunnel is on, and stop when it stops.
+
+Settings, Integrations, Apps lists the twelve in that order. Each has its description, install folder and guide, its
+fields (a secret is write-only: the box stays empty and says `set` or `not set`), the address it will use and a status
+(configured, reachable). Saving keeps the fields on this computer (`<data>/apps/<id>.json`, 0600, which the tunnel's
+apps read) and, when a relay is connected, sends them to the relay with the signed `PUT /relay-api/apps/<id>`. If the
+relay does not take them the fields are still kept here and Settings says so.
+
+What the apps hear: a recording being shared (`shared`), a view, a progress mark or the end of a play (`viewed`; the
+viewer is the verified email when the share page knows it, and the detail is the progress as `NN%`), and a comment,
+reply or reaction made on the public pages (`commented`, `replied`, `reacted`, with the text and the moment in the
+recording). A share that hides previews is only its link to every app: no title, picture or chapters. The relay and the
+tunnel serve the marks at `/brand/` that the Linear app's attachments point at.
+
+The apps' Settings status is also in the `formrec_integrations` tool (below).
 
 Tokens and webhook links are kept in `<data>/integrations/connections.json` (file 0600, folder 0700). They are never
 sent back to the client or to an agent in full: Settings shows `saved ...abcd`, and an empty secret field keeps the
@@ -18,13 +45,13 @@ saved value when you save other fields.
 | Jira Cloud | REST v3 `POST /rest/api/3/issue` with your email and API token; the description is the ai feature's bug report (or the summary), the link and the chapters, in Atlassian Document Format | a prefilled Create Issue page |
 | Linear | GraphQL `issueCreate` with a personal API key | a prefilled `linear.app/.../new` page |
 | GitHub | REST `POST /repos/:owner/:repo/issues` with a token | a prefilled `issues/new` page |
-| GitLab | simplified: no token is kept | a prefilled `-/issues/new` page |
+| GitLab | a prefilled `-/issues/new` page (the GitLab app previews links inside GitLab) | the same page |
 | Notion | `POST /v1/pages` under a page shared with your integration: an embed block with the link, the poster, the summary and the chapters | Download Markdown, paste the link on its own line |
 | Confluence Cloud | `POST /wiki/rest/api/content` in a space (storage format) | Download HTML or Markdown |
 | Email | your mail app (`mailto:`) or Gmail's compose page, with the link, the summary, the chapters and the poster or GIF link; Copy as rich link pastes the poster linked to the recording into a rich mail editor | FormRec does not send mail itself (no SMTP) |
 | LinkedIn, X, Facebook | their share intents with the link | |
-| Salesforce, HubSpot, Zendesk, Intercom | simplified: Copy as rich link (HTML with the poster, or Markdown) into a record, ticket or conversation, and outgoing webhooks for their workflow tools. No engagement sync. | |
-| Google Docs, Slides, Chat | simplified: the share page's Open Graph tags give link previews; no Workspace add-on (no smart chip with a summary) | |
+| Salesforce, HubSpot, Zendesk, Intercom | their apps (above); Copy as rich link (HTML with the poster, or Markdown) and outgoing webhooks also work for records, tickets and conversations | |
+| Google Docs, Slides, Chat | the Google Workspace app (above); the share page's Open Graph tags give link previews everywhere else | |
 | Calendly and other scheduling links | CTA presets (`src/features/integrations/cta-presets.ts`) for the engage feature's call to action | |
 
 The text a message carries comes from the ai feature when it exists (`ai.json`: `summary`, `bugReport`, `title`),
@@ -140,7 +167,8 @@ its own client uses, on this computer, behind the run's token.
 
 ## MCP tools
 
-`formrec_integrations` (list, read only), `formrec_post_message` (Slack or Teams), `formrec_create_issue` (Jira,
+`formrec_integrations` (list, read only: the connected services, webhooks and the twelve apps with their install guide,
+fields set, address and whether it answers), `formrec_post_message` (Slack or Teams), `formrec_create_issue` (Jira,
 Linear, GitHub, or a prefilled link without a token), `formrec_export_page` (Markdown, HTML, or publish to Notion or
 Confluence), `formrec_share_links` (email, social, new-issue and rich links, read only), `formrec_webhook_test`,
 `formrec_meetings` (read only).

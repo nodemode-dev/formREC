@@ -24,6 +24,19 @@ export interface State {
   sdk: SdkState
   deliveries: { id: string; webhook: string; event: string; at: string; ok: boolean; attempts: number; detail: string }[]
 }
+export interface AppFieldState { key: string; label: string; secret: boolean; multiline: boolean; required: boolean; help?: string; set: boolean; value?: string }
+export interface AppState {
+  id: string; title: string; description: string; folder: string
+  doc: { path: string; url: string }
+  fields: AppFieldState[]
+  configured: boolean
+  reachable?: { ok: boolean; detail: string }
+}
+export interface AppsState {
+  base: { kind: 'relay' | 'tunnel' | 'none'; url?: string; note: string }
+  apps: AppState[]
+}
+export interface AppSaved { app: AppState; pushed?: { ok: boolean; error?: string } }
 export interface Targets {
   link: string; local: boolean; poster?: string; mailto: string; gmail: string
   social: { linkedin: string; x: string; facebook: string }
@@ -52,6 +65,8 @@ export const integrations = {
   save: (id: string, fields: Record<string, unknown>) => call<unknown>(`/services/${id}`, { method: 'PUT', body: JSON.stringify(fields) }),
   remove: (id: string) => call<unknown>(`/services/${id}`, { method: 'DELETE' }),
   test: (id: string) => call<{ ok: boolean; detail: string }>(`/services/${id}/test`, { method: 'POST' }),
+  apps: (check: boolean) => call<AppsState>(`/apps${check ? '?check=1' : ''}`),
+  saveApp: (id: string, values: Record<string, string>) => call<AppSaved>(`/apps/${id}`, { method: 'PUT', body: JSON.stringify({ values }) }),
   options: (o: { previews?: boolean; publicBase?: string }) => call<unknown>('/options', { method: 'PUT', body: JSON.stringify(o) }),
   addWebhook: (w: { label: string; url: string; events: string[] }) => call<{ id: string; secret: string }>('/webhooks', { method: 'POST', body: JSON.stringify(w) }),
   removeWebhook: (id: string) => call<unknown>(`/webhooks/${id}`, { method: 'DELETE' }),

@@ -4,6 +4,8 @@
  *   PUT    /api/integrations/services/:service     save a service's fields (empty secret fields keep the saved value)
  *   DELETE /api/integrations/services/:service     disconnect a service
  *   POST   /api/integrations/services/:service/test  check the connection (a test message for Slack and Teams)
+ *   GET    /api/integrations/apps                  the twelve integration apps: fields (secrets as set or not), address, status (?check=1 probes the address)
+ *   PUT    /api/integrations/apps/:id              { values } keep locally (0600) and push to the relay with a signed PUT /relay-api/apps/:id
  *   PUT    /api/integrations/options               { previews, publicBase }
  *   POST   /api/integrations/webhooks              { label, url, events } -> the webhook with its secret (shown once)
  *   DELETE /api/integrations/webhooks/:id          remove a webhook
@@ -36,6 +38,8 @@ import {
   addWebhook, outgoingUrl, readConnections, recordTest, redact, removeService, removeWebhook, saveService, service, SERVICE_IDS,
   updateConnections, WEBHOOK_EVENTS, type Connections, type ServiceId, type WebhookEvent,
 } from './connections.js'
+import { APP_IDS, type AppId } from '../../apps/types.js'
+import { AppValues, appsState, saveApp } from './apps.js'
 import { subscribe } from './notices.js'
 import { emailNotice } from '../mail/send.js'
 import { subjectOf, type Subject } from './subject.js'
@@ -51,17 +55,6 @@ import { OutgoingError, sendOk } from './outgoing.js'
 
 export const SEND_TARGETS = ['slack', 'teams', 'jira', 'linear', 'github', 'notion', 'confluence'] as const
 export type SendTarget = (typeof SEND_TARGETS)[number]
-
-/** Services FormRec talks to only through links and webhooks (no app of its own), and what it does for each. */
-export const SIMPLIFIED = {
-  salesforce: 'Copy as rich link (poster and link) into a record, or a webhook to a flow. No engagement sync.',
-  hubspot: 'Copy as rich link into an email or note; scheduling CTA preset; a webhook to a workflow.',
-  zendesk: 'Copy as rich link into a ticket reply; a webhook to a trigger.',
-  gitlab: 'A prefilled new issue page for the project you name; copy as Markdown.',
-  intercom: 'Copy as rich link into a conversation; a webhook.',
-  chameleon: 'A plain link or the embed script in a Chameleon step.',
-  'google-workspace': 'Links carry Open Graph previews from the share page, which Docs and Chat show as previews; no Workspace add-on.',
-} as const
 
 // --- what sends ---
 
@@ -90,7 +83,6 @@ export function targets(c: Connections, s: Subject) {
     newIssue: newIssueLinks(s, c),
     richLink: { html: richLinkHtml(s), markdown: richLinkMarkdown(s), text: `${s.title} ${s.link}` },
     connected: { ...Object.fromEntries(SERVICE_IDS.map((id) => [id, service(c, id) !== undefined])), 'github-token': Boolean(service(c, 'github')?.token) },
-    simplified: SIMPLIFIED,
   }
 }
 
@@ -246,7 +238,20 @@ function routes(ctx: FeatureContext) {
     try {
       if (!kind && method === 'GET') {
         const c = await readConnections(ctx.dataDir)
-        return json(res, 200, { ...redact(c), deliveries: (await readDeliveries(ctx.dataDir)).slice(0, 20), sdk: await sdkState(), simplified: SIMPLIFIED })
+        return json(res, 200, { ...redact(c), deliveries: (await readDeliveries(ctx.dataDir)).slice(0, 20), sdk: await sdkState() })
+      }
+      if (kind === 'apps') {
+        const env = { dataDir: ctx.dataDir, now: () => ctx.now() }
+        if (!arg && method === 'GET') return json(res, 200, await appsState(env, url.searchParams.get('check') === '1'))
+        const id = arg && (APP_IDS as readonly string[]).includes(arg) ? (arg as AppId) : undefined
+        if (id && !extra && method === 'PUT') {
+          const input = await body(req, AppValues)
+          try {
+            return json(res, 200, await saveApp(env, id, input.values))
+          } catch (error) {
+            return json(res, 400, { error: (error as Error).message })
+          }
+        }
       }
       if (kind === 'services' && arg && (SERVICE_IDS as readonly string[]).includes(arg)) {
         const id = arg as ServiceId
@@ -411,10 +416,10 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
   const recording = z.string().describe('recording id from formrec_list')
   server.registerTool('formrec_integrations', {
     title: 'List integrations',
-    description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, Notion, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, and what each simplified service (Salesforce, HubSpot, Zendesk, Intercom) gets. Secrets are never shown. Read this before posting or creating issues.',
+    description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, Notion, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, and the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers. Secrets are never shown. Read this before posting or creating issues.',
     inputSchema: {},
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  }, () => reply(async () => ({ ...redact(await readConnections(deps.dataDir)), simplified: SIMPLIFIED })))
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  }, () => reply(async () => ({ ...redact(await readConnections(deps.dataDir)), apps: await appsState({ dataDir: deps.dataDir, now: () => new Date() }, true) })))
   server.registerTool('formrec_post_message', {
     title: 'Post a recording to Slack or Teams',
     description: "Post a recording's link, poster, title and summary (the ai feature's summary when there is one) to the Slack or Microsoft Teams channel the person connected with an incoming webhook. Add a short note above it if useful. Fails with a clear message when the service is not connected.",

@@ -7,6 +7,7 @@
 import { h } from '../dom.js'
 import { toggle } from '../view-kit.js'
 import { integrations, setText, type FieldValue, type State } from './integrations-api.js'
+import { appsSection } from './integrations-apps.js'
 
 interface Field { key: string; label: string; secret?: boolean; placeholder?: string; type?: string }
 interface ServiceDef { id: string; name: string; what: string; fields: Field[] }
@@ -31,7 +32,7 @@ export const SERVICES: readonly ServiceDef[] = [
   { id: 'github', name: 'GitHub', what: 'Create an issue. Without a token, a prefilled new issue page.', fields: [
     { key: 'repo', label: 'Repository', placeholder: 'owner/name' },
     { key: 'token', label: 'Token (optional)', secret: true }] },
-  { id: 'gitlab', name: 'GitLab', what: 'A prefilled new issue page (simplified: links only, no token).', fields: [
+  { id: 'gitlab', name: 'GitLab', what: 'A prefilled new issue page for the project you name (the GitLab app below previews links inside GitLab).', fields: [
     { key: 'project', label: 'Project path', placeholder: 'group/project' },
     { key: 'site', label: 'Site', placeholder: 'https://gitlab.com' }] },
   { id: 'notion', name: 'Notion', what: 'Publish the recording as a page under a page shared with your integration.', fields: [
@@ -206,8 +207,9 @@ export function integrationsSettings(): HTMLElement {
       row('Public link base', 'Where you host share pages; links become <base>/<recording>/ when no share link exists.', base)),
     optionsResult,
     ...SERVICES.map(serviceBlock),
+    appsSection(),
     h('h4', { class: 'ig-subhead' }, 'Webhooks'),
-    h('p', { class: 'settings-note' }, 'For Zapier, Make, n8n or your own server: signed JSON on each event (X-FormRec-Signature, HMAC-SHA256), retried on failure. Salesforce, HubSpot, Zendesk and Intercom are reached this way or with Copy as rich link.'),
+    h('p', { class: 'settings-note' }, 'For Zapier, Make, n8n or your own server: signed JSON on each event (X-FormRec-Signature, HMAC-SHA256), retried on failure.'),
     h('div', { class: 'settings-group ig-pad' },
       h('div', { class: 'ig-fields' }, h('label', { class: 'ig-field' }, h('span', {}, 'Name'), label), h('label', { class: 'ig-field' }, h('span', {}, 'Link'), url)),
       h('div', { class: 'ig-buttons' }, ...events, add)),

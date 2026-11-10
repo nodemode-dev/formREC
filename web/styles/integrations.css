@@ -70,6 +70,17 @@
 .ig-meetings-view .ig-meeting-soon { font-size: var(--fs-12); color: var(--accent-ink); }
 .ig-meetings-view .ig-meeting-actions { display: flex; flex: none; gap: var(--space-2); }
 .ig-meetings-view a.rv-btn { text-decoration: none; }
+
+/* Settings, Integrations, Apps: rows exist before the details arrive, so every part has a reserved size. */
+.ig-settings .ig-apps { --ig-app-chip-w: 168px; --ig-app-body-h: 220px; --ig-app-line-h: 20px; display: flex; flex-direction: column; gap: var(--space-3); }
+.ig-settings .ig-apps-base, .ig-settings .ig-apps-note { min-height: var(--ig-app-line-h); margin: 0; font-size: var(--fs-12); line-height: var(--ig-app-line-h); color: var(--text-muted); overflow-wrap: anywhere; }
+.ig-settings .ig-apps-base { color: var(--text-secondary); }
+.ig-settings .ig-app .ig-chip { box-sizing: border-box; justify-content: center; min-width: var(--ig-app-chip-w); }
+.ig-settings .ig-app .ig-app-body { display: flex; flex-direction: column; gap: var(--space-3); min-height: var(--ig-app-body-h); }
+.ig-settings .ig-input.ig-multiline { height: auto; padding: var(--space-2); resize: vertical; font-family: var(--mono); }
+.ig-settings .ig-install { margin: 0; font-size: var(--fs-12); color: var(--text-secondary); }
+.ig-settings .ig-install code { font-family: var(--mono); }
+.ig-settings .ig-field-note { display: block; min-height: var(--ig-app-line-h); font-size: var(--fs-11); line-height: 1.3; color: var(--text-muted); }
 @media (max-width: 760px) {
   .ig-meetings-view .ig-meeting { flex-wrap: wrap; }
   .ig-settings .settings-row .ig-input { width: 100%; }
