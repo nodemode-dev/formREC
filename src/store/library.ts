@@ -63,13 +63,17 @@ export class Library {
 
   /**
    * Remove folders that never became a recording (an upload whose details never
-   * arrived) once they are older than maxAgeMs. Returns the removed ids.
+   * arrived) once they are older than maxAgeMs. Returns the removed ids. A folder
+   * holding a studio take (session.json or any track file) is never swept: an
+   * unsaved take is recovered or discarded only on request (P-04).
    */
   async sweepOrphans(maxAgeMs: number, now = Date.now()): Promise<string[]> {
     const names = await readdir(this.root).catch(() => [] as string[])
     const removed: string[] = []
     for (const name of names.filter((n) => ID.test(n))) {
       if (await this.exists(name)) continue
+      const inside = await readdir(path.join(this.root, name)).catch(() => [] as string[])
+      if (inside.some((f) => f === 'session.json' || /^track-.+\.webm$/.test(f))) continue
       const info = await stat(path.join(this.root, name)).catch(() => undefined)
       if (info && now - info.mtimeMs > maxAgeMs) {
         await this.remove(name)

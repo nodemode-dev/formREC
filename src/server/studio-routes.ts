@@ -7,6 +7,10 @@
  *   POST   /api/sessions/:id/tracks/:t/chunks ?seq=n, body = WebM bytes
  *   POST   /api/sessions/:id/tracks/:t/end    { durationMs }
  *   POST   /api/sessions/:id/save             PersonRecording JSON -> recording
+ *   GET    /api/sessions?unsaved=1            { takes }: takes that never became recordings (crash recovery)
+ *   POST   /api/sessions/:id/recover          { title?, summary? } -> recording (an unsaved take, closed at its last write)
+ *   DELETE /api/sessions/:id[?cancel=1]       discard an unsaved take explicitly (cancel=1: the studio's own live take)
+ *   POST   /api/sessions/:id/tracks?source=system  the computer's sound as its own track (host-system)
  *   GET    /api/rtc?after=n | POST /api/rtc   the host's signalling
  *   GET    /api/guests | PUT /api/guests      the guest listener: state, { enabled }
  *   POST   /api/guests/code                   a one-time pairing code
@@ -23,6 +27,7 @@ import { PersonRecordingSchema } from '../model/person.js'
 import { SessionError, type Sessions } from '../store/sessions.js'
 import { BadId } from '../store/library.js'
 import { finishSession } from '../studio/finish.js'
+import { recoverSession } from '../studio/recover.js'
 import { codebaseContext } from '../anchors/codebase.js'
 import { SignalError, type Room } from '../guests/room.js'
 import type { GuestListener } from '../guests/server.js'
@@ -42,6 +47,7 @@ export interface StudioDeps {
 const ControlSchema = z.object({ action: z.enum(['start', 'pause', 'resume', 'stop']) })
 const SignalSchema = z.object({ to: z.string().min(1).max(40), data: z.unknown() })
 const EnableSchema = z.object({ enabled: z.boolean() })
+const RecoverSchema = z.object({ title: z.string().min(1).max(200).optional(), summary: z.string().max(4000).optional() })
 
 export function studioRoutes(deps: StudioDeps): ApiRoutes {
   return async (req, res, parts, url) => {
@@ -75,6 +81,29 @@ async function json<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
 async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, method: string): Promise<boolean> {
   const [, , id, sub, trackId, action] = parts
   const { sessions, room } = deps
+  if (!id && method === 'GET' && url.searchParams.get('unsaved') === '1') {
+    // Takes that never became recordings (P-04); the room's live take is flagged live by its recent writes.
+    const takes = await sessions.list()
+    sendJson(res, 200, { takes: takes.map((t) => ({ ...t, live: t.live || (room.session === t.id && t.state !== 'stopped') })) })
+    return true
+  }
+  if (id && !sub && method === 'DELETE') {
+    const current = await sessions.get(id)
+    if (room.session === id && (current.state === 'recording' || current.state === 'paused') && url.searchParams.get('cancel') !== '1') {
+      throw new SessionError(409, 'this take is recording; stop or cancel it in the studio first')
+    }
+    await sessions.discard(id)
+    if (room.session === id) room.open(undefined)
+    sendJson(res, 200, { discarded: id })
+    return true
+  }
+  if (sub === 'recover' && method === 'POST') {
+    if (room.session === id) throw new SessionError(409, 'this take is open in the studio; save it there')
+    const input = await json(req, RecoverSchema)
+    const codebase = deps.codebase ? await codebaseContext(deps.codebase, [deps.codebase.root]) : {}
+    sendJson(res, 200, await recoverSession(sessions, id!, input, codebase))
+    return true
+  }
   if (!id && method === 'POST') {
     const input = await json(req, NewSessionSchema)
     const session = await sessions.create(input.title, input.mode)
@@ -94,7 +123,15 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
   }
   if (sub === 'tracks' && !trackId && method === 'POST') {
     const input = await json(req, NewTrackSchema)
-    const track = await sessions.addTrack(id, { ...input, id: `host-${input.kind}`, person: input.person ?? 'Host', host: true, owner: 'host' })
+    // ?source=system: the computer's own sound (a call, a video), a microphone-kind track of its own (R1-29, R1-46).
+    const system = url.searchParams.get('source') === 'system' && input.kind === 'mic'
+    const track = await sessions.addTrack(id, {
+      ...input,
+      id: system ? 'host-system' : `host-${input.kind}`,
+      person: system ? 'System audio' : input.person ?? 'Host',
+      host: true,
+      owner: 'host',
+    })
     sendJson(res, 201, track)
     return true
   }

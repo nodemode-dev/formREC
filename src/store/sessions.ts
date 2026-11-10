@@ -4,7 +4,7 @@
  * survives a restart and becomes a recording when it is saved.
  */
 import { createWriteStream } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Transform, type Readable } from 'node:stream'
@@ -36,6 +36,33 @@ export function takeTime(take: NonNullable<Session['take']>, at: number): number
 }
 
 export type ChunkResult = { accepted: boolean; next: number; bytes: number }
+
+/** A take written to within this long may still be live in an open studio. */
+export const LIVE_MS = 2 * 60 * 1000
+
+/** An unsaved take, as the recovery list shows it. */
+export interface UnsavedTake {
+  id: string
+  title: string
+  mode: StudioMode
+  createdAt: string
+  state: Session['state']
+  tracks: { id: string; kind: SessionTrack['kind']; person: string; bytes: number; ended: boolean }[]
+  bytes: number
+  durationMs: number
+  touchedAt: number
+  live: boolean
+  recoverable: boolean
+}
+
+/** How long a take ran, up to its last write when it never stopped. */
+export function estimateDuration(session: Session, touchedAt: number): number {
+  const take = session.take
+  if (!take) return 0
+  const end = take.stoppedAt ?? Math.max(take.startedAt, touchedAt)
+  const paused = take.pausedMs + (take.pausedAt !== undefined && take.stoppedAt === undefined ? Math.max(0, end - take.pausedAt) : 0)
+  return Math.max(0, end - take.startedAt - paused)
+}
 
 export class Sessions {
   /** Writes to one track are serialised so chunks land in order. */
@@ -196,6 +223,80 @@ export class Sessions {
 
   async markSaved(id: string): Promise<Session> {
     return this.update(id, (s) => ({ ...s, state: 'saved' }))
+  }
+
+  /**
+   * Every take that never became a recording (crash recovery, P-04): a folder with a session.json, no recording.json,
+   * and a state other than saved. Newest first. `live` is true while the take was touched in the last LIVE_MS (it may
+   * still be recording in an open studio); `recoverable` is true when at least one track holds bytes.
+   */
+  async list(): Promise<UnsavedTake[]> {
+    const names = await readdir(this.library.root).catch(() => [] as string[])
+    const takes: UnsavedTake[] = []
+    for (const name of names) {
+      let session: Session
+      try {
+        if (await this.library.exists(name)) continue
+        session = await this.get(name)
+      } catch {
+        continue
+      }
+      if (session.state === 'saved') continue
+      const touched = await this.touchedAt(session)
+      const bytes = session.tracks.reduce((n, t) => n + t.bytes, 0)
+      takes.push({
+        id: session.id,
+        title: session.title,
+        mode: session.mode,
+        createdAt: session.createdAt,
+        state: session.state,
+        tracks: session.tracks.filter((t) => t.bytes > 0).map((t) => ({ id: t.id, kind: t.kind, person: t.person, bytes: t.bytes, ended: t.ended })),
+        bytes,
+        durationMs: estimateDuration(session, touched),
+        touchedAt: touched,
+        live: this.clock() - touched < LIVE_MS && (session.state === 'recording' || session.state === 'paused' || session.state === 'ready'),
+        recoverable: bytes > 0,
+      })
+    }
+    return takes.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+  /**
+   * A take left recording, paused or half saved by a crash is closed: stopped at the last moment anything was written,
+   * every unended track given the length it reached. Tracks stay `ended: false`, so the recording marks them incomplete.
+   */
+  async closeForRecovery(id: string): Promise<Session> {
+    const current = await this.get(id)
+    if (await this.library.exists(id)) throw new SessionError(409, 'this take is already a saved recording')
+    if (current.state === 'saved') throw new SessionError(409, 'this take is already saved')
+    const touched = await this.touchedAt(current)
+    if ((current.state === 'recording' || current.state === 'paused') && this.clock() - touched < LIVE_MS) {
+      throw new SessionError(409, 'this take is still recording in the studio; stop it there first')
+    }
+    if (!current.take || current.tracks.every((t) => t.bytes === 0)) throw new SessionError(409, 'this take has nothing recorded to recover')
+    return this.update(id, (s) => {
+      const take = s.take!
+      const stoppedAt = take.stoppedAt ?? Math.max(take.startedAt, touched)
+      const pausedMs = take.pausedMs + (take.pausedAt !== undefined && take.stoppedAt === undefined ? Math.max(0, stoppedAt - take.pausedAt) : 0)
+      const closed = { startedAt: take.startedAt, stoppedAt, pausedMs, pauses: take.pauses }
+      const tracks = s.tracks.map((t) => (t.durationMs !== undefined ? t : { ...t, durationMs: Math.max(0, stoppedAt - t.startedAt - pausedMs) }))
+      return { ...s, state: 'stopped', take: closed, tracks }
+    })
+  }
+
+  /** Remove an unsaved take and its tracks, on an explicit request only. A saved recording is never removed here. */
+  async discard(id: string): Promise<void> {
+    const session = await this.get(id)
+    if (await this.library.exists(id)) throw new SessionError(409, 'this take is a saved recording; delete it from the library instead')
+    if (session.state === 'saving') throw new SessionError(409, 'this take is being saved')
+    await this.library.remove(id)
+  }
+
+  /** The last moment anything of the take was written: session.json or a track file. */
+  private async touchedAt(session: Session): Promise<number> {
+    const files = [this.file(session.id), ...session.tracks.map((t) => this.library.trackFile(session.id, t.id))]
+    const times = await Promise.all(files.map((f) => stat(f).then((s) => s.mtimeMs, () => 0)))
+    return Math.round(Math.max(...times, Date.parse(session.createdAt) || 0))
   }
 
   private ownTrack(session: Session, trackId: string, owner: string): SessionTrack {
