@@ -5,6 +5,7 @@
  *   GET  /s-api/auth/magic/:token          starts the session and goes back to the page
  *   GET  /s-api/auth/oidc/:provider/start?return=       authorization code flow with PKCE, state and nonce
  *   GET  /s-api/auth/oidc/:provider/callback            the provider comes back here (oidc.ts checks the ID token)
+ *   GET  /s-api/auth/sso?email=&return=    { sso, start?, enforced? } the domain's SSO connection for an address (src/features/sso)
  *   POST /s-api/auth/signout               ends this browser's session
  *   GET  /s-api/auth/me                    { viewer, signin } for the page
  * A session is an HttpOnly, Secure, SameSite=Lax cookie (frs_sess) holding a random id; the server keeps only its hash
@@ -14,6 +15,9 @@
  * owner's settings, the relay from the mail settings the owner pushed to it. Not set up, email sign-in answers "email
  * sign-in is not set up" and people shares fall back to the owner-read one-time code.
  * viewerFrom(deps, req) is the one question other features ask: who is signed in on this request.
+ * Single sign-on for a team (src/features/sso): a verified domain's OpenID Connect connection answers at
+ * /s-api/auth/oidc/sso-<id>/..., a person who comes back is provisioned just in time with the role from the owner's
+ * claim, and with Enforce SSO on, an address at that domain is refused an email link and every other provider.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
@@ -29,6 +33,7 @@ import { fill, loadTemplate, noticeBody } from './page.js'
 import { listShares, readSettings } from './store.js'
 import { pageHeaders, sendHtml } from './listener.js'
 import { mayJoin } from './invite.js'
+import { completeSso, enforcedFor, ssoForEmail, ssoProviderFor, type SsoConnection } from '../sso/login.js'
 
 export type { MailMessage }
 /** What email sign-in needs from src/mail: whether it is set up, and to send one message. */
@@ -110,7 +115,7 @@ const realMailer: Mailer = {
 }
 
 /** A test passes its own sender; otherwise the mail of this server's own data folder (the relay mails from the relay). */
-function mailer(deps: AuthDeps): Mailer | undefined {
+export function mailer(deps: Pick<AuthDeps, 'viewerAuth'>): Mailer | undefined {
   return deps.viewerAuth && 'mail' in deps.viewerAuth ? deps.viewerAuth.mail : realMailer
 }
 
@@ -167,6 +172,7 @@ export async function handleAuth(deps: AuthDeps, origin: string, ip: string, req
   if (action === 'magic' && parts.length === 4 && method === 'GET') return magic(deps, res, a!)
   if (action === 'oidc' && parts.length === 5 && method === 'GET' && b === 'start') return oidcStart(deps, origin, ip, res, a!, url)
   if (action === 'oidc' && parts.length === 5 && method === 'GET' && b === 'callback') return oidcCallback(deps, origin, req, res, a!, url)
+  if (action === 'sso' && parts.length === 3 && method === 'GET') return ssoLookup(deps, origin, ip, res, url)
   if (action === 'signout' && parts.length === 3 && method === 'POST') return signOut(deps, req, res)
   if (action === 'me' && parts.length === 3 && method === 'GET') {
     res.setHeader('Cache-Control', 'no-store')
@@ -175,6 +181,18 @@ export async function handleAuth(deps: AuthDeps, origin: string, ip: string, req
   }
   return sendJson(res, 404, { error: 'not found' })
 }
+
+/** Where an address signs in through its domain's SSO, if its domain has a verified connection. */
+async function ssoLookup(deps: AuthDeps, origin: string, ip: string, res: ServerResponse, url: URL): Promise<void> {
+  if (!deps.access.allow(`sso:${ip}`, 30)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  const email = (url.searchParams.get('email') ?? '').trim().toLowerCase().slice(0, 254)
+  const conn = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) ? await ssoForEmail(deps.dataDir, email) : undefined
+  res.setHeader('Cache-Control', 'no-store')
+  if (!conn) return sendJson(res, 200, { sso: false })
+  return sendJson(res, 200, { sso: true, name: conn.provider.name, start: ssoStart(origin, conn, url.searchParams.get('return')), enforced: conn.domain.sso.enforce })
+}
+
+const ssoStart = (origin: string, conn: SsoConnection, ret: string | null | undefined): string => `${origin}/s-api/auth/oidc/${conn.provider.id}/start?return=${encodeURIComponent(safeReturn(ret))}`
 
 async function emailStart(deps: AuthDeps, origin: string, ip: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = EmailBody.parse(await readJsonBody(req, 4096))
@@ -188,6 +206,8 @@ async function emailStart(deps: AuthDeps, origin: string, ip: string, req: Incom
  */
 export async function sendSignInLink(deps: AuthDeps, origin: string, ip: string, email: string, ret: string, also?: (email: string) => Promise<boolean>): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!deps.access.allow(`mail:${ip}`, 10) || !deps.access.allow(`mail-to:${email}`, 3)) return { status: 429, body: { error: 'too many tries; wait a minute' } }
+  const enforced = await enforcedFor(deps.dataDir, email)
+  if (enforced) return { status: 403, body: { error: 'Your organization requires single sign-on for this address.', sso: { name: enforced.provider.name, start: ssoStart(origin, enforced, ret) } } }
   const settings = await readAuthSettings(deps.dataDir)
   const mail = await mailer(deps)
   if (!settings.email.enabled || !mail || !(await mail.ready(deps.dataDir).catch(() => false))) {
@@ -211,13 +231,20 @@ export async function sendSignInLink(deps: AuthDeps, origin: string, ip: string,
 async function magic(deps: AuthDeps, res: ServerResponse, token: string): Promise<void> {
   const used = await consumeMagic(deps.dataDir, token, deps.now())
   if (!used) return notice(deps, res, 410, 'This sign-in link has been used or has expired', 'Sign-in links work once and for 15 minutes. Ask for a new one from the page you were opening.')
+  // A link mailed before Enforce SSO was turned on does not get around it.
+  if (await enforcedFor(deps.dataDir, used.email)) return notice(deps, res, 403, 'Single sign-on is required', 'Your organization requires single sign-on for this address. Sign in through your company account.')
   const id = await createSession(deps.dataDir, { email: used.email, name: nameFromEmail(used.email), via: 'email' }, deps.now())
   res.setHeader('Set-Cookie', sessionCookie(id))
   return redirect(res, used.return)
 }
 
-async function providerOf(deps: AuthDeps, id: string): Promise<Provider | undefined> {
-  return PROVIDER.test(id) ? (await readAuthSettings(deps.dataDir)).providers.find((p) => p.id === id) : undefined
+/** A sign-in provider by id: one the owner set up for viewers, or a verified domain's SSO connection (sso-xxxxxxxx). */
+async function providerOf(deps: AuthDeps, id: string): Promise<{ p: Provider; sso?: SsoConnection } | undefined> {
+  if (!PROVIDER.test(id)) return undefined
+  const sso = await ssoProviderFor(deps.dataDir, id)
+  if (sso) return { p: sso.provider, sso }
+  const p = (await readAuthSettings(deps.dataDir)).providers.find((q) => q.id === id)
+  return p ? { p } : undefined
 }
 
 async function discovery(deps: AuthDeps, p: Provider): Promise<Discovery> {
@@ -230,7 +257,7 @@ async function discovery(deps: AuthDeps, p: Provider): Promise<Discovery> {
 }
 
 async function oidcStart(deps: AuthDeps, origin: string, ip: string, res: ServerResponse, id: string, url: URL): Promise<void> {
-  const p = await providerOf(deps, id)
+  const p = (await providerOf(deps, id))?.p
   if (!p) return notice(deps, res, 404, 'Sign-in is not available', 'This sign-in method is not set up on this server.')
   if (!deps.access.allow(`oidc:${ip}`, 30)) return notice(deps, res, 429, 'Too many tries', 'Wait a minute and try again.')
   let request
@@ -255,7 +282,8 @@ async function oidcCallback(deps: AuthDeps, origin: string, req: IncomingMessage
   const pending = st.pending.get(state)
   st.pending.delete(state)
   res.setHeader('Set-Cookie', clearCookie(STATE_COOKIE))
-  const p = await providerOf(deps, id)
+  const found = await providerOf(deps, id)
+  const p = found?.p
   if (!p || !pending || pending.provider !== p.id || pending.expires <= deps.now().getTime() || parseCookies(req.headers.cookie)[STATE_COOKIE] !== state) {
     return notice(deps, res, 400, 'That sign-in did not match', 'Start again from the page you were opening.')
   }
@@ -266,7 +294,16 @@ async function oidcCallback(deps: AuthDeps, origin: string, req: IncomingMessage
     const d = await discovery(deps, p)
     const token = await exchangeCode(fetcher, d, p, `${origin}/s-api/auth/oidc/${p.id}/callback`, code, pending.verifier)
     const who = await verifyIdToken(token, { fetcher, keys: st.keys, discovery: d, provider: p, nonce: pending.nonce, now: deps.now().getTime() })
-    const sid = await createSession(deps.dataDir, { email: who.email, name: who.name, via: 'oidc', provider: p.id }, deps.now())
+    let name = who.name
+    if (found?.sso) {
+      // The domain's own IdP: provision just in time (people the workspace deactivated stay out).
+      const out = await completeSso(deps.dataDir, found.sso, who, deps.now())
+      if (!out.ok) return notice(deps, res, 403, 'Single sign-on could not let you in', out.reason === 'wrong-domain' ? 'This sign-in is for another email domain.' : out.reason === 'deactivated' ? 'Your account was deactivated. Ask a workspace admin.' : 'Your account is not part of this workspace. Ask a workspace admin.')
+      name = out.person.name
+    } else if (await enforcedFor(deps.dataDir, who.email)) {
+      return notice(deps, res, 403, 'Single sign-on is required', 'Your organization requires single sign-on for this address. Sign in through your company account.')
+    }
+    const sid = await createSession(deps.dataDir, { email: who.email, name, via: 'oidc', provider: p.id }, deps.now())
     res.setHeader('Set-Cookie', [clearCookie(STATE_COOKIE), sessionCookie(sid)])
     return redirect(res, pending.ret)
   } catch (error) {

@@ -40,7 +40,7 @@ export async function connectRelay(env: Pick<RelayEnv, 'dataDir' | 'now' | 'fetc
   const name = (input.name ?? '').trim().slice(0, 80) || 'FormRec'
   const out = await anonymous.json<{ keyId: string; relayId: string; owner?: boolean }>('POST', '/relay-api/enroll', { code: input.code.trim(), publicKey: keys.publicKey, name })
   await writeKeys(env.dataDir, keys)
-  await writeConnection(env.dataDir, { url, keyId: out.keyId, relayId: out.relayId, name, owner: out.owner === true, connectedAt: env.now().toISOString(), cursor: 'c0', ackedPeople: [], applied: [] })
+  await writeConnection(env.dataDir, { url, keyId: out.keyId, relayId: out.relayId, name, owner: out.owner === true, connectedAt: env.now().toISOString(), cursor: 'c0', ackedPeople: [], scimRev: 0, applied: [] })
   return relayStatus(env)
 }
 

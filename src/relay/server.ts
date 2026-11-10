@@ -3,7 +3,8 @@
  * the host's TLS) over a relay data folder with the same layout as a FormRec data folder, so share's code serves it
  * unchanged: the Library with only pushed, shared recordings, the share index, the workspace policy, branding and
  * people the owner pushed, and engage's store. In front of the share routes: /relay-api/* for installs (api.ts) and
- * /apps/<id>/* for the integration apps (src/apps), and /sdk/* for the recorder SDK (recsdk/server.ts). Also the agent
+ * /apps/<id>/* for the integration apps (src/apps), /sdk/* for the recorder SDK (recsdk/server.ts) and /scim/v2/* for an
+ * identity provider's SCIM provisioning (scim/server.ts; SSO sign-in is the viewer sign-in in share/viewer-auth.ts). Also the agent
  * door: an OAuth 2.1 authorization server (oauth.ts) and Streamable HTTP MCP at /mcp and the owner's /mcp/bridge
  * (remote.ts). Nothing here copies share page code.
  */
@@ -20,7 +21,9 @@ import { EngageStore } from '../features/engage/store.js'
 import { Access } from '../features/share/access.js'
 import { PublicShareServer } from '../features/share/listener.js'
 import { findShare, getShare, shareNews } from '../features/share/store.js'
-import type { AuthDeps } from '../features/share/viewer-auth.js'
+import { mailer, type AuthDeps } from '../features/share/viewer-auth.js'
+import { systemResolver, type ResolveTxt } from '../features/sso/verify.js'
+import { ScimServer } from './scim/server.js'
 import { version } from '../version.js'
 import { relayApi } from './api.js'
 import { RelayAuth } from './auth.js'
@@ -50,6 +53,8 @@ export interface RelayOptions {
   log?: (message: string) => void
   /** Viewer sign-in hooks (the fetch toward OpenID providers, the mail sender); tests pass fakes, the relay the real ones. */
   viewerAuth?: AuthDeps['viewerAuth']
+  /** The DNS TXT lookup that proves a domain (src/features/sso/verify.ts); tests pass a fake, the relay node:dns/promises. */
+  resolveTxt?: ResolveTxt
 }
 
 export interface Relay {
@@ -115,8 +120,10 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
     dataDir: o.dataDir, oauth, store: oauthStore, hub: new BridgeHub(() => now().getTime()), version: version(), clientIp, now,
     tools: { library, dataDir: o.dataDir, engage, access, now, origin, afterWrite: (id) => capture.afterViewer(id) },
   })
+  const scim = new ScimServer({ dataDir: o.dataDir, origin, access, clientIp, now })
   const api = relayApi({
     dataDir: o.dataDir, auth, store, capture, engage, access, sealed: Boolean(sealKey), clientIp, apps, appContext, sdk, remote,
+    sso: { dataDir: o.dataDir, now, origin, resolveTxt: o.resolveTxt ?? systemResolver, mail: mailer({ viewerAuth }), fetch: viewerAuth?.fetch ?? fetch },
     announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
   })
 
@@ -137,6 +144,7 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
       async before(req, res, url) {
         if ((await oauth.handle(req, res, url)) || (await remote.handle(req, res, url))) return true
         if (await api(req, res, url)) return true
+        if (await scim.handle(req, res, url)) return true
         if (await sdk.handle(req, res, url)) return true
         const parts = url.pathname.split('/').filter(Boolean)
         if (parts[0] === 'brand' && req.method === 'GET') {

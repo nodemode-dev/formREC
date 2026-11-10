@@ -15,7 +15,8 @@
  *   GET    /relay-api/recordings/:id/codes             one-time codes viewers are waiting for
  *   POST   /relay-api/recordings/:id/engage            { comments, reactions, follows, deleted } merged by id
  *   PUT    /relay-api/workspace                        { policy, branding, people, visibility, logo, auth, mail } (owner or an admin key)
- *   GET    /relay-api/workspace                        { people } what the relay's people did since the push (owner or an admin key)
+ *   GET    /relay-api/workspace[?scimSince=N]          { people, requests, invitations, scim, sso } what the relay's people did since the push, the SCIM changes after revision N and the SSO state without secrets (owner or an admin key)
+ *   *      /relay-api/sso/...                          (owner) domains, SSO connections and the SCIM token (sso-api.ts); the SCIM server itself is /scim/v2 (scim/server.ts)
  *   POST   /relay-api/enrollments                      { role?, email? } (owner) a code that enrolls a key with that role
  * Keys have roles (auth.ts keyRole, workspace/roles.ts): a viewer key only reads, a creator key publishes and
  * unpublishes, an admin key also pushes the workspace, the owner key does everything. What a key does is logged in the
@@ -44,7 +45,11 @@ import { sendJson } from '../server/http.js'
 import { CommentSchema, ReactionSchema, RequestSchema } from '../features/engage/model.js'
 import type { EngageStore } from '../features/engage/store.js'
 import type { Access } from '../features/share/access.js'
-import { imageKind, PeopleSchema, readPeople, saveImage, removeImage, type People } from '../features/workspace/people.js'
+import { imageKind, PeopleSchema, readPeople, saveImage, removeImage, type Group, type People, type Person } from '../features/workspace/people.js'
+import { serial } from '../features/sso/lock.js'
+import { readSso, SsoError, summarize } from '../features/sso/model.js'
+import { confirmEmailLink, handleSso, SsoApiError, type SsoApiDeps } from './sso-api.js'
+import { readScim, scimCounts, scimDelta } from './scim/store.js'
 import { BrandingSchema, PolicySchema } from '../features/workspace/policy.js'
 import { AuthSettingsSchema, writeAuthSettings } from '../features/share/auth-store.js'
 import { logActivity } from '../features/workspace/activity.js'
@@ -92,6 +97,8 @@ export interface ApiContext {
   announceShared(recordingId: string): void
   /** Remote agents (remote.ts): the bridge's poll, reply and switch, and the connected agents (owner key). */
   remote: Remote
+  /** Domain verification and SSO connections (sso-api.ts): the DNS resolver, the mail sender and the fetch toward providers. */
+  sso: SsoApiDeps
 }
 
 const JSON_LIMIT = 8 * 1024 * 1024
@@ -145,6 +152,8 @@ const WorkspaceBody = z.object({
   auth: AuthSettingsSchema.optional(),
   /** The mail settings the relay sends from (mail/settings.json); null when the owner has none set up; absent: keep. */
   mail: MailSettingsSchema.nullable().optional(),
+  /** The SCIM revision the owner's computer has applied: what is newer is the identity provider's, and this push does not undo it. */
+  scimAck: z.number().int().min(0).default(0),
 })
 const EnrollmentBody = z.object({ role: z.enum(['admin', 'creator', 'viewer']).optional(), email: z.string().trim().toLowerCase().email().max(254).optional() })
 const RequestsBody = z.object({ items: z.array(RequestSchema).max(500) })
@@ -170,17 +179,26 @@ function need(key: RelayKey, action: Action): void {
  * The owner's push replaces the relay's people, but what the relay did itself since the last push must survive it:
  * people who accepted an invitation or joined through a domain here, invitations used here, and pending requests.
  * `ack` is what the owner already pulled (GET /relay-api/workspace): those are the owner's now, so a person the owner
- * has since deleted is not brought back.
+ * has since deleted is not brought back. People who joined through single sign-on (via "idp") are kept like the others.
+ * `scim` is what the identity provider changed after the revision the owner has applied: those people (role, active,
+ * groups) and groups are the relay's version, whatever the push says, so a deprovision is never undone by a push that
+ * was made before the owner's computer heard of it.
  */
-export function mergePushed(incoming: People, relay: People, ack: readonly string[] = []): People {
+export function mergePushed(incoming: People, relay: People, ack: readonly string[] = [], scim?: { people: Person[]; groups: Group[]; goneGroups: string[] }): People {
   const emails = new Set(incoming.people.map((p) => p.email))
   const seen = new Set(ack)
   const usedHere = new Map(relay.invitations.filter((i) => i.usedAt).map((i) => [i.id, i.usedAt!]))
-  const people = [...incoming.people, ...relay.people.filter((p) => !emails.has(p.email) && !seen.has(p.email) && (p.via === 'invited' || p.via === 'domain'))]
+  const merged = [...incoming.people, ...relay.people.filter((p) => !emails.has(p.email) && !seen.has(p.email) && (p.via === 'invited' || p.via === 'domain' || p.via === 'idp'))]
+  const held = new Map((scim?.people ?? []).map((p) => [p.email, p]))
+  const people = merged.map((p) => held.get(p.email) ?? p).concat((scim?.people ?? []).filter((p) => !merged.some((m) => m.email === p.email)))
+  const gone = new Set(scim?.goneGroups ?? [])
+  const heldGroups = new Map((scim?.groups ?? []).map((g) => [g.id, g]))
+  const groups = incoming.groups.filter((g) => !gone.has(g.id)).map((g) => heldGroups.get(g.id) ?? g).concat((scim?.groups ?? []).filter((g) => !incoming.groups.some((x) => x.id === g.id)))
   const known = new Set(people.map((p) => p.email))
   return {
     ...incoming,
     people,
+    groups,
     invitations: incoming.invitations.map((i) => (usedHere.has(i.id) && !i.usedAt ? { ...i, usedAt: usedHere.get(i.id) } : i)),
     requests: [...incoming.requests, ...relay.requests.filter((r) => !known.has(r.email) && !seen.has(r.email) && !incoming.requests.some((q) => q.email === r.email))],
   }
@@ -224,6 +242,10 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
     const { keyId, relayId, owner } = await ctx.auth.enroll(body.code, body.publicKey, body.name)
     return sendJson(res, 200, { keyId, relayId, owner })
   }
+  if (a === 'sso' && b === 'verify-email' && c && parts.length === 4 && method === 'GET') {
+    if (!ctx.access.allow(`sso-verify:${ctx.clientIp(req)}`, 20)) throw new RelayError(429, 'too many tries; wait a minute')
+    return confirmEmailLink(ctx.sso, res, c)
+  }
   for (const r of routes) if (r.signed === false && (await r.handle(req, res, parts, url, undefined))) return
   const key = await ctx.auth.authenticate(method, `${url.pathname}${url.search}`, req.headers)
   for (const r of routes) if (r.signed !== false && (await r.handle(req, res, parts, url, key))) return
@@ -244,11 +266,28 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
     return sendJson(res, 200, { ...page, changes: page.changes.filter((c) => mine.has(c.recordingId)) })
   }
   if ((a === 'bridge' || a === 'grants') && (await ctx.remote.api(req, res, key, parts, (schema) => readSigned(req, schema)))) return
+  if (a === 'sso') {
+    ownerOnly(key)
+    try {
+      if (await handleSso(ctx.sso, (schema) => readSigned(req, schema, 64 * 1024), req, res, parts)) return
+    } catch (error) {
+      if (error instanceof SsoError || error instanceof SsoApiError) throw new RelayError(error.status, error.message)
+      throw error
+    }
+  }
   if (a === 'workspace' && method === 'PUT') return workspace(ctx, req, res, key)
   if (a === 'workspace' && method === 'GET') {
     need(key, 'manage-people')
     const have = await readPeople(ctx.dataDir)
-    return sendJson(res, 200, { people: have.people.filter((p) => p.via === 'invited' || p.via === 'domain'), requests: have.requests, invitations: have.invitations.filter((i) => i.usedAt) })
+    const since = Number(url.searchParams.get('scimSince') ?? 0)
+    const sso = summarize(await readSso(ctx.dataDir), await scimCounts(ctx.dataDir), ctx.sso.now())
+    return sendJson(res, 200, {
+      people: have.people.filter((p) => p.via === 'invited' || p.via === 'domain' || p.via === 'idp'),
+      requests: have.requests,
+      invitations: have.invitations.filter((i) => i.usedAt),
+      scim: await scimDelta(ctx.dataDir, Number.isSafeInteger(since) && since > 0 ? since : 0),
+      sso,
+    })
   }
   if (a === 'enrollments' && method === 'POST') {
     ownerOnly(key)
@@ -301,7 +340,19 @@ async function workspace(ctx: ApiContext, req: IncomingMessage, res: ServerRespo
   }
   await writeFeatureJson(ctx.dataDir, 'workspace', 'policy', PolicySchema, body.policy)
   await writeFeatureJson(ctx.dataDir, 'workspace', 'branding', BrandingSchema, branding)
-  await writeFeatureJson(ctx.dataDir, 'workspace', 'people', PeopleSchema, mergePushed(body.people, await readPeople(ctx.dataDir), body.ack))
+  // People are written under the same lock as sign-in provisioning and SCIM, so none of them overwrites another.
+  await serial(ctx.dataDir, async () => {
+    const [relayPeople, scim] = await Promise.all([readPeople(ctx.dataDir), readScim(ctx.dataDir)])
+    const newer = (rev: number): boolean => rev > body.scimAck
+    const emails = new Set(scim.users.filter((u) => newer(u.rev)).map((u) => u.userName))
+    const groups = new Set(scim.groups.filter((g) => newer(g.rev) && !g.deleted).map((g) => g.workspaceId))
+    const pending = {
+      people: relayPeople.people.filter((p) => emails.has(p.email)),
+      groups: relayPeople.groups.filter((g) => groups.has(g.id)),
+      goneGroups: scim.groups.filter((g) => newer(g.rev) && g.deleted).map((g) => g.workspaceId),
+    }
+    await writeFeatureJson(ctx.dataDir, 'workspace', 'people', PeopleSchema, mergePushed(body.people, relayPeople, body.ack, pending))
+  })
   if (body.visibility) await saveVisibilitySnapshot(ctx.dataDir, body.visibility)
   // Viewer sign-in lives here as it does on the owner's computer: the settings (secrets included, in a 0600 file) are
   // the owner's, the sessions and email links are the relay's own, and email links go out through the mail pushed here.

@@ -33,6 +33,8 @@ import { readConnection, readPublished, readRelayJson, writeConnection, writeRel
 import { RelayHttpError, type RelayClient } from './client.js'
 import { adoptSdkRecording } from './sdk-adopt.js'
 import { syncSdkApps } from '../integrations/recsdk.js'
+import { SsoSummarySchema, writeSsoSummary } from '../sso/model.js'
+import { applyScim } from './scim-pull.js'
 
 export interface SyncResult {
   at: string
@@ -75,9 +77,9 @@ async function pushableMail(dataDir: string): Promise<MailSettings | null> {
  * person the owner later deletes is not brought back, and so the next push does not restore them on the relay.
  */
 async function pullWorkspace(env: RelayEnv, client: RelayClient, conn: Connection): Promise<Connection> {
-  let remote: { people: Person[]; requests: JoinRequest[]; invitations: { id: string; email: string; usedAt?: string; spaces: string[] }[] }
+  let remote: { people: Person[]; requests: JoinRequest[]; invitations: { id: string; email: string; usedAt?: string; spaces: string[] }[]; scim?: unknown; sso?: unknown }
   try {
-    remote = await client.json('GET', '/relay-api/workspace')
+    remote = await client.json('GET', `/relay-api/workspace?scimSince=${conn.scimRev}`)
   } catch (error) {
     if (error instanceof RelayHttpError && (error.status === 403 || error.status === 404)) return conn
     throw error
@@ -105,6 +107,10 @@ async function pullWorkspace(env: RelayEnv, client: RelayClient, conn: Connectio
     if (inv && inv.spaces.length > 0) await joinSpaces(env, p.email, inv.spaces)
     await logActivity(env.dataDir, { actor: 'system', action: 'person-joined-on-relay', target: p.email, detail: p.role }, env.now())
   }
+  // What the identity provider provisioned (SCIM) and the SSO state for the MCP tools, from the same answer.
+  conn = await applyScim(env, remote.scim, conn)
+  const sso = SsoSummarySchema.safeParse(remote.sso)
+  if (sso.success) await writeSsoSummary(env.dataDir, sso.data).catch(() => undefined)
   if (fresh.length + freshRequests.length === 0) return conn
   return { ...conn, ackedPeople: [...conn.ackedPeople, ...fresh.map((p) => p.email), ...freshRequests.map((r) => r.email)].slice(-5000) }
 }
@@ -120,6 +126,7 @@ async function pushWorkspace(env: RelayEnv, client: RelayClient, conn: Connectio
     // Roles are in people; the closed spaces and where recordings sit go with them, so the relay enforces the same rules.
     visibility: await snapshotVisibility(env.dataDir),
     ack: conn.ackedPeople,
+    scimAck: conn.scimRev,
     logo: logoFile ? (await readFile(logoFile)).toString('base64') : null,
     // Viewer sign-in on the relay: the providers (secrets included, over the signed owner push) and, when the owner
     // has a way to send set up, the mail the relay's email links go out through. No mail set up pushes null.

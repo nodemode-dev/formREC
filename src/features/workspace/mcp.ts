@@ -11,6 +11,7 @@ import { policy, PolicyPatchSchema, setPolicy } from './policy.js'
 import { mcpLine, profilesView, switchProfile } from './profiles.js'
 import { logActivity, readActivity } from './activity.js'
 import { insights, usage } from './insights.js'
+import { readSsoSummary } from '../sso/model.js'
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../cli.js')
 
@@ -74,10 +75,10 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps): void {
 
   server.registerTool('formrec_policy_get', {
     title: 'Read the library policy',
-    description: 'The library policy: who may make network links, default privacy for new shares, allowed email domains, link expiry, downloads, required passcode, retention rules, storage limits and per-recording defaults.',
+    description: 'The library policy: who may make network links, default privacy for new shares, allowed email domains, link expiry, downloads, required passcode, retention rules, storage limits and per-recording defaults. With a relay, also `sso`: the verified domains (method and date), each domain\'s single sign-on connection (Enforce SSO, Domain Capture, role claim; never a secret) and whether SCIM provisioning is on, as of the last sync.',
     inputSchema: {},
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  }, () => reply(async () => ({ readingNow: path.resolve(dataDir), policy: await policy(dataDir) })))
+  }, () => reply(async () => ({ readingNow: path.resolve(dataDir), policy: await policy(dataDir), sso: (await readSsoSummary(dataDir)) ?? null })))
 
   server.registerTool('formrec_policy_set', {
     title: 'Change the library policy',

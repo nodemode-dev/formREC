@@ -32,7 +32,8 @@ export interface ProviderConfig {
   scopes: string[]
 }
 
-export interface IdentityClaims { email: string; name: string; sub: string }
+/** The verified person; `claims` are the ID token's claims (the SSO role claim is read from them). */
+export interface IdentityClaims { email: string; name: string; sub: string; claims?: Record<string, unknown> }
 
 export class OidcError extends Error {}
 
@@ -186,5 +187,5 @@ export async function verifyIdToken(token: string, o: VerifyOptions): Promise<Id
   if (!verified) throw new OidcError('the provider has not verified this email address')
   const sub = typeof claims['sub'] === 'string' ? claims['sub'] : ''
   const name = typeof claims['name'] === 'string' ? claims['name'].replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) : ''
-  return { email, name: name || (email.split('@')[0] ?? 'Viewer'), sub }
+  return { email, name: name || (email.split('@')[0] ?? 'Viewer'), sub, claims }
 }
