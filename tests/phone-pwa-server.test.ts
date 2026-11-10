@@ -88,6 +88,9 @@ beforeAll(async () => {
   // A fragmented MP4, as ReplayKit's HLS segments and a fragmenting muxer write it: ftyp and an empty moov first, then moof and mdat pairs.
   ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-t', '2',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15', '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', path.join(media, 'screen-fragmented.mp4'))
+  // What an iOS broadcast writes: the picture, the app's sound and the microphone as two audio tracks, fragmented.
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=44100', '-t', '2',
+    '-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '15', '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', path.join(media, 'ios-two-audio.mp4'))
   // A whole MP4 with only sound, as an Android microphone-only recording would be.
   ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=330:sample_rate=44100', '-t', '2', '-c:a', 'aac', path.join(media, 'voice.mp4'))
 }, 120_000)
@@ -180,6 +183,19 @@ describe('the native apps upload an MP4 over the pairing', () => {
     expect(twice.body.id).toBe(done.body.id)
     expect((await api(`/uploads/${id}/chunks?seq=${parts.length}`, 'POST', Buffer.from('late'))).status).toBe(409)
     expect((await api(`/uploads/${id}`)).body).toMatchObject({ state: 'complete', recording: { id: done.body.id } })
+  }, 60_000)
+
+  it('mixes an iOS broadcast\'s app sound and microphone into the one audio track a browser plays', async () => {
+    const api = native(await pairPhone('iPhone'))
+    const bytes = await readFile(path.join(media, 'ios-two-audio.mp4'))
+    const id = (await api('/uploads', 'POST', { mode: 'screen', source: 'ios-broadcast' })).body.id as string
+    for (const [seq, part] of slices(bytes, [0.2, 0.6]).entries()) expect((await api(`/uploads/${id}/chunks?seq=${seq}`, 'POST', part)).body.accepted).toBe(true)
+    const done = await api(`/uploads/${id}/complete`, 'POST', { title: 'iPhone broadcast' })
+    expect(done.status).toBe(200)
+    const stored = path.join(dataDir, 'recordings', done.body.id, 'library-import.mp4')
+    const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'csv=p=0', stored], { encoding: 'utf8' }).trim().split('\n').sort()
+    expect(streams).toEqual(['aac,audio', 'h264,video'])
+    expect(done.body.durationMs).toBeGreaterThan(1500)
   }, 60_000)
 
   it('takes a finished audio-only MP4 and makes an audio recording', async () => {

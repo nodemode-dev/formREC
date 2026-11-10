@@ -15,6 +15,7 @@
  * only have to concatenate into the file.
  */
 import type { IncomingMessage } from 'node:http'
+import { spawn } from 'node:child_process'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, open, readdir, readFile, rm, stat, truncate } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
@@ -68,6 +69,34 @@ async function looksLikeMp4(file: string): Promise<boolean> {
   } finally {
     await handle.close()
   }
+}
+
+const ffmpegCmd = (): string => process.env['FORMREC_FFMPEG'] || 'ffmpeg'
+const ffprobeCmd = (): string => process.env['FORMREC_FFPROBE'] || 'ffprobe'
+
+function runTool(cmd: string, args: string[]): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'] })
+    let out = ''
+    child.stdout.on('data', (d: Buffer) => { if (out.length < 100_000) out += d.toString('utf8') })
+    child.on('error', () => resolve({ code: -1, out }))
+    child.on('close', (code) => resolve({ code: code ?? -1, out }))
+  })
+}
+
+/**
+ * A broadcast from iOS carries the app's sound and the microphone as two audio tracks, and a browser plays only the
+ * first. When FFmpeg is here and the file has more than one audio track, they are mixed into one AAC track (the
+ * picture is copied); otherwise the file is imported as it is. Returns the file to import and whether it is new.
+ */
+export async function mixedAudio(file: string): Promise<{ file: string; made: boolean }> {
+  const probed = await runTool(ffprobeCmd(), ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', file])
+  const count = probed.code === 0 ? probed.out.split('\n').filter((l) => l.trim() !== '').length : 0
+  if (count < 2) return { file, made: false }
+  const out = `${file}.mixed.mp4`
+  const inputs = Array.from({ length: count }, (_, i) => `[0:a:${i}]`).join('')
+  const mixed = await runTool(ffmpegCmd(), ['-v', 'error', '-y', '-i', file, '-filter_complex', `${inputs}amix=inputs=${count}:duration=longest:normalize=0[a]`, '-map', '0:v?', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', out])
+  return mixed.code === 0 ? { file: out, made: true } : { file, made: false }
 }
 
 export class NativeUploads {
@@ -161,12 +190,15 @@ export class NativeUploads {
       const size = (await stat(part).catch(() => undefined))?.size ?? 0
       if (size === 0 || size !== meta.bytes) throw new SessionError(409, 'no bytes yet; send the chunks first')
       const title = (input.title ?? meta.title).slice(0, 200)
+      const source = await mixedAudio(part)
       let result
       try {
-        result = await importVideo(this.library, createReadStream(part), `${title}.mp4`, { title, now })
+        result = await importVideo(this.library, createReadStream(source.file), `${title}.mp4`, { title, now })
       } catch (error) {
         if (error instanceof LibraryError) throw new SessionError(error.status, error.message)
         throw error
+      } finally {
+        if (source.made) await rm(source.file, { force: true })
       }
       const recording = { id: result.recording.id, title: result.recording.title, durationMs: result.recording.durationMs }
       await this.write({ ...meta, recording })
