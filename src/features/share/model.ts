@@ -161,6 +161,8 @@ export const EventInputSchema = z.object({
   percent: z.number().min(0).max(100).optional(),
   speed: Speed.optional(),
   label: z.string().max(80).optional(),
+  /** The video height being served (360, 720, ...), for the analytics export's quality column. */
+  quality: z.number().int().min(100).max(8000).optional(),
 })
 export type ShareEvent = z.infer<typeof EventInputSchema> & { ts: string; shareId: string; email?: string }
 

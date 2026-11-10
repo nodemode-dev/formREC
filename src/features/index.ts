@@ -24,6 +24,7 @@ import { feature as phone } from './phone/index.js'
 import { feature as tunnel } from './tunnel/index.js'
 import { feature as relay } from './relay/index.js'
 import { feature as meetings } from './meetings/index.js'
+import { feature as analytics } from './analytics/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -47,6 +48,7 @@ export const FEATURES: readonly Feature[] = [
   tunnel,
   relay,
   meetings,
+  analytics,
 ]
 
 /** The per-recording files features add to the media route, as one test. */
