@@ -192,6 +192,20 @@ Two agents that had not built 0.6.0 read its rows against the code. The full pul
 
 The Linux desktop app was staged, built (AppImage) and run on a virtual desktop for the first time (Xvfb, a private session bus, Openbox and xfce4-panel as a real tray host), driven through WebKitWebDriver and checked from the operating system's side (xwininfo, xprop, xdotool, gdbus, xfconf-query, gsettings, dunstctl, frame grabs). It found three defects. `setup/stage_desktop` left out `dist/shared`, so the staged app stopped at start with a missing module on every platform since 0.5.0 moved shared code there; it is staged now. GTK keeps a window that cannot be resized at its default size when it is resized before it is shown, so the bubble and controls opened at 800 by 600; they are sized and placed when they are created. An AppImage points GSETTINGS_SCHEMA_DIR, GIO_MODULE_DIR, PYTHONPATH and the library and data paths into itself, and the system programs the distraction plans run inherited them; `system_command` gives them the system's environment. Still on Linux: the controls window comes out 420 by 200 where 56 is asked (the pill draws at its top), GNOME's desktop-icons extension needs a running GNOME Shell, and the freedesktop Inhibit needs a daemon that implements it (KDE Plasma). macOS and Windows were not run.
 
+## v0.7.0 · the extension's real tab capture {#extension-capture}
+
+- refers-to: features/extension/gate.ts `answer` `chunkPath`; ../extension/background.js `failed`; ../setup/extension_capture_run.mjs; ../tests/extension-capture-e2e.test.ts
+- logged: v0.7.0 · 2026-11-10
+
+The extension recorded a real tab for the first time in a test: Playwright's Chromium headed on a private Xvfb with the unpacked extension, paired through its popup, and the capture started by its own keyboard command pressed with xdotool, which Chromium counts as the person's gesture. It found that the gate dropped `?seq=n` from chunk uploads, so the studio route took every chunk after the first for chunk 0 and refused it: a tab take kept about its first second, with no error, and the old test only checked that bytes arrived. The gate passes the chunk number on (a whole number, else 400). `--use-fake-ui-for-media-stream`, the usual automation switch, makes every tab capture fail with "Requested device not found", so the run uses only `--use-fake-device-for-media-stream`; the keyboard path shows no picker. A take started from the keyboard that cannot start now shows ERR on the toolbar button with the reason in its title instead of vanishing.
+
+## v0.7.0 · the iOS shared code builds on Linux {#ios-shared}
+
+- refers-to: ../apps/ios/Package.swift, Shared/FormRecClient.swift `PinPolicy` `fingerprint(ofDER:)`, Shared/ChunkUploader.swift, Shared/PendingUploads.swift `resume(spool:client:)`, LinuxSupport/PortableSHA256.swift; ../tests/phone-ios-e2e.test.ts
+- logged: v0.7.0 · 2026-11-10
+
+The iOS app's platform-independent code is a Swift package that builds with Swift 6.4.2 on Linux, files named by path so the Xcode project is unchanged, with `#if canImport` around CryptoKit, Security and FoundationNetworking. Compiling it found a data race on the client's observed fingerprint (now behind a lock) and an actor method called from its own initializer. On Linux, Foundation shows a URLProtocol only `httpBody`, so chunks go in the body there and Apple keeps `upload(for:from:)`; and its URLSession has no server-trust object, so the certificate pin cannot be enforced on the wire: the pin rule and the fingerprint are tested directly, and the real-server test trusts the computer's certificate inside a private mount namespace. The app, the broadcast extension, the AVFoundation segment writer and every Apple branch still need Xcode.
+
 ## v0.6.0 · the Android app builds and uploads {#android-build}
 
 - refers-to: ../apps/android (the Gradle 8.10.2 wrapper, AGP 8.7.3), features/phone/native.ts, handler.ts; ../tests/phone-android-e2e.test.ts
