@@ -95,6 +95,16 @@ export interface ListenerDeps {
    * socket's address is the proxy's: it reads the forwarded address it trusts. Default: the socket's address.
    */
   clientIp?: (req: IncomingMessage) => string | undefined
+  /**
+   * Set on an origin open to the whole internet (the tunnel's): tries on unlock, identify, verify and events are
+   * capped lower, events also per address, and the front page lists nothing. The LAN listener leaves it off.
+   */
+  hardened?: boolean
+}
+
+/** A rate limit for this server: a third of the LAN's (at least 2) when hardened. */
+function cap(deps: ListenerDeps, lan: number): number {
+  return deps.hardened ? Math.max(2, Math.ceil(lan / 3)) : lan
 }
 
 function ipOf(deps: ListenerDeps, req: IncomingMessage): string {
@@ -478,7 +488,7 @@ async function unlock(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   const { password } = UnlockBody.parse(await readJsonBody(req, 4096))
   const found = await load(deps, shareId)
   if (!found || found.share.privacy !== 'password') return sendJson(res, 404, { error: 'not found' })
-  if (!deps.access.allow(`pw:${shareId}:${ipOf(deps, req)}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.allow(`pw:${shareId}:${ipOf(deps, req)}`, cap(deps, 10))) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   if (!(await checkPassword(found.share.password, password))) return sendJson(res, 401, { error: 'that password is not right' })
   res.setHeader('Set-Cookie', cookie(`frs_pw_${shareId}`, deps.access.grantPassword(shareId), 7))
   return sendJson(res, 200, { ok: true })
@@ -488,6 +498,7 @@ async function identify(deps: ListenerDeps, req: IncomingMessage, res: ServerRes
   const body = IdentifyBody.parse(await readJsonBody(req, 4096))
   const found = await load(deps, shareId)
   if (!found || found.share.requireEmail === 'off') return sendJson(res, 404, { error: 'not found' })
+  if (deps.hardened && !deps.access.allow(`id:${ipOf(deps, req)}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   if ('skip' in body) {
     if (found.share.requireEmail !== 'ask') return sendJson(res, 403, { error: 'this recording needs an email' })
     res.setHeader('Set-Cookie', cookie(`frs_ok_${shareId}`, deps.access.skip(shareId), 30))
@@ -499,7 +510,7 @@ async function identify(deps: ListenerDeps, req: IncomingMessage, res: ServerRes
 
 async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { shareId, email } = StartBody.parse(await readJsonBody(req, 4096))
-  if (!deps.access.allow(`code:${ipOf(deps, req)}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.allow(`code:${ipOf(deps, req)}`, cap(deps, 10))) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   const found = await load(deps, shareId)
   if (found?.share.privacy === 'people') deps.access.startCode(found.share, found.settings, email)
   // The same answer whether or not the email may watch: the page never tells who is on the list.
@@ -510,7 +521,7 @@ async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: Server
 
 async function verifyFinish(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { email, code } = FinishBody.parse(await readJsonBody(req, 4096))
-  if (!deps.access.allow(`finish:${ipOf(deps, req)}`, 20)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.allow(`finish:${ipOf(deps, req)}`, cap(deps, 20))) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   if (!deps.access.finishCode(email, code)) return sendJson(res, 401, { error: 'that code is not right or has expired' })
   res.setHeader('Set-Cookie', cookie('frs_id', deps.access.setIdentity(email, true), 30))
   return sendJson(res, 200, { ok: true })
@@ -522,7 +533,7 @@ async function events(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   if (!found) return sendJson(res, 404, { error: 'not found' })
   const cookies = parseCookies(req.headers.cookie)
   if (gateFor(deps.access, found.share, found.settings, cookies, deps.now())) return sendJson(res, 403, { error: 'this recording is protected' })
-  if (!deps.access.allow(`ev:${input.visit}`, 120)) return sendJson(res, 429, { error: 'too many events' })
+  if (!deps.access.allow(`ev:${input.visit}`, cap(deps, 120)) || (deps.hardened && !deps.access.allow(`evip:${ipOf(deps, req)}`, 240))) return sendJson(res, 429, { error: 'too many events' })
   const email = deps.access.identity(cookies)?.email
   const ok = await appendEvent(deps.library, found.recordingId, { ...input, ts: deps.now().toISOString(), shareId, ...(email ? { email } : {}) })
   return sendJson(res, ok ? 201 : 507, { ok })
@@ -566,6 +577,11 @@ async function oembed(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
 async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: IncomingMessage, res: ServerResponse): Promise<void> {
   pageHeaders(res, 'network')
   const tpl = await loadTemplate(deps.webDir)
+  if (deps.hardened) {
+    // The internet sees no list: the LAN's listed shares and a person's own are for the LAN.
+    const plain = '<main class="sv sv-index" data-share-view data-mode="index" data-sv-public><header class="sv-head"><div class="sv-titles"><h1 class="sv-title">FormRec</h1><p class="sv-meta">Recordings are shared here by link only.</p></div></header></main>'
+    return sendHtml(res, 200, fill(tpl, { title: 'FormRec', description: 'Recordings shared with FormRec' }, plain, '/s/'))
+  }
   const now = deps.now()
   const who = deps.access.identity(parseCookies(req.headers.cookie))
   const settings = await readSettings(deps.dataDir)

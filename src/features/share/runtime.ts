@@ -2,7 +2,7 @@
 import type { FeatureContext } from '../types.js'
 import { engageStore } from '../engage/index.js'
 import { Access } from './access.js'
-import { ShareListener, type ListenerStatus } from './listener.js'
+import { ShareListener, type ListenerDeps, type ListenerStatus } from './listener.js'
 import type { Settings } from './model.js'
 import { publishListener, readListener, readSettings, ShareError } from './store.js'
 
@@ -18,13 +18,21 @@ export interface Runtime {
 
 const runtimes = new WeakMap<object, Runtime>()
 
+/**
+ * The deps every share server is built from: the LAN listener here, the tunnel's public origin (and the relay's) with
+ * the same Access, so a code asked for on any of them reaches the owner, and the same engage store. The one owner.
+ */
+export function listenerDepsFor(ctx: Pick<FeatureContext, 'library' | 'dataDir' | 'webDir' | 'now'>, access: Access): ListenerDeps {
+  // The engage store the app runs (one per ctx), so comments and requests from share pages notify the same owner.
+  const engage = engageStore(ctx as FeatureContext)
+  return { library: ctx.library, dataDir: ctx.dataDir, webDir: ctx.webDir, access, now: ctx.now, engage }
+}
+
 export function runtimeFor(ctx: Pick<FeatureContext, 'library' | 'dataDir' | 'webDir' | 'now'>): Runtime {
   const known = runtimes.get(ctx)
   if (known) return known
   const access = new Access(() => ctx.now().getTime())
-  // The engage store the app runs (one per ctx), so comments and requests from share pages notify the same owner.
-  const engage = engageStore(ctx as FeatureContext)
-  const listener = new ShareListener({ library: ctx.library, dataDir: ctx.dataDir, webDir: ctx.webDir, access, now: ctx.now, engage })
+  const listener = new ShareListener(listenerDepsFor(ctx, access))
   let port: number | undefined
   const rt: Runtime = {
     access,

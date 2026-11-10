@@ -21,6 +21,7 @@ import { feature as desktop } from './desktop/index.js'
 import { feature as agents } from './agents/index.js'
 import { feature as runner } from './runner/index.js'
 import { feature as phone } from './phone/index.js'
+import { feature as tunnel } from './tunnel/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -41,6 +42,7 @@ export const FEATURES: readonly Feature[] = [
   agents,
   runner,
   phone,
+  tunnel,
 ]
 
 /** The per-recording files features add to the media route, as one test. */
