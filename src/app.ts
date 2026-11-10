@@ -10,6 +10,7 @@ import { GuestListener } from './guests/server.js'
 import { FEATURES, featureFile } from './features/index.js'
 import type { FeatureContext } from './features/types.js'
 import { extensionGate } from './features/extension/gate.js'
+import { mailGate } from './features/mail/index.js'
 
 export interface AppOptions {
   dataDir: string
@@ -67,7 +68,7 @@ export function createApp(opts: AppOptions): App {
       ...FEATURES.flatMap((f) => (f.routes ? [f.routes(ctx)] : [])),
     ],
     mediaFile: featureFile,
-    gates: [extensionGate(ctx)],
+    gates: [extensionGate(ctx), mailGate()],
   })
   // Features start once the server exists; one that fails to start is reported and left out, never fatal.
   const started = FEATURES.filter((f) => f.start).map((f) =>

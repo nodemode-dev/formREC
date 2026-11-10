@@ -9,9 +9,10 @@
  *   engage  any notification but the digest -> notification  an email-style notice to the person it is for
  *   engage  the daily digest (when "send")  -> digest        an email-style notice to the owner
  *
- * An email-style notice is { to, subject, text } plus the facts it was made from: FormRec sends no mail itself
- * (no SMTP), so a webhook to a mail step (Zapier, Make, n8n, a small script) delivers it. `to` is left out when the
- * address is not known (the owner set no email in Settings, Notifications).
+ * An email-style notice is { to, subject, text } plus the facts it was made from. When the person set up email
+ * (Settings, Email: their SMTP, Gmail or Outlook) index.ts `fire` also emails it straight to `to` (mail/send.ts
+ * emailNotice); a webhook to a mail step (Zapier, Make, n8n, a small script) still gets it, as an option. `to` is left
+ * out when the address is not known (the owner set no email in Settings, Notifications), and then nothing is emailed.
  *
  * Events are heard only from this app's own data folder and only while the app runs (index.ts start); a share saved
  * by the separate MCP process fires nothing.

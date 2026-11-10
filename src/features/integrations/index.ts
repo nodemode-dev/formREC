@@ -37,6 +37,7 @@ import {
   updateConnections, WEBHOOK_EVENTS, type Connections, type ServiceId, type WebhookEvent,
 } from './connections.js'
 import { subscribe } from './notices.js'
+import { emailNotice } from '../mail/send.js'
 import { subjectOf, type Subject } from './subject.js'
 import { slackMessage, teamsMessage } from './messages.js'
 import { gmail, mailto, newIssueLinks, outgoingLinks, richLinkHtml, richLinkMarkdown, social } from './links.js'
@@ -354,6 +355,8 @@ async function start(ctx: FeatureContext): Promise<void> {
   const playerBase = () => (ctx.port() ? `http://127.0.0.1:${ctx.port()}/` : undefined)
   const fire = (event: WebhookEvent, data: Record<string, unknown>) => {
     void dispatch(ctx.dataDir, event, data).catch(() => undefined)
+    // The email-style notices also go out by email from the person's own account when mail is set up (no middleman).
+    void emailNotice(ctx.dataDir, event, data)
   }
   // Share's new shares, views and one-time codes, and engage's notifications and digest (notices.ts).
   unsubscribers.get(ctx)?.()

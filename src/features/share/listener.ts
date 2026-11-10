@@ -39,6 +39,7 @@ import { loadTls, lanAddresses } from '../../guests/tls.js'
 import { sameOrigin } from '../../guests/server.js'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
+import { mailStatus } from '../../mail/index.js'
 import { fulfilRequest, handleEngage, requestInfo } from '../engage/handlers.js'
 import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
@@ -502,7 +503,9 @@ async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: Server
   const found = await load(deps, shareId)
   if (found?.share.privacy === 'people') deps.access.startCode(found.share, found.settings, email)
   // The same answer whether or not the email may watch: the page never tells who is on the list.
-  return sendJson(res, 200, { ok: true, note: 'If this email may watch, the person who shared it now has a code for you.' })
+  // With email set up the code is mailed to the viewer (mail/send.ts emailNotice, from the 'code' notice).
+  const mailed = (await mailStatus(deps.dataDir)).configured
+  return sendJson(res, 200, { ok: true, note: mailed ? 'If this email may watch, a code was just sent to it.' : 'If this email may watch, the person who shared it now has a code for you.' })
 }
 
 async function verifyFinish(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {

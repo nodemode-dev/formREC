@@ -15,6 +15,7 @@ import { feature as library } from './library/index.js'
 import { feature as documents } from './documents/index.js'
 import { feature as workspace } from './workspace/index.js'
 import { feature as integrations } from './integrations/index.js'
+import { feature as mail } from './mail/index.js'
 import { feature as extension } from './extension/index.js'
 import { feature as desktop } from './desktop/index.js'
 import { feature as agents } from './agents/index.js'
@@ -34,6 +35,7 @@ export const FEATURES: readonly Feature[] = [
   documents,
   workspace,
   integrations,
+  mail,
   extension,
   desktop,
   agents,
