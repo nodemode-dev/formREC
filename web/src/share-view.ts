@@ -488,7 +488,8 @@ function wireViewer(boot: Boot): void {
   const swapping = { on: false }
   const send = (type: string, extra: Record<string, unknown> = {}): void => {
     if (!network || !boot.api || swapping.on) return
-    void fetch(`${boot.api}events`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, visit, atMs: Math.round(video.currentTime * 1000), ...extra }) }).catch(() => undefined)
+    const height = Number(video.dataset['svHeight'])
+    void fetch(`${boot.api}events`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, visit, atMs: Math.round(video.currentTime * 1000), ...(height >= 100 ? { quality: height } : {}), ...extra }) }).catch(() => undefined)
   }
   const rate = SPEEDS.includes(boot.speed ?? 1) ? boot.speed ?? 1 : 1
   const applyRate = (r: number): void => {
