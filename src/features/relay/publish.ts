@@ -3,8 +3,8 @@
  * allowlist, src/relay/allow.ts): the recording and share records, the per-video settings (workspace.json: speed,
  * downloads, comments, reactions, view counts, branded player, GIF thumbnail, transcript shown, Noise filter), the
  * captions, chapters and transcript (unless the owner hid the transcript from viewers), the call-to-action data, the
- * poster, the GIF (unless turned off), the picture, the MP4 and renditions share made, and the AI avatar's view, voice
- * and photo. A publish names the whole set; the relay keeps what it already has with the same hash, so a
+ * poster, the GIF (unless turned off), the picture, the MP4 and renditions share made, the AI avatar's view, voice
+ * and photo, and the interactive demo with the pictures of the steps that are shown. A publish names the whole set; the relay keeps what it already has with the same hash, so a
  * second publish sends only what changed. Hashes are cached by size and mtime, so noticing a change costs a stat.
  */
 import { createReadStream } from 'node:fs'
@@ -18,6 +18,8 @@ import { videoSettings } from '../workspace/video-settings.js'
 import { AVATAR_PUSHED, avatarPush, CAPTIONS, mediaFiles, MP4 } from '../share/content.js'
 import { getShare, readSettings } from '../share/store.js'
 import { EngageSchema } from '../engage/model.js'
+import { readDemo } from '../interactive/store.js'
+import { DEMO_FILE, visibleSteps } from '../interactive/model.js'
 import { RelayClient, RelayHttpError } from './client.js'
 import { readConnection, readKeys, readPublished, readRelayJson, removeRelayJson, writePublished, writeRelayJson, type Sidecar } from './state.js'
 import type { EngageStore } from '../engage/store.js'
@@ -69,6 +71,9 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
   for (const n of names) if (/^share-(360|720|1080|2160)\.mp4$/.test(n) || n === 'share-renditions.json') wanted.add(n)
   const avatar = await avatarPush(env.library, rec).catch(() => undefined)
   for (const n of avatar?.files ?? []) wanted.add(n)
+  // The interactive demo travels with the steps that are shown: a hidden step's words and picture stay home.
+  const demo = await readDemo(env.library, rec.id).catch(() => undefined)
+  for (const s of demo ? visibleSteps(demo) : []) wanted.add(s.image)
   const out: PlannedFile[] = []
   for (const name of [...wanted].sort()) {
     if (!names.has(name)) continue
@@ -82,6 +87,10 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
     out.push({ name: 'engage.json', data, size: data.length, mtimeMs: 0 })
   }
   if (avatar) out.push({ name: AVATAR_PUSHED, data: avatar.data, size: avatar.data.length, mtimeMs: 0 })
+  if (demo) {
+    const data = Buffer.from(`${JSON.stringify({ ...demo, steps: visibleSteps(demo) })}\n`)
+    out.push({ name: DEMO_FILE, data, size: data.length, mtimeMs: 0 })
+  }
   return out
 }
 

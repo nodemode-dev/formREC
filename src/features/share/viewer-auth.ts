@@ -97,7 +97,7 @@ const PROVIDER = /^[a-z0-9][a-z0-9-]{0,30}$/
  */
 export function safeReturn(value: string | null | undefined): string {
   const v = value ?? ''
-  return /^\/(?:(?:(?:v|e)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?)|s-api\/(?:invite\/[A-Za-z0-9_-]{20,64}|join)|oauth\/authorize\?req=[A-Za-z0-9_-]{22}|oauth\/connections)?$/.test(v) ? v : '/'
+  return /^\/(?:(?:(?:v|e|i)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?)|s-api\/(?:invite\/[A-Za-z0-9_-]{20,64}|join)|oauth\/authorize\?req=[A-Za-z0-9_-]{22}|oauth\/connections)?$/.test(v) ? v : '/'
 }
 
 /** Who is signed in on this request, or undefined. The workspace and engage ask this; sessions slide here. */

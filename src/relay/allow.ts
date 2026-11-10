@@ -2,7 +2,7 @@
  * What may be pushed to a relay: exactly the files a share page serves or reads, by name, with a size cap each.
  * Anything else (the walkthrough, the separate tracks, effects and edit state, AI output, the share events) never
  * leaves the computer. The names mirror src/features/share/content.ts (poster, GIF, MP4, captions, transcript, the
- * avatar's files) and the renditions contract in DEV_PLAN.md (share-<height>.mp4 and share-renditions.json). A share
+ * avatar's files, the interactive demo and its step pictures) and the renditions contract in DEV_PLAN.md (share-<height>.mp4 and share-renditions.json). A share
  * page on the relay reads the same files the LAN listener does, so the per-video settings (workspace.json) go too.
  */
 const MB = 1024 * 1024
@@ -27,6 +27,9 @@ const STATIC_RULES: Rule[] = [
   { test: /^(captions|chapters)\.vtt$/, max: 8 * MB },
   { test: /^transcript(-[a-z]{2,3}(-[a-z0-9]{2,8})?)?\.vtt$/, max: 8 * MB },
   { test: /^(edit-thumb|documents-poster)\.png$/, max: 16 * MB },
+  // The interactive demo (interactive feature): the demo with only its shown steps, and those steps' pictures.
+  { test: /^interactive\.json$/, max: 4 * MB },
+  { test: /^interactive-[1-9][0-9]?\.(webp|png)$/, max: 16 * MB },
   { test: /^share-poster\.jpg$/, max: 16 * MB },
   { test: /^share-preview\.gif$/, max: 64 * MB },
   { test: /^share-download\.mp4$/, max: 8 * GB },

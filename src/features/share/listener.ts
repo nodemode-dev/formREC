@@ -4,6 +4,8 @@
  *   GET  /                               the shares listed on this network, and those shared with a verified viewer
  *   GET  /v/:shareId[?t=&speed=&anon_email=]   the share page (or its gate)
  *   GET  /e/:shareId[?autoplay=1&t=&muted=1&hide_title=1&speed=&hide_speed=1]   the embeddable player
+ *   GET  /i/:shareId[?embed=1]           the recording's interactive demo (interactive feature), behind the same gates as /v/
+ *   GET  /s-api/:shareId/interactive/:n.webp|png   a shown step's picture, by its fixed name, after the same gates
  *   GET  /oembed?url=&format=json|xml&maxwidth=&maxheight=   oEmbed for /v/ and /e/ links (oembed.ts); share pages
  *                                        advertise it with link rel=alternate tags and carry Open Graph video tags
  *   GET  /s/:file                        the page's script and styles (a fixed list)
@@ -59,6 +61,8 @@ import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettin
 import { handleAuth, safeReturn, signInOptions, viewerFrom, whoOf, type AuthDeps, type SignedInViewer } from './viewer-auth.js'
 import { handleInvite } from './invite.js'
 import { handleAdmin } from './admin.js'
+import { readDemo } from '../interactive/store.js'
+import { messagePage, pictureFor, renderPage } from '../interactive/public.js'
 
 /**
  * The page's scripts and styles. formrec-embed.js is the one embed helper (integrations' SDK script): it speaks the
@@ -88,6 +92,9 @@ const STATIC: Record<string, string> = {
   'avatar-visemes.js': 'avatar-visemes.js',
   'avatar-draw.js': 'avatar-draw.js',
   'avatar.css': 'styles/avatar.css',
+  // The interactive demo page (interactive feature): its player (no imports) and its styles.
+  'interactive-view.js': 'interactive-view.js',
+  'interactive.css': 'styles/interactive.css',
 }
 const SECRET = /^[A-Za-z0-9_-]{20,64}$/
 const VISITOR = /^[A-Za-z0-9_-]{16,40}$/
@@ -295,6 +302,8 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
     }
     if (parts.length === 1 && parts[0] === 'oembed') return oembed(deps, info, req, res, url)
     if (parts.length === 2 && (parts[0] === 'v' || parts[0] === 'e')) return sharePage(deps, info, req, res, parts[1]!, parts[0] === 'e' || url.searchParams.get('embed') === '1' ? 'embed' : 'network', url)
+    if (parts.length === 2 && parts[0] === 'i') return interactivePage(deps, req, res, parts[1]!, url)
+    if (parts.length === 4 && parts[0] === 's-api' && parts[2] === 'interactive') return interactivePicture(deps, req, res, parts[1]!, parts[3]!)
     if (parts.length === 2 && parts[0] === 's') return staticFile(deps, req, res, parts[1]!)
     if (parts.length === 3 && parts[0] === 's-api' && parts[1] === 'brand' && parts[2] === 'logo') return logo(deps, req, res)
     if (parts.length === 3 && parts[0] === 's-api' && parts[2] === 'brand.css') return brandCss(deps, res, parts[1]!)
@@ -415,6 +424,56 @@ async function engageShipped(webDir: string): Promise<boolean> {
   return fsAccess(path.join(webDir, 'engage-widgets.js')).then(() => true, () => false)
 }
 
+/** The request's cookies; ?anon_email= names the viewer for the email gate, so a link sent to one person skips it (R3-13). */
+function withAnonEmail(deps: ListenerDeps, share: Share, req: IncomingMessage, res: ServerResponse, url: URL): Record<string, string> {
+  const cookies = parseCookies(req.headers.cookie)
+  const anon = EmailBody.safeParse({ email: url.searchParams.get('anon_email') ?? '' })
+  if (!anon.success || share.requireEmail === 'off' || deps.access.identity(cookies)) return cookies
+  const token = deps.access.setIdentity(anon.data.email, false)
+  res.setHeader('Set-Cookie', cookie('frs_id', token, 30))
+  return { ...cookies, frs_id: token }
+}
+
+/**
+ * /i/<shareId>: the recording's interactive demo, behind the gates /v/ has (password, expiry, people and workspace
+ * sign-in, the email gate), with the same previews rule for the gate's title. ?embed=1 is the embeddable page. A gated
+ * viewer gets the share gate (share-view.js unlocks it and reloads this address); only the steps that are shown, their
+ * words and their pictures ever reach the page.
+ */
+async function interactivePage(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, url: URL): Promise<void> {
+  const mode: Mode = url.searchParams.get('embed') === '1' ? 'embed' : 'network'
+  pageHeaders(res, mode)
+  const found = SHARE_ID.test(shareId) ? await load(deps, shareId) : undefined
+  if (!found) return sendHtml(res, 404, messagePage('Not found', 'This link does not open a demo.'))
+  const { share, rec, settings } = found
+  const now = deps.now()
+  const cookies = withAnonEmail(deps, share, req, res, url)
+  const signed = await viewerFrom(deps, req)
+  const gate = gateFor(deps.access, share, settings, cookies, now, whoOf(signed), found.recordingId)
+  if (gate) {
+    const tpl = await loadTemplate(deps.webDir)
+    const preview = mayPreview(share, settings, now)
+    const signin = gate === 'people' || gate === 'workspace' ? await signInOptions(deps, `/i/${share.shareId}`) : undefined
+    const body = gateBody(gate, { shareId: share.shareId, mode, title: preview ? rec.title : undefined, ask: share.requireEmail === 'ask', message: gate === 'people' || gate === 'workspace' ? share.message : undefined, signin, as: signed?.email })
+    return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, { title: preview ? rec.title : 'A FormRec demo', description: 'A demo shared with FormRec' }, body, '/s/'))
+  }
+  const demo = await readDemo(deps.library, rec.id).catch(() => undefined)
+  if (!demo) return sendHtml(res, 404, messagePage('No demo', 'This recording has no interactive demo.'))
+  return sendHtml(res, 200, renderPage(demo, { embed: mode === 'embed', images: `/s-api/${share.shareId}/interactive/` }))
+}
+
+/** /s-api/<shareId>/interactive/<n>.webp|png: the picture of a step that is shown, after the share's gates. */
+async function interactivePicture(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, name: string): Promise<void> {
+  const found = SHARE_ID.test(shareId) ? await load(deps, shareId) : undefined
+  if (!found) return sendJson(res, 404, { error: 'not found' })
+  const { share, settings } = found
+  if (gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), deps.now(), whoOf(await viewerFrom(deps, req)), found.recordingId)) return sendJson(res, 403, { error: 'this recording is protected' })
+  const demo = await readDemo(deps.library, found.recordingId).catch(() => undefined)
+  const picture = demo ? pictureFor(demo, name) : undefined
+  if (!picture) return sendJson(res, 404, { error: 'not found' })
+  return sendFile(req, res, path.join(deps.library.folder(found.recordingId), picture.file), picture.mime)
+}
+
 async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: IncomingMessage, res: ServerResponse, shareId: string, mode: Mode, url: URL): Promise<void> {
   pageHeaders(res, mode)
   const tpl = await loadTemplate(deps.webDir)
@@ -426,14 +485,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   }
   const { share, rec, settings } = found
   const now = deps.now()
-  let cookies = parseCookies(req.headers.cookie)
-  // ?anon_email= names the viewer for the email gate, so a link sent to one person skips it (R3-13).
-  const anon = EmailBody.safeParse({ email: url.searchParams.get('anon_email') ?? '' })
-  if (anon.success && share.requireEmail !== 'off' && !deps.access.identity(cookies)) {
-    const token = deps.access.setIdentity(anon.data.email, false)
-    res.setHeader('Set-Cookie', cookie('frs_id', token, 30))
-    cookies = { ...cookies, frs_id: token }
-  }
+  const cookies = withAnonEmail(deps, share, req, res, url)
   const preview = mayPreview(share, settings, now)
   const pageUrl = `${origin}/v/${share.shareId}`
   const ogHead = head(preview ? rec.title : 'A FormRec recording', preview ? (rec.summary || 'A recording shared with FormRec').slice(0, 300) : 'A protected recording shared with FormRec', {
