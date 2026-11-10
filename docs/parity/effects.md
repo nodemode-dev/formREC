@@ -24,7 +24,9 @@ Feature id `effects`. Server: `src/features/effects/` (`index.ts` routes and MCP
 
 ## effects.json (for the export)
 
-`<data>/recordings/<id>/effects.json`, validated by `EffectsSchema` (exported from `src/features/effects/schema.ts`). The edit feature's export renders the same layout with `bubbleRect(bubble, width, height)` and `bubbleRadius(bubble, bubbleWidth)` from that file.
+`<data>/recordings/<id>/effects.json`, validated by `EffectsSchema` (exported from `src/features/effects/schema.ts`). The edit feature's export (the one exporter: documents' Export, `formrec_export`, share's MP4 and Download MP4 go through it) reads it with `EffectsSchema` and renders the same layout with `bubbleRect(bubble, width, height)` and `bubbleRadius(bubble, bubbleWidth)` (`src/features/edit/adapters.ts` `readBubble`, `bubbleBox`): the shape as a rounded mask, the corner or dragged spot, the size, no bubble during hidden spans and the studio's camera-off ranges, and the camera over the whole picture during fill spans. `tests/edit-exportwire.test.ts` reads a rendered frame back and finds the bubble at `bubbleRect`'s place, and gone while the camera was off.
+
+The studio calls the studio plugins (`camera`, `screen`, `mic`, `panel`, `stage`, `onState` in `web/src/studio.ts`), so the effects run in every take.
 
 ```json
 {
@@ -79,4 +81,4 @@ Measured on the build machine, which is a shared 2 CPU VM (load average 40 to 75
 - A landscape bubble shape.
 - During a fill span the camera covers the player's native controls; the bubble lets clicks and keyboard through (pointer-events none), but the control bar is not visible until the span ends.
 - The floating bubble window over other apps (the desktop agent's, from this layout data).
-- The studio does not yet call studio plugins (the studio agent wires `camera()`, `mic()`, `panel()`, `stage()` and `onState()`); until it does, the effects are reachable at `#/effects` and through the plugin registry, which the tests call directly.
+- The export draws the bubble's shape, size, position, hidden and fill spans, but not its frame (ring, glow, double) and not an avatar drawn by the player when there is no camera track.
