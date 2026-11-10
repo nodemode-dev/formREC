@@ -25,6 +25,8 @@ or have an agent record a walkthrough of any website over MCP.
                                                            opens no browser, stops when standard input closes)
   formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
                                                            play a walkthrough of any website headless and save it
+  formrec login URL [--name NAME]                            sign in to a site in a window and save the signed-in
+                                                           state NAME for walkthroughs ("auth": {"state": NAME})
   formrec validate WALKTHROUGH.json [--codebase DIR]         check the steps (and code anchors, when there are any)
   formrec list                                               saved recordings
   formrec url                                                the player's address with its token (the running
@@ -169,7 +171,16 @@ async function main(argv: readonly string[]): Promise<void> {
       return serve(args)
     case 'record':
       if (!file) throw new Error('formrec record needs a walkthrough file')
-      return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
+      // The person named this file on the command line, so its folder may be read even when formrec runs from the
+      // home folder (where no codebase is allowed by default): a walkthrough of a website needs no codebase.
+      return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
+    case 'login': {
+      if (!file) throw new Error('formrec login needs the address of the sign-in page')
+      const { loginFlow, enterPressed } = await import('./runner/login.js')
+      const name = stringFlag(args, 'name') ?? new URL(file).hostname.replace(/^www\./, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 64)
+      process.stderr.write(`formrec: sign in in the window that opens, then close it (or press Enter here) to save "${name}".\n`)
+      return print(await loginFlow({ url: file, name, dataDir: loadConfig().dataDir, done: (page) => Promise.race([page.waitForEvent('close', { timeout: 0 }).then(() => undefined), enterPressed()]) }))
+    }
     case 'validate':
       if (!file) throw new Error('formrec validate needs a walkthrough file')
       return print(await validateTool({ allowedRoots: roots }, { file }))
