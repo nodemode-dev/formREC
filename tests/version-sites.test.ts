@@ -15,6 +15,7 @@ const SITES: [string, RegExp][] = [
   // The desktop app: FormCompiler reads tauri.conf.json's version; Cargo.toml's is the binary's.
   ['src-tauri/tauri.conf.json', /^ {2}"version": "([^"]+)"/m],
   ['src-tauri/Cargo.toml', /^\[package\][^[]*?^version = "([^"]+)"/m],
+  ['src-tauri/Cargo.lock', /^name = "formrec-desktop"\nversion = "([^"]+)"/m],
 ]
 
 describe('version sites', () => {
