@@ -181,7 +181,7 @@ export async function writeZip(target: string, folder: string, names: readonly s
     const entry = Buffer.alloc(46)
     entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(20, 4); entry.writeUInt16LE(20, 6); entry.writeUInt16LE(0x0800, 8)
     entry.writeUInt16LE(0, 10); entry.writeUInt32LE(0, 12); entry.writeUInt32LE(crc, 16); entry.writeUInt32LE(size, 20); entry.writeUInt32LE(size, 24)
-    entry.writeUInt16LE(nameBuf.length, 28); entry.writeUInt32LE(0, 30); entry.writeUInt32LE(0, 34); entry.writeUInt32LE(0o100644 << 16, 38)
+    entry.writeUInt16LE(nameBuf.length, 28); entry.writeUInt32LE(0, 30); entry.writeUInt32LE(0, 34); entry.writeUInt32LE((0o100644 * 0x10000) >>> 0, 38)
     entry.writeUInt32LE(offset, 42)
     central.push(entry, nameBuf)
     offset += 30 + nameBuf.length + size

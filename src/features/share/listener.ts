@@ -117,7 +117,8 @@ export class ShareListener {
 /** The origin links and previews use: the request's own host when it is one of ours, else the first address. */
 function originFor(info: ListenerStatus, host: string | undefined): string {
   const ours = info.addresses.map((a) => `${a}:${info.port}`)
-  const pick = host && (ours.includes(host) || host === `localhost:${info.port}`) ? host : ours[0]
+  // The certificate also covers localhost and 127.0.0.1 (the owner's own preview).
+  const pick = host && (ours.includes(host) || host === `localhost:${info.port}` || host === `127.0.0.1:${info.port}`) ? host : ours[0]
   return `https://${pick}`
 }
 

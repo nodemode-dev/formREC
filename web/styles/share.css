@@ -13,6 +13,7 @@
   --sh-modal-w: 760px;
   --sh-code-h: 72px;
   --sh-port-w: 110px;
+  --sv-cue-fg: #ffffff;
 }
 
 /* ---- the share page ---- */
@@ -49,6 +50,7 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv.is-embed .sv-stage { border-radius: 0; }
 .sv-stage:fullscreen { border-radius: 0; aspect-ratio: auto; }
 .sv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--media-bg); border: 0; }
+.sv-cue { position: absolute; left: 10%; right: 10%; bottom: var(--space-6); text-align: center; white-space: pre-line; font-size: var(--fs-18); line-height: 1.4; color: var(--sv-cue-fg); text-shadow: 0 1px 3px var(--media-bg), 0 0 8px var(--media-bg); pointer-events: none; z-index: var(--z-raised); }
 .sv-bigplay { position: absolute; left: 50%; top: 50%; width: var(--mark-lg); height: var(--mark-lg); margin: calc(var(--mark-lg) / -2) 0 0 calc(var(--mark-lg) / -2); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-sm); z-index: var(--z-raised); }
 [data-share-view][data-playing] .sv-bigplay { visibility: hidden; }
 .sv-bar { display: flex; align-items: center; gap: var(--space-2); height: var(--sv-bar-h); padding: 0 var(--space-2); margin-top: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }

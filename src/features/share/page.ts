@@ -136,6 +136,7 @@ ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : 
 <div class="sv-main">
 <div class="sv-stage" data-sv-stage>
 <video class="sv-video" data-sv-video playsinline preload="metadata"${blank ? '' : ` src="${esc(mediaBase)}${video}"`}${d.hasPoster && !blank ? ` poster="${esc(mediaBase)}${o.posterFile ?? 'poster'}"` : ''}>${d.hasCaptions && !blank ? `<track kind="captions" label="Captions" srclang="en" src="${esc(mediaBase)}captions.vtt" data-sv-track>` : ''}</video>
+<div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
 <button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
 </div>
 <div class="sv-bar" data-sv-bar role="group" aria-label="Player controls">

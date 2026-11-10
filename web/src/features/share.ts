@@ -383,7 +383,8 @@ function sharedView(): HTMLElement {
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => void load(), 200) })
   void load()
   return h('section', { class: 'rv sh-shared', 'data-view': 'shared' },
-    h('header', { class: 'rv-viewhead' }, h('h1', {}, 'Shared'), search),
+    h('header', { class: 'rv-viewhead' }, h('h1', {}, 'Shared'), search,
+      h('button', { type: 'button', class: 'sh-btn', 'data-settings-open': 'sharing', 'data-shared-settings': '' }, icon('shield', 14), 'Sharing settings')),
     status,
     h('div', { class: 'sh-table-box' }, table))
 }

@@ -309,10 +309,13 @@ function wireViewer(boot: Boot): void {
     if (speed && speed.value !== String(r)) speed.value = String(r)
   }
   applyRate(rate)
-  video.addEventListener('loadedmetadata', () => {
+  const ready = (): void => {
     applyRate(Number(speed?.value ?? rate))
     if (boot.startMs && boot.startMs > 0 && video.currentTime < 0.1) video.currentTime = boot.startMs / 1000
-  }, { once: true })
+  }
+  // The metadata may have arrived before this module ran.
+  if (video.readyState >= 1) ready()
+  else video.addEventListener('loadedmetadata', ready, { once: true })
   if (boot.muted) video.muted = true
   const total = (): number => (Number.isFinite(video.duration) ? video.duration * 1000 : 0)
   const paint = (): void => {
@@ -344,12 +347,24 @@ function wireViewer(boot: Boot): void {
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined)
     else if (document.pictureInPictureEnabled) void video.requestPictureInPicture().catch(() => undefined)
   }
+  // Captions are drawn in the page's own box over the picture (absolutely placed, so nothing moves), from the track's
+  // active cues; the browser's own caption rendering is never used.
+  const cueBox = $('[data-sv-cue-box]')
+  let showCaptions = cc?.getAttribute('aria-pressed') !== 'false'
+  const paintCue = (): void => {
+    const track = video.textTracks[0]
+    const cues = track?.activeCues ? Array.from(track.activeCues) as VTTCue[] : []
+    const text = showCaptions ? cues.map((c) => c.text.replace(/<[^>]*>/g, '')).join('\n') : ''
+    if (cueBox && cueBox.textContent !== text) cueBox.textContent = text
+  }
   const captions = (on?: boolean): void => {
     const track = video.textTracks[0]
     if (!track) return
-    const want = on ?? track.mode !== 'showing'
-    track.mode = want ? 'showing' : 'hidden'
-    cc?.setAttribute('aria-pressed', String(want))
+    showCaptions = on ?? !showCaptions
+    if (track.mode !== 'hidden') track.mode = 'hidden'
+    track.oncuechange = paintCue
+    cc?.setAttribute('aria-pressed', String(showCaptions))
+    paintCue()
   }
   const theatre = (): void => {
     const on = !root.classList.contains('is-theatre')
@@ -381,8 +396,9 @@ function wireViewer(boot: Boot): void {
   if (pipBtn && !document.pictureInPictureEnabled) pipBtn.disabled = true
   pipBtn?.addEventListener('click', pip)
   // Captions start on when there are any (the button says so from the first frame).
-  video.textTracks.addEventListener?.('addtrack', () => captions(true))
-  if (video.textTracks[0]) captions(true)
+  const captionsOn = (): void => captions(showCaptions)
+  video.textTracks.addEventListener?.('addtrack', captionsOn)
+  if (video.textTracks[0]) captionsOn()
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
     const seek = target.closest<HTMLElement>('[data-sv-seek]')
@@ -479,4 +495,4 @@ function start(): void {
   if (main && !main.hidden) wireViewer(boot)
 }
 
-if (typeof document !== 'undefined' && document.querySelector('[data-sv-boot]')) start()
+if (typeof document !== 'undefined' && document.querySelector('[data-sv-boot], [data-sv-gate]')) start()
