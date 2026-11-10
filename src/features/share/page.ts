@@ -133,6 +133,17 @@ export function ctaAttrs(c: ViewCta): string {
   return `${c.id ? ` data-sv-cta-id="${esc(c.id)}"` : ''} data-sv-cta-show="${c.show}"${c.show === 'window' ? ` data-sv-cta-start="${c.startMs ?? 0}" data-sv-cta-end="${c.endMs ?? 0}"` : ''}`
 }
 
+/**
+ * The AI avatar's box over the picture (R2-45): in the first frame, labelled "AI avatar", absolutely placed where the
+ * camera bubble would be, so the client only draws the face into it (share-view.js loads avatar-share.js when it is
+ * there) and nothing moves. The voice is a file of its own; the client sets its source.
+ */
+export function avatarBox(d: ViewData, mediaBase: string): string {
+  if (!d.avatar) return ''
+  return `<div class="avatar-layer" data-avatar data-avatar-look="${esc(d.avatar.look === 'photo' ? 'classic' : d.avatar.look)}" data-avatar-shape="${esc(d.avatar.shape)}" data-sv-avatar-src="${esc(mediaBase)}" role="img" aria-label="AI avatar speaking an AI voice-over"><div class="avatar-face" data-avatar-face></div><span class="avatar-label" data-avatar-label>AI avatar</span><audio preload="none" data-avatar-voice></audio></div>
+`
+}
+
 /** The page of a recording someone may watch (or the skeleton of an encrypted export). */
 export function viewerBody(d: ViewData, o: PageOptions): string {
   const blank = o.encrypted === true
@@ -164,7 +175,7 @@ ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : 
 <div class="sv-main">
 <div class="sv-stage" data-sv-stage>
 <video class="sv-video" data-sv-video playsinline preload="metadata"${blank ? '' : ` src="${esc(mediaBase)}${video}"`}${d.hasPoster && !blank ? ` poster="${esc(mediaBase)}${o.posterFile ?? 'poster'}"` : ''}>${d.hasCaptions && !blank ? `<track kind="captions" label="Captions" srclang="en" src="${esc(mediaBase)}captions.vtt" data-sv-track>` : ''}</video>
-<div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
+${avatarBox(d, mediaBase)}<div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
 ${d.qualities.length > 0 && !blank ? '<canvas class="sv-hold" data-sv-hold aria-hidden="true" hidden></canvas>\n' : ''}<button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
 </div>
 <div class="sv-bar" data-sv-bar role="group" aria-label="Player controls">

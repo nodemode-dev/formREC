@@ -10,7 +10,7 @@ import path from 'node:path'
 import { ffmpegPath } from '../../studio/remux.js'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
-import { bubbleBox, DEFAULT_BUBBLE, type AnnotateRender, type Bubble } from './adapters.js'
+import { avatarForExport, bubbleBox, DEFAULT_BUBBLE, type AnnotateRender, type Bubble } from './adapters.js'
 import type { Span } from '../../studio/meta.js'
 import type { EditState, Segment } from './schema.js'
 
@@ -126,8 +126,24 @@ async function picture(file: string, offsetMs: number): Promise<Picture> {
   return { file, offsetMs, ...(p?.width && p.height ? { width: p.width, height: p.height } : {}) }
 }
 
-/** A recording as one picture and one sound: the main picture, the host's camera as a bubble, every microphone. */
+/**
+ * A recording as one picture and one sound: the main picture, the host's camera as a bubble, every microphone. When the
+ * recording has no camera bubble and its AI avatar is on (ai feature), the avatar is drawn where the bubble would be,
+ * labelled "AI avatar", and its voice-over is mixed in (R2-45).
+ */
 export async function recordingSource(library: Library, rec: Recording, bubble: Bubble = DEFAULT_BUBBLE, key = rec.id, layout: Layout = 'bubble'): Promise<SourceSpec> {
+  const spec = await baseSource(library, rec, bubble, key, layout)
+  if (layout !== 'bubble' || spec.bubble || bubble.hidden || !spec.video) return spec
+  const avatar = await avatarForExport(library, rec)
+  if (!avatar) return spec
+  return {
+    ...spec,
+    bubble: { file: avatar.file, offsetMs: 0, shape: bubble },
+    audios: avatar.voice ? [...spec.audios, { file: avatar.voice, offsetMs: 0 }] : spec.audios,
+  }
+}
+
+async function baseSource(library: Library, rec: Recording, bubble: Bubble, key: string, layout: Layout): Promise<SourceSpec> {
   const dir = library.folder(rec.id)
   const at = (f: string): string => path.join(dir, f)
   const spec: SourceSpec = { key, durationMs: rec.durationMs, audios: [] }

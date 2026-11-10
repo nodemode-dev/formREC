@@ -7,11 +7,14 @@
  *   effects' bubbleRect and bubbleRadius; studio.json's camera-off ranges hide it too.
  * - annotate: annotate's readTrack and prepareExport (src/features/annotate/track.ts, render.ts): the PNG overlay and
  *   the filter graph (blur, drawings, text, zoom) that media.ts chains on the recording's picture.
+ * - ai: the AI avatar rendered as a labelled square video (ai/avatar-export.ts), which media.ts places like the bubble.
  */
 import { randomBytes } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Library } from '../../store/library.js'
+import type { Recording } from '../../model/recording.js'
+import { prepareAvatarExport } from '../ai/avatar-export.js'
 import { cameraOffRanges, readStudioMeta, type Span } from '../../studio/meta.js'
 import { prepareExport } from '../annotate/render.js'
 import { readTrack } from '../annotate/track.js'
@@ -73,6 +76,19 @@ export async function readBubble(library: Library, id: string): Promise<Bubble> 
 export function bubbleBox(bubble: Bubble, width: number, height: number): Rect & { radius: number } {
   const r = bubbleRect(bubble.layout, width, height)
   return { ...r, radius: bubbleRadius(bubble.layout, r.width) }
+}
+
+/**
+ * The AI avatar of a recording (ai feature, R2-45) rendered for the export, to be placed where the camera bubble would
+ * be, with the voice-over file to mix in when it is not a track. Undefined when the avatar is off or cannot be drawn
+ * (no FFmpeg encoder, an unreadable photo): the export is then made without it, never failed for it.
+ */
+export async function avatarForExport(library: Library, rec: Recording): Promise<{ file: string; voice?: string } | undefined> {
+  try {
+    return await prepareAvatarExport(library, rec)
+  } catch {
+    return undefined
+  }
 }
 
 /** The annotate track prepared for one export: the PNG overlay and the filter graph, ready to chain. */

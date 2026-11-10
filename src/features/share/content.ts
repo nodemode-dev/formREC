@@ -10,6 +10,8 @@ import path from 'node:path'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
 import { readRenditions } from '../edit/renditions.js'
+import { avatarView } from '../ai/avatar-view.js'
+import type { AvatarView } from '../../../web/src/avatar-logic.js'
 import { readTranscript, transcriptHidden } from '../transcripts/store.js'
 import { videoSettings } from '../workspace/video-settings.js'
 import type { Branding, Share } from './model.js'
@@ -43,6 +45,8 @@ export interface ViewData {
   /** The qualities the page can switch to, smallest first (none: the original only). */
   qualities: Quality[]
   brand: { accent: string; name: string; logo: boolean; hideBranding: boolean }
+  /** The recording's AI avatar, drawn over the picture where the camera bubble would be (set by the listener, not by viewData). */
+  avatar?: { look: string; shape: string }
 }
 
 /** One quality a viewer can pick (the share renditions edit makes: share-<height>.mp4). */
@@ -108,6 +112,23 @@ export function qualityParam(value: string | null): number | 'original' | undefi
   return value !== null && /^\d{3,4}$/.test(value) ? Number(value) : undefined
 }
 
+/**
+ * The recording's AI avatar for its share page (ai feature, R2-45): what the client draws (`view`), what the first
+ * frame of the page reserves and labels (`page`), and the file that carries the voice (the Opus track the voice-over
+ * made, else ai-voice.wav). The share page plays the recording's picture file, which does not carry the voice-over, so the
+ * layer plays the voice itself. Undefined when the avatar is off, or when the page plays a rendition made by edit's
+ * exporter (share-renditions.json): the exporter draws the avatar into those, so drawing it again would double it.
+ */
+export async function avatarFiles(library: Library, rec: Recording): Promise<{ view: AvatarView; page: { look: string; shape: string }; voice: string } | undefined> {
+  const dir = library.folder(rec.id)
+  const names = await readdir(dir).catch(() => [] as string[])
+  if (names.includes('share-renditions.json')) return undefined
+  const view = await avatarView(library, rec)
+  if (!view) return undefined
+  const voice = rec.tracks.some((t) => t.id === 'ai-voice') && names.includes('track-ai-voice.webm') ? 'track-ai-voice.webm' : 'ai-voice.wav'
+  return { view: { ...view, ownVoice: true }, page: { look: view.look, shape: view.shape }, voice }
+}
+
 /** Whether a CTA is on screen at ms, by the owner player's rule (web/src/features/engage.ts). */
 export function ctaVisible(c: Pick<ViewCta, 'show' | 'startMs' | 'endMs'>, ms: number, durationMs: number): boolean {
   if (c.show === 'end') return durationMs > 0 && ms >= durationMs - 3000
@@ -117,7 +138,7 @@ export function ctaVisible(c: Pick<ViewCta, 'show' | 'startMs' | 'endMs'>, ms: n
 
 export function mimeOf(name: string): string {
   const ext = path.extname(name).toLowerCase()
-  return ({ '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.vtt': 'text/vtt; charset=utf-8' } as Record<string, string>)[ext] ?? 'application/octet-stream'
+  return ({ '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.wav': 'audio/wav', '.vtt': 'text/vtt; charset=utf-8' } as Record<string, string>)[ext] ?? 'application/octet-stream'
 }
 
 /** The captions' cues as transcript lines (R3-40's neighbour: the transcript panel). */

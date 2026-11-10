@@ -674,6 +674,9 @@ function wireViewer(boot: Boot): void {
   wireQuality(boot, video, stage, swapping, applyRate)
   if (boot.mode === 'embed') wireEmbed(video, toggle)
   if (boot.engage && boot.mode === 'network') void mountEngage(boot, video)
+  // The AI avatar's box is in the first frame (page.ts); its face is drawn by a module loaded only when it is there.
+  const avatar = $('[data-avatar]', root)
+  if (avatar && boot.mode !== 'static') void import('./avatar-share.js').then((m) => m.mountAvatar(avatar, video), () => undefined)
 }
 
 // ---- the embed protocol (R4-82, R3-21): what formrec-embed.js on the embedding page talks to ----

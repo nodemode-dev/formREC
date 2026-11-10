@@ -47,7 +47,7 @@ import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
 import { videoSettings } from '../workspace/video-settings.js'
 import { Access, cookie, gateFor, mayOpen, mayPreview, parseCookies } from './access.js'
-import { mediaFiles, mimeOf, MP4, pickRendition, qualityParam, renditionsOf, viewData } from './content.js'
+import { avatarFiles, mediaFiles, mimeOf, MP4, pickRendition, qualityParam, renditionsOf, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
 import { esc, fill, frontBody, gateBody, loadTemplate, requestBody, viewerBody, type FrontRow, type Head, type Mode } from './page.js'
 import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
@@ -73,6 +73,14 @@ const STATIC: Record<string, string> = {
   'app.css': 'app.css',
   'share.css': 'styles/share.css',
   'engage.css': 'styles/engage.css',
+  // The AI avatar (ai feature): the layer drawn over the picture, loaded by share-view.js only when the page has one.
+  'avatar-share.js': 'avatar-share.js',
+  'avatar-logic.js': 'avatar-logic.js',
+  'avatar-render.js': 'avatar-render.js',
+  'avatar-motion.js': 'avatar-motion.js',
+  'avatar-visemes.js': 'avatar-visemes.js',
+  'avatar-draw.js': 'avatar-draw.js',
+  'avatar.css': 'styles/avatar.css',
 }
 const SECRET = /^[A-Za-z0-9_-]{20,64}$/
 const VISITOR = /^[A-Za-z0-9_-]{16,40}$/
@@ -422,6 +430,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   }
   const views = await viewCount(deps.library, rec.id, share.shareId)
   const data = await viewData(deps.library, rec, share, settings.branding, { downloadsAllowed: settings.policy.downloads, views })
+  data.avatar = (await avatarFiles(deps.library, rec).catch(() => undefined))?.page
   const media = `/s-api/${share.shareId}/media/`
   const t = parseTime(url.searchParams.get('t'))
   const speedParam = Number(url.searchParams.get('speed'))
@@ -484,7 +493,7 @@ async function brandCss(deps: ListenerDeps, res: ServerResponse, shareId: string
   res.end(/^#[0-9a-fA-F]{6}$/.test(accent) ? `html:root { --accent-color: ${accent}; }\n` : '')
 }
 
-const KINDS = new Set(['video', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download'])
+const KINDS = new Set(['video', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download', 'avatar.json', 'avatar-voice', 'avatar-photo'])
 
 async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, kind: string): Promise<void> {
   if (!KINDS.has(kind)) return sendJson(res, 404, { error: 'not found' })
@@ -505,6 +514,14 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
     if (!name) return sendJson(res, 404, { error: 'not found' })
     const slug = rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'recording'
     res.setHeader('Content-Disposition', `attachment; filename="${slug}${path.extname(name)}"`)
+    return sendFile(req, res, path.join(dir, name), mimeOf(name))
+  }
+  if (kind === 'avatar.json' || kind === 'avatar-voice' || kind === 'avatar-photo') {
+    const avatar = await avatarFiles(deps.library, rec)
+    if (!avatar) return sendJson(res, 404, { error: 'not found' })
+    if (kind === 'avatar.json') return sendJson(res, 200, avatar.view)
+    const name = kind === 'avatar-voice' ? avatar.voice : avatar.view.photoFile
+    if (!name) return sendJson(res, 404, { error: 'not found' })
     return sendFile(req, res, path.join(dir, name), mimeOf(name))
   }
   if (kind === 'video') {

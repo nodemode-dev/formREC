@@ -108,9 +108,9 @@ describe('the Bug report panel and the avatar', () => {
     // The player may play on from there; it starts at the mark.
     await expect.poll(async () => (await video()).t).toBeGreaterThanOrEqual(2.45)
     expect((await video()).t).toBeLessThan(4.5)
-    // The avatar: drawn over the picture, labelled synthetic, mouth closed while paused, moving while the voice plays.
+    // The avatar: drawn over the picture, labelled "AI avatar", mouth closed while paused, moving while the voice plays.
     await page.locator('[data-avatar]').waitFor({ state: 'visible' })
-    expect(await page.locator('[data-avatar-label]').textContent()).toBe('Synthetic avatar, synthesised voice')
+    expect(await page.locator('[data-avatar-label]').textContent()).toBe('AI avatar')
     await page.evaluate(() => (document.querySelector('[data-player-stage] video') as HTMLVideoElement).pause())
     await expect.poll(() => page.locator('[data-avatar-mouth]').getAttribute('data-avatar-mouth')).toBe('0')
     await page.evaluate(() => { const v = document.querySelector("[data-player-stage] video") as HTMLVideoElement; v.muted = true; v.currentTime = 0; return v.play() })
