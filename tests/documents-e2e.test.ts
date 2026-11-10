@@ -96,7 +96,7 @@ describe('documents in the browser', () => {
     await shot(p, 'documents-export-dialog')
     await dialog.locator('[data-documents-start]').click()
     await dialog.locator('[data-documents-download]').first().waitFor({ timeout: 60_000 })
-    expect(await dialog.locator('[data-documents-download]').first().getAttribute('download')).toMatch(/^documents-export-[a-z0-9]{8}\.mp4$/)
+    expect(await dialog.locator('[data-documents-download]').first().getAttribute('download')).toMatch(/^edit-v\d+-720p\.mp4$/)
     await shot(p, 'documents-export-done')
     await dialog.locator('[data-documents-close]').click()
 
