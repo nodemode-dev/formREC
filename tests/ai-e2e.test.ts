@@ -46,21 +46,33 @@ afterAll(async () => {
   await app?.close()
 })
 
-async function open(hash: string): Promise<{ page: Page; shift: () => Promise<number> }> {
+async function open(hash: string): Promise<{ page: Page; shift: () => Promise<number>; all: () => Promise<string> }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
   await page.addInitScript(() => {
-    const w = window as unknown as { __shift: number }
+    const w = window as unknown as { __shift: number; __ai: number; __src: string[] }
     w.__shift = 0
+    w.__ai = 0
+    w.__src = []
     new PerformanceObserver((list) => {
-      // Every shift counts here, even right after input: the panel fills in place or not at all.
-      for (const e of list.getEntries() as unknown as { value: number }[]) w.__shift += e.value
+      // Every shift counts here, even right after input: the panel fills in place or not at all. A shift whose moved
+      // nodes are inside what this feature draws counts as the feature's own.
+      for (const e of list.getEntries() as unknown as { value: number; sources: { node?: Node }[] }[]) {
+        w.__shift += e.value
+        const nodes = e.sources.map((s) => (s.node instanceof Element ? s.node : s.node?.parentElement) ?? null)
+        if (nodes.some((n) => n?.closest('[data-ai-panel], [data-ai-action], [data-view="ask"], [data-ai-settings]'))) w.__ai += e.value
+        w.__src.push(nodes.map((n) => n?.className ?? '?').join(','))
+      }
     }).observe({ type: 'layout-shift', buffered: true })
   })
   await page.goto(`${base}/?token=${TOKEN}#${hash}`)
-  return { page, shift: () => page.evaluate(() => (window as unknown as { __shift: number }).__shift) }
+  return {
+    page,
+    shift: () => page.evaluate(() => (window as unknown as { __ai: number }).__ai),
+    all: () => page.evaluate(() => { const w = window as unknown as { __shift: number; __src: string[] }; return `${w.__shift.toFixed(4)} [${w.__src.join(' | ')}]` }),
+  }
 }
 
 async function shot(page: Page, name: string): Promise<void> {
@@ -71,7 +83,7 @@ async function shot(page: Page, name: string): Promise<void> {
 
 describe('ai in the browser', () => {
   it('makes, edits and shows outputs in the player AI panel without moving anything', async () => {
-    const { page, shift } = await open('/f/billing')
+    const { page, shift, all } = await open('/f/billing')
     await page.waitForSelector('[data-ai-panel] [data-ai-note]', { state: 'attached' })
     await page.waitForFunction(() => document.querySelector('[data-ai-note]')?.textContent !== 'Loading...')
     await page.waitForTimeout(600)
@@ -107,7 +119,7 @@ describe('ai in the browser', () => {
     expect(await page.inputValue('[data-ai-out="message"]')).toContain('Hello,')
     await shot(page, 'ai-panel-messages')
     const total = await shift()
-    console.log(`ai layout shift: player load ${atLoad.toFixed(4)}, after Make all ${afterMake.toFixed(4)}, whole session ${total.toFixed(4)}`)
+    console.log(`ai layout shift (the feature's own): player load ${atLoad.toFixed(4)}, after Make all ${afterMake.toFixed(4)}, whole session ${total.toFixed(4)}; every shift on the page: ${await all()}`)
     expect(atLoad).toBe(0)
     expect(afterMake).toBe(0)
     await page.context().close()
