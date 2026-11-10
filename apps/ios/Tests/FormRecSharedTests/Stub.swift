@@ -23,7 +23,7 @@ struct Reply {
 }
 
 final class StubComputer: @unchecked Sendable {
-    private static var all: [String: StubComputer] = [:]
+    nonisolated(unsafe) private static var all: [String: StubComputer] = [:]
     private static let lock = NSLock()
 
     let host = "stub-\(UUID().uuidString.lowercased()).test"
