@@ -6,8 +6,8 @@
  *   among `poster`, `posterUrl`, `image`, `thumbnail` the poster, among `gif`, `gifUrl` the animated preview.
  * - ai.json (the ai feature, src/features/ai/schema.ts AiFileSchema): `outputs.summary.text` for the message text,
  *   `outputs["issue-jira" | "issue-linear" | "issue-github"].text` for the issue body of each target (any of them when
- *   the target has none), `outputs.title.text` for a better title. Strings are used as given (they are sent as text,
- *   never as HTML), capped in length.
+ *   the target has none). `outputs.title` is a suggestion and is not used (applying it renames the recording).
+ *   Strings are used as given (they are sent as text, never as HTML), capped in length.
  *
  * With no share link: <publicBase>/<id>/ when the person set where they host share pages, else the player on this
  * computer (#/f/<id>), which only opens here, and `local` says so.
@@ -115,7 +115,8 @@ export async function subjectOf(library: Library, rec: Recording, opts: SubjectO
   }
   return {
     id: rec.id,
-    title: aiText(ai, 'title', 200)?.split('\n')[0]?.trim() || rec.title,
+    // outputs.title is only a suggestion; the ai feature writes it into the recording when the person applies it.
+    title: rec.title,
     summary: aiSummary ?? rec.summary,
     link,
     local: !shared && !base,
