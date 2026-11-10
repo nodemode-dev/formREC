@@ -1,0 +1,290 @@
+/**
+ * The engage store: one recording's engage.json, and the library-wide files in <data>/engage/. Writes to one file are
+ * serialised (a chain per file) so two viewers commenting at once never lose a comment. Every handler in handlers.ts
+ * goes through here; nothing else writes these files.
+ */
+import { EventEmitter } from 'node:events'
+import { randomBytes } from 'node:crypto'
+import { readFile, stat, open } from 'node:fs/promises'
+import path from 'node:path'
+import type { z } from 'zod'
+import type { Library } from '../../store/library.js'
+import type { Recording } from '../../model/recording.js'
+import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
+import {
+  ActivitySchema, EngageSchema, FEATURE_ID, HistorySchema, NotificationsSchema, PeopleSchema, PlaysSchema, RequestsSchema,
+  SettingsSchema, ShareEventSchema,
+  type Activity, type Engage, type Notification, type NotifyKind, type Person, type Settings,
+} from './model.js'
+
+/** Who is acting: the owner of this FormRec, or a viewer the share page identified (name, maybe email). */
+export interface Viewer {
+  id: string
+  name: string
+  email?: string
+  /** The owner moderates: resolves, edits and deletes anyone's comments, edits CTAs and tasks. */
+  owner: boolean
+}
+
+export const OWNER_ID = 'owner'
+
+/** A short random id for comments, reactions and the rest. */
+export function newId(prefix: string): string {
+  return `${prefix}-${randomBytes(6).toString('hex')}`
+}
+
+/** The viewer id the share page's identity maps to: by email when there is one, else by the share page's own id. */
+export function viewerIdFor(input: { email?: string; id?: string; name?: string }): string {
+  const key = (input.email ?? input.id ?? input.name ?? 'anonymous').toLowerCase()
+  let hash = 0
+  for (const ch of key) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0
+  const slug = key.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'viewer'
+  return `v-${slug}-${hash.toString(36)}`.slice(0, 41)
+}
+
+export interface EngageEvents {
+  notification: [Notification]
+  digest: [DigestValue]
+}
+
+export interface DigestValue {
+  since: string
+  until: string
+  views: number
+  comments: number
+  reactions: number
+  ctaClicks: number
+  replies: number
+  recordings: { id: string; title: string; views: number; comments: number }[]
+}
+
+export class EngageStore {
+  readonly events = new EventEmitter<EngageEvents>()
+  private chains = new Map<string, Promise<unknown>>()
+
+  constructor(readonly library: Library, readonly dataDir: string, readonly now: () => Date = () => new Date()) {}
+
+  iso(): string {
+    return this.now().toISOString()
+  }
+
+  /** Run fn after every earlier write to the same key, so read-modify-write never interleaves. */
+  private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const before = this.chains.get(key) ?? Promise.resolve()
+    const run = before.then(fn, fn)
+    this.chains.set(key, run.catch(() => undefined))
+    return run
+  }
+
+  async recording(id: string): Promise<Recording | undefined> {
+    try {
+      return await this.library.get(id)
+    } catch {
+      return undefined
+    }
+  }
+
+  async read(recordingId: string): Promise<Engage> {
+    return (await readSidecar(this.library, recordingId, FEATURE_ID, EngageSchema)) ?? EngageSchema.parse({})
+  }
+
+  /** Change one recording's engage.json: fn gets a copy and returns the new value (values, never edited in place). */
+  update(recordingId: string, fn: (value: Engage) => Engage | Promise<Engage>): Promise<Engage> {
+    return this.serial(`rec:${recordingId}`, async () => {
+      const next = await fn(structuredClone(await this.read(recordingId)))
+      return writeSidecar(this.library, recordingId, FEATURE_ID, EngageSchema, next)
+    })
+  }
+
+  private async readLib<T>(name: string, schema: z.ZodType<T>): Promise<T> {
+    return (await readFeatureJson(this.dataDir, FEATURE_ID, name, schema)) ?? schema.parse({})
+  }
+
+  private updateLib<T>(name: string, schema: z.ZodType<T>, fn: (value: T) => T): Promise<T> {
+    return this.serial(`lib:${name}`, async () => writeFeatureJson(this.dataDir, FEATURE_ID, name, schema, fn(await this.readLib(name, schema))))
+  }
+
+  settings(): Promise<Settings> {
+    return this.readLib('settings', SettingsSchema)
+  }
+
+  setSettings(patch: unknown): Promise<Settings> {
+    return this.updateLib('settings', SettingsSchema, (current) => SettingsSchema.parse(deepMerge(current, patch)))
+  }
+
+  async people(): Promise<Person[]> {
+    const settings = await this.settings()
+    const { people } = await this.readLib('people', PeopleSchema)
+    const owner: Person = { id: OWNER_ID, name: settings.ownerName, email: settings.ownerEmail, kind: 'owner', firstSeen: '1970-01-01T00:00:00.000Z', lastSeen: this.iso() }
+    return [owner, ...people.filter((p) => p.id !== OWNER_ID)]
+  }
+
+  /** Remember a viewer the share page identified, so mentions can find them later. */
+  async remember(viewer: Viewer): Promise<void> {
+    if (viewer.owner) return
+    const at = this.iso()
+    await this.updateLib('people', PeopleSchema, (value) => {
+      const known = value.people.find((p) => p.id === viewer.id)
+      const others = value.people.filter((p) => p.id !== viewer.id)
+      return { people: [...others, { id: viewer.id, name: viewer.name, email: viewer.email ?? known?.email, kind: 'viewer' as const, firstSeen: known?.firstSeen ?? at, lastSeen: at }].slice(-5000) }
+    })
+  }
+
+  async notifications(): Promise<{ items: Notification[]; scannedBytes: Record<string, number> }> {
+    return this.readLib('notifications', NotificationsSchema)
+  }
+
+  /** Add a notification when its kind is turned on in the settings. Returns it, or undefined when muted. */
+  async notify(input: Omit<Notification, 'id' | 'at' | 'read'>): Promise<Notification | undefined> {
+    const settings = await this.settings()
+    if (!settings.kinds[input.kind as NotifyKind]) return undefined
+    const item: Notification = { ...input, id: newId('n'), at: this.iso(), read: false }
+    await this.updateLib('notifications', NotificationsSchema, (value) => ({ ...value, items: [...value.items, item].slice(-2000) }))
+    this.events.emit('notification', item)
+    return item
+  }
+
+  markRead(ids: string[] | 'all'): Promise<unknown> {
+    return this.updateLib('notifications', NotificationsSchema, (value) => ({
+      ...value,
+      items: value.items.map((n) => (ids === 'all' || ids.includes(n.id) ? { ...n, read: true } : n)),
+    }))
+  }
+
+  setScanned(file: string, bytes: number): Promise<unknown> {
+    return this.updateLib('notifications', NotificationsSchema, (value) => ({ ...value, scannedBytes: { ...value.scannedBytes, [file]: bytes } }))
+  }
+
+  async activity(): Promise<Activity[]> {
+    return (await this.readLib('activity', ActivitySchema)).items
+  }
+
+  log(viewer: Viewer, kind: Activity['kind'], recordingId: string | undefined, detail = ''): Promise<unknown> {
+    const item: Activity = { at: this.iso(), kind, actorId: viewer.id, actorName: viewer.name, recordingId, detail: detail.slice(0, 300) }
+    return this.updateLib('activity', ActivitySchema, (value) => ({ items: [...value.items, item].slice(-5000) }))
+  }
+
+  history() {
+    return this.readLib('history', HistorySchema)
+  }
+
+  /** Video history: one entry per recording, newest first; it starts over after a week without watching (R4-20). */
+  watched(recordingId: string, positionMs: number): Promise<unknown> {
+    const at = this.now()
+    return this.updateLib('history', HistorySchema, (value) => {
+      const last = value.items[0]
+      const stale = last && at.getTime() - Date.parse(last.at) > 7 * 24 * 3600_000
+      const kept = stale ? [] : value.items.filter((i) => i.recordingId !== recordingId)
+      return { items: [{ recordingId, at: at.toISOString(), positionMs }, ...kept].slice(0, 200) }
+    })
+  }
+
+  async requests() {
+    return (await this.readLib('requests', RequestsSchema)).items
+  }
+
+  updateRequests(fn: (items: z.infer<typeof RequestsSchema>['items']) => z.infer<typeof RequestsSchema>['items']) {
+    return this.updateLib('requests', RequestsSchema, (value) => ({ items: fn(value.items) }))
+  }
+
+  async plays() {
+    return (await this.readLib('plays', PlaysSchema)).items
+  }
+
+  addPlay(play: z.infer<typeof PlaysSchema>['items'][number]): Promise<unknown> {
+    return this.updateLib('plays', PlaysSchema, (value) => ({ items: [...value.items, play].slice(-20000) }))
+  }
+
+  /** The share files this store reads: <data>/share/share-events.jsonl and each recording's own share-events.jsonl. */
+  shareEventFiles(recordingId?: string): string[] {
+    const files = [path.join(this.dataDir, 'share', 'share-events.jsonl')]
+    if (recordingId) files.push(path.join(this.library.folder(recordingId), 'share-events.jsonl'))
+    return files
+  }
+
+  /** The share agent's events, parsed leniently; lines that do not parse are skipped. */
+  async shareEvents(recordingId?: string): Promise<ShareEvent[]> {
+    const out: ShareEvent[] = []
+    for (const file of this.shareEventFiles(recordingId)) out.push(...parseShareEvents(await readFile(file, 'utf8').catch(() => ''), recordingId))
+    return recordingId ? out.filter((e) => e.recordingId === recordingId) : out
+  }
+
+  /** Lines added to a share-events file since `from` bytes (for first-view notifications), and the new size. */
+  async shareTail(file: string, from: number): Promise<{ events: ShareEvent[]; size: number }> {
+    const info = await stat(file).catch(() => undefined)
+    if (!info) return { events: [], size: 0 }
+    const start = info.size < from ? 0 : from
+    if (info.size === start) return { events: [], size: info.size }
+    const length = Math.min(info.size - start, 8 * 1024 * 1024)
+    const handle = await open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(length)
+      await handle.read(buffer, 0, length, start)
+      const text = buffer.toString('utf8')
+      const cut = text.lastIndexOf('\n') + 1
+      return { events: parseShareEvents(text.slice(0, cut)), size: start + Buffer.byteLength(text.slice(0, cut)) }
+    } finally {
+      await handle.close()
+    }
+  }
+}
+
+/** A share event in one shape, whatever spelling the line used. */
+export interface ShareEvent {
+  type: 'start' | 'progress' | 'complete' | 'cta-click'
+  at: string
+  recordingId: string
+  viewerId: string
+  viewId: string
+  email?: string
+  name?: string
+  positionMs: number
+  durationMs?: number
+  ctaId?: string
+}
+
+const TYPE_ALIASES: Record<string, ShareEvent['type']> = {
+  start: 'start', started: 'start', 'view-start': 'start', 'view-started': 'start', view_start: 'start', view_started: 'start', view: 'start',
+  progress: 'progress', heartbeat: 'progress', 'view-progress': 'progress',
+  complete: 'complete', completed: 'complete', 'view-complete': 'complete', 'view-completed': 'complete', ended: 'complete',
+  'cta-click': 'cta-click', cta_click: 'cta-click', 'cta-clicked': 'cta-click', cta: 'cta-click',
+}
+
+export function parseShareEvents(text: string, fallbackRecording?: string): ShareEvent[] {
+  const out: ShareEvent[] = []
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    let raw: unknown
+    try {
+      raw = JSON.parse(line)
+    } catch {
+      continue
+    }
+    const parsed = ShareEventSchema.safeParse(raw)
+    if (!parsed.success) continue
+    const e = parsed.data
+    const type = TYPE_ALIASES[e.type.toLowerCase()]
+    const recordingId = e.recordingId ?? fallbackRecording
+    if (!type || !recordingId) continue
+    const when = e.at ?? e.t
+    const at = typeof when === 'number' ? new Date(when).toISOString() : when && !Number.isNaN(Date.parse(when)) ? new Date(when).toISOString() : undefined
+    if (!at) continue
+    const email = e.email?.trim().toLowerCase() || undefined
+    const viewerId = email ? viewerIdFor({ email }) : viewerIdFor({ id: e.viewerId ?? e.sessionId ?? e.viewId ?? 'anonymous' })
+    out.push({
+      type, at, recordingId, viewerId,
+      viewId: (e.viewId ?? e.sessionId ?? `${viewerId}-${at.slice(0, 13)}`).slice(0, 80),
+      email, name: e.name?.trim() || undefined,
+      positionMs: Math.round(e.positionMs ?? e.watchedMs ?? 0),
+      durationMs: e.durationMs, ctaId: e.ctaId,
+    })
+  }
+  return out
+}
+
+function deepMerge(base: unknown, patch: unknown): unknown {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !base || typeof base !== 'object') return patch === undefined ? base : patch
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) }
+  for (const [k, v] of Object.entries(patch as Record<string, unknown>)) out[k] = deepMerge(out[k], v)
+  return out
+}
