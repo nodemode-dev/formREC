@@ -228,7 +228,7 @@ function routes(ctx: FeatureContext) {
         if (running && (running.state === 'queued' || running.state === 'running')) return void sendJson(res, 409, { error: 'that model is downloading: wait for it to finish' }), true
         return void sendJson(res, 200, { deleted: name, had: await deleteModel(dataDir, name) }), true
       }
-      if (first === 'live') return await liveRoutes(req, res, dataDir, [second, third, parts[4]], method), true
+      if (first === 'live') return await liveRoutes(req, res, dataDir, [second, third, parts[5]], method), true
       if (first === 'search' && !second && method === 'GET') {
         return void sendJson(res, 200, await searchTranscripts(library, url.searchParams.get('q') ?? '', { limit: 100 })), true
       }
