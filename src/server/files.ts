@@ -13,6 +13,11 @@ export const TYPES: Record<string, string> = {
   '.webm': 'video/webm',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.mp4': 'video/mp4',
+  '.gif': 'image/gif',
+  '.jpg': 'image/jpeg',
+  '.m4a': 'audio/mp4',
+  '.wav': 'audio/wav',
 }
 
 /** Send a file, honouring a single byte Range so the player can seek. */
