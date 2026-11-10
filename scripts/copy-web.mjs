@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 import { copyFile, cp, mkdir } from 'node:fs/promises'
 
 await mkdir('dist/web', { recursive: true })
-for (const name of ['index.html', 'guest.html', 'share.html', 'app.css']) {
+// share.html: the share page template; desktop-*.html: the desktop app's floating windows (camera bubble, recording controls, overlay).
+for (const name of ['index.html', 'guest.html', 'share.html', 'app.css', 'desktop-bubble.html', 'desktop-controls.html', 'desktop-overlay.html']) {
   await copyFile(`web/${name}`, `dist/web/${name}`)
 }
 // The views' stylesheet (studio, library, player, guest page) is loaded after app.css when it exists.
