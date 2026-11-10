@@ -25,7 +25,7 @@ const PROGRESS_FILE = '.share-renditions-progress.json'
 const MASTER_FILE = '.share-master.mp4'
 const NAME = /^share-(360|720|1080|2160)\.mp4$/
 /** Bumped when the encoding settings change, so older renditions are made again. */
-const RECIPE = 'v1'
+const RECIPE = 'v2'
 
 const RenditionSchema = z.object({
   name: z.string().regex(NAME),
@@ -166,7 +166,7 @@ export async function makeRenditions(svc: EditService, id: string, opts: Renditi
       const height = masterHeight(sourceHeight)
       const width = Math.round((sourceWidth * height) / sourceHeight)
       report({ stage: 'master', percent: 0, done: [] })
-      const { done } = await svc.startExport(id, { format: 'mp4', height, width, captions: false }, (job) => report({ stage: 'master', percent: job.percent, done: [] }), opts.signal, MASTER_FILE)
+      const { done } = await svc.startExport(id, { format: 'mp4', height, width, captions: false, avatar: false }, (job) => report({ stage: 'master', percent: job.percent, done: [] }), opts.signal, MASTER_FILE)
       const job = await done
       if (job.state !== 'done') throw new RenderError(job.error ?? 'the main export failed')
     }

@@ -129,11 +129,11 @@ async function picture(file: string, offsetMs: number): Promise<Picture> {
 /**
  * A recording as one picture and one sound: the main picture, the host's camera as a bubble, every microphone. When the
  * recording has no camera bubble and its AI avatar is on (ai feature), the avatar is drawn where the bubble would be,
- * labelled "AI avatar", and its voice-over is mixed in (R2-45).
+ * labelled "AI avatar", and its voice-over is mixed in (R2-45); `avatar` false leaves it out (the share renditions).
  */
-export async function recordingSource(library: Library, rec: Recording, bubble: Bubble = DEFAULT_BUBBLE, key = rec.id, layout: Layout = 'bubble'): Promise<SourceSpec> {
+export async function recordingSource(library: Library, rec: Recording, bubble: Bubble = DEFAULT_BUBBLE, key = rec.id, layout: Layout = 'bubble', withAvatar = true): Promise<SourceSpec> {
   const spec = await baseSource(library, rec, bubble, key, layout)
-  if (layout !== 'bubble' || spec.bubble || bubble.hidden || !spec.video) return spec
+  if (!withAvatar || layout !== 'bubble' || spec.bubble || bubble.hidden || !spec.video) return spec
   const avatar = await avatarForExport(library, rec)
   if (!avatar) return spec
   return {

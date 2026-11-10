@@ -119,13 +119,12 @@ export function qualityParam(value: string | null): number | 'original' | undefi
  * The recording's AI avatar for its share page (ai feature, R2-45): what the client draws (`view`), what the first
  * frame of the page reserves and labels (`page`), and the file that carries the voice (the Opus track the voice-over
  * made, else ai-voice.wav). The share page plays the recording's picture file, which does not carry the voice-over, so the
- * layer plays the voice itself. Undefined when the avatar is off, or when the page plays a rendition made by edit's
- * exporter (share-renditions.json): the exporter draws the avatar into those, so drawing it again would double it.
+ * layer plays the voice itself. The share renditions are made without the avatar and its voice (edit's `avatar: false`),
+ * so the layer draws over every quality alike. Undefined when the avatar is off.
  */
 export async function avatarFiles(library: Library, rec: Recording): Promise<AvatarFiles | undefined> {
   const dir = library.folder(rec.id)
   const names = await readdir(dir).catch(() => [] as string[])
-  if (names.includes('share-renditions.json')) return undefined
   // On a relay the owner's computer already decided: share-avatar.json is what it computed (avatarPush below).
   if (names.includes(AVATAR_PUSHED)) return readPushedAvatar(path.join(dir, AVATAR_PUSHED))
   const view = await avatarView(library, rec)

@@ -75,6 +75,8 @@ export const ExportSchema = z.object({
    * of whatever the edit's own noise setting already does.
    */
   noiseFilter: z.boolean().optional(),
+  /** False leaves the AI avatar and its voice out: the share renditions, over which the share page draws it live. */
+  avatar: z.boolean().optional(),
 })
 export type ExportInput = z.input<typeof ExportSchema>
 
@@ -280,12 +282,12 @@ export class EditService {
     return { edit, removed: found, notes }
   }
 
-  async sources(rec: Recording, segments: readonly Segment[], layout: Layout = 'bubble'): Promise<Map<string, SourceSpec>> {
+  async sources(rec: Recording, segments: readonly Segment[], layout: Layout = 'bubble', avatar = true): Promise<Map<string, SourceSpec>> {
     const map = new Map<string, SourceSpec>()
     for (const s of segments) {
       const key = segmentKey(s, rec.id)
       if (map.has(key)) continue
-      if (s.source === 'self') map.set(key, await recordingSource(this.library, rec, await readBubble(this.library, rec.id), key, layout))
+      if (s.source === 'self') map.set(key, await recordingSource(this.library, rec, await readBubble(this.library, rec.id), key, layout, avatar))
       else if (s.source === 'recording') {
         const other = await this.library.get(s.recordingId)
         if (!other) throw new RenderError(`the stitched recording ${s.recordingId} is no longer in the library`)
@@ -295,11 +297,11 @@ export class EditService {
     return map
   }
 
-  private async graph(rec: Recording, state: EditState, opts: Partial<Graph> & { want: Graph['want'] }, segments = state.segments, layout: Layout = 'bubble') {
+  private async graph(rec: Recording, state: EditState, opts: Partial<Graph> & { want: Graph['want'] }, segments = state.segments, layout: Layout = 'bubble', avatar = true) {
     const info = await ffmpegInfo()
     if (!info.found) throw new RenderError(`FFmpeg was not found (${info.path}). Install FFmpeg (https://ffmpeg.org/download.html) or set FORMREC_FFMPEG to its path.`)
     return buildGraph({
-      width: 1280, height: 720, segments, sources: await this.sources(rec, segments, layout), selfKey: rec.id, state,
+      width: 1280, height: 720, segments, sources: await this.sources(rec, segments, layout, avatar), selfKey: rec.id, state,
       folder: this.library.folder(rec.id), rnnoiseModel: info.rnnoiseModel, ...opts,
     })
   }
@@ -366,7 +368,7 @@ export class EditService {
       const graph = await this.graph(rec, state, {
         width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate, noiseFilter: opts.noiseFilter,
         videoTail: opts.format === 'gif' ? gifTail(Math.min(width, 640)) : undefined,
-      }, state.segments, opts.layout)
+      }, state.segments, opts.layout, opts.avatar !== false)
       job.notes.push(...graph.notes)
       const r = await runFfmpeg(['-hide_banner', '-nostats', '-y', '-progress', 'pipe:1', ...graph.args, ...out], {
         cwd: folder,
