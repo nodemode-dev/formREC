@@ -246,12 +246,14 @@ From `src/features/share/listener.ts`:
 | GET | `/s/:file` | the page's script and styles (a fixed list) |
 | GET | `/s-api/brand/logo` | the uploaded logo |
 | GET | `/s-api/:shareId/brand.css` | the share's accent colour |
-| GET | `/s-api/:shareId/media/:kind` | video \| proxy \| poster \| gif \| captions.vtt \| chapters.vtt \| download |
+| GET | `/s-api/:shareId/media/:kind` | video \| poster \| gif \| captions.vtt \| chapters.vtt \| download |
 | POST | `/s-api/:shareId/unlock` | { password } |
 | POST | `/s-api/:shareId/identify` | { email } \| { skip: true }   (the email gate) |
 | POST | `/s-api/:shareId/events` | a view event, appended to the recording's share-events.jsonl |
 | POST | `/s-api/verify/start` | { shareId, email }   a one-time code the owner sees |
 | POST | `/s-api/verify/finish` | { email, code } |
+| GET | `/r/:secret` | engage's video request page (requestInfo; JSON when asked for JSON) |
+| POST | `/r/:secret?durationMs=&note=&name=` | the requested recording, WebM (fulfilRequest) |
 | GET | `/robots.txt` |  |
 
 From `src/features/share/routes.ts`:
