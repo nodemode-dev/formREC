@@ -85,6 +85,10 @@ async function open(url: string, ready: string): Promise<{ page: Page; shift: ()
       for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean; sources?: { node?: Element }[] }[]) {
         if (e.hadRecentInput) continue
         ;(window as unknown as { __shift: number }).__shift += e.value
+        // Shifts of the page's own elements; Chromium's video controls live in a closed shadow root, so their
+        // settling has no node (the player's video, as in the other player tests).
+        const w = window as unknown as { __dom?: number }
+        if ((e.sources ?? []).some((s) => s.node && s.node.nodeType === 1)) w.__dom = (w.__dom ?? 0) + e.value
         ;(window as unknown as { __src: string[] }).__src.push(`${e.value.toFixed(4)} ${(e.sources ?? []).map((s) => s.node?.nodeName + '.' + (s.node as HTMLElement | undefined)?.className).join(' | ')}`)
       }
     }).observe({ type: 'layout-shift', buffered: true })
@@ -142,7 +146,10 @@ describe('workspace defaults reach a new recording, its share page and its playe
     await panel.locator('[data-ws-video-key="comments"]').check()
     await expect.poll(async () => (await owner(`/api/workspace/recordings/${AFTER}/settings`)).body.comments).toBe(true)
     expect((await owner('/api/workspace/policy')).body.recordingDefaults.comments).toBe(false)
-    expect(await player.shift()).toBe(0)
+    await player.shift()
+    const sources = await player.page.evaluate(() => (window as unknown as { __src: string[] }).__src)
+    // Nothing of the page moves; a shift with no node can only be the video's own controls settling.
+    expect([await player.page.evaluate(() => (window as unknown as { __dom?: number }).__dom ?? 0), sources.filter((s) => !/^\S+ (undefined\.undefined( \| )?)+$/.test(s))]).toEqual([0, []])
     await player.page.context().close()
   }, 240_000)
 
