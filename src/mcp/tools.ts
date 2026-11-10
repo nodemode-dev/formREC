@@ -16,11 +16,21 @@ export interface ToolDeps {
   library: Library
   /** Codebases anchors may be read from (see anchors/codebase.ts). */
   allowedRoots?: readonly string[]
-  /** The player's base URL when the server is running, for links. */
-  playerBase?: string
+  /**
+   * The player's base URL, for links. A function is asked on every call, so a long-running MCP server links to the
+   * server running now (the desktop app's when it is open; see store/server-file.ts).
+   */
+  playerBase?: PlayerBase
   record?: typeof recordWalkthrough
   /** Where the shipped demos are (dist/web/demos or demos/ by default; see demos.ts). */
   demosDir?: string
+}
+
+export type PlayerBase = string | (() => Promise<string | undefined>)
+
+/** The player's base URL now, or undefined when there is none. */
+export async function resolvePlayerBase(base: PlayerBase | undefined): Promise<string | undefined> {
+  return typeof base === 'function' ? base() : base
 }
 
 export const WALKTHROUGH_MAX_BYTES = 1024 * 1024
@@ -81,7 +91,7 @@ export async function recordTool(
   const walk = input.baseUrl ? await loadWalkthrough({ walkthrough: { ...loaded, baseUrl: input.baseUrl } }) : loaded
   const record = deps.record ?? recordWalkthrough
   const rec = await record(walk, { library: deps.library, headed: input.headed, allowedRoots: deps.allowedRoots })
-  return summarize(deps, rec)
+  return summarize(deps, rec, await resolvePlayerBase(deps.playerBase))
 }
 
 export async function listTool(deps: ToolDeps) {
@@ -99,16 +109,16 @@ export async function listTool(deps: ToolDeps) {
 export async function getTool(deps: ToolDeps, input: { id: string }) {
   const rec = await deps.library.get(input.id)
   if (!rec) throw new Error(`no recording ${input.id}`)
-  return { ...rec, files: files(deps, rec), player: player(deps, rec) }
+  return { ...rec, files: files(deps, rec), player: player(await resolvePlayerBase(deps.playerBase), rec) }
 }
 
-function summarize(deps: ToolDeps, rec: Recording) {
+function summarize(deps: ToolDeps, rec: Recording, base: string | undefined) {
   return {
     id: rec.id,
     title: rec.title,
     durationMs: rec.durationMs,
     files: files(deps, rec),
-    player: player(deps, rec),
+    player: player(base, rec),
     chapters: rec.chapters.map((c) => ({
       stepId: c.stepId,
       startMs: c.startMs,
@@ -142,6 +152,6 @@ function files(deps: ToolDeps, rec: Recording) {
   }
 }
 
-function player(deps: ToolDeps, rec: Recording): string | undefined {
-  return deps.playerBase ? `${deps.playerBase}#/f/${rec.id}` : undefined
+function player(base: string | undefined, rec: Recording): string | undefined {
+  return base ? `${base}#/f/${rec.id}` : undefined
 }

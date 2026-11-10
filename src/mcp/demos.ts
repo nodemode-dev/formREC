@@ -7,6 +7,7 @@ import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { resolvePlayerBase, type PlayerBase } from './tools.js'
 
 export interface DemoEntry {
   id: string
@@ -63,15 +64,16 @@ async function readDemo(dir: string | undefined, id: string): Promise<DemoRecord
   }
 }
 
-export async function demosTool(deps: { playerBase?: string; demosDir?: string }) {
+export async function demosTool(deps: { playerBase?: PlayerBase; demosDir?: string }) {
   const dir = deps.demosDir ?? defaultDemosDir()
+  const base = await resolvePlayerBase(deps.playerBase)
   const demos = await Promise.all(
     DEMOS.map(async (d) => {
       const rec = await readDemo(dir, d.id)
       return {
         ...d,
         route: demoRoute(d.id),
-        player: deps.playerBase ? `${deps.playerBase}${demoRoute(d.id)}` : undefined,
+        player: base ? `${base}${demoRoute(d.id)}` : undefined,
         durationMs: rec?.durationMs,
         tracks: rec?.tracks?.length,
         chapters: rec?.chapters?.map((c) => ({ id: c.stepId, title: c.title, startMs: c.startMs })),

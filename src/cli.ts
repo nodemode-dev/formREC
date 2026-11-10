@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
+import { linkPort, publishServer } from './store/server-file.js'
 import { Library } from './store/library.js'
 import { loadToken } from './server/token.js'
 import { createApp } from './app.js'
@@ -24,7 +25,8 @@ const HELP = `recording ${version()}: walkthrough videos linked to the UI and th
                                                            make a recording without a person
   formrec validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
   formrec list                                               saved recordings
-  formrec url                                                the player's address with its token
+  formrec url                                                the player's address with its token (the running
+                                                           server's, the desktop app's first; else FORMREC_PORT)
   formrec mcp [--codebase DIR]                               MCP server on stdio
   formrec version | help
 
@@ -40,10 +42,15 @@ function print(value: unknown): void {
   process.stdout.write(`${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}\n`)
 }
 
+/**
+ * The player's address for links: the running server this data folder published (the desktop app's first, checked
+ * live with the token; see store/server-file.ts), else FORMREC_PORT. Always 127.0.0.1.
+ */
 async function playerBase(): Promise<string> {
   const config = loadConfig()
   const token = await loadToken(config.dataDir)
-  return `http://${config.host}:${config.port}/?token=${token}`
+  const port = await linkPort(config.dataDir, token, config.port)
+  return `http://${config.host}:${port}/?token=${token}`
 }
 
 async function serve(args: Args): Promise<void> {
@@ -79,9 +86,27 @@ async function serve(args: Args): Promise<void> {
   const address = server.address()
   const port = typeof address === 'object' && address ? address.port : config.port
   const url = `http://${config.host}:${port}/?token=${token}`
+  // Say where this server is, so `formrec url` and the MCP tools' links open it; removed again on a clean stop.
+  const unpublish = await publishServer(config.dataDir, {
+    port,
+    pid: process.pid,
+    desktop,
+    version: version(),
+    started: new Date().toISOString(),
+  })
+  process.on('exit', unpublish)
   if (desktop) return desktopReady(app, url, port, config.dataDir)
   print(`formrec ready ${url}`)
   if (args.flags.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => undefined)
+  let stopping = false
+  const stop = (): void => {
+    if (stopping) return
+    stopping = true
+    unpublish()
+    app.close().finally(() => process.exit(0))
+  }
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
 }
 
 /**
@@ -148,7 +173,8 @@ async function main(argv: readonly string[]): Promise<void> {
     case 'url':
       return print(await playerBase())
     case 'mcp':
-      return serveMcp({ library: library(), playerBase: await playerBase(), allowedRoots: roots }, version())
+      // Asked on every call: the desktop app or `formrec serve` may start or stop while the MCP server runs.
+      return serveMcp({ library: library(), playerBase, allowedRoots: roots }, version())
     case 'version':
       return print(version())
     default:
