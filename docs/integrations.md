@@ -8,9 +8,9 @@ an agent over MCP.
 
 ## Apps inside other products
 
-Slack, Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma each
+Slack, Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md and Figma each
 have two halves. The half that runs inside the other product (a Slack app manifest, an Apps Script add-on, a Lightning
-web component, a Figma plugin...) lives in `apps/<id>/` of the repository with an `INSTALL.md` (Notion and Figma: their
+web component, a Figma plugin...) lives in `apps/<id>/` of the repository with an `INSTALL.md` (form.md and Figma: their
 `README.md`); you install it there once. The server half (`src/apps/<id>.ts`) answers at `/apps/<id>/` on a public
 address, because the other product has to call an HTTPS address:
 
@@ -46,7 +46,7 @@ saved value when you save other fields.
 | Linear | GraphQL `issueCreate` with a personal API key | a prefilled `linear.app/.../new` page |
 | GitHub | REST `POST /repos/:owner/:repo/issues` with a token | a prefilled `issues/new` page |
 | GitLab | a prefilled `-/issues/new` page (the GitLab app previews links inside GitLab) | the same page |
-| Notion | `POST /v1/pages` under a page shared with your integration: an embed block with the link, the poster, the summary and the chapters | Download Markdown, paste the link on its own line |
+| form.md | the Form family workspace, with your personal API token: `POST /api/pages` makes a page titled by the recording and `PUT /api/pages/{id}/markdown` writes the share link on its own line (a bookmark card), the summary, the chapters as links into the share page, the tasks and, if you choose, the transcript; sending again replaces the body of the same page | Download Markdown, paste the link on its own line |
 | Confluence Cloud | `POST /wiki/rest/api/content` in a space (storage format) | Download HTML or Markdown |
 | Email | your mail app (`mailto:`) or Gmail's compose page, with the link, the summary, the chapters and the poster or GIF link; Copy as rich link pastes the poster linked to the recording into a rich mail editor | FormRec does not send mail itself (no SMTP) |
 | LinkedIn, X, Facebook | their share intents with the link | |
@@ -131,8 +131,10 @@ pairing routes and the upload route only (see docs/api.md); it never sees the ma
 
 ## Embedding a shared recording
 
-Paste a share link on its own line in Notion, Trello, Medium, Slack or Teams: the share page's oEmbed and Open Graph
-tags (the share feature) give the preview or player. Elsewhere, use an iframe:
+Paste a share link on its own line in Trello, Medium, Slack or Teams: the share page's oEmbed and Open Graph
+tags (the share feature) give the preview or player. In form.md the same line becomes a bookmark card that shows the
+title, summary and picture from the Open Graph tags (a card, not a player; form.md fetches only public addresses unless
+it runs with `FORMMD_FETCH_PRIVATE=1`; `apps/formmd/README.md` has the details). Elsewhere, use an iframe:
 
 ```html
 <iframe src="https://videos.example.com/<id>/?embed=1" style="width:100%;aspect-ratio:16/9;border:0"
@@ -169,6 +171,7 @@ its own client uses, on this computer, behind the run's token.
 
 `formrec_integrations` (list, read only: the connected services, webhooks and the twelve apps with their install guide,
 fields set, address and whether it answers), `formrec_post_message` (Slack or Teams), `formrec_create_issue` (Jira,
-Linear, GitHub, or a prefilled link without a token), `formrec_export_page` (Markdown, HTML, or publish to Notion or
-Confluence), `formrec_share_links` (email, social, new-issue and rich links, read only), `formrec_webhook_test`,
+Linear, GitHub, or a prefilled link without a token), `formrec_export_page` (Markdown, HTML, or publish to form.md or
+Confluence; `transcript` adds the transcript on form.md, and publishing again updates the same form.md page),
+`formrec_share_links` (email, social, new-issue and rich links, read only), `formrec_webhook_test`,
 `formrec_meetings` (read only).
