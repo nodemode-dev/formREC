@@ -14,7 +14,12 @@
  *   GET    /relay-api/recordings/:id/files/:name       a recorded reply, or a request's answer (video.webm)
  *   GET    /relay-api/recordings/:id/codes             one-time codes viewers are waiting for
  *   POST   /relay-api/recordings/:id/engage            { comments, reactions, follows, deleted } merged by id
- *   PUT    /relay-api/workspace                        { policy, branding, people, logo, auth, mail } (owner)
+ *   PUT    /relay-api/workspace                        { policy, branding, people, visibility, logo, auth, mail } (owner or an admin key)
+ *   GET    /relay-api/workspace                        { people } what the relay's people did since the push (owner or an admin key)
+ *   POST   /relay-api/enrollments                      { role?, email? } (owner) a code that enrolls a key with that role
+ * Keys have roles (auth.ts keyRole, workspace/roles.ts): a viewer key only reads, a creator key publishes and
+ * unpublishes, an admin key also pushes the workspace, the owner key does everything. What a key does is logged in the
+ * relay's activity log under its person's email, else "relay:<key name>".
  *   PUT    /relay-api/requests                         { items } the owner's video requests (owner)
  *   PUT    /relay-api/apps/:id                         { config } an integration app's fields (owner)
  *   GET    /relay-api/changes?since=<cursor>           what happened on the relay, in order
@@ -32,12 +37,16 @@ import { sendJson } from '../server/http.js'
 import { CommentSchema, ReactionSchema, RequestSchema } from '../features/engage/model.js'
 import type { EngageStore } from '../features/engage/store.js'
 import type { Access } from '../features/share/access.js'
-import { imageKind, PeopleSchema, saveImage, removeImage } from '../features/workspace/people.js'
+import { imageKind, PeopleSchema, readPeople, saveImage, removeImage, type People } from '../features/workspace/people.js'
 import { BrandingSchema, PolicySchema } from '../features/workspace/policy.js'
 import { AuthSettingsSchema, writeAuthSettings } from '../features/share/auth-store.js'
+import { logActivity } from '../features/workspace/activity.js'
+import { setRecordingOwner } from '../features/workspace/ownership.js'
+import { can, type Action } from '../features/workspace/roles.js'
+import { saveVisibilitySnapshot, VisibilitySchema } from '../features/workspace/visibility.js'
 import { writeFeatureJson } from '../features/store.js'
 import { MailSettingsSchema, writeMailSettings } from '../mail/settings.js'
-import { AuthError, RelayAuth, type RelayKey } from './auth.js'
+import { AuthError, keyActor, keyRole, RelayAuth, type RelayKey } from './auth.js'
 import { RECORDING_ID, SHA256 } from './allow.js'
 import type { Capture } from './changes.js'
 import type { Tombstone } from './merge.js'
@@ -113,6 +122,10 @@ const WorkspaceBody = z.object({
   policy: PolicySchema,
   branding: BrandingSchema,
   people: PeopleSchema,
+  /** Closed spaces and where recordings sit (workspace/visibility.ts), so the relay enforces the same rules. */
+  visibility: VisibilitySchema.optional(),
+  /** The relay-made people and requests the owner already pulled, by email (see mergePushed). */
+  ack: z.array(z.string().max(254)).max(5000).default([]),
   /** The logo's bytes, base64 (PNG or JPEG, at most 512 KB), or null for none. */
   logo: z.string().max(800_000).nullable().default(null),
   /** The viewer sign-in settings with the providers' secrets (share/auth.json); absent from an older install: keep. */
@@ -120,6 +133,7 @@ const WorkspaceBody = z.object({
   /** The mail settings the relay sends from (mail/settings.json); null when the owner has none set up; absent: keep. */
   mail: MailSettingsSchema.nullable().optional(),
 })
+const EnrollmentBody = z.object({ role: z.enum(['admin', 'creator', 'viewer']).optional(), email: z.string().trim().toLowerCase().email().max(254).optional() })
 const RequestsBody = z.object({ items: z.array(RequestSchema).max(500) })
 const AppBody = z.object({ config: z.record(z.string().max(60), z.string().max(8000)) })
 
@@ -132,6 +146,31 @@ function fail(res: ServerResponse, error: unknown): void {
 
 function ownerOnly(key: RelayKey): void {
   if (!key.owner) throw new RelayError(403, 'only the owner key may do this')
+}
+
+/** The one permission table (workspace/roles.ts) for what a key may do. */
+function need(key: RelayKey, action: Action): void {
+  if (!can(keyRole(key), action)) throw new RelayError(403, `this key is a ${keyRole(key)} key and may not do this (${action})`)
+}
+
+/**
+ * The owner's push replaces the relay's people, but what the relay did itself since the last push must survive it:
+ * people who accepted an invitation or joined through a domain here, invitations used here, and pending requests.
+ * `ack` is what the owner already pulled (GET /relay-api/workspace): those are the owner's now, so a person the owner
+ * has since deleted is not brought back.
+ */
+export function mergePushed(incoming: People, relay: People, ack: readonly string[] = []): People {
+  const emails = new Set(incoming.people.map((p) => p.email))
+  const seen = new Set(ack)
+  const usedHere = new Map(relay.invitations.filter((i) => i.usedAt).map((i) => [i.id, i.usedAt!]))
+  const people = [...incoming.people, ...relay.people.filter((p) => !emails.has(p.email) && !seen.has(p.email) && (p.via === 'invited' || p.via === 'domain'))]
+  const known = new Set(people.map((p) => p.email))
+  return {
+    ...incoming,
+    people,
+    invitations: incoming.invitations.map((i) => (usedHere.has(i.id) && !i.usedAt ? { ...i, usedAt: usedHere.get(i.id) } : i)),
+    requests: [...incoming.requests, ...relay.requests.filter((r) => !known.has(r.email) && !seen.has(r.email) && !incoming.requests.some((q) => q.email === r.email))],
+  }
 }
 
 export function relayApi(ctx: ApiContext): (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean> {
@@ -192,6 +231,18 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
     return sendJson(res, 200, { ...page, changes: page.changes.filter((c) => mine.has(c.recordingId)) })
   }
   if (a === 'workspace' && method === 'PUT') return workspace(ctx, req, res, key)
+  if (a === 'workspace' && method === 'GET') {
+    need(key, 'manage-people')
+    const have = await readPeople(ctx.dataDir)
+    return sendJson(res, 200, { people: have.people.filter((p) => p.via === 'invited' || p.via === 'domain'), requests: have.requests, invitations: have.invitations.filter((i) => i.usedAt) })
+  }
+  if (a === 'enrollments' && method === 'POST') {
+    ownerOnly(key)
+    const body = await readSigned(req, EnrollmentBody, 4096)
+    const made = await ctx.auth.newEnrollment(body)
+    await logActivity(ctx.dataDir, { actor: keyActor(key), action: 'enrollment-made', detail: `${body.role ?? 'creator'}${body.email ? ` for ${body.email}` : ''}` })
+    return sendJson(res, 200, made)
+  }
   if (a === 'requests' && method === 'PUT') {
     ownerOnly(key)
     const { items } = await readSigned(req, RequestsBody)
@@ -213,7 +264,7 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
 }
 
 async function workspace(ctx: ApiContext, req: IncomingMessage, res: ServerResponse, key: RelayKey): Promise<void> {
-  ownerOnly(key)
+  need(key, 'manage-policy')
   const body = await readSigned(req, WorkspaceBody, 2 * 1024 * 1024)
   let branding = body.branding
   if (body.logo === null) {
@@ -227,12 +278,14 @@ async function workspace(ctx: ApiContext, req: IncomingMessage, res: ServerRespo
   }
   await writeFeatureJson(ctx.dataDir, 'workspace', 'policy', PolicySchema, body.policy)
   await writeFeatureJson(ctx.dataDir, 'workspace', 'branding', BrandingSchema, branding)
-  await writeFeatureJson(ctx.dataDir, 'workspace', 'people', PeopleSchema, body.people)
+  await writeFeatureJson(ctx.dataDir, 'workspace', 'people', PeopleSchema, mergePushed(body.people, await readPeople(ctx.dataDir), body.ack))
+  if (body.visibility) await saveVisibilitySnapshot(ctx.dataDir, body.visibility)
   // Viewer sign-in lives here as it does on the owner's computer: the settings (secrets included, in a 0600 file) are
   // the owner's, the sessions and email links are the relay's own, and email links go out through the mail pushed here.
   if (body.auth) await writeAuthSettings(ctx.dataDir, body.auth)
   if (body.mail) await writeMailSettings(ctx.dataDir, body.mail)
   else if (body.mail === null) await writeMailSettings(ctx.dataDir, MailSettingsSchema.parse({}))
+  await logActivity(ctx.dataDir, { actor: keyActor(key), action: 'workspace-pushed', detail: `${body.people.people.length} people` })
   sendJson(res, 200, { saved: true })
 }
 
@@ -251,11 +304,14 @@ async function recordings(ctx: ApiContext, req: IncomingMessage, res: ServerResp
       return sendJson(res, 200, m)
     }
     if (method === 'DELETE') {
+      need(key, 'upload')
       const removed = await ctx.store.remove(id, publisher)
+      if (removed) await logActivity(ctx.dataDir, { actor: keyActor(key), action: 'unpublished', target: id })
       return sendJson(res, removed ? 200 : 404, { removed })
     }
   }
   if (sub === 'files' && name && method === 'PUT') {
+    need(key, 'upload')
     const sha = String(req.headers[H_SHA] ?? '')
     if (!SHA256.test(sha)) throw new RelayError(400, 'X-FormRec-Sha256 is required')
     const offset = Number(url.searchParams.get('offset') ?? 0)
@@ -264,8 +320,12 @@ async function recordings(ctx: ApiContext, req: IncomingMessage, res: ServerResp
   }
   if (sub === 'files' && name && method === 'GET') return download(ctx, req, res, key, id, name)
   if (sub === 'publish' && method === 'POST') {
+    need(key, 'upload')
     const { files } = await readSigned(req, PublishBody)
     const out = await ctx.store.commit(id, files, publisher)
+    // A creator's recording belongs to that creator: the relay's admin view and a later transfer start from here.
+    if (!key.owner && key.email) await setRecordingOwner(ctx.store.library, id, key.email).catch(() => undefined)
+    await logActivity(ctx.dataDir, { actor: keyActor(key), action: out.created ? 'published' : 'republished', target: id })
     if (out.created) ctx.announceShared(id)
     return sendJson(res, 200, out)
   }

@@ -12,7 +12,10 @@ import { FEATURE_ID } from './policy.js'
 
 export const ActivitySchema = z.object({
   at: z.string(),
-  /** Who: 'owner' (the person at this computer), 'agent' (over MCP), 'system' (the retention sweep), or a person's email. */
+  /**
+   * Who: 'owner' (the person at this computer), 'agent' (over MCP), 'system' (the retention sweep), a signed-in
+   * person's email (on a share server), or 'relay:<key name>' for an enrolled relay key.
+   */
   actor: z.string().min(1).max(254),
   /** What, as a short kebab-case verb: saved, removed, shared, exported, policy-changed, ... */
   action: z.string().regex(/^[a-z][a-z-]{1,40}$/),
@@ -61,11 +64,14 @@ export async function readActivity(dataDir: string, q: ActivityQuery = {}): Prom
       // a torn or foreign line is skipped
     }
   }
+  // A date without a time is the whole day: since 2026-11-01 starts at its midnight, until 2026-11-05 ends with that day.
+  const until = q.until && /^\d{4}-\d\d-\d\d$/.test(q.until) ? `${q.until}T23:59:59.999Z` : q.until
+  const actor = q.actor?.trim().toLowerCase()
   const matched = all.filter((e) =>
     (!q.action || e.action === q.action) &&
-    (!q.actor || e.actor === q.actor) &&
+    (!actor || e.actor.toLowerCase() === actor) &&
     (!q.since || e.at >= q.since) &&
-    (!q.until || e.at <= q.until)).reverse()
+    (!until || e.at <= until)).reverse()
   return { entries: matched.slice(0, Math.max(1, Math.min(q.limit ?? 500, 10_000))), total: matched.length }
 }
 

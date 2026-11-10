@@ -52,6 +52,8 @@ export const RecordingSchema = z.object({
   title: z.string(),
   summary: z.string(),
   source: z.enum(['person', 'agent']),
+  /** Whose it is: a person's email in a workspace with people; absent means the owner of this computer. Links keep working when it changes. */
+  owner: z.string().max(254).optional(),
   createdAt: z.string(),
   mode: z.enum(['walkthrough', 'screen', 'camera', 'audio']).default('walkthrough'),
   /** The main picture: video.webm for walkthroughs, a track file for studio recordings, none for audio. */

@@ -20,6 +20,9 @@
  *   POST /s-api/verify/start             { shareId, email }   a one-time code the owner sees (only when no sign-in is set up)
  *   POST /s-api/verify/finish            { email, code }
  *   *    /s-api/auth/...                 viewer accounts: email link, OpenID Connect, sign out, me (viewer-auth.ts)
+ *   GET|POST /s-api/invite/:token        accept an invitation as the invited, signed-in email (invite.ts)
+ *   GET|POST /s-api/join                 join the workspace through an approved email domain (invite.ts)
+ *   *    /s-api/admin/...                people, policy, recordings and activity for signed-in admins (admin.ts)
  *   GET  /r/:secret                      engage's video request page (requestInfo; JSON when asked for JSON)
  *   POST /r/:secret?durationMs=&note=&name=   the requested recording, WebM (fulfilRequest)
  *   GET  /robots.txt
@@ -54,6 +57,8 @@ import { aspectOf, buildOembed, oembedLinks, oembedXml, playerSize } from './oem
 import { esc, fill, frontBody, gateBody, loadTemplate, requestBody, viewerBody, type FrontRow, type Head, type Mode } from './page.js'
 import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
 import { handleAuth, safeReturn, signInOptions, viewerFrom, whoOf, type AuthDeps, type SignedInViewer } from './viewer-auth.js'
+import { handleInvite } from './invite.js'
+import { handleAdmin } from './admin.js'
 
 /**
  * The page's scripts and styles. formrec-embed.js is the one embed helper (integrations' SDK script): it speaks the
@@ -123,6 +128,11 @@ export interface ListenerDeps {
   hardened?: boolean
   /** Viewer sign-in hooks (viewer-auth.ts): the fetch toward OpenID providers and the mail sender; defaults: real ones. */
   viewerAuth?: AuthDeps['viewerAuth']
+  /**
+   * Set on a relay: its people, policy and spaces are a copy the owner pushes, so /s-api/admin refuses writes there
+   * (the next push would replace them); admins change the workspace on the owner's computer or its LAN listener.
+   */
+  readOnlyWorkspace?: boolean
 }
 
 /** A rate limit for this server: a third of the LAN's (at least 2) when hardened. */
@@ -265,9 +275,12 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   const parts = url.pathname.split('/').filter(Boolean)
   const method = req.method ?? 'GET'
   const engagePath = parts.length >= 3 && parts[0] === 's-api' && parts[2] === 'engage'
-  if (method !== 'GET' && method !== 'HEAD' && method !== 'POST' && !(engagePath && ENGAGE_METHODS.has(method))) return sendJson(res, 405, { error: 'method not allowed' })
+  const adminPath = parts[0] === 's-api' && parts[1] === 'admin'
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'POST' && !((engagePath || adminPath) && ENGAGE_METHODS.has(method))) return sendJson(res, 405, { error: 'method not allowed' })
   if (method !== 'GET' && method !== 'HEAD' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
   if (parts.length >= 3 && parts[0] === 's-api' && parts[1] === 'auth') return handleAuth(deps, originFor(info, req.headers.host), ipOf(deps, req), req, res, parts, url, method)
+  if (parts[0] === 's-api' && ((parts[1] === 'invite' && parts.length === 3) || (parts[1] === 'join' && parts.length === 2))) return handleInvite(deps, req, res, parts, method)
+  if (parts[0] === 's-api' && parts[1] === 'admin') return handleAdmin(deps, req, res, parts, url, method)
   if (engagePath) return engage(deps, req, res, parts[1]!, parts.slice(3), url, method)
   if (parts.length === 2 && parts[0] === 'r') return request(deps, req, res, parts[1]!, url, method)
   if (method !== 'POST') {
@@ -335,7 +348,8 @@ async function engage(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   if (!found) return sendJson(res, 404, { error: 'not found' })
   const signed = await viewerFrom(deps, req)
   const cookies = parseCookies(req.headers.cookie)
-  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed))) return sendJson(res, 403, { error: 'this recording is protected' })
+  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed), found.recordingId)) return sendJson(res, 403, { error: 'this recording is protected' })
+  if (signed && found.settings.policy.inactive.includes(signed.email) && method !== 'GET' && method !== 'HEAD') return sendJson(res, 403, { error: 'your access to this workspace was turned off' })
   if (rest.some((p) => !/^[A-Za-z0-9_-]{1,64}$/.test(p))) return sendJson(res, 404, { error: 'not found' })
   const writes = method !== 'GET' && method !== 'HEAD'
   if (writes && (rest[0] === 'comments' || rest[0] === 'reactions' || rest[0] === 'replies')) {
@@ -426,7 +440,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
     player: preview ? { url: `${origin}/e/${share.shareId}`, ...playerSize(aspectOf(rec.viewport), null, null) } : undefined,
   })
   const signed = await viewerFrom(deps, req)
-  const gate = gateFor(deps.access, share, settings, cookies, now, whoOf(signed))
+  const gate = gateFor(deps.access, share, settings, cookies, now, whoOf(signed), found.recordingId)
   if (gate) {
     const signin = gate === 'people' || gate === 'workspace' ? await signInOptions(deps, `/${mode === 'embed' ? 'e' : 'v'}/${share.shareId}`) : undefined
     const body = gateBody(gate, { shareId: share.shareId, mode, title: preview ? rec.title : undefined, ask: share.requireEmail === 'ask', message: gate === 'people' || gate === 'workspace' ? share.message : undefined, signin, as: signed?.email })
@@ -505,7 +519,7 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
   if (!found) return sendJson(res, 404, { error: 'not found' })
   const { share, rec, settings } = found
   const now = deps.now()
-  const open = !gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), now, whoOf(await viewerFrom(deps, req)))
+  const open = !gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), now, whoOf(await viewerFrom(deps, req)), found.recordingId)
   const previewable = (kind === 'poster' || kind === 'gif') && mayPreview(share, settings, now)
   if (!open && !previewable) return sendJson(res, 403, { error: 'this recording is protected' })
   const own = await videoSettings(deps.library, rec.id)
@@ -602,7 +616,7 @@ async function events(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   if (!found) return sendJson(res, 404, { error: 'not found' })
   const cookies = parseCookies(req.headers.cookie)
   const signed = await viewerFrom(deps, req)
-  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed))) return sendJson(res, 403, { error: 'this recording is protected' })
+  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed), found.recordingId)) return sendJson(res, 403, { error: 'this recording is protected' })
   if (!deps.access.allow(`ev:${input.visit}`, cap(deps, 120)) || (deps.hardened && !deps.access.allow(`evip:${ipOf(deps, req)}`, 240))) return sendJson(res, 429, { error: 'too many events' })
   const email = signed?.email ?? deps.access.identity(cookies)?.email
   const ok = await appendEvent(deps.library, found.recordingId, { ...input, ts: deps.now().toISOString(), shareId, ...(email ? { email } : {}) })
@@ -648,7 +662,7 @@ async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: Incomin
   const rows: FrontRow[] = []
   for (const { recordingId, share } of await listShares(deps.library)) {
     if (share.expiresAt !== null && Date.parse(share.expiresAt) <= now.getTime()) continue
-    const forMe = Boolean(email && mayOpen(share, settings, email))
+    const forMe = Boolean(email && mayOpen(share, settings, email, recordingId))
     // The shares listed for everyone are the local network's alone: a server open to the internet shows a viewer only
     // their own.
     if (!forMe && !(share.listed && share.privacy === 'link' && !deps.hardened)) continue

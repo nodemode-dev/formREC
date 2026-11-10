@@ -35,8 +35,8 @@ export const SpaceSchema = z.object({
   /** local: a shared folder on this computer; synced: a copy of each recording is kept in syncPath for a team. */
   kind: z.enum(['local', 'synced']),
   syncPath: z.string().max(1024).optional(),
-  members: z.array(z.string().min(1).max(80)).max(500),
-  admins: z.array(z.string().min(1).max(80)).max(100),
+  members: z.array(z.string().min(1).max(254)).max(5000),
+  admins: z.array(z.string().min(1).max(254)).max(100),
   archived: z.boolean(),
   createdAt: z.string(),
   syncedAt: z.string().optional(),

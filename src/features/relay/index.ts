@@ -22,6 +22,9 @@ addOriginSource({
     if (!(await readConnection(library.dataDir))) return []
     return [`${side.url}/v/${share.shareId}`]
   },
+  async base(library) {
+    return (await readConnection(library.dataDir))?.url
+  },
 })
 
 const running = new Set<RelayRuntime>()

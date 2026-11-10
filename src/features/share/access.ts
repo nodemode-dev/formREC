@@ -14,6 +14,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import type { Settings, Share } from './model.js'
 import { expired } from './store.js'
 import { gatedEmailAllowed } from '../workspace/policy.js'
+import { maySeeRecording } from '../workspace/visibility.js'
 import type { Gate } from './page.js'
 
 const DAY = 86_400_000
@@ -157,19 +158,22 @@ export function cookie(name: string, value: string, days: number): string {
 
 /**
  * Whether a verified email belongs to the workspace (Open to workspace, R3-07, R4-32): an active person of the
- * workspace (Settings, People) or an address on its allowed domains. A deactivated person is never let in.
+ * workspace (Settings, People) or an address on its allowed domains. A deactivated person is never let in. A
+ * recording in a closed space (R4-05) opens only for that space's members: the workspace's one answer,
+ * maySeeRecording, decides once the recording is known.
  */
-export function mayOpenWorkspace(settings: Settings, email: string): boolean {
+export function mayOpenWorkspace(settings: Settings, email: string, recordingId?: string): boolean {
   const e = email.trim().toLowerCase()
   const p = settings.policy
   if (p.inactive.includes(e)) return false
-  return p.known.includes(e) || p.rules.allowedDomains.includes(e.split('@')[1] ?? '')
+  if (!(p.known.includes(e) || p.visibility.admins.includes(e) || p.rules.allowedDomains.includes(e.split('@')[1] ?? ''))) return false
+  return maySeeRecording(p.visibility, e, recordingId)
 }
 
 /** Whether this email may open the share at all, whatever its audience (the listings use it). */
-export function mayOpen(share: Share, settings: Settings, email: string): boolean {
+export function mayOpen(share: Share, settings: Settings, email: string, recordingId?: string): boolean {
   if (share.privacy === 'people') return mayWatch(share, settings, email)
-  if (share.privacy === 'workspace') return mayOpenWorkspace(settings, email)
+  if (share.privacy === 'workspace') return mayOpenWorkspace(settings, email, recordingId)
   return false
 }
 
@@ -180,12 +184,12 @@ export interface Who { email: string; verified: boolean; session?: boolean }
  * What stands between this viewer and the recording, or undefined when they may watch. `session` is the viewer's
  * sign-in (viewerFrom in viewer-auth.ts); it takes the place of the older one-time-code identity.
  */
-export function gateFor(access: Access, share: Share, settings: Settings, cookies: Record<string, string>, now: Date, session?: Who): Gate | undefined {
+export function gateFor(access: Access, share: Share, settings: Settings, cookies: Record<string, string>, now: Date, session?: Who, recordingId?: string): Gate | undefined {
   if (expired(share, now) || policyCloses(share, settings, now)) return 'expired'
   const who: Who | undefined = session ?? access.identity(cookies)
   if (share.privacy === 'password' && !access.hasPassword(cookies, share.shareId)) return 'password'
   if (share.privacy === 'people' && !(who?.verified && mayWatch(share, settings, who.email))) return who?.session ? 'denied' : 'people'
-  if (share.privacy === 'workspace' && !(who?.verified && mayOpenWorkspace(settings, who.email))) return who?.session ? 'denied' : 'workspace'
+  if (share.privacy === 'workspace' && !(who?.verified && mayOpenWorkspace(settings, who.email, recordingId))) return who?.session ? 'denied' : 'workspace'
   if (share.requireEmail === 'require' && !who) return 'email'
   if (share.requireEmail === 'ask' && !who && !access.skipped(cookies, share.shareId)) return 'email'
   return undefined

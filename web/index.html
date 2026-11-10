@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/styles/phone.css">
   <link rel="stylesheet" href="/styles/tunnel.css">
   <link rel="stylesheet" href="/styles/relay.css">
+  <link rel="stylesheet" href="/styles/roles.css">
   <link rel="stylesheet" href="/styles/meetings.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -87,6 +88,16 @@
             <a class="menu-item" role="menuitem" href="https://github.com/nodemode-dev/formrec#readme" target="_blank" rel="noopener noreferrer" data-cmd="readme">FormRec on GitHub</a>
             <div class="menu-sep" role="separator"></div>
             <button class="menu-item" role="menuitem" type="button" data-settings-open="about" data-cmd="about">About FormRec</button>
+          </div>
+        </div>
+        <div class="menu menu-workspace" data-menu="workspace" data-ws-switcher>
+          <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace" data-ws-switcher-button><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v5H4zM4 13h16v5H4z"/><path d="M7 8.5h.01M7 15.5h.01"/></svg><span class="ws-switcher-name" data-ws-switcher-name>Personal</span></button>
+          <div class="menu-list" role="menu" hidden>
+            <div class="menu-label">Workspaces</div>
+            <div class="ws-switcher-items" role="group" aria-label="Workspaces" data-ws-switcher-items></div>
+            <div class="menu-sep" role="separator"></div>
+            <p class="ws-switcher-note" role="status" data-ws-switcher-note>Each workspace has its own people, policies and relay.</p>
+            <button class="menu-item" role="menuitem" type="button" data-settings-open="profiles">Manage workspaces...</button>
           </div>
         </div>
       </nav>

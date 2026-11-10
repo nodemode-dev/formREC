@@ -49,8 +49,8 @@ const Name = z.string().trim().min(1).max(120)
 const bodies = {
   folder: z.object({ name: Name, parentId: OptId, spaceId: OptId }),
   folderPatch: z.object({ name: Name.optional(), parentId: z.string().regex(ORG_ID).nullable().optional() }),
-  space: z.object({ name: Name, visibility: z.enum(['open', 'closed']).default('open'), kind: z.enum(['local', 'synced']).default('local'), syncPath: z.string().max(1024).optional(), owner: z.string().max(80).optional() }),
-  spacePatch: z.object({ by: z.string().min(1).max(80).default('me'), name: Name.optional(), archived: z.boolean().optional(), visibility: z.enum(['open', 'closed']).optional(), members: z.array(z.string().min(1).max(80)).max(500).optional(), admins: z.array(z.string().min(1).max(80)).max(100).optional() }),
+  space: z.object({ name: Name, visibility: z.enum(['open', 'closed']).default('open'), kind: z.enum(['local', 'synced']).default('local'), syncPath: z.string().max(1024).optional(), owner: z.string().max(254).optional() }),
+  spacePatch: z.object({ by: z.string().min(1).max(254).default('me'), name: Name.optional(), archived: z.boolean().optional(), visibility: z.enum(['open', 'closed']).optional(), members: z.array(z.string().min(1).max(254)).max(5000).optional(), admins: z.array(z.string().min(1).max(254)).max(100).optional() }),
   place: z.object({ ids: Ids, folderId: OptId, spaceId: OptId, mode: z.enum(['move', 'add']).default('move') }),
   unshare: z.object({ ids: Ids, spaceId: z.string().regex(ORG_ID) }),
   tags: z.object({ ids: Ids, add: z.array(z.string().max(60)).max(50).default([]), remove: z.array(z.string().max(60)).max(50).default([]) }),

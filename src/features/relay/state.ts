@@ -26,6 +26,8 @@ export const ConnectionSchema = z.object({
   lastError: z.object({ at: z.string(), message: z.string().max(400) }).optional(),
   workspaceHash: z.string().optional(),
   requestsHash: z.string().optional(),
+  /** People and join requests made on the relay (accepted invitations, domain joins) this computer already took in. */
+  ackedPeople: z.array(z.string().max(254)).max(5000).default([]),
   /** Changes already applied that are not idempotent by themselves (a call to action click), newest last. */
   applied: z.array(z.string()).max(5000).default([]),
 })

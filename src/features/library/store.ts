@@ -188,6 +188,55 @@ export class LibraryStore {
     })
   }
 
+  /**
+   * Make a person a member of some spaces (an accepted invitation, an approved join): no admin needed, the spaces
+   * named must exist; the all-company space has every active person already. Returns the spaces joined.
+   */
+  async addMember(email: string, spaceIds: readonly string[]): Promise<string[]> {
+    const who = email.trim().toLowerCase()
+    return this.changeOrg((org) => {
+      const joined: string[] = []
+      for (const space of org.spaces) {
+        if (!spaceIds.includes(space.id) || space.archived) continue
+        if (!space.members.includes(who)) space.members.push(who)
+        joined.push(space.id)
+      }
+      return joined
+    })
+  }
+
+  /** Take a person out of every space they are in (they left); an admin of a space who leaves hands nothing over, the owner can still manage it. */
+  async removeMember(email: string): Promise<string[]> {
+    const who = email.trim().toLowerCase()
+    return this.changeOrg((org) => {
+      const left: string[] = []
+      for (const space of org.spaces) {
+        if (!space.members.includes(who) && !space.admins.includes(who)) continue
+        space.members = space.members.filter((m) => m !== who)
+        space.admins = space.admins.filter((m) => m !== who)
+        if (space.admins.length === 0) space.admins = ['me']
+        if (!space.members.includes('me') && space.admins.includes('me')) space.members.push('me')
+        left.push(space.id)
+      }
+      return left
+    })
+  }
+
+  /** Remove every space and the folders inside them (a workspace was deleted); recordings stay in the library. Returns the space ids. */
+  async clearSpaces(): Promise<string[]> {
+    return this.changeOrg((org) => {
+      const ids = org.spaces.map((s) => s.id)
+      const folders = new Set(org.folders.filter((f) => f.spaceId !== undefined).map((f) => f.id))
+      org.folders = org.folders.filter((f) => !folders.has(f.id))
+      org.spaces = []
+      for (const p of Object.values(org.placements)) {
+        p.spaces = []
+        if (p.folderId && folders.has(p.folderId)) p.folderId = undefined
+      }
+      return ids
+    })
+  }
+
   /** Delete a space (admins only): its folders go with it; recordings stay in the library. */
   async deleteSpace(id: string, by: string): Promise<void> {
     await this.changeOrg((org) => {

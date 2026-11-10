@@ -1,0 +1,21 @@
+/* The roles feature's styles: the workspace switcher in the title bar and Settings, Roles and seats. Tokens only
+   (app.css :root). The switcher's button has a fixed width, so the workspace name arriving or changing moves nothing;
+   its list is a hidden menu filled in place. Settings, Roles and seats reuses the .ws classes of workspace.css. */
+.menu-workspace { --ws-switch-w: 112px; --ws-switch-list-w: 280px; margin-left: var(--space-2); }
+.menu-workspace .ws-switcher-name { display: inline-block; width: var(--ws-switch-w); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.menu-workspace .menu-list { min-width: var(--ws-switch-list-w); }
+.menu-workspace .ws-switcher-items { display: flex; flex-direction: column; }
+.menu-workspace .ws-switcher-items .menu-item[aria-checked="true"] { color: var(--accent); font-weight: 600; }
+.menu-workspace .ws-switcher-items .menu-item[aria-checked="true"]::before { content: ""; position: absolute; left: var(--space-2); top: 50%; width: var(--space-2); height: var(--space-2); translate: 0 -50%; border-radius: var(--radius-pill); background: var(--accent); }
+.menu-workspace .ws-switcher-note { margin: 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6); font-size: var(--fs-12); line-height: 1.4; color: var(--text-muted); white-space: normal; }
+
+.ws .ws-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.ws .ws-seats .ws-stat[data-state="over"] .ws-stat-value, .ws .ws-seats .ws-stat[data-state="full"] .ws-stat-value { color: var(--warn); }
+.ws .ws-list-roles, .ws .ws-list-admin { height: var(--ws-list-tall); }
+.ws .ws-list-invites { height: calc(var(--ws-item-h) * 2 + 2px); }
+.ws .ws-item .ws-select-sm { width: var(--ws-select-sm); }
+.ws .ws-link { font-family: var(--mono); font-size: var(--fs-12); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: var(--ws-status-h); margin: 0; color: var(--text-secondary); }
+.ws .ws-danger { border-color: var(--bad); color: var(--bad); }
+@media (max-width: 720px) {
+  .ws .ws-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

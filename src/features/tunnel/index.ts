@@ -21,6 +21,9 @@ addOriginSource({
     const state = await liveState(library.dataDir)
     return state ? [`${state.url}/v/${share.shareId}`] : []
   },
+  async base(library) {
+    return (await liveState(library.dataDir))?.url
+  },
 })
 
 export const feature: Feature = {

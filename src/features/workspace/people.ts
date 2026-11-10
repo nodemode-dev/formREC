@@ -1,10 +1,13 @@
 /**
  * The people this library knows: the owner's account (the name, email and avatar used on comments and shares), the
- * contacts imported from a CSV or vCard file (for mentions and email-gated shares), and groups of them. Loom's roles
- * become two: the owner (the person at this computer) and the people they add; a person can be deactivated (kept, but
- * no longer let through gated shares) and then deleted.
+ * people and contacts (added, imported from a CSV or vCard file, invited, or let in by a domain), each with a role
+ * (roles.ts: admin, creator, viewer; the owner is the person at this computer and is not in the list), groups of
+ * them, the optional seat limit, the pending invitations (invitations.ts) and the pending domain-join requests.
+ * A person can be deactivated (kept, but no longer let through gated shares or any role) and then deleted
+ * (leaving.ts handles their recordings).
  *
  * Stored in <data>/workspace/people.json and account.json; the avatar and logo as avatar.png|jpg, logo.png|jpg.
+ * people.json is version 2; a version 1 file (no roles) is read with every person a viewer and saved as version 2.
  */
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -12,9 +15,11 @@ import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { featureDir, readFeatureJson, writeFeatureJson } from '../store.js'
 import { FEATURE_ID } from './policy.js'
+import { PersonRoleSchema, type Role } from './roles.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/
 const Email = z.string().trim().toLowerCase().email().max(254)
+const SPACE_ID = /^[a-z0-9][a-z0-9-]{0,40}$/
 
 export const PersonSchema = z.object({
   id: z.string().regex(ID),
@@ -23,15 +28,50 @@ export const PersonSchema = z.object({
   groups: z.array(z.string().regex(ID)).max(20).default([]),
   active: z.boolean().default(true),
   addedAt: z.string(),
+  /** What the person may do (roles.ts); contacts from before roles existed are viewers. */
+  role: PersonRoleSchema.default('viewer'),
+  /** How they came: added, imported, invited, domain, idp. */
+  via: z.enum(['added', 'imported', 'invited', 'domain', 'idp']).default('added'),
+  deactivatedAt: z.string().optional(),
 })
 export type Person = z.infer<typeof PersonSchema>
 
 export const GroupSchema = z.object({ id: z.string().regex(ID), name: z.string().trim().min(1).max(60) })
 export type Group = z.infer<typeof GroupSchema>
 
+/** An invitation to join with a role (invitations.ts). Only the token's hash is stored. */
+export const InvitationSchema = z.object({
+  id: z.string().regex(ID),
+  email: Email,
+  role: PersonRoleSchema,
+  spaces: z.array(z.string().regex(SPACE_ID)).max(50).default([]),
+  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  usedAt: z.string().optional(),
+  revokedAt: z.string().optional(),
+  /** Who sent it: 'owner' or an admin's email. */
+  by: z.string().max(254).default('owner'),
+})
+export type Invitation = z.infer<typeof InvitationSchema>
+
+/** Someone on an approved domain who asked to join and waits for an admin (domain join, R4-24). */
+export const JoinRequestSchema = z.object({
+  id: z.string().regex(ID),
+  email: Email,
+  name: z.string().trim().min(1).max(80),
+  requestedAt: z.string(),
+})
+export type JoinRequest = z.infer<typeof JoinRequestSchema>
+
 export const PeopleSchema = z.object({
+  version: z.literal(2).default(2),
   people: z.array(PersonSchema).max(5000).default([]),
   groups: z.array(GroupSchema).max(200).default([]),
+  /** Seats (admins and creators, with the owner) the workspace is meant to have; null: no limit. It warns, never removes. */
+  seatLimit: z.number().int().min(1).max(100_000).nullable().default(null),
+  invitations: z.array(InvitationSchema).max(5000).default([]),
+  requests: z.array(JoinRequestSchema).max(1000).default([]),
 })
 export type People = z.infer<typeof PeopleSchema>
 
@@ -46,13 +86,23 @@ export class PeopleError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
 
+const emptyPeople = (): People => PeopleSchema.parse({})
+
+/** The people file, migrated: a file from before roles (no version) is saved again as version 2 on its first read. */
 export async function readPeople(dataDir: string): Promise<People> {
-  return (await readFeatureJson(dataDir, FEATURE_ID, 'people', PeopleSchema)) ?? { people: [], groups: [] }
+  const found = await readFeatureJson(dataDir, FEATURE_ID, 'people', PeopleSchema)
+  if (!found) return emptyPeople()
+  const raw = await readFeatureJson(dataDir, FEATURE_ID, 'people', z.object({ version: z.number().optional() }).passthrough()).catch(() => undefined)
+  if (raw && raw.version !== 2) await savePeople(dataDir, found).catch(() => undefined)
+  return found
 }
 
-async function savePeople(dataDir: string, value: People): Promise<People> {
+/** Save the whole people file (the callers below change a copy and save it; invitations.ts does the same). */
+export async function savePeople(dataDir: string, value: People): Promise<People> {
   return writeFeatureJson(dataDir, FEATURE_ID, 'people', PeopleSchema, value)
 }
+
+export { idFor }
 
 function idFor(name: string, taken: Set<string>): string {
   const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'person'
@@ -74,7 +124,26 @@ export async function groupsOf(dataDir: string, email: string): Promise<string[]
   return people.find((p) => p.active && p.email === email.trim().toLowerCase())?.groups ?? []
 }
 
-export const NewPersonSchema = z.object({ name: z.string().trim().min(1).max(80), email: Email, groups: z.array(z.string().regex(ID)).max(20).optional() }).strict()
+/**
+ * The role an email holds here: 'owner' for the account's email, the person's role while active, undefined for
+ * someone the workspace does not know or has deactivated.
+ */
+export async function roleOf(dataDir: string, email: string): Promise<Role | undefined> {
+  const e = email.trim().toLowerCase()
+  const account = await readAccount(dataDir)
+  if (account.email && account.email.toLowerCase() === e) return 'owner'
+  const { people } = await readPeople(dataDir)
+  const found = people.find((p) => p.email === e && p.active)
+  return found?.role
+}
+
+export const NewPersonSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  email: Email,
+  groups: z.array(z.string().regex(ID)).max(20).optional(),
+  role: PersonRoleSchema.optional(),
+  via: PersonSchema.shape.via.optional(),
+}).strict()
 
 export async function addPeople(dataDir: string, input: z.infer<typeof NewPersonSchema>[], now = new Date()): Promise<{ added: Person[]; skipped: string[] }> {
   const current = await readPeople(dataDir)
@@ -89,22 +158,31 @@ export async function addPeople(dataDir: string, input: z.infer<typeof NewPerson
     const id = idFor(one.name, taken)
     taken.add(id)
     emails.add(one.email)
-    added.push(PersonSchema.parse({ id, name: one.name, email: one.email, groups: (one.groups ?? []).filter((g) => groups.has(g)), addedAt: now.toISOString() }))
+    added.push(PersonSchema.parse({
+      id, name: one.name, email: one.email, groups: (one.groups ?? []).filter((g) => groups.has(g)), addedAt: now.toISOString(),
+      role: one.role ?? 'viewer', via: one.via ?? 'added',
+    }))
   }
   if (current.people.length + added.length > 5000) throw new PeopleError(413, 'a library knows at most 5000 people')
   await savePeople(dataDir, { ...current, people: [...current.people, ...added] })
   return { added, skipped }
 }
 
-export const PersonPatchSchema = z.object({ name: z.string().trim().min(1).max(80).optional(), groups: z.array(z.string().regex(ID)).max(20).optional(), active: z.boolean().optional() }).strict()
+export const PersonPatchSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  groups: z.array(z.string().regex(ID)).max(20).optional(),
+  active: z.boolean().optional(),
+  role: PersonRoleSchema.optional(),
+}).strict()
 
-export async function updatePerson(dataDir: string, id: string, patch: z.infer<typeof PersonPatchSchema>): Promise<Person> {
+export async function updatePerson(dataDir: string, id: string, patch: z.infer<typeof PersonPatchSchema>, now = new Date()): Promise<Person> {
   const change = PersonPatchSchema.parse(patch)
   const current = await readPeople(dataDir)
   const found = current.people.find((p) => p.id === id)
   if (!found) throw new PeopleError(404, `no person ${id}`)
   const groups = new Set(current.groups.map((g) => g.id))
-  const next = PersonSchema.parse({ ...found, ...change, groups: (change.groups ?? found.groups).filter((g) => groups.has(g)) })
+  const deactivatedAt = change.active === undefined ? found.deactivatedAt : change.active ? undefined : found.deactivatedAt ?? now.toISOString()
+  const next = PersonSchema.parse({ ...found, ...change, deactivatedAt, groups: (change.groups ?? found.groups).filter((g) => groups.has(g)) })
   await savePeople(dataDir, { ...current, people: current.people.map((p) => (p.id === id ? next : p)) })
   return next
 }
@@ -131,6 +209,7 @@ export async function removeGroup(dataDir: string, id: string): Promise<void> {
   const current = await readPeople(dataDir)
   if (!current.groups.some((g) => g.id === id)) throw new PeopleError(404, `no group ${id}`)
   await savePeople(dataDir, {
+    ...current,
     groups: current.groups.filter((g) => g.id !== id),
     people: current.people.map((p) => ({ ...p, groups: p.groups.filter((g) => g !== id) })),
   })

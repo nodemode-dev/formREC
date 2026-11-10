@@ -1,6 +1,7 @@
 /**
- * `formrec relay [--port N] [--data DIR] [--public-url URL]` runs the relay; `formrec relay enroll [--data DIR]` makes a
- * new single-use enrollment code (24 hours) for the same data folder, whether or not the relay is running.
+ * `formrec relay [--port N] [--data DIR] [--public-url URL]` runs the relay; `formrec relay enroll [--data DIR]
+ * [--role admin|creator|viewer] [--email ADDRESS]` makes a new single-use enrollment code (24 hours) for the same data
+ * folder, whether or not the relay is running; the key it enrolls has that role (default creator) and acts as that person.
  * Settings: FORMREC_RELAY_DATA (default ~/formrec-relay), PORT (default 8780), FORMREC_RELAY_URL (the public https
  * address), FORMREC_RELAY_SEAL_KEY (32 bytes base64: media sealed at rest), FORMREC_RELAY_TRUST_PROXY=1 (the last
  * X-Forwarded-For hop is the viewer's address).
@@ -25,8 +26,10 @@ export function relayDataDir(args: Args, env: NodeJS.ProcessEnv = process.env): 
 export async function runRelay(args: Args, print: (value: string) => void): Promise<void> {
   const dataDir = relayDataDir(args)
   if (args.positional[0] === 'enroll') {
-    const { code, expiresAt } = await new RelayAuth(dataDir).newEnrollment()
-    print(`enrollment code ${code} (single use, expires ${expiresAt})`)
+    const role = flag(args, 'role')
+    if (role !== undefined && role !== 'admin' && role !== 'creator' && role !== 'viewer') throw new Error('--role must be admin, creator or viewer')
+    const { code, expiresAt } = await new RelayAuth(dataDir).newEnrollment({ role, email: flag(args, 'email') })
+    print(`enrollment code ${code} (single use, expires ${expiresAt}${role ? `, ${role} key` : ''})`)
     return
   }
   const port = Number(flag(args, 'port') ?? process.env['PORT'] ?? RELAY_DEFAULT_PORT)

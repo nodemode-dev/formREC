@@ -10,17 +10,27 @@
  *   DELETE /api/workspace/profiles/:id             take it off the list (its folder stays)
  *   POST   /api/workspace/profiles/:id/switch      remember it as active; { restart } says the app must reopen
  *   POST   /api/workspace/transfer                 { ids, to } move recordings to another profile
- *   GET    /api/workspace/people                   people and groups
- *   POST   /api/workspace/people                   { name, email, groups? }
+ *   GET    /api/workspace/people                   people (with roles), groups, seats, invitations, join requests
+ *   POST   /api/workspace/people                   { name, email, groups?, role? }
  *   POST   /api/workspace/people/import            { format: csv|vcard, text }
- *   PATCH  /api/workspace/people/:id               { name?, groups?, active? }
- *   DELETE /api/workspace/people/:id?confirm=EMAIL  deactivated people only
+ *   PATCH  /api/workspace/people/:id               { name?, groups?, active?, role? }
+ *   DELETE /api/workspace/people/:id?confirm=EMAIL[&content=delete | &to=<email|owner>]   deactivated people only; their
+ *                                                  recordings go to `to` (default the owner) or to the Trash
+ *   PUT    /api/workspace/seats                    { limit: number | null } the seat limit (warns, never removes)
+ *   GET|POST /api/workspace/invitations            { email, role, spaces?, send? }: a link <origin>/s-api/invite/<token>, emailed
+ *   DELETE /api/workspace/invitations/:id          revoke
+ *   POST   /api/workspace/requests/:id/approve|deny   a domain-join request (approve: { role? })
+ *   GET    /api/workspace/spaces                   the spaces with their members (All company holds every active person)
+ *   GET    /api/workspace/admin/recordings?owner=&access=   every recording with its owner and access level
+ *   PATCH  /api/workspace/admin/recordings/:id     { owner?, access? }
+ *   POST   /api/workspace/delete                   { confirm: <workspace name>, recordings? } clear people, spaces and policies
  *   POST   /api/workspace/groups                   { name };  DELETE /api/workspace/groups/:id
  *   GET|PATCH /api/workspace/account               display name and email;  PUT|GET|DELETE /api/workspace/account/avatar
  *   GET|PATCH /api/workspace/policy                the policy (src/features/workspace/policy.ts)
  *   GET|PATCH /api/workspace/recordings/:id/settings  one recording's video settings (video-settings.ts)
  *   GET|PATCH /api/workspace/branding              PUT|GET|DELETE /api/workspace/branding/logo (PNG or JPEG body)
- *   GET    /api/workspace/activity?action=&actor=&since=&until=&limit=   newest first;  GET /api/workspace/activity.csv
+ *   GET    /api/workspace/activity?action=&actor=&since=&until=&limit=   newest first; actor (or person) is one email, owner,
+ *                                                  agent or relay:<key>; dates may be a day (2026-11-05);  GET /api/workspace/activity.csv (same filters)
  *   GET    /api/workspace/insights                 counts, storage per profile, largest, per month; and usage
  *   GET    /api/workspace/retention?dry=1          what a sweep would do;  POST /api/workspace/retention/sweep
  *   GET    /api/workspace/trash                    POST /api/workspace/trash/:id/restore
@@ -37,9 +47,16 @@ import type { Feature, FeatureContext, FeatureRoutes } from '../types.js'
 import { BrandingPatchSchema, branding, policy, PolicyPatchSchema, setBranding, setPolicy } from './policy.js'
 import { addProfile, forgetProfile, moveRecordings, ProfileError, profilesView, renameProfile, switchProfile } from './profiles.js'
 import {
-  AccountPatchSchema, addGroup, addPeople, deletePerson, imagePath, NewPersonSchema, parseContacts, PeopleError, PersonPatchSchema,
-  readAccount, readPeople, removeGroup, removeImage, saveImage, setAccount, setAvatar, updatePerson,
+  AccountPatchSchema, addGroup, addPeople, imagePath, NewPersonSchema, parseContacts, PeopleError, PersonPatchSchema,
+  readAccount, readPeople, removeGroup, removeImage, saveImage, savePeople, setAccount, setAvatar, updatePerson,
 } from './people.js'
+import { approveRequest, createInvitation, denyRequest, InviteInputSchema, listInvitations, mailInvitation, revokeInvitation } from './invitations.js'
+import { deleteWorkspace, removePerson, workspaceName } from './leaving.js'
+import { ACCESS_LEVELS, adminChange, adminRecordings } from './admin.js'
+import { PersonRoleSchema, seatsOf } from './roles.js'
+import { spacesView } from './visibility.js'
+import { publicOrigins } from '../share/origin.js'
+import { runtimeFor } from '../share/runtime.js'
 import { activityCsv, logActivity, readActivity } from './activity.js'
 import { insights, privacyCheck, usage } from './insights.js'
 import { DAY_MS, listTrash, planSweep, restoreRecording, setArchived, sweep } from './retention.js'
@@ -50,7 +67,9 @@ import { LibraryError } from '../library/store.js'
 export { policy, branding, PolicySchema, BrandingSchema, mayCreateLink, clampExpiry, passcodeAllowed, gatedEmailAllowed } from './policy.js'
 export { logActivity } from './activity.js'
 export { recordingDefault, recordingDefaults, recordingNoiseFilter, setVideoSettings, stitchAllowed, videoSettings, VIDEO_KEYS, VIDEO_LABELS } from './video-settings.js'
-export { knownEmail, groupsOf, readAccount, imagePath } from './people.js'
+export { knownEmail, groupsOf, readAccount, imagePath, roleOf } from './people.js'
+export { can, roleFromAttribute, seatsOf, ROLES } from './roles.js'
+export { maySeeRecording, readVisibility } from './visibility.js'
 export { activeDataDir } from './profiles.js'
 
 const IMAGE_MAX = 2 * 1024 * 1024
@@ -119,8 +138,54 @@ function routes(ctx: FeatureContext): FeatureRoutes {
         }
         return done(res, result)
       }
+      if (kind === 'invitations') {
+        if (!id && method === 'GET') return done(res, { invitations: await listInvitations(data, ctx.now()) })
+        if (!id && method === 'POST') {
+          const { send, ...input } = InviteInputSchema.extend({ send: z.boolean().default(true) }).parse(await body())
+          const made = await createInvitation(data, input, 'owner', ctx.now())
+          const origins = await publicOrigins(ctx.library, await runtimeFor(ctx).listenerInfo())
+          const links = origins.map((o) => `${o}/s-api/invite/${made.token}`)
+          const link = links[0] ?? `/s-api/invite/${made.token}`
+          const account = await readAccount(data)
+          const mail = send ? await mailInvitation(data, made.invitation, link, account.name || 'Someone') : { sent: false, link, problem: 'Not sent: you chose to copy the link.' }
+          await log('invitation-sent', made.invitation.email, mail.sent ? `emailed (${mail.via})` : 'link only')
+          return done(res, { invitation: made.invitation, link, links, mail, ...(links.length === 0 ? { note: 'No public address yet: turn on the share listener, the tunnel or a relay, then send the path after it.' } : {}) }, 201)
+        }
+        if (id && method === 'DELETE') return done(res, await revokeInvitation(data, id, 'owner', ctx.now()))
+      }
+      if (kind === 'requests' && id && (sub === 'approve' || sub === 'deny') && method === 'POST') {
+        if (sub === 'deny') { await denyRequest(data, id, 'owner', ctx.now()); return done(res, { ok: true }) }
+        const asked = z.object({ role: PersonRoleSchema.optional() }).strict().parse(await body())
+        return done(res, await approveRequest(data, id, asked.role ?? 'creator', 'owner', ctx.now()))
+      }
+      if (kind === 'seats' && !id && method === 'PUT') {
+        const input = z.object({ limit: z.number().int().min(1).max(100_000).nullable() }).strict().parse(await body())
+        const current = await readPeople(data)
+        await savePeople(data, { ...current, seatLimit: input.limit })
+        await log('seat-limit-changed', undefined, input.limit === null ? 'no limit' : String(input.limit))
+        return done(res, seatsOf(current.people, input.limit))
+      }
+      if (kind === 'spaces' && !id && method === 'GET') return done(res, { spaces: await spacesView(data) })
+      if (kind === 'admin' && id === 'recordings') {
+        if (!sub && method === 'GET') {
+          const access = url.searchParams.get('access') ?? undefined
+          return done(res, { recordings: await adminRecordings(ctx.library, { owner: url.searchParams.get('owner') ?? undefined, ...(access ? { access: z.enum(ACCESS_LEVELS).parse(access) } : {}) }) })
+        }
+        if (sub && method === 'PATCH') {
+          const change = z.object({ owner: z.string().max(254).optional(), access: z.enum(ACCESS_LEVELS).optional() }).strict().parse(await body())
+          return done(res, await adminChange(ctx.library, data, sub, change, 'owner', ctx.now()))
+        }
+      }
+      if (kind === 'delete' && !id && method === 'POST') {
+        const input = z.object({ confirm: z.string(), recordings: z.boolean().default(false) }).strict().parse(await body())
+        return done(res, await deleteWorkspace({ library: ctx.library, dataDir: data, now: ctx.now }, input.confirm, input.recordings))
+      }
       if (kind === 'people') {
-        if (!id && method === 'GET') return done(res, await readPeople(data))
+        if (!id && method === 'GET') {
+          const people = await readPeople(data)
+          const { invitations: _hashes, ...shown } = people
+          return done(res, { ...shown, seats: seatsOf(people.people, people.seatLimit), invitations: await listInvitations(data, ctx.now()), workspace: await workspaceName(data) })
+        }
         if (!id && method === 'POST') {
           const result = await addPeople(data, [NewPersonSchema.parse(await body())], ctx.now())
           if (result.added.length === 0) throw new PeopleError(409, 'someone with that email is already here')
@@ -135,14 +200,15 @@ function routes(ctx: FeatureContext): FeatureRoutes {
           return done(res, { added: result.added.length, skipped: result.skipped.length, rejected: parsed.rejected })
         }
         if (id && method === 'PATCH') {
-          const p = await updatePerson(data, id, PersonPatchSchema.parse(await body()))
-          await log(p.active ? 'person-changed' : 'person-deactivated', p.email)
+          const patch = PersonPatchSchema.parse(await body())
+          const p = await updatePerson(data, id, patch, ctx.now())
+          await log(patch.role ? 'role-changed' : p.active ? 'person-changed' : 'person-deactivated', p.email, patch.role)
           return done(res, p)
         }
         if (id && method === 'DELETE') {
-          const p = await deletePerson(data, id, url.searchParams.get('confirm') ?? '')
-          await log('person-deleted', p.email)
-          return done(res, { ok: true })
+          // What happens to their recordings: ?content=delete, or ?content=transfer&to=<email|owner> (default: to the owner).
+          const content = url.searchParams.get('content') === 'delete' ? { action: 'delete' as const } : { action: 'transfer' as const, to: url.searchParams.get('to') ?? 'owner' }
+          return done(res, { ok: true, ...(await removePerson({ library: ctx.library, dataDir: data, now: ctx.now }, id, url.searchParams.get('confirm') ?? '', content)) })
         }
       }
       if (kind === 'groups') {
@@ -252,7 +318,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
 function query(url: URL): { action?: string; actor?: string; since?: string; until?: string; limit?: number } {
   const get = (k: string): string | undefined => url.searchParams.get(k) || undefined
   const limit = Number(get('limit') ?? 500)
-  return { action: get('action'), actor: get('actor'), since: get('since'), until: get('until'), limit: Number.isFinite(limit) ? limit : 500 }
+  return { action: get('action'), actor: get('actor') ?? get('person'), since: get('since'), until: get('until'), limit: Number.isFinite(limit) ? limit : 500 }
 }
 
 function done(res: ServerResponse, value: unknown, status = 200): true {

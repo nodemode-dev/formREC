@@ -78,6 +78,11 @@ export const PolicySchema = z.object({
    */
   gatedAccess: z.enum(['people', 'domains']).default('people'),
   allowedDomains: z.array(z.string().toLowerCase().regex(DOMAIN)).max(50).default([]),
+  /**
+   * Domain join (R4-24): what a signed-in person on an allowed domain gets when they ask to join: 'off' nothing,
+   * 'approval' a request an admin approves, 'instant' access as a creator at once.
+   */
+  domainJoin: z.enum(['off', 'approval', 'instant']).default('off'),
   /** Link expiry: the default for a new link and the longest any link may have (null: no default / no maximum). */
   linkExpiryDefaultDays: z.number().int().min(1).max(3650).nullable().default(null),
   linkExpiryMaxDays: z.number().int().min(1).max(3650).nullable().default(null),
@@ -119,6 +124,7 @@ export const PolicyPatchSchema = z.object({
   defaultPrivacy: z.enum(PRIVACY).optional(),
   gatedAccess: z.enum(['people', 'domains']).optional(),
   allowedDomains: z.array(z.string().toLowerCase().regex(DOMAIN)).max(50).optional(),
+  domainJoin: z.enum(['off', 'approval', 'instant']).optional(),
   linkExpiryDefaultDays: z.number().int().min(1).max(3650).nullable().optional(),
   linkExpiryMaxDays: z.number().int().min(1).max(3650).nullable().optional(),
   downloads: z.boolean().optional(),

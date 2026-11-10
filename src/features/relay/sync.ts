@@ -20,7 +20,10 @@ import { OWNER_ID, viewerIdFor, type Viewer } from '../engage/store.js'
 import { isReady, readMailSettings, type MailSettings } from '../../mail/settings.js'
 import { readAuthSettings } from '../share/auth-store.js'
 import { appendEvent, getShare, readEvents } from '../share/store.js'
-import { readPeople } from '../workspace/people.js'
+import { idFor, readPeople, savePeople, type JoinRequest, type Person } from '../workspace/people.js'
+import { joinSpaces } from '../workspace/invitations.js'
+import { logActivity } from '../workspace/activity.js'
+import { snapshotVisibility } from '../workspace/visibility.js'
 import { branding, policy } from '../workspace/policy.js'
 import { imagePath } from '../workspace/people.js'
 import { clientFor, isCurrent, publishRecording, unpublishRecording, type RelayEnv } from './publish.js'
@@ -61,13 +64,58 @@ async function pushableMail(dataDir: string): Promise<MailSettings | null> {
   return isReady(s) ? s : null
 }
 
+/**
+ * Take in what the relay's people did since the last pass: invitations accepted there, people who joined through a
+ * domain, and join requests waiting for an admin. They become people here (the computer is the source of truth), and
+ * the spaces an accepted invitation named are joined here too. What was taken in is remembered (ackedPeople) so a
+ * person the owner later deletes is not brought back, and so the next push does not restore them on the relay.
+ */
+async function pullWorkspace(env: RelayEnv, client: RelayClient, conn: Connection): Promise<Connection> {
+  let remote: { people: Person[]; requests: JoinRequest[]; invitations: { id: string; email: string; usedAt?: string; spaces: string[] }[] }
+  try {
+    remote = await client.json('GET', '/relay-api/workspace')
+  } catch (error) {
+    if (error instanceof RelayHttpError && (error.status === 403 || error.status === 404)) return conn
+    throw error
+  }
+  const acked = new Set(conn.ackedPeople)
+  const fresh = remote.people.filter((p) => !acked.has(p.email))
+  const freshRequests = remote.requests.filter((r) => !acked.has(r.email))
+  const current = await readPeople(env.dataDir)
+  const have = new Set(current.people.map((p) => p.email))
+  const used = new Map(remote.invitations.map((i) => [i.id, i]))
+  const taken = new Set(current.people.map((p) => p.id))
+  const people = [...current.people]
+  for (const p of fresh.filter((q) => !have.has(q.email))) {
+    const id = taken.has(p.id) ? idFor(p.name, taken) : p.id
+    taken.add(id)
+    people.push({ ...p, id })
+  }
+  const requests = [...current.requests, ...freshRequests.filter((r) => !have.has(r.email) && !fresh.some((p) => p.email === r.email) && !current.requests.some((q) => q.email === r.email))]
+  const invitations = current.invitations.map((i) => (used.has(i.id) && !i.usedAt ? { ...i, usedAt: used.get(i.id)!.usedAt } : i))
+  if (fresh.length + freshRequests.length > 0 || invitations.some((i, n) => i.usedAt !== current.invitations[n]!.usedAt)) {
+    await savePeople(env.dataDir, { ...current, people, requests, invitations })
+  }
+  for (const p of fresh) {
+    const inv = remote.invitations.find((i) => i.email === p.email && i.usedAt)
+    if (inv && inv.spaces.length > 0) await joinSpaces(env, p.email, inv.spaces)
+    await logActivity(env.dataDir, { actor: 'system', action: 'person-joined-on-relay', target: p.email, detail: p.role }, env.now())
+  }
+  if (fresh.length + freshRequests.length === 0) return conn
+  return { ...conn, ackedPeople: [...conn.ackedPeople, ...fresh.map((p) => p.email), ...freshRequests.map((r) => r.email)].slice(-5000) }
+}
+
 async function pushWorkspace(env: RelayEnv, client: RelayClient, conn: Connection): Promise<Connection> {
+  conn = await pullWorkspace(env, client, conn)
   const b = await branding(env.dataDir)
   const logoFile = await imagePath(env.dataDir, 'logo', b.logo)
   const body = {
     policy: await policy(env.dataDir),
     branding: b,
     people: await readPeople(env.dataDir),
+    // Roles are in people; the closed spaces and where recordings sit go with them, so the relay enforces the same rules.
+    visibility: await snapshotVisibility(env.dataDir),
+    ack: conn.ackedPeople,
     logo: logoFile ? (await readFile(logoFile)).toString('base64') : null,
     // Viewer sign-in on the relay: the providers (secrets included, over the signed owner push) and, when the owner
     // has a way to send set up, the mail the relay's email links go out through. No mail set up pushes null.

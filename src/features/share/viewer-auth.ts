@@ -28,6 +28,7 @@ import type { SignInOptions } from './page.js'
 import { fill, loadTemplate, noticeBody } from './page.js'
 import { listShares, readSettings } from './store.js'
 import { pageHeaders, sendHtml } from './listener.js'
+import { mayJoin } from './invite.js'
 
 export type { MailMessage }
 /** What email sign-in needs from src/mail: whether it is set up, and to send one message. */
@@ -69,7 +70,7 @@ const PROVIDER = /^[a-z0-9][a-z0-9-]{0,30}$/
 /** Where a sign-in may send the browser back to: this server's front page or one share page; anything else is "/". */
 export function safeReturn(value: string | null | undefined): string {
   const v = value ?? ''
-  return /^\/(?:(?:v|e)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?)?$/.test(v) ? v : '/'
+  return /^\/(?:(?:v|e)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?|s-api\/(?:invite\/[A-Za-z0-9_-]{20,64}|join))?$/.test(v) ? v : '/'
 }
 
 /** Who is signed in on this request, or undefined. The workspace and engage ask this; sessions slide here. */
@@ -150,7 +151,9 @@ function redirect(res: ServerResponse, to: string): void {
 /** Whether this address could open anything on this server, so a link is only mailed to people who matter here. */
 async function mayHaveAccess(deps: AuthDeps, email: string): Promise<boolean> {
   const settings = await readSettings(deps.dataDir)
-  for (const { share } of await listShares(deps.library)) if (mayOpen(share, settings, email)) return true
+  for (const { recordingId, share } of await listShares(deps.library)) if (mayOpen(share, settings, email, recordingId)) return true
+  // An invitation, a pending join and a domain that lets people join also make an address worth a sign-in link.
+  if (await mayJoin(deps.dataDir, email)) return true
   return false
 }
 

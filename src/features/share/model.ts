@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { DEFAULT_POLICY, PolicySchema as WorkspacePolicySchema } from '../workspace/policy.js'
+import { VisibilitySchema } from '../workspace/visibility.js'
 
 export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/
 /** link: Public; password; people: Restricted (named people, signed in); workspace: Open to workspace (R3-03, R3-07). */
@@ -74,6 +75,10 @@ export const PolicySchema = z.object({
   known: z.array(z.string().max(254)).max(5000).default([]),
   inactive: z.array(z.string().max(254)).max(5000).default([]),
   groups: z.record(z.string(), z.array(z.string().max(254)).max(5000)).default({}),
+  /** The role of each active person by email (workspace/roles.ts). */
+  roles: z.record(z.string(), z.enum(['admin', 'creator', 'viewer'])).default({}),
+  /** Closed spaces and where recordings sit, for "Open to workspace" (workspace/visibility.ts maySeeRecording). */
+  visibility: VisibilitySchema.default(VisibilitySchema.parse({})),
 })
 export type SharePolicy = z.infer<typeof PolicySchema>
 
@@ -102,6 +107,8 @@ export const ShareSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   by: z.enum(['person', 'agent']).default('person'),
+  /** Whose share it is (a person's email); absent means the owner of this computer. Changing it never changes the link. */
+  owner: z.string().max(254).optional(),
   privacy: z.enum(PRIVACY),
   password: PasswordSchema.optional(),
   people: z.array(Email).max(200).default([]),

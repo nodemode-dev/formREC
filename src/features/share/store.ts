@@ -20,7 +20,8 @@ import {
   branding, clampExpiry, mayCreateLink, passcodeAllowed, policy, setBranding, setPolicy,
   type Branding as WorkspaceBranding, type Policy, type PolicyPatch,
 } from '../workspace/policy.js'
-import { imagePath, readPeople, removeImage, saveImage, type People } from '../workspace/people.js'
+import { imagePath, PeopleSchema, readPeople, removeImage, saveImage, type People } from '../workspace/people.js'
+import { emptyVisibility, readVisibility, type Visibility } from '../workspace/visibility.js'
 import { logActivity } from '../workspace/activity.js'
 import { setVideoSettings, videoSettings } from '../workspace/video-settings.js'
 
@@ -52,11 +53,13 @@ const LINK_RULE = { anyone: 'everyone', owner: 'person', groups: 'person', nobod
 const NETWORK_LINKS = { everyone: 'anyone', person: 'owner', nobody: 'nobody' } as const
 
 /** The workspace's policy and people as share applies them (model.ts PolicySchema). */
-export function policyView(rules: Policy, people: People): SharePolicy {
+export function policyView(rules: Policy, people: People, visibility: Visibility = emptyVisibility()): SharePolicy {
   const active = people.people.filter((p) => p.active)
   const groups: Record<string, string[]> = {}
   for (const p of active) for (const g of p.groups) (groups[g] ??= []).push(p.email)
   return {
+    roles: Object.fromEntries(active.map((p) => [p.email, p.role])),
+    visibility,
     linkPrivacy: LINK_RULE[rules.networkLinks],
     downloads: rules.downloads,
     privatePreview: rules.previews === 'all',
@@ -79,7 +82,9 @@ export function brandingView(_rules: Policy, b: WorkspaceBranding): Branding {
  */
 export async function readSettings(dataDir: string): Promise<Settings> {
   const stored = (await readFeatureJson(dataDir, FEATURE, 'settings', StoredSettingsSchema)) ?? StoredSettingsSchema.parse({})
-  const [rules, brand, people] = await Promise.all([policy(dataDir), branding(dataDir), readPeople(dataDir).catch(() => ({ people: [], groups: [] }))])
+  const [rules, brand, people, visibility] = await Promise.all([
+    policy(dataDir), branding(dataDir), readPeople(dataDir).catch(() => PeopleSchema.parse({})), readVisibility(dataDir).catch(() => emptyVisibility()),
+  ])
   const privacy = rules.defaultPrivacy === 'network' ? 'link' : rules.defaultPrivacy === 'people' ? 'people' : rules.defaultPrivacy === 'workspace' ? 'workspace' : stored.defaults.privacy
   return SettingsSchema.parse({
     ...stored,
@@ -87,7 +92,7 @@ export async function readSettings(dataDir: string): Promise<Settings> {
       ...stored.defaults, privacy, expiryDays: rules.linkExpiryDefaultDays ?? 0,
       showViews: rules.recordingDefaults.viewCounts, speed: rules.recordingDefaults.speed, download: rules.recordingDefaults.download,
     },
-    policy: policyView(rules, people),
+    policy: policyView(rules, people, visibility),
     branding: brandingView(rules, brand),
   })
 }
@@ -208,7 +213,7 @@ function expiryFor(rules: Policy, old: Share | undefined, input: ShareInput, now
  * R4-33), the passcode rule for open links (passcodePolicy), the expiry default and maximum (clampExpiry), and the
  * new-share defaults (privacy, view counts). Each new or changed share is logged in the workspace's activity log.
  */
-export async function saveShare(library: Library, recordingId: string, input: ShareInput, by: 'person' | 'agent', now = new Date()): Promise<Share> {
+export async function saveShare(library: Library, recordingId: string, input: ShareInput, by: 'person' | 'agent', now = new Date(), actor?: string): Promise<Share> {
   if (!(await library.exists(recordingId))) throw new ShareError(404, 'no such recording')
   const settings = await readSettings(library.dataDir)
   const rules = settings.policy.rules
@@ -246,6 +251,7 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
     createdAt: old?.createdAt ?? now.toISOString(),
     updatedAt: now.toISOString(),
     by: old?.by ?? by,
+    owner: old ? old.owner : actor,
     privacy,
     password,
     people,
@@ -267,7 +273,7 @@ export async function saveShare(library: Library, recordingId: string, input: Sh
   await writeSidecar(library, recordingId, FEATURE, ShareSchema, share)
   const index = await readIndex(library.dataDir)
   if (index[share.shareId] !== recordingId) await writeIndex(library.dataDir, { ...index, [share.shareId]: recordingId })
-  await logActivity(library.dataDir, { actor: by === 'agent' ? 'agent' : 'owner', action: old ? 'share-changed' : 'shared', target: recordingId, detail: share.privacy }, now)
+  await logActivity(library.dataDir, { actor: actor ?? (by === 'agent' ? 'agent' : 'owner'), action: old ? 'share-changed' : 'shared', target: recordingId, detail: share.privacy }, now)
   shareNews.emit('shared', library.dataDir, recordingId, share, !old)
   return share
 }

@@ -10,6 +10,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../store/library.js'
+import type { Role } from '../features/workspace/roles.js'
 import { H_DATE, H_KEY, H_SIG, H_SHA, isEd25519Spki, keyIdFor, verifyRequest, WINDOW_MS } from './sign.js'
 
 export const ENROLL_TTL_MS = 24 * 3600_000
@@ -19,15 +20,33 @@ const KeySchema = z.object({
   publicKey: z.string(),
   name: z.string().max(80),
   owner: z.boolean(),
+  /**
+   * What the install holding this key may do (workspace/roles.ts): a viewer key only reads (the sync back), a creator
+   * key publishes and unpublishes, an admin key also pushes the workspace. Keys from before roles are creators; the
+   * owner key is the owner whatever this says.
+   */
+  role: z.enum(['admin', 'creator', 'viewer']).optional(),
+  /** The person this install belongs to, when the enrollment named one: the activity log's actor for what it does. */
+  email: z.string().max(254).optional(),
   createdAt: z.string(),
   revokedAt: z.string().optional(),
 })
 export type RelayKey = z.infer<typeof KeySchema>
 
+/** The role a key acts as. */
+export function keyRole(key: Pick<RelayKey, 'owner' | 'role'>): Role {
+  return key.owner ? 'owner' : key.role ?? 'creator'
+}
+
+/** Who an action of this key is logged as. */
+export function keyActor(key: Pick<RelayKey, 'email' | 'name'>): string {
+  return key.email ?? `relay:${key.name}`
+}
+
 const AuthSchema = z.object({
   relayId: z.string(),
   keys: z.array(KeySchema).default([]),
-  enrollment: z.object({ hash: z.string(), expiresAt: z.string() }).nullable().default(null),
+  enrollment: z.object({ hash: z.string(), expiresAt: z.string(), role: z.enum(['admin', 'creator', 'viewer']).optional(), email: z.string().max(254).optional() }).nullable().default(null),
 })
 type Auth = z.infer<typeof AuthSchema>
 
@@ -91,10 +110,10 @@ export class RelayAuth {
   }
 
   /** A new single-use code (the earlier one stops working). Returns it once; only its hash is kept. */
-  async newEnrollment(): Promise<{ code: string; expiresAt: string }> {
+  async newEnrollment(who: { role?: 'admin' | 'creator' | 'viewer'; email?: string } = {}): Promise<{ code: string; expiresAt: string }> {
     const code = newCode()
     const expiresAt = new Date(this.now().getTime() + ENROLL_TTL_MS).toISOString()
-    await this.change((auth) => ({ auth: { ...auth, enrollment: { hash: hashOf(code), expiresAt } }, out: undefined }))
+    await this.change((auth) => ({ auth: { ...auth, enrollment: { hash: hashOf(code), expiresAt, ...(who.role ? { role: who.role } : {}), ...(who.email ? { email: who.email.toLowerCase() } : {}) } }, out: undefined }))
     return { code, expiresAt }
   }
 
@@ -117,7 +136,10 @@ export class RelayAuth {
       const keyId = keyIdFor(publicKey)
       if (auth.keys.some((k) => k.keyId === keyId && !k.revokedAt)) throw new AuthError(409, 'this key is already enrolled')
       const owner = !auth.keys.some((k) => !k.revokedAt)
-      const key: RelayKey = { keyId, publicKey, name: name.trim().slice(0, 80) || 'FormRec', owner, createdAt: this.now().toISOString() }
+      const key: RelayKey = {
+        keyId, publicKey, name: name.trim().slice(0, 80) || 'FormRec', owner, createdAt: this.now().toISOString(),
+        ...(owner ? {} : { role: e.role ?? 'creator' }), ...(e.email ? { email: e.email } : {}),
+      }
       return { auth: { ...auth, keys: [...auth.keys.filter((k) => k.keyId !== keyId), key], enrollment: null }, out: { keyId, relayId: auth.relayId, owner } }
     })
   }
