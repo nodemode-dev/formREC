@@ -1,0 +1,54 @@
+/* The tunnel feature's styles. Tokens only (app.css :root). Scoped to Settings, Public link ([data-tunnel-settings]) and
+   the Share dialog's public-link row ([data-share-public-slot]). Every row keeps its height whatever its content, and
+   the provider's own fields share one grid cell so switching provider moves nothing. */
+
+.tn-settings {
+  --tn-url-h: var(--ctl);
+  --tn-log-h: 96px;
+  --tn-note-h: 40px;
+  --tn-field-label-w: 96px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.tn-row { min-height: 60px; }
+.tn-row > .settings-label { flex: 1 1 0; min-width: 0; }
+.tn-row > .tn-inline { flex: none; }
+.tn-row > .tn-grow { flex: 1 1 0; }
+.tn-inline { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.tn-grow { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+/* The link gets a line of its own: its box fills the row whatever it says. */
+.tn-row-url { flex-wrap: wrap; }
+.tn-row-url > .settings-label { flex: 1 1 100%; }
+.tn-row-url > .tn-full { flex: 1 1 100%; min-width: 0; padding-bottom: var(--space-2); }
+.tn-btn { min-width: 96px; height: var(--ctl); }
+.tn-btn:disabled { opacity: .5; cursor: default; }
+.tn-state { min-width: 96px; text-align: right; }
+.tn-state[data-tunnel-state="running"] { color: var(--ok); }
+.tn-state[data-tunnel-state="error"] { color: var(--danger); }
+.tn-url { display: block; flex: 1 1 0; min-width: 0; height: var(--tn-url-h); line-height: var(--tn-url-h); padding: 0 var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--radius); background: var(--bg-tertiary); font: var(--fs-13)/var(--tn-url-h) var(--mono); color: var(--text); }
+.tn-url[data-ready="false"] { color: var(--text-muted); font-family: var(--font); }
+.tn-note, .tn-install { min-height: var(--tn-note-h); }
+.tn-message { min-height: calc(var(--fs-12) * 1.5); }
+.tn-log { margin: 0; height: var(--tn-log-h); overflow: auto; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-secondary); border: 1px solid var(--border-color); font: var(--fs-11)/1.4 var(--mono); color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tn-hint { font-size: var(--fs-12); color: var(--text-muted); min-height: calc(var(--fs-12) * 1.5); }
+.tn-cf-state { flex: 1 1 0; font-size: var(--fs-12); color: var(--text-secondary); text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-row[data-needed="false"] .tn-inline { visibility: hidden; }
+
+/* The three providers' fields in one cell: the tallest sets the height, the inactive ones are hidden but keep their place. */
+.tn-panels { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--space-3) var(--space-4); }
+.tn-panel { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--space-2); visibility: hidden; min-width: 0; }
+.tn-panel[data-active="true"] { visibility: visible; }
+.tn-panel-text { margin: 0; font-size: var(--fs-13); color: var(--text-secondary); }
+.tn-field { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-13); }
+.tn-field > span:first-child { flex: 0 0 var(--tn-field-label-w); color: var(--text-secondary); }
+.tn-field > .tn-inline { flex: 1 1 0; min-width: 0; }
+.tn-field select { flex: 1 1 0; min-width: 0; width: auto; }
+.tn-input { flex: 1 1 0; min-width: 0; width: auto; height: var(--ctl); }
+.tn-inline > .tn-input { flex: 1 1 0; }
+.tn-mono { font-family: var(--mono); font-size: var(--fs-12); }
+.tn-preset-help { min-height: var(--tn-note-h); }
+
+/* Share dialog: the row keeps its height whether it says "Make a public link" or that one is on. */
+.sh-slot { justify-content: space-between; flex-wrap: nowrap; min-height: var(--ctl); }
+.tn-share-text { flex: 1 1 auto; min-width: 0; font-size: var(--fs-12); color: var(--text-muted); min-height: calc(var(--fs-12) * 3); }
+.sh-slot > [data-tunnel-make] { flex: none; min-width: 168px; justify-content: center; }
+.sh-slot > [data-tunnel-make]:disabled { opacity: .5; cursor: default; }

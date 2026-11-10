@@ -48,6 +48,13 @@ interface Settings {
 interface Listener { enabled: boolean; port?: number; addresses: string[]; fingerprint?: string }
 interface ExportResult { folder: string; zip: string; files: string[]; encrypted: boolean; bytes: number; hostedUrl?: string }
 
+/**
+ * Features that add a row to the Share dialog (the tunnel's "Make a public link"). Each is called once when a dialog is
+ * built, with the dialog and the empty row reserved for it at the top of the link section; it fills the row in place and
+ * can ask the dialog to refresh its links by dispatching `formrec:share-open` on it.
+ */
+export const shareDialogSlots: ((dialog: HTMLDialogElement, slot: HTMLElement) => void)[] = []
+
 const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
 const base = (id: string): string => `/api/share/recordings/${encodeURIComponent(id)}`
 
@@ -165,7 +172,8 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
       ),
       h('div', { class: 'sh-body' },
         h('section', { class: 'sh-section', 'data-share-section': 'link' },
-          h('h3', { class: 'sh-h3' }, 'On this network'),
+          h('h3', { class: 'sh-h3' }, 'Link'),
+          h('div', { class: 'sh-row sh-slot', 'data-share-public-slot': '' }),
           h('div', { class: 'sh-row' }, linkBox, h('button', { type: 'button', class: 'sh-btn is-primary', 'data-share-copy': 'link' }, icon('link', 14), 'Copy link')),
           h('label', { class: 'sh-check' }, h('input', { type: 'checkbox', 'data-share-at-time': '' }), h('span', { 'data-share-at-label': '' }, 'Start at the current time')),
           social,
@@ -225,6 +233,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
       note,
     ),
   ) as HTMLDialogElement
+  for (const slot of shareDialogSlots) slot(dialog, q('[data-share-public-slot]'))
   let view: ShareView | undefined
   const embedOpts = (): Parameters<typeof embedHtml>[2] => ({
     fixed: q<HTMLSelectElement>('[data-share-embed-size]').value === 'fixed',
