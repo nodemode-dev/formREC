@@ -72,6 +72,17 @@ export const OVERLAY_SCRIPT = String.raw`(() => {
       note.textContent = text || ''; note.style.opacity = text ? '1' : '0'
       clearTimeout(noteTimer); if (text) noteTimer = setTimeout(() => { note.style.opacity = '0' }, ms || 2500)
     },
+    rects() {
+      // Where the overlay is drawn now (the freshness check leaves these places out of its picture hash).
+      if (!host || !host.isConnected) return []
+      const out = []
+      for (const el of [ring, caption, note, cursor, ...masks.map((m) => m.box)]) {
+        if (!el || getComputedStyle(el).opacity === '0') continue
+        const r = el.getBoundingClientRect()
+        if (r.width > 0 && r.height > 0) out.push({ x: Math.round(r.left) - 8, y: Math.round(r.top) - 8, width: Math.round(r.width) + 16, height: Math.round(r.height) + 16 })
+      }
+      return out
+    },
     pulse() {
       // Chromium sends screencast frames only when something paints; a 1px dot that changes four times a second
       // (invisible: opacity .01/.02) keeps frames coming on a still page, so a missed frame never sticks.

@@ -19,6 +19,8 @@ import { contextSetup } from './context.js'
 import { ffmpegAvailable, Screencast } from './capture.js'
 import { confineUploads, uploadDir } from './uploads.js'
 import { launchHelp } from './browsers.js'
+import { Snapshotter, type Snapshot } from '../wtdiff/snapshot.js'
+import { writeBaseline } from '../wtdiff/baseline.js'
 
 export const CURSOR_MS = 600
 export const SETTLE_MS = 500
@@ -27,6 +29,7 @@ export const ACTION_TIMEOUT_MS = 10_000
 export const WAIT_FOR_TIMEOUT_MS = 15_000
 export const OVERLAY_TIMEOUT_MS = 2_000
 export const RUN_DEADLINE_MS = 15 * 60_000
+export const OBSERVE_DEADLINE_MS = 20_000
 
 export interface RecordOptions {
   library: Library
@@ -51,6 +54,22 @@ export interface RecordOptions {
   quality?: 'standard' | 'high'
   /** Told about choices the runner made (the capture path when FFmpeg is missing). */
   onNote?: (note: string) => void
+  /** Keep each step's fingerprint, picture and hash for the freshness check (default true). */
+  baseline?: boolean
+  /**
+   * Make the recording a new version of one that exists instead of a new recording (wtdiff/versions.ts): `before`
+   * keeps the current version aside, `fail` puts it back when this run fails.
+   */
+  reuse?: ReuseSpec
+}
+
+export interface ReuseSpec {
+  id: string
+  createdAt: string
+  updatedAt: string
+  version: number
+  before(): Promise<void>
+  fail(): Promise<void>
 }
 
 /** Which capture path a recording uses. */
@@ -65,7 +84,7 @@ export function captureQuality(walk: Walkthrough, opts: Pick<RecordOptions, 'qua
 
 export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions): Promise<Recording> {
   const createdAt = (opts.now ?? (() => new Date()))()
-  const id = newId(walk.title, createdAt)
+  const id = opts.reuse?.id ?? newId(walk.title, createdAt)
   // A codebase is optional: an ordinary website has none, and then no root is needed. A codebase that is named must
   // sit inside the allowed roots; refuse it, and any missing secret or saved state, before anything is written.
   const ctx = await codebaseContext(walk.codebase, opts.allowedRoots ?? allowedRoots([]))
@@ -81,8 +100,10 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
   let browser: Browser | undefined
   let context: BrowserContext | undefined
   let cast: Screencast | undefined
+  let snapper: Snapshotter | undefined
   try {
     const dir = await opts.library.prepare(id)
+    if (opts.reuse) await opts.reuse.before()
     const video = path.join(dir, 'video.webm')
     browser =
       opts.browser ??
@@ -102,7 +123,11 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
         fps: walk.capture?.fps,
       })
     }
+    const snaps: Snapshot[] = []
+    if (opts.baseline !== false) snapper = new Snapshotter(browser)
+    const taker = snapper
     const run: Run = {
+      observe: taker ? async (p, step) => void snaps.push(await taker.snap(p, step, { overlay: true })) : undefined,
       context,
       walk,
       ctx,
@@ -132,13 +157,15 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
     await chmod(video, 0o600)
     // The walkthrough holds secret names only; masking it too keeps a value an author pasted by mistake out.
     await atomicWrite(path.join(dir, 'walkthrough.json'), `${JSON.stringify(masker.json(walk), null, 2)}\n`)
+    if (taker) await writeBaseline(opts.library, id, walk, snaps, (opts.reuse ? new Date(opts.reuse.updatedAt) : createdAt).toISOString())
     return await opts.library.save({
       formrec: 1,
       id,
       title: masker.text(walk.title),
       summary: masker.text(walk.summary || walk.goal || ''),
       source: 'agent',
-      createdAt: createdAt.toISOString(),
+      createdAt: opts.reuse?.createdAt ?? createdAt.toISOString(),
+      ...(opts.reuse ? { updatedAt: opts.reuse.updatedAt, version: opts.reuse.version } : {}),
       video: 'video.webm',
       durationMs: played.durationMs,
       viewport: setup.viewport,
@@ -148,15 +175,19 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
   } catch (error) {
     await cast?.abort().catch(() => undefined)
     await context?.close().catch(() => undefined)
-    await opts.library.remove(id)
+    if (opts.reuse) await opts.reuse.fail().catch(() => undefined)
+    else await opts.library.remove(id)
     throw new Error(`recording "${masker.text(walk.title)}" failed: ${masker.text((error as Error).message)}`)
   } finally {
+    await snapper?.close()
     if (browser && !opts.browser) await browser.close()
   }
 }
 
 /** One run's state: the tab being recorded and how dialogs are answered. */
-interface Run {
+export interface Run {
+  /** Called before a step's caption and action, to keep what the step looked like (wtdiff). Never fails a step. */
+  observe?: (page: Page, step: Step) => Promise<void>
   context: BrowserContext
   walk: Walkthrough
   ctx: CodebaseContext
@@ -201,14 +232,14 @@ async function playAll(run: Run) {
 }
 
 /** Make p the recorded tab. */
-async function switchTo(run: Run, p: Page): Promise<void> {
+export async function switchTo(run: Run, p: Page): Promise<void> {
   run.page = p
   await p.bringToFront().catch(() => undefined)
   if (run.cast) await run.cast.follow(p)
 }
 
 /** Answer every browser dialog the way the walkthrough last asked (dismiss by default), and show its text. */
-function watchDialogs(run: Run, p: Page): void {
+export function watchDialogs(run: Run, p: Page): void {
   p.on('dialog', (dialog: Dialog) => {
     const text = dialog.message()
     if (text) void overlay(p, 'note', run.masker.text(text).slice(0, 300), 2500)
@@ -222,7 +253,7 @@ function watchDialogs(run: Run, p: Page): void {
  * After an action, follow a tab or popup it opened. With the high-quality capture the new tab is recorded itself;
  * with Playwright's video (one file per tab) its address opens in the recorded tab instead.
  */
-async function followOpened(run: Run, before: ReadonlySet<Page>): Promise<void> {
+export async function followOpened(run: Run, before: ReadonlySet<Page>): Promise<void> {
   if (!run.followNewTabs) return
   const opened = run.context.pages().filter((p) => !before.has(p))
   const next = opened[opened.length - 1]
@@ -255,7 +286,7 @@ export function withDeadline<T>(work: Promise<T>, ms: number, message: string): 
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
 }
 
-type OverlayCall =
+export type OverlayCall =
   | ['cursor', number, number, number]
   | ['press']
   | ['ring', { x: number; y: number; width: number; height: number } | null]
@@ -267,7 +298,7 @@ type OverlayCall =
  * page could replace it, so calls never return its result, are bounded in
  * time and never fail a step.
  */
-function overlay(page: Page, ...call: OverlayCall): Promise<void> {
+export function overlay(page: Page, ...call: OverlayCall): Promise<void> {
   const run = page.evaluate(([name, ...args]) => {
     const api = (window as unknown as { __formrec?: Record<string, (...a: unknown[]) => unknown> }).__formrec
     const fn = api?.[name as string]
@@ -276,7 +307,7 @@ function overlay(page: Page, ...call: OverlayCall): Promise<void> {
   return withDeadline(run, OVERLAY_TIMEOUT_MS, 'overlay timed out').catch(() => undefined)
 }
 
-async function playStep(run: Run, step: Step, t0: number): Promise<Chapter> {
+export async function playStep(run: Run, step: Step, t0: number): Promise<Chapter> {
   const startMs = Date.now() - t0
   const code = await resolveAnchors(step.code, run.ctx)
   const error = await perform(run, step).then(
@@ -305,6 +336,7 @@ async function perform(run: Run, step: Step): Promise<void> {
     await run.page.goto(resolveUrl(action.url, walk.baseUrl), { waitUntil: 'load' })
   }
   const page = run.page
+  if (run.observe) await withDeadline(run.observe(page, step), OBSERVE_DEADLINE_MS, 'looking at the step took too long').catch(() => undefined)
   await overlay(page, 'caption', run.masker.text(step.say))
   const focus = step.highlight ?? (action && 'target' in action ? action.target : undefined)
   const box = focus ? await locate(page, focus).boundingBox({ timeout: ACTION_TIMEOUT_MS }) : null
@@ -332,7 +364,7 @@ async function cursorTo(page: Page, target: Locator, ms: number): Promise<void> 
   await overlay(page, 'ring', box)
 }
 
-async function act(run: Run, action: NonNullable<Step['action']>, cursorMs: number): Promise<void> {
+export async function act(run: Run, action: NonNullable<Step['action']>, cursorMs: number): Promise<void> {
   const page = run.page
   const timeout = ACTION_TIMEOUT_MS
   const typing = run.walk.pace?.typingDelayMs ?? TYPING_DELAY_MS

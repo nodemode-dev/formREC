@@ -55,6 +55,10 @@ export const RecordingSchema = z.object({
   /** Whose it is: a person's email in a workspace with people; absent means the owner of this computer. Links keep working when it changes. */
   owner: z.string().max(254).optional(),
   createdAt: z.string(),
+  /** When a re-record last made this a new version (wtdiff); the share page shows "Updated on". Absent until then. */
+  updatedAt: z.string().optional(),
+  /** Which version this is after re-records (1 is the first recording); earlier versions are kept in versions/. */
+  version: z.number().int().min(1).optional(),
   mode: z.enum(['walkthrough', 'screen', 'camera', 'audio']).default('walkthrough'),
   /** The main picture: video.webm for walkthroughs, a track file for studio recordings, none for audio. */
   video: z.string().optional(),
