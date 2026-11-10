@@ -17,7 +17,7 @@ import { atomicWrite } from '../store/library.js'
 
 export const POLL_HOLD_MS = 25_000
 /** After a poll ends the computer has this long to ask again before it counts as gone. */
-export const GRACE_MS = 8_000
+export const GRACE_MS = 5_000
 export const CALL_TIMEOUT_MS = 5 * 60_000
 
 export const BridgeConfigSchema = z.object({
@@ -127,7 +127,18 @@ export class BridgeHub {
       this.pending.set(id, { resolve, reject, timer })
       const call: BridgeCall = { id, session, kind, message }
       if (this.waiter) this.waiter.wake([call])
-      else this.queue.push(call)
+      else {
+        this.queue.push(call)
+        const giveUp = setTimeout(() => {
+          const at = this.queue.findIndex((q) => q.id === id)
+          if (at < 0) return
+          this.queue.splice(at, 1)
+          clearTimeout(timer)
+          this.pending.delete(id)
+          reject(new BridgeOffline())
+        }, GRACE_MS)
+        giveUp.unref()
+      }
     })
   }
 

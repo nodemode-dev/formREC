@@ -3,8 +3,9 @@
  * the host's TLS) over a relay data folder with the same layout as a FormRec data folder, so share's code serves it
  * unchanged: the Library with only pushed, shared recordings, the share index, the workspace policy, branding and
  * people the owner pushed, and engage's store. In front of the share routes: /relay-api/* for installs (api.ts) and
- * /apps/<id>/* for the integration apps (src/apps), and /sdk/* for the recorder SDK (recsdk/server.ts). Nothing here
- * copies share page code.
+ * /apps/<id>/* for the integration apps (src/apps), and /sdk/* for the recorder SDK (recsdk/server.ts). Also the agent
+ * door: an OAuth 2.1 authorization server (oauth.ts) and Streamable HTTP MCP at /mcp and the owner's /mcp/bridge
+ * (remote.ts). Nothing here copies share page code.
  */
 import type { IncomingMessage } from 'node:http'
 import { mkdir } from 'node:fs/promises'
