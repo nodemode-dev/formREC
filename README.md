@@ -1,6 +1,64 @@
-# FormRec
+<p align="center">
+  <img src="assets/app-icon/formrec-256.png" width="128" height="128" alt="FormRec icon">
+</p>
 
-A simple recording studio over the form family: walkthroughs, podcasts and corporate messages, recorded by a person or made by an agent. FormRec records; FormCut edits.
+<h1 align="center">FormRec</h1>
+
+<p align="center">
+  <b>Recording studio; walkthroughs, podcasts and corporate messages, by a person or by an agent.</b><br>
+  Every camera, screen and microphone on its own track, guests on the same Wi-Fi who record themselves,<br>
+  walkthroughs linked to the UI and the code, and one button to edit in FormCut. Local, no account elsewhere.
+</p>
+
+<p align="center">
+  <img alt="version v0.2.0" src="https://img.shields.io/badge/version-v0.2.0-eef0f4?style=flat-square">
+  <img alt="Node 22+" src="https://img.shields.io/badge/Node-22%2B-5fa04e?style=flat-square&logo=node.js&logoColor=white">
+  <img alt="TypeScript, no framework" src="https://img.shields.io/badge/TypeScript-no%20framework-3178c6?style=flat-square">
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-formrec__*-8b5cf6?style=flat-square">
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
+  <img alt="Status: early" src="https://img.shields.io/badge/status-early-d69e2e?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#demos">Demos</a> · <a href="#use-it">Run it from source</a> · <a href="#mcp">MCP</a> · <a href="#develop">Develop</a>
+</p>
+
+<br>
+
+<p align="center">
+  <img src="docs/images/formrec-home.png" alt="FormRec's Home: start a screen, camera or audio recording, the two demos with their posters, and the recent recordings" width="100%"><br>
+  <sub>Home: start a recording, open a demo, or pick up a recent recording.</sub>
+</p>
+
+<br>
+
+<table>
+  <tr>
+    <td width="25%" valign="top"><h3>A track per source</h3>Screen, cameras and microphones each record to their own track, uploaded in two-second chunks as they go.</td>
+    <td width="25%" valign="top"><h3>Guests on this network</h3>A phone or laptop on the same Wi-Fi joins with a six-digit code and records itself at full quality.</td>
+    <td width="25%" valign="top"><h3>Linked to the code</h3>Every chapter can carry the route it shows and the code behind it, checked for staleness.</td>
+    <td width="25%" valign="top"><h3>Made by an agent</h3>Over MCP an agent writes a walkthrough and FormRec records it headless, with no person.</td>
+  </tr>
+</table>
+
+<br>
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/formrec-tour.png" alt="The player on the self tour: the video with captions, and the chapters beside it with the code each one shows" width="100%">
+      <br><sub>An agent-made walkthrough: chapters with their routes and code.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/formrec-studio-guest.png" alt="The player on a studio take: the host's camera as the main picture, the guest's camera as a tile, and the chapters" width="100%">
+      <br><sub>A studio take: the host and a guest, every camera and microphone its own track.</sub>
+    </td>
+  </tr>
+</table>
+
+FormRec records; FormCut edits.
 
 - **Studio.** Screen, camera and microphone, camera and microphone, or audio only. Every source is its own track, uploaded in two-second chunks while it records, so a closed tab loses at most one chunk. Pause and resume. Marks become chapters.
 - **Guests on this network.** Turn on guests and a phone or computer on the same Wi-Fi opens the link, enters a six-digit code and joins the call. Each guest records their own camera and microphone at full quality and sends it as it goes; the call is only for talking (each guest hears everyone but themselves). Nothing leaves the network: HTTPS with a certificate this computer makes, no tunnel, no outside server.
@@ -9,6 +67,17 @@ A simple recording studio over the form family: walkthroughs, podcasts and corpo
 - **Walkthroughs.** Record in the studio and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
 - **Made by an agent, no person.** An agent reads the code and the UI, writes a walkthrough (JSON), and formrec plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
 - **Linked to code.** When formrec has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
+
+## Demos
+
+Two demos ship inside FormRec, each a finished recording made by FormRec itself. Open them from Home (Demos) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
+
+| Demo | What it shows |
+|---|---|
+| [A tour of FormRec](demos/self-tour/README.md) | A walkthrough an agent made with no person: Home, the library, the studio and the player, each chapter linked to the code that draws it. |
+| [A studio take with a guest](demos/studio-guest/README.md) | A host and a guest on the same network, every camera and microphone on its own track at its offset. |
+
+`npm run build && node scripts/make-demos.mjs` remakes both from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless); see each demo's CREDITS.md.
 
 ## Use it
 
