@@ -1,1 +1,97 @@
-/* The edit feature's styles. Tokens only (app.css :root, views.css .rv). */
+/* The edit feature's styles. Tokens only (app.css :root, views.css .rv). Scoped under .rv-edit, [data-edit-*] and .edit-*. */
+.rv-edit {
+  --edit-side-w: calc(var(--side-w, 340px) + var(--space-6));
+  --edit-timeline-h: calc(var(--ctl-xl) * 2 + var(--space-4));
+  --edit-wave-h: calc(var(--ctl-xl) + var(--space-2));
+  --edit-handle-w: var(--space-2);
+  --edit-page-h: calc(var(--stage-room, 420px) + var(--space-12));
+}
+.rv-edit .edit-head { align-items: flex-start; }
+.rv-edit .edit-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.rv-edit .edit-back { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-secondary); font-size: var(--fs-12); text-decoration: none; }
+.rv-edit .edit-meta { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; color: var(--text-secondary); font-size: var(--fs-12); }
+.rv-edit .edit-ffmpeg { display: inline-flex; align-items: center; gap: var(--space-1); }
+.rv-edit .edit-ffmpeg.is-missing { color: var(--warn); }
+.rv-edit .edit-hint { color: var(--text-muted); font-size: var(--fs-12); }
+.rv-edit .edit-note { min-height: calc(var(--fs-13) * 1.5); margin: 0 0 var(--space-2); color: var(--text-secondary); font-size: var(--fs-13); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-edit .edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--edit-side-w); gap: var(--space-4); align-items: start; }
+.rv-edit .edit-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.rv-edit .edit-stage { position: relative; aspect-ratio: 16 / 9; background: var(--media-bg); border-radius: var(--radius-lg); overflow: hidden; }
+.rv-edit .edit-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.rv-edit .edit-audio-stage { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); }
+.rv-edit .edit-bubble { position: absolute; right: var(--space-3); bottom: var(--space-3); width: 22%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-pill); }
+.rv-edit .edit-mode, .edit-toggle {
+  position: absolute; top: var(--space-2); left: var(--space-2); z-index: var(--z-raised);
+  height: var(--ctl-sm); padding: 0 var(--space-3); border: 1px solid var(--line-3); border-radius: var(--radius-pill);
+  background: var(--veil); color: var(--veil-ink); font: 500 var(--fs-12)/1 var(--font); cursor: pointer;
+}
+.edit-toggle.is-off { visibility: hidden; }
+.rv-edit .edit-transport { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl); flex-wrap: nowrap; overflow: hidden; }
+.rv-edit .edit-grow { flex: 1; }
+.rv-edit .edit-clock { min-width: 12ch; font: 500 var(--fs-13)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.rv-edit .edit-zoom-label { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); }
+.rv-edit .edit-zoom { width: calc(var(--ctl-xl) * 2); }
+.rv-edit .edit-timeline { position: relative; height: var(--edit-timeline-h); overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-1); }
+.rv-edit .edit-inner { position: relative; width: 100%; height: 100%; touch-action: none; cursor: text; }
+.rv-edit .edit-blocks { position: absolute; inset: 0 0 var(--edit-wave-h) 0; }
+.rv-edit .edit-block { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-right: 2px solid var(--panel); background-color: var(--bg-tertiary); background-repeat: no-repeat; overflow: hidden; }
+.rv-edit .edit-block.is-recording { background-color: var(--accent-soft); }
+.rv-edit .edit-block.is-file { background-color: var(--accent-tint); }
+.rv-edit .edit-block-label { position: absolute; left: var(--space-1); top: var(--space-1); padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--veil); color: var(--veil-ink); font-size: var(--fs-11); white-space: nowrap; }
+.rv-edit .edit-wave { position: absolute; left: 0; bottom: 0; width: 100%; height: var(--edit-wave-h); color: var(--accent); pointer-events: none; }
+.rv-edit .edit-selection { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent-wash); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); visibility: hidden; pointer-events: none; }
+.rv-edit .edit-selection.is-on { visibility: visible; }
+.rv-edit .edit-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--rec); pointer-events: none; }
+.rv-edit .edit-handle { position: absolute; top: 0; bottom: 0; width: var(--edit-handle-w); background: var(--accent); cursor: ew-resize; z-index: var(--z-raised); }
+.rv-edit .edit-handle.is-start { left: 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.rv-edit .edit-handle.is-end { right: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.rv-edit .edit-section { display: flex; flex-direction: column; }
+.rv-edit .edit-clips { list-style: none; margin: 0; padding: var(--space-1) var(--space-2); height: calc(var(--ctl) * 4); overflow-y: auto; }
+.rv-edit .edit-clip { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl); font-size: var(--fs-13); }
+.rv-edit .edit-clip-kind { color: var(--text-muted); display: inline-flex; }
+.rv-edit .edit-clip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-edit .edit-clip-len, .rv-edit .edit-sug-time { color: var(--text-muted); font: var(--fs-12)/1 var(--mono); font-variant-numeric: tabular-nums; }
+.rv-edit .edit-flip svg { transform: scaleX(-1); }
+.rv-edit .edit-add { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2); border-top: 1px solid var(--line); }
+.rv-edit .edit-add select { height: var(--ctl); max-width: 40%; }
+.rv-edit .edit-upload { position: relative; overflow: hidden; }
+.rv-edit .edit-file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.rv-edit .edit-side { display: flex; flex-direction: column; min-width: 0; }
+.rv-edit .edit-tabs { overflow-x: auto; }
+.rv-edit .edit-page { height: var(--edit-page-h); overflow-y: auto; }
+.rv-edit .edit-pane { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+.rv-edit .edit-h { margin: var(--space-2) 0 0; font-size: var(--fs-13); font-weight: 600; }
+.rv-edit .edit-row { display: flex; align-items: center; gap: var(--space-2); }
+.rv-edit .edit-row.edit-wrap { flex-wrap: wrap; }
+.rv-edit .edit-field { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); min-height: var(--ctl); font-size: var(--fs-13); }
+.rv-edit .edit-label { color: var(--text-secondary); }
+.rv-edit .edit-words { height: calc(var(--fs-14) * 1.8 * 8); overflow-y: auto; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: var(--fs-14); line-height: 1.8; user-select: none; }
+.rv-edit .edit-word { cursor: pointer; border-radius: var(--radius-sm); }
+.rv-edit .edit-word.is-filler { color: var(--warn); }
+.rv-edit .edit-word.is-selected { background: var(--accent-wash); color: var(--text); }
+.rv-edit .edit-word.is-cut { color: var(--text-muted); text-decoration: line-through; }
+.rv-edit .edit-tts-text { width: 100%; box-sizing: border-box; resize: none; font: var(--fs-13)/1.4 var(--font); background: var(--bg-input); color: var(--text); border: 1px solid var(--line-3); border-radius: var(--radius-md); padding: var(--space-2); }
+.rv-edit .edit-tts-list, .rv-edit .edit-suggestions, .rv-edit .edit-outputs, .rv-edit .edit-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.rv-edit .edit-suggestions { height: calc(var(--ctl) * 6); overflow-y: auto; }
+.rv-edit .edit-sug, .rv-edit .edit-outputs li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--ctl-sm); font-size: var(--fs-13); }
+.rv-edit .edit-sug label { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.rv-edit .edit-kind.is-silence { color: var(--text-secondary); }
+.rv-edit .edit-kind.is-filler, .rv-edit .edit-kind.is-repeat { color: var(--warn); }
+.rv-edit .edit-version { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl); font-size: var(--fs-13); }
+.rv-edit .edit-version.is-current .edit-version-label { color: var(--text); font-weight: 600; }
+.rv-edit .edit-version-label { flex: 1; min-width: 0; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-edit .edit-now { color: var(--accent); font-size: var(--fs-12); padding: 0 var(--space-2); }
+.rv-edit .edit-frame { aspect-ratio: 16 / 9; background: var(--media-bg); border-radius: var(--radius-md); overflow: hidden; }
+.rv-edit .edit-thumb { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rv-edit .edit-thumb.is-empty { visibility: hidden; }
+.rv-edit .edit-progress { width: 100%; height: var(--space-2); accent-color: var(--accent); }
+.rv-edit .edit-export-state { min-height: calc(var(--fs-12) * 1.4 * 2); color: var(--text-secondary); font-size: var(--fs-12); line-height: 1.4; }
+.rv-edit .edit-download[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.rv-edit[data-edit-busy] .edit-inner { cursor: progress; }
+.rv .edit-dl { min-width: calc(var(--ctl-xl) * 3); }
+.edit-settings .edit-dl-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; font-size: var(--fs-13); }
+.edit-settings dt { color: var(--text-secondary); }
+.edit-settings dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .rv-edit .edit-grid { grid-template-columns: minmax(0, 1fr); }
+}
