@@ -20,7 +20,7 @@ and press Connect. Share a recording and choose "Publish to the relay" in the sh
 | `FORMREC_RELAY_URL` | The public https address, used in links and Open Graph tags. `--public-url` overrides it. |
 | `FORMREC_RELAY_DATA` | The data folder. Default `~/formrec-relay`. `--data` overrides it. It uses FormRec's data-folder layout. |
 | `PORT` | The port. Default 8780. `--port` overrides it. The relay listens on 0.0.0.0. |
-| `FORMREC_RELAY_SEAL_KEY` | Optional, 32 bytes base64 (`openssl rand -base64 32`). Seals media at rest, see below. |
+| `FORMREC_RELAY_SEAL_KEY` | Optional, 32 bytes base64 (`openssl rand -base64 32`). Seals every file the relay keeps at rest, see "Sealing at rest" below. |
 | `FORMREC_RELAY_TRUST_PROXY` | `1` when a proxy you run is the only way in: the last `X-Forwarded-For` hop becomes the viewer's address for rate limits. Leave it unset otherwise, or a viewer could pick their own address. |
 
 ## What is pushed
@@ -49,7 +49,8 @@ the Trash, your AI key and other settings, API tokens, and the signing private k
 
 Views, comments, reactions, replies, follows, call-to-action clicks, identify emails and video request answers are kept by the
 relay in its own files and listed in order at `GET /relay-api/changes?since=<cursor>`. FormRec asks every 30 seconds (with
-backoff when the relay is unreachable, up to 10 minutes) and has a "Sync now" button. It merges them by id, so a repeat
+backoff when the relay is unreachable, up to 10 minutes) and has a "Sync now" button. The cursor it sends is also its
+acknowledgement of everything before it (see "The journal" below). It merges them by id, so a repeat
 changes nothing: the latest `updatedAt` wins for an edit, a deletion beats an edit, and a follow newer than its deletion
 stays. Insights, notifications and webhooks then fire on your computer as if the viewer had been local.
 
@@ -67,15 +68,14 @@ stays. Insights, notifications and webhooks then fire on your computer as if the
 - **Viewers.** Gates (a password, specific people, one-time codes, the expiry, the download policy) run on the relay the same
   way as on your computer. The relay keeps the one-time codes and shows them to the owner through the app.
 - **The relay operator can read what is published.** Anyone with the relay's files can read shared recordings, the people
-  list and what viewers did. Sealing narrows that: with `FORMREC_RELAY_SEAL_KEY` media is encrypted at rest with
-  AES-256-GCM in 64 KiB chunks, so a copy of the data folder or the bucket alone shows no video. The key must be available
-  to the running relay, so someone who controls the running relay can still read it. Captions, the transcript and the
-  records are not sealed. Keep a copy of the seal key; sealed media cannot be recovered without it.
+  list and what viewers did. Sealing narrows that: with `FORMREC_RELAY_SEAL_KEY` every file the relay keeps is encrypted at
+  rest with AES-256-GCM (see "Sealing at rest"), so a copy of the data folder or the bucket alone shows nothing: no video,
+  no title, no email address, no comment. The key must be available to the running relay, so someone who controls the
+  running relay can still read it. Keep a copy of the seal key; sealed files cannot be recovered without it.
 - **Transport.** Run the relay behind https (Cloud Run does; Caddy does on a VPS). FormRec refuses a plain http relay address
   except for localhost.
-- **Journal.** The relay's change journal is capped at 64 MiB. Past that the relay stops journalling new changes and reports
-  "the changes journal is full". Nothing trims it yet; do not delete the file by hand, because FormRec's cursor would then
-  point past the end.
+- **Journal.** Compacted instead of filling up, see "The journal" below. Do not delete `relay/changes.jsonl` or
+  `relay/changes-state.json` by hand.
 
 ## SSO and SCIM for teams (Settings, SSO and provisioning)
 
@@ -127,14 +127,66 @@ Optional, owner-only, and only on a relay. Everything is configured from the own
   (hashed), the SSO settings (`sso/config.json`: domains, connections, the SCIM token as a hash), the SCIM users and groups
   (`sso/scim.json`), the activity log, and the OpenID client secrets and mail settings the owner pushed (plain in their 0600
   files, like the viewer sign-in providers).
-- **Encryption at rest.** With `FORMREC_RELAY_SEAL_KEY` media is AES-256-GCM sealed. Records, people, SSO settings, client
-  secrets and the SCIM data are not sealed by it; protect the data folder or volume with the host's disk encryption.
+- **Encryption at rest.** With `FORMREC_RELAY_SEAL_KEY` every file the relay writes is AES-256-GCM sealed: media, records,
+  people, SSO settings, client secrets, the SCIM data and the journal alike (next section). Without the key nothing is
+  sealed and the files are as described above; the host's disk encryption is then the protection.
 - **Region and residency (R4-46).** The data lives where the operator runs the relay; FormRec has no regions of its own.
 - **No certification (R4-47, R4-48, R4-49).** FormRec claims no SOC 2, ISO 27001, GDPR or HIPAA compliance or attestation.
   The relay is software you run; any such claim belongs to you and your host.
 - **Availability (R4-51).** No uptime promise. The operator's host decides the uptime.
 - **Isolation (R4-50).** Files 0600 in 0700 folders, https required for the relay address, signed owner requests, hashed
-  tokens and cookies.
+  tokens and cookies, and with a seal key every file sealed (next section).
+
+## Sealing at rest (R4-50)
+
+Set `FORMREC_RELAY_SEAL_KEY` and the relay seals what it keeps, through one seam (`src/store/sealed.ts`) that every store
+reads and writes through: `src/features/store.ts` (feature JSON and sidecars), the library's `atomicWrite`, the relay's own
+stores (keys and enrollment, OAuth clients and grants, the bridge switch, the recorder SDK apps and secret, the journal), the
+share stores (settings, sign-in sessions and email links, view events), engage, SSO and SCIM, team spaces, app config, mail
+settings and the activity log. A test walks the whole data folder after a realistic session and fails on any file that
+does not start with a seal magic or that holds a known string (the recording title, an email address, a comment, a client
+secret, the SMTP password, the SCIM token) in the clear.
+
+- **Two formats, one key derivation.** Media (video, pictures, audio) is sealed in 64 KiB chunks so a `Range` read decrypts
+  only the chunks it needs (magic `FRSEAL01`, `src/relay/seal.ts`). Everything else, and an upload in flight, uses a small-file
+  format with its own magic `FRSEALJ1`: a 32-byte header (magic, a random 16-byte salt) and records, each a length, a random
+  nonce, the ciphertext and a 16-byte tag. The file key is `HKDF-SHA256(sealKey, salt, "formrec-relay-seal-v1")`, one per
+  file, and the header is authenticated. A whole file is one record; a log (the journal, view events, the activity log) gains
+  one record per append and is never read to append. A media file and a small file can never be mistaken for each other.
+- **An upload in flight is sealed too.** Each chunk of a staged file becomes one record, so the staging folder never holds
+  video or JSON in the clear. A chunk is held in memory for the moment it takes to hash and seal it; a sealed relay therefore
+  takes at most 64 MiB in one request (installs send 16 MiB).
+- **Files from before the key** are read as they are and sealed in place when the relay starts, atomically (one rename each).
+  A relay started with no key leaves plain files plain and changes nothing on disk. A relay started with a key that does not
+  open the folder refuses to start ("does not open the sealed files"); started without the key on a sealed folder it
+  reports that the files are sealed.
+- **What is not sealed.** File names and sizes, the folder layout, and file times. The key itself is never on disk. Keep a copy:
+  without it the sealed files cannot be recovered. A plain upload staged by an earlier run without a key is sealed when its next
+  chunk arrives, or when it is published.
+- **A viewer's uploads** (a recorded reply, an answer to a video request) are validated as WebM and then sealed in place before
+  they are kept.
+
+## The journal
+
+The journal (`relay/changes.jsonl`) lists what viewers did in order, each entry with a sequence number. It used to fail at
+64 MiB ("the changes journal is full"); it is now compacted.
+
+- **Acknowledgement.** An install asking `GET /relay-api/changes?since=cN` says it has applied everything up to `N`
+  (FormRec moves its cursor only past changes it applied). The relay keeps each enrolled install's highest `N` in
+  `relay/changes-state.json`. An install acknowledges on the pass after the one that applied the changes.
+- **Compaction.** When the file passes 64 MiB at an append, entries every enrolled install has acknowledged are dropped. A
+  revoked key is not enrolled and holds nothing; an install that never asked holds everything from the start. If the slowest
+  install still holds more than half the cap, the oldest entries go anyway, so the file is always bounded; that install is
+  then told to do the full pull (below). Sequence numbers are never reused: the highest dropped number is kept in the state
+  file, and the next number is always above it, also after a restart.
+- **The full pull.** An install whose cursor is older than the oldest kept entry (or that has none, after entries were
+  dropped) gets `resync: true` and the relay's own records as changes, a recording at a time, instead of the journal: every
+  comment, reaction and follow (`engage.json`), every deletion (the tombstones), every view event and who identified, every
+  answered video request and every recorder SDK recording. The cursor of a page is `r<head>.<next>`; the last page hands
+  over `c<head>`, the journal's head when the pull began, so what happened meanwhile is read from the journal. FormRec applies
+  changes by id, so what it already has changes nothing and nothing is lost. A key that is not the owner's gets the
+  recordings it published. Only call-to-action clicks cannot be rebuilt (they are notifications, not records).
+- **Sealing.** The journal and its state file are sealed like everything else, and stay sealed through compaction.
 
 ## Seams left for later
 
