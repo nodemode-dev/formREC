@@ -7,7 +7,7 @@
 #   nodejs.org build of NODE_VERSION, checked against setup/node-runtime.sha256 (copied from nodejs.org's
 #   SHASUMS256.txt). FORMREC_NODE=<path to a node binary> uses that one instead (a local build without network).
 # - src-tauri/app/: formrec's JavaScript, which the sidecar runs (dist/src/cli.js serve --desktop):
-#   dist/src and dist/web from `npm run build`, package.json (version() reads it), the production dependencies
+#   dist/src, dist/web and dist/shared (the pure modules both compile) from `npm run build`, package.json (version() reads it), the production dependencies
 #   from package-lock.json installed without scripts, and the licences. Playwright comes without browsers: the
 #   headless recorder's Chromium is downloaded on first use (Help > Install the Recorder Browser).
 #
@@ -58,7 +58,7 @@ say "stage the app's files in src-tauri/app"
 APP=src-tauri/app
 rm -rf "$APP"
 mkdir -p "$APP/dist"
-cp -R dist/src dist/web "$APP/dist/"
+cp -R dist/src dist/web dist/shared "$APP/dist/"
 cp package.json package-lock.json LICENSE NOTICE.md "$APP/"
 (
   cd "$APP"

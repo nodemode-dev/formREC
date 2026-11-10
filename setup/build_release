@@ -53,7 +53,7 @@ VERSION=$(json_field src-tauri/tauri.conf.json version)
 PRODUCT=$(json_field src-tauri/tauri.conf.json productName)
 BINARY=$(json_field src-tauri/tauri.conf.json mainBinaryName)
 NAME="formrec-$VERSION-$OS-$ARCH"
-RELEASE="src-tauri/target/$TARGET/release"
+RELEASE="${CARGO_TARGET_DIR:-src-tauri/target}/$TARGET/release"
 
 if [ "$OS" = macos ] && [ -z "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
   MACOSX_DEPLOYMENT_TARGET=$(node -e 'process.stdout.write(require("./src-tauri/tauri.conf.json").bundle.macOS.minimumSystemVersion)')
