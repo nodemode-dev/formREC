@@ -7,6 +7,8 @@ export interface MarksPanel {
   el: HTMLElement
   marks(): MarkInput[]
   mark(): void
+  /** Add a titled mark without touching the fields (a slide change, R1-57); atMs defaults to now. No effect when not recording. */
+  add(title: string, atMs?: number): void
   /** Keep only the marks before atMs (Live Rewind trimmed the rest), or none (a restarted take). */
   keepBefore(atMs: number): void
 }
@@ -20,16 +22,7 @@ export function marksPanel(now: () => number | undefined, signal: AbortSignal): 
   const list = h('ol', { class: 'marks rv-marks', 'data-marks': '' })
   const empty = h('li', { class: 'rv-mark-empty' }, 'No marks yet. Marks you add while recording appear here.')
   list.append(empty)
-  const mark = (): void => {
-    const atMs = now()
-    if (atMs === undefined) return
-    const entry: MarkInput = {
-      title: title.value.trim() || `Mark ${marks.length + 1}`,
-      say: say.value.trim(),
-      atMs: Math.round(atMs),
-      ui: route.value.trim() ? { route: route.value.trim() } : undefined,
-      code: code.value.split('\n').map((l) => l.trim()).filter(Boolean),
-    }
+  const push = (entry: MarkInput): void => {
     marks = [...marks, entry]
     empty.hidden = true
     list.append(h('li', { class: 'rv-mark', 'data-mark': String(marks.length) },
@@ -37,7 +30,23 @@ export function marksPanel(now: () => number | undefined, signal: AbortSignal): 
       h('span', { class: 'rv-mark-title' }, entry.title),
       entry.code.length ? h('span', { class: 'rv-badge' }, icon('code', 12), `${entry.code.length}`) : null,
     ))
+  }
+  const mark = (): void => {
+    const atMs = now()
+    if (atMs === undefined) return
+    push({
+      title: title.value.trim() || `Mark ${marks.length + 1}`,
+      say: say.value.trim(),
+      atMs: Math.round(atMs),
+      ui: route.value.trim() ? { route: route.value.trim() } : undefined,
+      code: code.value.split('\n').map((l) => l.trim()).filter(Boolean),
+    })
     for (const input of [title, say, route, code]) input.value = ''
+  }
+  const add = (name: string, atMs?: number): void => {
+    const at = now()
+    if (at === undefined) return
+    push({ title: name, say: '', atMs: Math.round(atMs ?? at), code: [] })
   }
   document.addEventListener('keydown', (e) => {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement
@@ -61,5 +70,5 @@ export function marksPanel(now: () => number | undefined, signal: AbortSignal): 
     }
     empty.hidden = marks.length > 0
   }
-  return { el, marks: () => marks, mark, keepBefore }
+  return { el, marks: () => marks, mark, add, keepBefore }
 }

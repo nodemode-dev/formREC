@@ -127,8 +127,32 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     slideCount.textContent = slides.length ? `Slide ${slideAt + 1} of ${slides.length}` : 'No slides'
     compositor?.update({ slide: slides[slideAt] })
   }
-  prevSlide.addEventListener('click', () => { slideAt = Math.max(0, slideAt - 1); showSlide() })
-  nextSlide.addEventListener('click', () => { slideAt = Math.min(slides.length - 1, slideAt + 1); showSlide() })
+  let slideNames: string[] = []
+  /** A slide's chapter title (R1-57): its file name without the extension, else "Slide N". */
+  const slideTitle = (i: number): string => slideNames[i]?.replace(/\.[^.]*$/, '').trim() || `Slide ${i + 1}`
+  /** Go to a slide; while recording the change is a mark at the take time (atMs 0 for the first slide at the start). */
+  const goSlide = (to: number): void => {
+    const next = Math.min(slides.length - 1, Math.max(0, to))
+    if (next === slideAt || !slides.length) return
+    slideAt = next
+    showSlide()
+    if (session?.state === 'recording') marks.add(slideTitle(slideAt))
+  }
+  prevSlide.addEventListener('click', () => goSlide(slideAt - 1))
+  nextSlide.addEventListener('click', () => goSlide(slideAt + 1))
+  // PageDown, ArrowRight and Space go forward, PageUp and ArrowLeft back, in the Slides layout only; a field, a menu or a
+  // button that uses the key keeps it (Space presses a button, arrows move in fields, lists and sliders).
+  document.addEventListener('keydown', (e) => {
+    if (mode.value() !== 'presentation' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    const step = e.key === 'PageDown' || e.key === 'ArrowRight' || e.key === ' ' ? 1 : e.key === 'PageUp' || e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    const t = e.target instanceof HTMLElement ? e.target : undefined
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|SUMMARY|A|DIALOG)$/.test(t.tagName) || (e.key === ' ' && t.tagName === 'BUTTON'))) return
+    if (t?.closest('dialog[open], [role="menu"], [role="slider"]')) return
+    if (!slides.length) return
+    e.preventDefault()
+    goSlide(slideAt + step)
+  }, { signal: life.signal })
   slideFiles.addEventListener('change', () => {
     const files = [...(slideFiles.files ?? [])]
     const pdf = files.find((f) => f.type === 'application/pdf')
@@ -138,7 +162,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       target.value = 'browser'
       say('Your PDF opened in a new tab: choose that tab when you get ready.')
     }
-    slides = files.filter((f) => f.type.startsWith('image/')).map((f) => { const img = new Image(); img.src = URL.createObjectURL(f); return img })
+    const images = files.filter((f) => f.type.startsWith('image/'))
+    slideNames = images.map((f) => f.name)
+    slides = images.map((f) => { const img = new Image(); img.src = URL.createObjectURL(f); return img })
     slideAt = 0
     showSlide()
   })
@@ -452,6 +478,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
     if (system) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
     recorders.forEach((r) => r.start())
+    if (mode.value() === 'presentation' && slides.length) marks.add(slideTitle(slideAt), 0)
     say('Recording')
     buttons()
   }
