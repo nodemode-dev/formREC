@@ -1,0 +1,31 @@
+/* The mail feature's styles (Settings, Email). Tokens only (app.css :root). Scoped under .ml-settings. */
+.ml-settings {
+  --ml-field-w: 220px;
+  --ml-result-h: 18px;
+  --ml-row-h: 32px;
+  --ml-rows: 5;
+  --ml-chip-h: 20px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.ml-settings .ml-group { gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.ml-settings .ml-group[data-mail-group][data-chosen="false"] { opacity: 0.7; }
+.ml-settings .ml-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--ml-chip-h); font-size: var(--fs-13); }
+.ml-settings .ml-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ml-field-w), 1fr)); gap: var(--space-2) var(--space-3); }
+.ml-settings .ml-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-11); color: var(--text-secondary); }
+.ml-settings .ml-input { height: var(--ctl); min-width: 0; width: 100%; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font: var(--fs-13) var(--font); }
+.ml-settings .ml-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ml-settings .ml-chip { display: inline-flex; align-items: center; height: var(--ml-chip-h); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--bg-tertiary); color: var(--text-muted); font-size: var(--fs-11); white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.ml-settings .ml-chip[data-on="true"] { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.ml-settings .ml-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ml-settings .ml-quiet { color: var(--text-muted); }
+.ml-settings .ml-code { font-family: var(--mono); color: var(--text-secondary); overflow-wrap: anywhere; }
+.ml-settings .ml-result { min-height: var(--ml-result-h); margin: 0; font-size: var(--fs-12); line-height: var(--ml-result-h); color: var(--text-muted); overflow-wrap: anywhere; }
+.ml-settings .ml-result[data-tone="ok"] { color: var(--ok); }
+.ml-settings .ml-result[data-tone="bad"] { color: var(--bad); }
+.ml-settings .ml-recent { list-style: none; margin: 0; padding: 0; height: calc(var(--ml-row-h) * var(--ml-rows)); overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.ml-settings .ml-recent-row { display: flex; align-items: center; gap: var(--space-3); height: var(--ml-row-h); padding: 0 var(--space-3); font-size: var(--fs-12); }
+.ml-settings .ml-recent-row + .ml-recent-row { border-top: 1px solid var(--border-color); }
+.ml-settings .ml-recent-row[data-ok="false"] { color: var(--bad); }
+.ml-settings .ml-recent-to { flex: none; width: 36%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.ml-settings .ml-recent-what { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.ml-settings .ml-empty { color: var(--text-muted); }
