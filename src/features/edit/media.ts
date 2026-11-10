@@ -423,6 +423,55 @@ export function outputArgs(format: Format, out: string, opts: { gifWidth?: numbe
   }
 }
 
+/**
+ * The share renditions (R3-33, R4-54): the heights a recording is offered at, each re-encoded from the main export.
+ * Only heights at or below the source's are made; a source shorter than the smallest step gets one rendition at its
+ * own height under the smallest step's name.
+ */
+export const LADDER = [360, 720, 1080, 2160] as const
+export type Rung = (typeof LADDER)[number]
+
+/** The rendition's file name inside the recording's folder. */
+export const rungFile = (height: number): string => `share-${height}.mp4`
+
+/** CRF and the rate ceiling (kbit/s) per step: a ceiling keeps a busy screen from blowing past what a connection carries. */
+const RUNG_RATE: Record<Rung, { crf: number; maxrate: number }> = {
+  360: { crf: 26, maxrate: 800 },
+  720: { crf: 24, maxrate: 2800 },
+  1080: { crf: 23, maxrate: 5500 },
+  2160: { crf: 24, maxrate: 16000 },
+}
+
+/** The ladder for a source of this height: every step at or below it, and at least one. */
+export function ladderFor(sourceHeight: number): Rung[] {
+  const steps = LADDER.filter((h) => h <= sourceHeight)
+  return steps.length > 0 ? steps : [LADDER[0]]
+}
+
+/** The largest step at or below a source height (what the master export is rendered at), else the smallest. */
+export function masterHeight(sourceHeight: number): Rung {
+  return ladderFor(sourceHeight).at(-1)!
+}
+
+/**
+ * FFmpeg arguments for one step: H.264 (yuv420p) and AAC in an MP4 with the index first (faststart), the picture
+ * scaled to the height with an even width and its aspect kept, never enlarged. `best` is the person asking for the
+ * best quality (a slower preset); otherwise veryfast.
+ */
+export function rungArgs(input: string, out: string, rung: number, sourceHeight: number, opts: { best?: boolean } = {}): string[] {
+  const rate = RUNG_RATE[(LADDER as readonly number[]).includes(rung) ? (rung as Rung) : LADDER[0]]
+  const height = even(Math.min(rung, sourceHeight))
+  return [
+    '-hide_banner', '-nostats', '-y', '-progress', 'pipe:1', '-protocol_whitelist', 'file', '-i', input,
+    '-map', '0:v:0', '-map', '0:a:0?',
+    '-vf', `scale=-2:${height}:flags=lanczos,setsar=1,format=yuv420p`,
+    '-c:v', 'libx264', '-preset', opts.best ? 'slow' : 'veryfast', '-crf', String(rate.crf),
+    '-maxrate', `${rate.maxrate}k`, '-bufsize', `${rate.maxrate * 2}k`, '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', rung <= 360 ? '96k' : '128k', '-ac', '2',
+    '-movflags', '+faststart', '-f', 'mp4', out,
+  ]
+}
+
 /** The GIF tail: a palette made from the edited picture itself. */
 export function gifTail(width: number): string {
   return `fps=10,scale=${even(width)}:-2:flags=lanczos,split[g1][g2];[g1]palettegen=stats_mode=diff[pal];[g2][pal]paletteuse=dither=bayer:bayer_scale=4`

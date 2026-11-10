@@ -26,6 +26,7 @@ import {
   BackgroundSchema, EditFileSchema, EditStateSchema, FEATURE_ID, MusicSchema, originalState, RECORDING_ID,
   type EditFile, type EditState, type Segment,
 } from './schema.js'
+import { dropRenditions, makeRenditions, type RenditionsOptions, type RenditionsResult } from './renditions.js'
 import { findTts, synthesize } from './tts.js'
 import { stitchAllowed } from '../workspace/video-settings.js'
 
@@ -61,7 +62,9 @@ export type Op = z.infer<typeof OpSchema>
 
 export const ExportSchema = z.object({
   format: z.enum(['mp4', 'webm', 'gif', 'm4a', 'wav']).default('mp4'),
-  height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080)]).default(720),
+  height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080), z.literal(2160)]).default(720),
+  /** The picture's width, for exports that keep a source's own aspect (the share renditions); default 16:9. */
+  width: z.number().int().min(64).max(7680).optional(),
   /** Overrides the edit's own captions setting for this export. */
   captions: z.boolean().optional(),
   /** How a studio take's screen and camera are composed (documents' Export dialog): bubble is the default. */
@@ -90,6 +93,7 @@ const rand = (): string => randomBytes(5).toString('hex')
 export class EditService {
   private readonly jobs = new Map<string, Job>()
   private readonly busy = new Map<string, Promise<unknown>>()
+  private readonly watchers = new Set<(id: string) => void>()
 
   constructor(readonly library: Library, readonly now: () => Date = () => new Date()) {}
 
@@ -142,7 +146,11 @@ export class EditService {
       const state = EditStateSchema.parse(await change(currentState(edit), rec))
       const n = Math.max(...edit.versions.map((v) => v.n)) + 1
       const next: EditFile = { formrec: 1, current: n, versions: [...edit.versions, { n, createdAt: this.now().toISOString(), label: label.slice(0, 160), state }].slice(-1000) }
-      return writeSidecar(this.library, id, FEATURE_ID, EditFileSchema, next)
+      const saved = await writeSidecar(this.library, id, FEATURE_ID, EditFileSchema, next)
+      for (const fn of this.watchers) {
+        try { fn(id) } catch { /* a listener never fails an edit */ }
+      }
+      return saved
     })
   }
 
@@ -309,7 +317,7 @@ export class EditService {
   }
 
   /** Starts an export (P-05, R3-28) and returns its job at once; `done` resolves when it finishes. */
-  async startExport(id: string, input: ExportInput, onProgress?: (job: Job) => void, signal?: AbortSignal): Promise<{ job: Job; done: Promise<Job> }> {
+  async startExport(id: string, input: ExportInput, onProgress?: (job: Job) => void, signal?: AbortSignal, as?: string): Promise<{ job: Job; done: Promise<Job> }> {
     const opts = ExportSchema.parse(input)
     const { rec, edit } = await this.file(id)
     const state = await this.effective(rec, currentState(edit))
@@ -317,18 +325,18 @@ export class EditService {
     if (running) throw new EditError(`an export of this recording is already running (${running.id})`)
     const job: Job = { id: `job-${rand()}`, recordingId: id, format: opts.format, state: 'running', percent: 0, notes: [], version: edit.current, startedAt: this.now().toISOString() }
     this.jobs.set(job.id, job)
-    const done = this.render(rec, state, opts, job, onProgress, signal).then(
+    const done = this.render(rec, state, opts, job, onProgress, signal, as).then(
       (file) => Object.assign(job, { state: 'done', percent: 100, file, finishedAt: this.now().toISOString() }),
       (error: unknown) => Object.assign(job, { state: 'failed', error: (error as Error).message, finishedAt: this.now().toISOString() }),
     ).then((j) => { onProgress?.(j); return j })
     return { job, done }
   }
 
-  private async render(rec: Recording, state: EditState, opts: z.infer<typeof ExportSchema>, job: Job, onProgress?: (job: Job) => void, signal?: AbortSignal): Promise<string> {
+  private async render(rec: Recording, state: EditState, opts: z.infer<typeof ExportSchema>, job: Job, onProgress?: (job: Job) => void, signal?: AbortSignal, as?: string): Promise<string> {
     const folder = this.library.folder(rec.id)
     const video = opts.format !== 'm4a' && opts.format !== 'wav'
     const height = opts.format === 'gif' ? Math.min(opts.height, 480) : opts.height
-    const width = Math.round((height * 16) / 9 / 2) * 2
+    const width = opts.width ? Math.round(opts.width / 2) * 2 : Math.round((height * 16) / 9 / 2) * 2
     const burn = video && (opts.captions ?? state.captions)
     let captionsFile: string | undefined
     if (burn) {
@@ -342,7 +350,7 @@ export class EditService {
       }
     }
     let annotate: Awaited<ReturnType<typeof annotateFilter>>
-    const name = `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}${video && opts.layout !== 'bubble' ? `-${opts.layout}` : ''}.${opts.format}`
+    const name = as ?? `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}${video && opts.layout !== 'bubble' ? `-${opts.layout}` : ''}.${opts.format}`
     const part = path.join(folder, `.${name}.${rand()}.part`)
     const muxer: Record<Format, string> = { mp4: 'mp4', webm: 'webm', gif: 'gif', m4a: 'ipod', wav: 'wav' }
     const out = outputArgs(opts.format, part)
@@ -609,6 +617,25 @@ export class EditService {
       await this.library.remove(copyId)
       throw error
     }
+  }
+
+  /**
+   * The share renditions (R3-33): share-360.mp4 ... share-2160.mp4 and share-renditions.json, made from the recording's
+   * main export. Does nothing when the inputs are unchanged. See renditions.ts.
+   */
+  renditions(id: string, opts: RenditionsOptions = {}): Promise<RenditionsResult> {
+    return makeRenditions(this, id, opts)
+  }
+
+  /** Removes the renditions of a recording (it changed, or sharing stopped). */
+  async dropRenditions(id: string): Promise<void> {
+    await dropRenditions(this.library.folder(id))
+  }
+
+  /** Calls `fn` with the id of a recording whenever an edit changes it; returns the function that stops listening. */
+  onChange(fn: (id: string) => void): () => void {
+    this.watchers.add(fn)
+    return () => { this.watchers.delete(fn) }
   }
 
   /** The newest export of the current version in the wanted format, if any. */
