@@ -36,6 +36,7 @@ import {
   recentList, RenameSchema, reveal, renameRecording, startExport, stopJobs, touchRecent,
 } from './service.js'
 import { registerTools } from './tools.js'
+import { logActivity } from '../workspace/activity.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -52,6 +53,8 @@ async function known(library: Library, id: string | undefined): Promise<boolean>
 
 function routes(ctx: FeatureContext): FeatureRoutes {
   const { library } = ctx
+  // Documents' events go in the workspace's one activity log (never failing the route).
+  const log = (action: string, target: string, detail?: string): Promise<unknown> => logActivity(ctx.dataDir, { actor: 'owner', action, target, detail }, ctx.now())
   return async (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL) => {
     if (parts[1] !== 'documents') return false
     const [, , what, arg] = parts
@@ -72,6 +75,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
           const rec = await library.get(arg)
           const out = path.join(dir, 'package.frec')
           await exportPackage(library, arg, out, ctx.now())
+          await log('exported', arg, '.frec package')
           res.setHeader('Content-Disposition', `attachment; filename="${slugify(rec?.title ?? arg)}.frec"`)
           await sendFile(req, res, out, 'application/x-formrec')
         } finally {
@@ -88,6 +92,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
           const name = (url.searchParams.get('name') ?? 'Imported video').slice(0, 300)
           const done = await openFile(library, file, name, true)
           await touchRecent(library.dataDir, done.recording.id, ctx.now())
+          await log('imported', done.recording.id, name)
           sendJson(res, 201, done)
         } finally {
           await rm(dir, { recursive: true, force: true })
@@ -100,6 +105,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
         const real = await checkOpenPath(body.path, library.dataDir)
         const done = await openFile(library, real, path.basename(real), false)
         await touchRecent(library.dataDir, done.recording.id, ctx.now(), real)
+        await log('imported', done.recording.id, path.basename(real))
         sendJson(res, 201, done)
       })
     }
@@ -134,7 +140,9 @@ function routes(ctx: FeatureContext): FeatureRoutes {
       return answer(async () => {
         if (!(await known(library, arg))) return sendJson(res, 404, { error: `no recording ${arg}` })
         const body = RenameSchema.parse(await readJsonBody(req).catch(() => ({})))
-        sendJson(res, 200, await renameRecording(library, arg, body.title))
+        const renamed = await renameRecording(library, arg, body.title)
+        await log('renamed', arg, body.title)
+        sendJson(res, 200, renamed)
       })
     }
     if (what === 'deeplink' && !arg && method === 'GET') {
@@ -145,7 +153,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
         if (!(await known(library, arg))) return sendJson(res, 404, { error: `no recording ${arg}` })
         const options = ExportSchema.parse(await readJsonBody(req).catch(() => ({})))
         const started = await startExport(library, arg, options)
-        void started.done
+        void started.done.then((j) => (j.state === 'done' ? log('exported', arg, options.format) : undefined), () => undefined)
         sendJson(res, 202, started.job)
       })
     }

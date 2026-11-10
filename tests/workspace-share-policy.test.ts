@@ -162,8 +162,10 @@ describe('the workspace policy is the one the share listener enforces', () => {
     expect(mayWatch(share, settings, 'ada@team.example')).toBe(false)
   })
 
-  it('shares are logged in the one activity log', async () => {
+  it('shares and documents\' renames are logged in the one activity log', async () => {
+    expect((await owner('/api/documents/recordings/policy-b', 'PATCH', { title: 'Second tour, renamed' })).status).toBe(200)
     const { entries } = await readActivity(dataDir)
+    expect(entries.some((e) => e.action === 'renamed' && e.target === 'policy-b' && e.detail === 'Second tour, renamed')).toBe(true)
     expect(entries.some((e) => e.action === 'shared' && e.target === 'policy-a' && e.actor === 'owner')).toBe(true)
     expect(entries.some((e) => e.action === 'share-changed')).toBe(true)
   })
