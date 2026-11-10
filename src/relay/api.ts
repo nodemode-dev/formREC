@@ -22,6 +22,8 @@
  * relay's activity log under its person's email, else "relay:<key name>".
  *   PUT    /relay-api/requests                         { items } the owner's video requests (owner)
  *   PUT    /relay-api/apps/:id                         { config } an integration app's fields (owner)
+ *   PUT    /relay-api/sdk/apps                         { apps } the recorder SDK apps, replacing the list (owner)
+ *   GET    /relay-api/sdk/apps                         the recorder SDK apps the relay has (owner)
  *   GET    /relay-api/changes?since=<cursor>           what happened on the relay, in order
  * and /apps/<id>/... to the integration apps. Other features add routes with addRelayRoute (viewer sign-in, SSO,
  * SCIM and team library sync come later and plug in there).
@@ -52,6 +54,8 @@ import type { Capture } from './changes.js'
 import type { Tombstone } from './merge.js'
 import { RelayError, type RelayStore } from './store.js'
 import { H_SHA } from './sign.js'
+import { AppsFileSchema } from './recsdk/model.js'
+import type { RecSdk } from './recsdk/server.js'
 
 /** A route another feature adds under /relay-api (the next wave: viewer sign-in, SSO, SCIM, team library sync). */
 export interface RelayRoute {
@@ -78,6 +82,7 @@ export interface ApiContext {
   clientIp(req: IncomingMessage): string
   apps: readonly { id: AppId; handle?: (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, ctx: AppContext) => Promise<boolean> }[]
   appContext: AppContext
+  sdk: RecSdk
   announceShared(recordingId: string): void
 }
 
@@ -259,6 +264,15 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
     await saveAppConfig(ctx.dataDir, b as AppId, (await readSigned(req, AppBody)).config)
     return sendJson(res, 200, { saved: b })
   }
+  if (a === 'sdk' && b === 'apps' && !c) {
+    ownerOnly(key)
+    if (method === 'GET') return sendJson(res, 200, { apps: await ctx.sdk.apps() })
+    if (method === 'PUT') {
+      const { apps } = await readSigned(req, AppsFileSchema)
+      await ctx.sdk.setApps(apps)
+      return sendJson(res, 200, { apps: apps.length })
+    }
+  }
   if (a === 'recordings') return recordings(ctx, req, res, key, method, b, c, d, url)
   return sendJson(res, 404, { error: 'not found' })
 }
@@ -353,5 +367,7 @@ async function download(ctx: ApiContext, req: IncomingMessage, res: ServerRespon
   const dir = ctx.store.library.folder(id)
   if (/^engage-reply-[a-z0-9]{6,24}\.webm$/.test(name)) return sendFile(req, res, path.join(dir, name), 'video/webm')
   if (name === 'video.webm' && (await ctx.engage.requests()).some((r) => r.recordingId === id)) return sendFile(req, res, path.join(dir, name), 'video/webm')
+  // A recording made through the recorder SDK on the relay: the owner's computer fetches its picture when it adopts it.
+  if (key.owner && m?.publishedBy.startsWith('sdk:') && /^video\.(webm|mp4)$/.test(name)) return sendFile(req, res, path.join(dir, name), name.endsWith('mp4') ? 'video/mp4' : 'video/webm')
   throw new RelayError(404, 'not found')
 }

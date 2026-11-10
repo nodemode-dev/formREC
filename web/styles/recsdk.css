@@ -1,0 +1,17 @@
+/* The recorder SDK apps section of Settings, Integrations. Tokens only (app.css :root). Scoped under .rs-section,
+   which sits inside .ig-settings (integrations.css). The list is a box of reserved height; each app is one element
+   kept and updated in place, so nothing around it moves. */
+.rs-section { --rs-list-h: 320px; --rs-snippet-h: 168px; --rs-pem-h: 72px; --rs-key-h: 32px; --rs-secret-h: 136px; display: flex; flex-direction: column; gap: var(--space-3); }
+.rs-section .rs-list { height: var(--rs-list-h); }
+.rs-section .rs-item { flex: none; border-bottom: 1px solid var(--border-color); }
+.rs-section .rs-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; padding: 0 var(--space-4); cursor: pointer; list-style: none; font-size: var(--fs-13); }
+.rs-section .rs-summary::-webkit-details-marker { display: none; }
+.rs-section .rs-title { display: flex; flex-direction: column; min-width: 0; }
+.rs-section .rs-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-11) var(--mono); color: var(--text-muted); }
+.rs-section .rs-sub { margin: var(--space-2) 0 0; font-size: var(--fs-12); font-weight: 600; color: var(--text-secondary); }
+.rs-section .rs-keys { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.rs-section .rs-key { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--rs-key-h); font-size: var(--fs-12); }
+.rs-section .rs-pem { height: var(--rs-pem-h); padding: var(--space-2); font: var(--fs-11) var(--mono); resize: none; }
+.rs-section .rs-snippet { height: var(--rs-snippet-h); padding: var(--space-2); font: var(--fs-11) var(--mono); resize: none; white-space: pre; }
+.rs-section .rs-secret { height: var(--rs-secret-h); overflow: auto; white-space: pre-wrap; user-select: all; }
+.rs-section [data-copied="true"]::after { content: " (copied)"; }

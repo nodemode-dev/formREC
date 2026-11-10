@@ -3,7 +3,8 @@
  * the host's TLS) over a relay data folder with the same layout as a FormRec data folder, so share's code serves it
  * unchanged: the Library with only pushed, shared recordings, the share index, the workspace policy, branding and
  * people the owner pushed, and engage's store. In front of the share routes: /relay-api/* for installs (api.ts) and
- * /apps/<id>/* for the integration apps (src/apps). Nothing here copies share page code.
+ * /apps/<id>/* for the integration apps (src/apps), and /sdk/* for the recorder SDK (recsdk/server.ts). Nothing here
+ * copies share page code.
  */
 import type { IncomingMessage } from 'node:http'
 import { mkdir } from 'node:fs/promises'
@@ -22,6 +23,7 @@ import { relayApi } from './api.js'
 import { RelayAuth } from './auth.js'
 import { Capture, Journal, type News } from './changes.js'
 import { openSealed, parseSealKey } from './seal.js'
+import { RecSdk } from './recsdk/server.js'
 import { RelayStore } from './store.js'
 
 export interface RelayOptions {
@@ -89,8 +91,13 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   const store = new RelayStore(library, o.dataDir, capture, sealKey, now)
   const auth = new RelayAuth(o.dataDir, now)
   const clientIp = (req: IncomingMessage): string => forwardedIp(req, o.trustProxy === true) ?? req.socket.remoteAddress ?? 'unknown'
+  const webDir = o.webDir ?? defaultWebDir()
+  const sdk = new RecSdk({
+    dataDir: o.dataDir, library, webDir, origin, access, journal, clientIp, sealKey, now,
+    announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
+  })
   const api = relayApi({
-    dataDir: o.dataDir, auth, store, capture, engage, access, sealed: Boolean(sealKey), clientIp, apps, appContext,
+    dataDir: o.dataDir, auth, store, capture, engage, access, sealed: Boolean(sealKey), clientIp, apps, appContext, sdk,
     announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
   })
 
@@ -105,14 +112,15 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   engage.events.on('notification', onNotify)
 
   const server = new PublicShareServer(
-    { library, dataDir: o.dataDir, webDir: o.webDir ?? defaultWebDir(), access, now, engage, hardened: true, readOnlyWorkspace: true, viewerAuth: o.fetch ? { fetch: o.fetch } : undefined, clientIp: (req) => forwardedIp(req, o.trustProxy === true) },
+    { library, dataDir: o.dataDir, webDir, access, now, engage, hardened: true, readOnlyWorkspace: true, viewerAuth: o.fetch ? { fetch: o.fetch } : undefined, clientIp: (req) => forwardedIp(req, o.trustProxy === true) },
     {
       origin,
       async before(req, res, url) {
         if (await api(req, res, url)) return true
+        if (await sdk.handle(req, res, url)) return true
         const parts = url.pathname.split('/').filter(Boolean)
         if (parts[0] === 'brand' && req.method === 'GET') {
-          await serveBrand(req, res, o.webDir ?? defaultWebDir(), parts)
+          await serveBrand(req, res, webDir, parts)
           return true
         }
         watchViewerWrites(req, res, url)

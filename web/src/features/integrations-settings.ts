@@ -8,6 +8,7 @@ import { h } from '../dom.js'
 import { toggle } from '../view-kit.js'
 import { integrations, setText, type FieldValue, type State } from './integrations-api.js'
 import { appsSection } from './integrations-apps.js'
+import { recsdkSettings } from './integrations-recsdk.js'
 
 interface Field { key: string; label: string; secret?: boolean; placeholder?: string; type?: string }
 interface ServiceDef { id: string; name: string; what: string; fields: Field[] }
@@ -223,6 +224,7 @@ export function integrationsSettings(): HTMLElement {
       row('Status', '', h('span', { class: 'settings-value', 'data-ig-sdk-state': '' }, 'Off'))),
     sdkResult,
     pairings,
+    recsdkSettings(),
   )
   // While Settings is open, waiting pairings show up without a reload (text and list in their reserved box).
   setInterval(() => {

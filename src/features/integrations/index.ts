@@ -51,6 +51,7 @@ import { dispatch, readDeliveries, setSink, testWebhook } from './webhooks.js'
 import { meetingsFrom, readCalendar, type Meeting } from './calendar.js'
 import { CTA_PRESETS } from './cta-presets.js'
 import { createSdkServer, SdkPairing } from './sdk.js'
+import { recSdkReport, recsdkRoute } from './recsdk.js'
 import { OutgoingError, sendOk } from './outgoing.js'
 
 export const SEND_TARGETS = ['slack', 'teams', 'jira', 'linear', 'github', 'notion', 'confluence'] as const
@@ -345,6 +346,7 @@ function routes(ctx: FeatureContext) {
           return json(res, 200, await sdkState())
         }
       }
+      if (kind === 'recsdk' && (await recsdkRoute({ dataDir: ctx.dataDir, now: () => ctx.now() }, req, res, parts.slice(3)))) return true
       return json(res, 404, { error: 'no such integrations route' })
     } catch (error) {
       if (error instanceof z.ZodError) return json(res, 400, { error: error.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`) })
@@ -416,10 +418,10 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
   const recording = z.string().describe('recording id from formrec_list')
   server.registerTool('formrec_integrations', {
     title: 'List integrations',
-    description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, Notion, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, and the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers. Secrets are never shown. Read this before posting or creating issues.',
+    description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, Notion, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers, and the recorder SDK apps (id, mode, allowed origins, key ids, guest limits, and the relay script address). Secrets are never shown. Read this before posting or creating issues.',
     inputSchema: {},
     annotations: { readOnlyHint: true, openWorldHint: true },
-  }, () => reply(async () => ({ ...redact(await readConnections(deps.dataDir)), apps: await appsState({ dataDir: deps.dataDir, now: () => new Date() }, true) })))
+  }, () => reply(async () => ({ ...redact(await readConnections(deps.dataDir)), apps: await appsState({ dataDir: deps.dataDir, now: () => new Date() }, true), recorderSdk: await recSdkReport(deps.dataDir) })))
   server.registerTool('formrec_post_message', {
     title: 'Post a recording to Slack or Teams',
     description: "Post a recording's link, poster, title and summary (the ai feature's summary when there is one) to the Slack or Microsoft Teams channel the person connected with an incoming webhook. Add a short note above it if useful. Fails with a clear message when the service is not connected.",

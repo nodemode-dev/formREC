@@ -28,6 +28,8 @@ export const ConnectionSchema = z.object({
   requestsHash: z.string().optional(),
   /** People and join requests made on the relay (accepted invitations, domain joins) this computer already took in. */
   ackedPeople: z.array(z.string().max(254)).max(5000).default([]),
+  /** Hash of the recorder SDK apps last pushed (src/features/integrations/recsdk.ts). */
+  sdkHash: z.string().optional(),
   /** Changes already applied that are not idempotent by themselves (a call to action click), newest last. */
   applied: z.array(z.string()).max(5000).default([]),
 })

@@ -14,7 +14,7 @@ import { atomicWrite, type Library } from '../store/library.js'
 import { EngageSchema, type Comment, type Engage, type Reaction } from '../features/engage/model.js'
 import { readSidecar, writeSidecar } from '../features/store.js'
 import type { EngageStore } from '../features/engage/store.js'
-import type { ShareEvent } from '../features/share/model.js'
+import type { Share, ShareEvent } from '../features/share/model.js'
 import { addTombstones, diffAgainst, EMPTY_SNAPSHOT, mergeEngage, snapshotOf, type EngageDelta, type Snapshot, type Tombstone } from './merge.js'
 
 export type ChangeBody =
@@ -25,6 +25,7 @@ export type ChangeBody =
   | { type: 'follow'; follow: { personId: string; since: string } }
   | { type: 'gone'; tomb: Tombstone }
   | { type: 'cta-click'; title: string; body: string }
+  | { type: 'sdk-recording'; appId: string; appName: string; origin: string; guest: string; recording: { title: string; summary: string; createdAt: string; mode: 'walkthrough' | 'screen' | 'camera' | 'audio'; video: string; durationMs: number }; share: Share }
   | { type: 'request-answer'; requestId: string; fulfilledBy: string; fulfilledAt: string; durationMs: number; title: string; note: string }
 
 export type Change = ChangeBody & { seq: number; cursor: string; at: string; recordingId: string }

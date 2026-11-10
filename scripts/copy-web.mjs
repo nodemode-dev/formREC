@@ -12,6 +12,10 @@ await rm('dist/web-js', { recursive: true, force: true })
 for (const name of ['index.html', 'guest.html', 'share.html', 'phone.html', 'app.css', 'desktop-bubble.html', 'desktop-controls.html', 'desktop-overlay.html']) {
   await copyFile(`web/${name}`, `dist/web/${name}`)
 }
+// The hosted recorder SDK: the recorder page and its style, and the TypeScript types the relay serves beside the script.
+for (const name of ['sdk-record.html', 'sdk-record.css', 'formrec-record-sdk.d.ts']) {
+  await copyFile(`web/${name}`, `dist/web/${name}`)
+}
 // The views' stylesheet (studio, library, player, guest page) is loaded after app.css when it exists.
 if (existsSync('web/views.css')) await copyFile('web/views.css', 'dist/web/views.css')
 // Each feature's stylesheet (web/styles/<id>.css), linked from index.html after views.css.

@@ -2,9 +2,11 @@
  * Keeping the relay and this computer in step. The computer is the source of truth; one pass does, in order:
  *  1. republish what changed (the recording, its share, the transcript...) and take down what is no longer shared,
  *     no longer here, or in the Trash;
- *  2. push the workspace (policy, branding, people) and the video requests, when they changed (owner key);
+ *  2. push the workspace (policy, branding, people), the video requests and the recorder SDK apps, when they changed
+ *     (owner key);
  *  3. pull what happened on the relay since the cursor (views, comments, reactions, replies, follows, CTA clicks,
- *     identified emails, video request answers) and merge it into this computer's stores by id, so insights,
+ *     identified emails, video request answers, recordings made through the recorder SDK) and merge it into this
+ *     computer's stores by id, so insights,
  *     notifications and webhooks fire here as if a viewer had used the LAN;
  *  4. push this computer's comments, replies, reactions and follows (and deletions as tombstones).
  * Merging is the union by id, the latest updatedAt wins for edits, tombstones win (src/relay/merge.ts).
@@ -29,6 +31,8 @@ import { imagePath } from '../workspace/people.js'
 import { clientFor, isCurrent, publishRecording, unpublishRecording, type RelayEnv } from './publish.js'
 import { readConnection, readPublished, readRelayJson, writeConnection, writeRelayJson, type Connection, type Sidecar } from './state.js'
 import { RelayHttpError, type RelayClient } from './client.js'
+import { adoptSdkRecording } from './sdk-adopt.js'
+import { syncSdkApps } from '../integrations/recsdk.js'
 
 export interface SyncResult {
   at: string
@@ -133,6 +137,7 @@ async function pushWorkspace(env: RelayEnv, client: RelayClient, conn: Connectio
     await client.json('PUT', '/relay-api/requests', { items })
     conn = { ...conn, requestsHash: rhash }
   }
+  conn = await syncSdkApps(env.dataDir, client, conn)
   return conn
 }
 
@@ -156,6 +161,7 @@ async function applyOne(env: RelayEnv, client: RelayClient, conn: Connection, c:
   const { engage, library } = env
   const id = c.recordingId
   if (c.type === 'request-answer') return answerRequest(env, client, c)
+  if (c.type === 'sdk-recording') return adoptSdkRecording(env, client, c)
   const rec = await library.get(id).catch(() => undefined)
   if (!rec) return
   const side = await sideOf(env, sides, id)
