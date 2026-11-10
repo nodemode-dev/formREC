@@ -22,10 +22,12 @@
  *   GET  /robots.txt
  * /v/:shareId?embed=1 is the embeddable player too (what formrec-embed.js asks for). Files come from the recording's
  * data and fixed names (content.ts), never from a name in the request.
+ * PublicShareServer answers the same routes in plain HTTP behind a TLS-terminating proxy (the relay, the tunnel), with
+ * one public origin for every link and the forwarded client address for rate limits.
  */
 import { randomBytes } from 'node:crypto'
 import https from 'node:https'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { access as fsAccess } from 'node:fs/promises'
 import path from 'node:path'
@@ -73,6 +75,8 @@ export interface ListenerStatus {
   port?: number
   addresses: string[]
   fingerprint?: string
+  /** Set on a public server (the relay, the tunnel's origin): the https origin every link and preview uses. */
+  publicOrigin?: string
 }
 
 export interface ListenerDeps {
@@ -83,6 +87,32 @@ export interface ListenerDeps {
   now: () => Date
   /** The engage store the app runs (comments, reactions, requests); without it those routes answer 404. */
   engage?: EngageStore
+  /**
+   * The viewer's address for rate limits. A public server sits behind a proxy (the tunnel, the host's TLS), where the
+   * socket's address is the proxy's: it reads the forwarded address it trusts. Default: the socket's address.
+   */
+  clientIp?: (req: IncomingMessage) => string | undefined
+}
+
+function ipOf(deps: ListenerDeps, req: IncomingMessage): string {
+  return deps.clientIp?.(req) ?? req.socket.remoteAddress ?? 'unknown'
+}
+
+function secure(res: ServerResponse): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Strict-Transport-Security', 'max-age=300')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+}
+
+/** Answers one request as a share server does, errors included: the LAN listener and every public server use it. */
+export function handleShareRequest(deps: ListenerDeps, info: ListenerStatus, req: IncomingMessage, res: ServerResponse): void {
+  secure(res)
+  handle(deps, info, req, res).catch((error: unknown) => {
+    const status = error instanceof ShareError ? error.status : error instanceof z.ZodError || error instanceof SyntaxError ? 400 : 500
+    if (!res.headersSent) sendJson(res, status, { error: status >= 500 ? 'something went wrong on the host' : status === 400 && !(error instanceof ShareError) ? 'that request is not valid' : (error as Error).message })
+    else res.destroy()
+  })
 }
 
 export class ShareListener {
@@ -100,17 +130,7 @@ export class ShareListener {
     const lan = this.options.addresses?.() ?? lanAddresses()
     const addresses = lan.length > 0 ? lan : ['127.0.0.1']
     const tls = await loadTls(this.deps.dataDir, addresses)
-    const server = https.createServer({ key: tls.key, cert: tls.cert }, (req, res) => {
-      res.setHeader('X-Content-Type-Options', 'nosniff')
-      res.setHeader('Strict-Transport-Security', 'max-age=300')
-      res.setHeader('Referrer-Policy', 'no-referrer')
-      res.setHeader('X-Robots-Tag', 'noindex, nofollow')
-      handle(this.deps, this.info, req, res).catch((error: unknown) => {
-        const status = error instanceof ShareError ? error.status : error instanceof z.ZodError || error instanceof SyntaxError ? 400 : 500
-        if (!res.headersSent) sendJson(res, status, { error: status >= 500 ? 'something went wrong on the host' : status === 400 && !(error instanceof ShareError) ? 'that request is not valid' : (error as Error).message })
-        else res.destroy()
-      })
-    })
+    const server = https.createServer({ key: tls.key, cert: tls.cert }, (req, res) => handleShareRequest(this.deps, this.info, req, res))
     server.requestTimeout = 120_000
     server.headersTimeout = 20_000
     server.keepAliveTimeout = 10_000
@@ -135,8 +155,69 @@ export class ShareListener {
   }
 }
 
+export interface PublicServerOptions {
+  /** The https origin people reach this server at (the relay's URL, the tunnel's), without a trailing slash. */
+  origin: () => string
+  /** Routes a public server adds before the share routes (the relay's API, the integration apps); true when answered. */
+  before?: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>
+}
+
+/**
+ * A share server reached from the internet through something that terminates TLS in front of it: the relay behind its
+ * host's HTTPS, or the tunnel's loopback origin. Plain HTTP on the address it is given; every link uses the public
+ * origin; rate limits key on the address deps.clientIp trusts.
+ */
+export class PublicShareServer {
+  private server: http.Server | undefined
+  private info: ListenerStatus = { enabled: false, addresses: [] }
+
+  constructor(private readonly deps: ListenerDeps, private readonly options: PublicServerOptions) {}
+
+  status(): ListenerStatus {
+    return this.server ? { ...this.info, publicOrigin: this.options.origin() } : this.info
+  }
+
+  async start(host: string, port: number): Promise<ListenerStatus> {
+    if (this.server) return this.status()
+    const server = http.createServer((req, res) => {
+      const info = this.status()
+      const before = this.options.before
+      if (!before) return handleShareRequest(this.deps, info, req, res)
+      before(req, res, new URL(req.url ?? '/', 'https://share.invalid')).then(
+        (answered) => (answered ? undefined : handleShareRequest(this.deps, info, req, res)),
+        () => {
+          if (!res.headersSent) sendJson(res, 500, { error: 'something went wrong on the host' })
+          else res.destroy()
+        },
+      )
+    })
+    server.requestTimeout = 120_000
+    server.headersTimeout = 20_000
+    server.keepAliveTimeout = 10_000
+    server.maxConnections = 512
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, host, resolve)
+    })
+    this.server = server
+    this.info = { enabled: true, port: (server.address() as AddressInfo).port, addresses: [] }
+    return this.status()
+  }
+
+  async stop(): Promise<void> {
+    const server = this.server
+    this.server = undefined
+    this.info = { enabled: false, addresses: [] }
+    if (server) {
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
+
 /** The origin links and previews use: the request's own host when it is one of ours, else the first address. */
 function originFor(info: ListenerStatus, host: string | undefined): string {
+  if (info.publicOrigin) return info.publicOrigin
   const ours = info.addresses.map((a) => `${a}:${info.port}`)
   // The certificate also covers localhost and 127.0.0.1 (the owner's own preview).
   const pick = host && (ours.includes(host) || host === `localhost:${info.port}` || host === `127.0.0.1:${info.port}`) ? host : ours[0]
@@ -200,7 +281,7 @@ async function engage(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   if (gateFor(deps.access, found.share, found.settings, parseCookies(req.headers.cookie), deps.now())) return sendJson(res, 403, { error: 'this recording is protected' })
   if (rest.some((p) => !/^[A-Za-z0-9_-]{1,64}$/.test(p))) return sendJson(res, 404, { error: 'not found' })
   const writes = method !== 'GET' && method !== 'HEAD'
-  if (writes && !deps.access.allow(`eg:${req.socket.remoteAddress}`, 60)) return sendJson(res, 429, { error: 'too many changes; wait a minute' })
+  if (writes && !deps.access.allow(`eg:${ipOf(deps, req)}`, 60)) return sendJson(res, 429, { error: 'too many changes; wait a minute' })
   const upload = rest[0] === 'replies' && method === 'POST'
   const body = writes && !upload ? await readJsonBody(req, 64 * 1024).catch(() => undefined) : undefined
   const viewer = viewerOf(deps, req, res)
@@ -214,7 +295,7 @@ async function engage(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
 async function request(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, secret: string, url: URL, method: string): Promise<void> {
   if (!deps.engage || !SECRET.test(secret)) return sendJson(res, 404, { error: 'not found' })
   if (method === 'POST') {
-    if (!deps.access.allow(`rq:${req.socket.remoteAddress}`, 6)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+    if (!deps.access.allow(`rq:${ipOf(deps, req)}`, 6)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
     const name = (url.searchParams.get('name') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
     return sendResult(req, res, await fulfilRequest(deps.engage, secret, viewerOf(deps, req, res, name || undefined), req, url.searchParams))
   }
@@ -380,7 +461,7 @@ async function unlock(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   const { password } = UnlockBody.parse(await readJsonBody(req, 4096))
   const found = await load(deps, shareId)
   if (!found || found.share.privacy !== 'password') return sendJson(res, 404, { error: 'not found' })
-  if (!deps.access.allow(`pw:${shareId}:${req.socket.remoteAddress}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.allow(`pw:${shareId}:${ipOf(deps, req)}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   if (!(await checkPassword(found.share.password, password))) return sendJson(res, 401, { error: 'that password is not right' })
   res.setHeader('Set-Cookie', cookie(`frs_pw_${shareId}`, deps.access.grantPassword(shareId), 7))
   return sendJson(res, 200, { ok: true })
@@ -401,7 +482,7 @@ async function identify(deps: ListenerDeps, req: IncomingMessage, res: ServerRes
 
 async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { shareId, email } = StartBody.parse(await readJsonBody(req, 4096))
-  if (!deps.access.allow(`code:${req.socket.remoteAddress}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.allow(`code:${ipOf(deps, req)}`, 10)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   const found = await load(deps, shareId)
   if (found?.share.privacy === 'people') deps.access.startCode(found.share, found.settings, email)
   // The same answer whether or not the email may watch: the page never tells who is on the list.
@@ -410,7 +491,7 @@ async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: Server
 
 async function verifyFinish(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { email, code } = FinishBody.parse(await readJsonBody(req, 4096))
-  if (!deps.access.allow(`finish:${req.socket.remoteAddress}`, 20)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  if (!deps.access.allow(`finish:${ipOf(deps, req)}`, 20)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   if (!deps.access.finishCode(email, code)) return sendJson(res, 401, { error: 'that code is not right or has expired' })
   res.setHeader('Set-Cookie', cookie('frs_id', deps.access.setIdentity(email, true), 30))
   return sendJson(res, 200, { ok: true })
