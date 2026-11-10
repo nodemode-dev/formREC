@@ -1,0 +1,93 @@
+/**
+ * What the ai feature keeps. Per recording: <data>/recordings/<id>/ai.json, every output it made (a title suggestion, a
+ * summary, chapters, tasks, call-to-action suggestions, documents by kind, messages by channel, the prompt for agents)
+ * with the provider that made it, so a person can edit any of them and regenerate any one. Per feature: <data>/ai/
+ * settings.json (provider, model, what to make after a recording is saved) and <data>/ai/key.json (the Anthropic key,
+ * 0600, never sent back to the client).
+ */
+import { z } from 'zod'
+
+/** Every output the feature makes. Documents start with doc-, issues with issue-, messages with msg-. */
+export const KINDS = [
+  'title', 'summary', 'chapters', 'tasks', 'ctas', 'notes', 'jira-updates', 'speaker-notes', 'cuts', 'overlays', 'agent-prompt',
+  'doc-sop', 'doc-guide', 'doc-pr', 'doc-qa', 'doc-code', 'doc-confluence',
+  'issue-jira', 'issue-linear', 'issue-github',
+  'msg-slack', 'msg-teams', 'msg-email', 'msg-jira',
+] as const
+export const KindSchema = z.enum(KINDS)
+export type Kind = z.infer<typeof KindSchema>
+
+/** Outputs whose lines are also kept as timed items (a task list, chapters, cuts...). */
+export const ITEM_KINDS: readonly Kind[] = ['chapters', 'tasks', 'ctas', 'cuts', 'overlays']
+
+export const ProviderIdSchema = z.enum(['anthropic', 'agent', 'local'])
+export type ProviderId = z.infer<typeof ProviderIdSchema>
+
+export const ToneSchema = z.enum(['neutral', 'friendly', 'formal', 'brief'])
+export const TargetSchema = z.enum(['claude', 'cursor', 'codex'])
+export type Tone = z.infer<typeof ToneSchema>
+export type Target = z.infer<typeof TargetSchema>
+
+export const ItemSchema = z.object({
+  atMs: z.number().min(0).optional(),
+  endMs: z.number().min(0).optional(),
+  text: z.string().max(4000),
+  url: z.string().max(2000).optional(),
+  done: z.boolean().optional(),
+  kind: z.string().max(40).optional(),
+})
+export type Item = z.infer<typeof ItemSchema>
+
+export const OutputSchema = z.object({
+  text: z.string().max(200_000),
+  items: z.array(ItemSchema).max(500).optional(),
+  /** Who wrote it: a provider, or the person (an edit). */
+  provider: z.enum(['anthropic', 'agent', 'local', 'person']),
+  model: z.string().max(120).optional(),
+  at: z.string(),
+  tone: ToneSchema.optional(),
+  target: TargetSchema.optional(),
+  /** Translations of this output, by BCP 47 language tag. */
+  translations: z.record(z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/), z.string().max(200_000)).optional(),
+})
+export type Output = z.infer<typeof OutputSchema>
+
+export const FrameSchema = z.object({ atMs: z.number().min(0), file: z.string().regex(/^ai-frame-\d{1,3}\.jpg$/), title: z.string().max(300) })
+export type Frame = z.infer<typeof FrameSchema>
+
+export const AiFileSchema = z.object({
+  ai: z.literal(1),
+  outputs: z.partialRecord(KindSchema, OutputSchema).default({}),
+  /** Pictures taken at each step (ffmpeg, when present), used by step-by-step guides and the agent prompt. */
+  frames: z.array(FrameSchema).max(200).default([]),
+  /** A synthesised voice-over (a local text-to-speech engine, labelled as synthesised wherever it is shown). */
+  voice: z.object({ file: z.literal('ai-voice.wav'), engine: z.string().max(40), script: z.string().max(20_000), at: z.string() }).optional(),
+})
+export type AiFile = z.infer<typeof AiFileSchema>
+
+export function emptyAi(): AiFile {
+  return { ai: 1, outputs: {}, frames: [] }
+}
+
+export const SettingsSchema = z.object({
+  provider: ProviderIdSchema.default('local'),
+  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:-]+$/).default('claude-sonnet-4-5'),
+  /** Made automatically after a recording is saved (with the local provider or the Anthropic API; never the agent). */
+  auto: z.array(KindSchema).max(KINDS.length).default(['title', 'summary', 'chapters', 'tasks', 'ctas']),
+})
+export type Settings = z.infer<typeof SettingsSchema>
+
+export const KeyFileSchema = z.object({ key: z.string().min(10).max(400) })
+
+/** The files the media route may serve from a recording folder: frames and the voice-over. */
+export const AI_FILES = /^ai-(frame-\d{1,3}\.jpg|voice\.wav)$/
+
+/** Labels people see, by kind. */
+export const LABELS: Record<Kind, string> = {
+  title: 'Title', summary: 'Summary', chapters: 'Chapters', tasks: 'Tasks', ctas: 'Links to offer', notes: 'Meeting notes and recap',
+  'jira-updates': 'Jira work updates', 'speaker-notes': 'Speaker notes', cuts: 'Suggested cuts', overlays: 'Overlays',
+  'agent-prompt': 'Prompt for agent',
+  'doc-sop': 'SOP', 'doc-guide': 'Step-by-step guide', 'doc-pr': 'PR description', 'doc-qa': 'QA steps', 'doc-code': 'Code docs',
+  'doc-confluence': 'Confluence page', 'issue-jira': 'Jira bug report', 'issue-linear': 'Linear issue', 'issue-github': 'GitHub issue',
+  'msg-slack': 'Slack', 'msg-teams': 'Teams', 'msg-email': 'Email', 'msg-jira': 'Jira comment',
+}

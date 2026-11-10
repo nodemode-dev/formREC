@@ -1,0 +1,312 @@
+/**
+ * The ai feature's work, shared by its routes and its MCP tools: settings and the key, making outputs with the chosen
+ * provider, edits, frames, the voice-over, translations, applying a title or summary to the recording, and search and
+ * chat over the whole library with citations to timestamps.
+ */
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
+import type { Library } from '../../store/library.js'
+import type { Recording } from '../../model/recording.js'
+import { featureDir, readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
+import { AI_FILES, AiFileSchema, ITEM_KINDS, KeyFileSchema, SettingsSchema, emptyAi, type AiFile, type Item, type Kind, type Output, type ProviderId, type Settings, type Target, type Tone } from './schema.js'
+import { clock, gather, materialText, parseClock, type Material } from './material.js'
+import { makeLocal, sentences, steps } from './heuristic.js'
+import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, instruction, localProvider, type Fetch, type Provider } from './provider.js'
+import { extractFrames, sceneChanges, synthesise } from './media.js'
+
+export const FEATURE_ID = 'ai'
+
+export class AiError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message)
+  }
+}
+
+export interface EngineDeps {
+  library: Library
+  dataDir: string
+  fetcher?: Fetch
+  /** The player link for a recording on the running server, when one is running. */
+  player?(id: string): Promise<string | undefined>
+  now?(): Date
+}
+
+export interface PublicSettings extends Settings { hasKey: boolean }
+
+export interface GenerateOptions { tone?: Tone; target?: Target; provider?: ProviderId }
+
+export interface Hit { recordingId: string; title: string; atMs: number; text: string; score: number }
+export interface Citation { n: number; recordingId: string; title: string; atMs: number; text: string }
+export interface Answer { answer: string; citations: Citation[]; provider: ProviderId; model?: string }
+
+export class AiEngine {
+  constructor(private readonly deps: EngineDeps) {}
+
+  private now(): string {
+    return (this.deps.now?.() ?? new Date()).toISOString()
+  }
+
+  async settings(): Promise<PublicSettings> {
+    const s = (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema)) ?? SettingsSchema.parse({})
+    return { ...s, hasKey: (await this.key()) !== undefined }
+  }
+
+  private async key(): Promise<string | undefined> {
+    return (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'key', KeyFileSchema))?.key
+  }
+
+  /** key: a new key, null to forget it, undefined to keep it. The key is never returned. */
+  async setSettings(patch: Partial<Settings> & { key?: string | null }): Promise<PublicSettings> {
+    const { key, ...rest } = patch
+    const current = await this.settings()
+    const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+    const next = SettingsSchema.parse({ provider: current.provider, model: current.model, auto: current.auto, ...given })
+    await writeFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema, next)
+    if (key === null) {
+      const { rm } = await import('node:fs/promises')
+      await rm(path.join(await featureDir(this.deps.dataDir, FEATURE_ID), 'key.json'), { force: true })
+    } else if (key !== undefined) {
+      await writeFeatureJson(this.deps.dataDir, FEATURE_ID, 'key', KeyFileSchema, { key: key.trim() })
+    }
+    return this.settings()
+  }
+
+  async provider(id?: ProviderId): Promise<Provider> {
+    const s = await this.settings()
+    const which = id ?? s.provider
+    if (which === 'agent') return agentProvider()
+    if (which === 'local') return localProvider()
+    const key = await this.key()
+    if (!key) throw new AiError('The Anthropic provider needs a key: add one in Settings, AI.', 400)
+    return anthropicProvider(key, s.model, this.deps.fetcher)
+  }
+
+  private async recording(id: string): Promise<Recording> {
+    const rec = await this.deps.library.get(id)
+    if (!rec) throw new AiError(`no recording ${id}`, 404)
+    return rec
+  }
+
+  async read(id: string): Promise<AiFile> {
+    await this.recording(id)
+    return (await readSidecar(this.deps.library, id, FEATURE_ID, AiFileSchema)) ?? emptyAi()
+  }
+
+  private async write(id: string, file: AiFile): Promise<AiFile> {
+    return writeSidecar(this.deps.library, id, FEATURE_ID, AiFileSchema, file)
+  }
+
+  async material(id: string): Promise<Material> {
+    const rec = await this.recording(id)
+    const file = await this.read(id)
+    return gather(this.deps.library, rec, file.frames, await this.deps.player?.(id))
+  }
+
+  private mainVideo(rec: Recording): string | undefined {
+    if (!rec.video) return undefined
+    if (rec.video === 'video.webm') return this.deps.library.file(rec.id, 'video.webm')
+    const track = rec.tracks.find((t) => t.file === rec.video)
+    return track ? this.deps.library.trackFile(rec.id, track.id) : undefined
+  }
+
+  private async scenes(rec: Recording): Promise<number[]> {
+    const video = this.mainVideo(rec)
+    if (!video || rec.chapters.length > 0) return []
+    try {
+      await stat(video)
+    } catch {
+      return []
+    }
+    return sceneChanges(video)
+  }
+
+  /** Make outputs with a provider and save them. The agent provider cannot be called: it raises AgentPending. */
+  async generate(id: string, kinds: readonly Kind[], opts: GenerateOptions = {}): Promise<AiFile> {
+    const rec = await this.recording(id)
+    const provider = await this.provider(opts.provider)
+    if (provider.id === 'agent') throw new AgentPending()
+    const m = await this.material(id)
+    const scenes = kinds.includes('chapters') && provider.id === 'local' ? await this.scenes(rec) : []
+    const made: Partial<Record<Kind, Output>> = {}
+    const text = materialText(m)
+    for (const kind of kinds) {
+      const at = this.now()
+      const local = (): Output => ({ ...makeLocal(kind, m, { tone: opts.tone, target: opts.target, scenes }), provider: 'local', at, tone: opts.tone, target: opts.target })
+      // Calls to action come from the URLs themselves: no model adds anything a list of links does not have.
+      if (provider.id === 'local' || kind === 'ctas') {
+        made[kind] = local()
+        continue
+      }
+      const out = await provider.complete([{ role: 'user', content: `${instruction(kind, opts)}\n\n<material>\n${text}\n</material>` }], { system: SYSTEM, maxTokens: kind.startsWith('doc-') || kind === 'agent-prompt' || kind === 'notes' ? 4096 : 1024 })
+      made[kind] = { text: out, items: ITEM_KINDS.includes(kind) ? parseItems(kind, out) : undefined, provider: 'anthropic', model: provider.model, at, tone: opts.tone, target: opts.target }
+    }
+    const file = await this.read(id)
+    return this.write(id, { ...file, outputs: { ...file.outputs, ...keepDone(file.outputs, made) } })
+  }
+
+  /** Save an output someone wrote: the person (an edit) or their agent. Items are parsed from the text when not given. */
+  async set(id: string, kind: Kind, input: { text: string; items?: Item[]; provider: 'agent' | 'person'; tone?: Tone; target?: Target }): Promise<AiFile> {
+    const file = await this.read(id)
+    const items = input.items ?? (ITEM_KINDS.includes(kind) ? parseItems(kind, input.text) : undefined)
+    const prev = file.outputs[kind]
+    const output: Output = { text: input.text, items, provider: input.provider, at: this.now(), tone: input.tone ?? prev?.tone, target: input.target ?? prev?.target }
+    return this.write(id, { ...file, outputs: { ...file.outputs, [kind]: output } })
+  }
+
+  /** Check off a task (or un-check it), by its index in the tasks output. */
+  async task(id: string, index: number, done: boolean): Promise<AiFile> {
+    const file = await this.read(id)
+    const tasks = file.outputs.tasks
+    const item = tasks?.items?.[index]
+    if (!tasks || !item) throw new AiError(`no task ${index}`, 404)
+    const items = tasks.items!.map((t, i) => (i === index ? { ...t, done } : t))
+    return this.write(id, { ...file, outputs: { ...file.outputs, tasks: { ...tasks, items } } })
+  }
+
+  /** A picture at each step (chapters, or the steps found in the transcript), for guides and the agent prompt. */
+  async frames(id: string): Promise<AiFile> {
+    const rec = await this.recording(id)
+    const video = this.mainVideo(rec)
+    if (!video) throw new AiError('This recording has no picture to take frames from.', 400)
+    const m = await this.material(id)
+    const list = steps({ ...m, frames: [] }, await this.scenes(rec))
+    const times = list.length > 0 ? list.map((s) => s.atMs) : [0]
+    const files = await extractFrames(video, this.deps.library.folder(id), times)
+    const frames = files.flatMap((file, i) => (file ? [{ atMs: times[i]!, file, title: list[i]?.title ?? rec.title }] : []))
+    const file = await this.read(id)
+    return this.write(id, { ...file, frames })
+  }
+
+  async voice(id: string, script?: string): Promise<AiFile> {
+    const m = await this.material(id)
+    const text = (script ?? m.segments.map((s) => s.text).join(' ')).trim()
+    if (!text) throw new AiError('A voice-over needs a script: nothing was said in this recording.', 400)
+    if (text.length > 20_000) throw new AiError('The script is longer than 20000 characters.', 400)
+    const engine = await synthesise(text, path.join(this.deps.library.folder(id), 'ai-voice.wav'))
+    const file = await this.read(id)
+    return this.write(id, { ...file, voice: { file: 'ai-voice.wav', engine, script: text, at: this.now() } })
+  }
+
+  async translate(id: string, kind: Kind, to: string): Promise<AiFile> {
+    if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(to)) throw new AiError(`not a language tag: ${to}`)
+    const file = await this.read(id)
+    const output = file.outputs[kind]
+    if (!output) throw new AiError(`Make the ${kind} first, then translate it.`, 404)
+    const provider = await this.provider()
+    const [text] = await provider.translate([output.text], to)
+    const next = { ...output, translations: { ...(output.translations ?? {}), [to]: text ?? output.text } }
+    return this.write(id, { ...file, outputs: { ...file.outputs, [kind]: next } })
+  }
+
+  /** Use the title or summary output as the recording's own (a new version of recording.json, built as a new value). */
+  async apply(id: string, kind: 'title' | 'summary'): Promise<Recording> {
+    const rec = await this.recording(id)
+    const text = (await this.read(id)).outputs[kind]?.text.trim()
+    if (!text) throw new AiError(`Make the ${kind} first.`, 404)
+    return this.deps.library.save({ ...rec, [kind]: kind === 'title' ? text.slice(0, 200) : text.slice(0, 4000) })
+  }
+
+  /** After a recording is saved: the outputs Settings asks for, made once, when the recording has none yet. */
+  async auto(rec: Recording): Promise<void> {
+    const s = await this.settings()
+    if (s.auto.length === 0 || s.provider === 'agent') return
+    const existing = await readSidecar(this.deps.library, rec.id, FEATURE_ID, AiFileSchema).catch(() => undefined)
+    if (existing) return
+    await this.generate(rec.id, s.auto, { provider: s.provider === 'anthropic' && !s.hasKey ? 'local' : s.provider })
+  }
+
+  /** Search every recording's transcript (and titles and chapters): a ranked list of moments. */
+  async search(query: string, limit = 12, only?: string): Promise<Hit[]> {
+    const terms = words(query)
+    if (terms.length === 0) return []
+    const recs = only ? [await this.recording(only)] : await this.deps.library.list()
+    const docs: { rec: Recording; atMs: number; text: string; bonus: number }[] = []
+    for (const rec of recs) {
+      const m = await gather(this.deps.library, rec, [])
+      docs.push({ rec, atMs: 0, text: `${rec.title}. ${rec.summary}`, bonus: 0.5 })
+      for (const c of rec.chapters) docs.push({ rec, atMs: c.startMs, text: c.title, bonus: 0.3 })
+      for (const s of m.transcript === 'transcripts' ? m.segments : []) docs.push({ rec, atMs: s.startMs, text: s.text, bonus: 0 })
+      if (m.transcript === 'chapters') for (const s of sentences(m.segments)) docs.push({ rec, atMs: s.atMs, text: s.text, bonus: 0 })
+    }
+    const df = new Map<string, number>()
+    const tokenized = docs.map((d) => new Set(words(d.text)))
+    for (const set of tokenized) for (const w of set) df.set(w, (df.get(w) ?? 0) + 1)
+    const n = docs.length
+    const hits: Hit[] = []
+    docs.forEach((d, i) => {
+      const set = tokenized[i]!
+      let score = 0
+      for (const t of terms) if (set.has(t)) score += Math.log(1 + n / (df.get(t) ?? 1))
+      if (score > 0) hits.push({ recordingId: d.rec.id, title: d.rec.title, atMs: d.atMs, text: d.text, score: score * (1 + d.bonus) })
+    })
+    return hits.sort((a, b) => b.score - a.score || a.atMs - b.atMs).slice(0, limit)
+  }
+
+  /** Ask your recordings: an answer with numbered citations to moments. Local: the best moments, quoted. */
+  async ask(question: string, only?: string): Promise<Answer> {
+    const hits = await this.search(question, 8, only)
+    const citations: Citation[] = hits.map((h, i) => ({ n: i + 1, recordingId: h.recordingId, title: h.title, atMs: h.atMs, text: h.text }))
+    const s = await this.settings()
+    const which: ProviderId = s.provider === 'anthropic' && s.hasKey ? 'anthropic' : 'local'
+    if (citations.length === 0) return { answer: 'Nothing in your recordings matches that question.', citations, provider: which }
+    if (which === 'local') {
+      const top = citations.slice(0, 3)
+      const answer = [`The closest moments in your recordings:`, ...top.map((c) => `[${c.n}] ${c.title} at ${clock(c.atMs)}: "${c.text.length > 200 ? `${c.text.slice(0, 200)}...` : c.text}"`)].join('\n')
+      return { answer, citations, provider: 'local' }
+    }
+    const provider = await this.provider('anthropic')
+    const context = citations.map((c) => `[${c.n}] ${c.title} at ${clock(c.atMs)}: ${c.text}`).join('\n')
+    const answer = await provider.complete([{ role: 'user', content: `Answer the question from these moments of the person's recordings only. Cite moments as [n]. If they do not answer it, say so.\n\n<moments>\n${context}\n</moments>\n\nQuestion: ${question}` }], { system: SYSTEM, maxTokens: 1024 })
+    return { answer, citations, provider: 'anthropic', model: provider.model }
+  }
+
+  /** The files of a recording this feature may serve (checked against AI_FILES). */
+  static servable(name: string): boolean {
+    return AI_FILES.test(name)
+  }
+}
+
+const STOP = new Set('a an and are as at be but by for from has have i in is it its of on or that the this to was we were what when where which who why will with you your how do does did can'.split(' '))
+
+export function words(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !STOP.has(w)).map((w) => (w.length > 4 ? w.replace(/(ing|ed|s)$/, '') : w))
+}
+
+/** Lines like "1:02 text" or "1:02-1:10 text" (and "- text" for tasks) as items. */
+export function parseItems(kind: Kind, text: string): Item[] {
+  const out: Item[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()
+    if (!line) continue
+    const m = /^\[?(\d{1,2}(?::\d{2}){1,2})\]?(?:\s*-\s*\[?(\d{1,2}(?::\d{2}){1,2})\]?)?\s+(.*)$/.exec(line)
+    const atMs = m ? parseClock(m[1]!) : undefined
+    const endMs = m?.[2] ? parseClock(m[2]) : undefined
+    let rest = (m ? m[3]! : line).trim()
+    const item: Item = { text: rest }
+    if (atMs !== undefined) item.atMs = atMs
+    if (endMs !== undefined) item.endMs = endMs
+    if (kind === 'overlays') {
+      const k = /^\[(intro|point|outro)\]\s*(.*)$/.exec(rest)
+      if (k) { item.kind = k[1]; rest = k[2]!; item.text = rest }
+    }
+    if (kind === 'ctas') {
+      const url = /(https?:\/\/\S+)$/.exec(rest)?.[1]
+      if (url) { item.url = url; item.text = rest.slice(0, -url.length).trim() || url }
+    }
+    if (kind === 'tasks') item.done = false
+    if (kind !== 'tasks' && atMs === undefined && kind !== 'ctas') continue
+    out.push(item)
+  }
+  return out.slice(0, 500)
+}
+
+/** A regenerated task list keeps the check marks of tasks with the same text. */
+function keepDone(prev: AiFile['outputs'], made: Partial<Record<Kind, Output>>): Partial<Record<Kind, Output>> {
+  const tasks = made.tasks
+  const old = prev.tasks?.items
+  if (!tasks?.items || !old) return made
+  const done = new Set(old.filter((t) => t.done).map((t) => t.text))
+  return { ...made, tasks: { ...tasks, items: tasks.items.map((t) => (done.has(t.text) ? { ...t, done: true } : t)) } }
+}
+
+export { ProviderError, AgentPending }
