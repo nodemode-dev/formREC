@@ -3,14 +3,20 @@
  * provider, edits, frames, the voice-over, translations, applying a title or summary to the recording, and search and
  * chat over the whole library with citations to timestamps.
  */
-import { stat } from 'node:fs/promises'
+import { copyFile, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { Library } from '../../store/library.js'
+import { atomicWrite, type Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { featureDir, readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import { AI_FILES, AiFileSchema, ITEM_KINDS, KeyFileSchema, SettingsSchema, emptyAi, type AiFile, type Item, type Kind, type Output, type ProviderId, type Settings, type Target, type Tone } from './schema.js'
-import { gather, materialText, parseClock, type Material } from './material.js'
-import { makeLocal, steps } from './heuristic.js'
+import { seedOf } from '../../../web/src/avatar-motion.js'
+import { DEFAULT_LANDMARKS } from '../../../web/src/avatar-draw.js'
+import { speak, type TtsConfig } from './tts.js'
+import { normalisePhoto, photoExt } from './avatar-photo.js'
+import { avatarView } from './avatar-view.js'
+import { voiceTrack } from './voice-track.js'
+import { clock, gather, materialText, parseClock, type Material } from './material.js'
+import { makeLocal, sentences, steps } from './heuristic.js'
 import { SemanticIndex, momentLink, type IndexStatus, type Moment, type SearchFilters, type SearchResult } from './semantic.js'
 import { embedderFor } from './embed.js'
 import { words } from './text.js'
@@ -18,7 +24,7 @@ import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, 
 import { extractFrames, sceneChanges, synthesise } from './media.js'
 import { readBugReport } from '../extension/bugreport.js'
 import { figmaZip } from './figma.js'
-import { AVATAR_FPS, mouthLevels } from './avatar.js'
+import { AVATAR_FPS, mouthLevels, visemesFromWav } from './avatar.js'
 import { addOverlayItems, jiraBody, jiraUpdates, overlayItems, type JiraUpdate } from './apply.js'
 
 export const FEATURE_ID = 'ai'
@@ -38,7 +44,7 @@ export interface EngineDeps {
   now?(): Date
 }
 
-export interface PublicSettings extends Settings { hasKey: boolean }
+export interface PublicSettings extends Settings { hasKey: boolean; hasTtsKey: boolean }
 
 export interface GenerateOptions { tone?: Tone; target?: Target; provider?: ProviderId }
 
@@ -76,32 +82,72 @@ export class AiEngine {
 
   async settings(): Promise<PublicSettings> {
     const s = (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema)) ?? SettingsSchema.parse({})
-    return { ...s, hasKey: (await this.key()) !== undefined }
+    return { ...s, hasKey: (await this.key()) !== undefined, hasTtsKey: (await this.ttsKey()) !== undefined }
   }
 
   private async key(): Promise<string | undefined> {
     return (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'key', KeyFileSchema))?.key
   }
 
-  /** key: a new key, null to forget it, undefined to keep it. The key is never returned. */
-  async setSettings(patch: Partial<Settings> & { key?: string | null }): Promise<PublicSettings> {
-    const { key, ...rest } = patch
+  private async ttsKey(): Promise<string | undefined> {
+    return (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'tts-key', KeyFileSchema))?.key
+  }
+
+  /** key, ttsKey: a new key, null to forget it, undefined to keep it. Keys are never returned. */
+  async setSettings(patch: Partial<Settings> & { key?: string | null; ttsKey?: string | null }): Promise<PublicSettings> {
+    const { key, ttsKey, ...rest } = patch
     const current = await this.settings()
     const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
-    const next = SettingsSchema.parse({ provider: current.provider, model: current.model, auto: current.auto, embeddings: current.embeddings, ...given })
+    // A look change keeps the photo that was kept; a voice change keeps nothing but what it names.
+    const avatar = given['avatar'] ? { ...current.avatar, ...(given['avatar'] as Settings['avatar']) } : current.avatar
+    const next = SettingsSchema.parse({ provider: current.provider, model: current.model, auto: current.auto, embeddings: current.embeddings, tts: current.tts, ...given, avatar })
     try {
       embedderFor(next.embeddings)
     } catch (error) {
       throw new AiError((error as Error).message, 400)
     }
+    if (next.avatar.look === 'photo' && !next.avatar.photo) throw new AiError('Add your photo first (Settings, AI, Avatar), then choose the photo look.', 409)
     await writeFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema, next)
-    if (key === null) {
-      const { rm } = await import('node:fs/promises')
-      await rm(path.join(await featureDir(this.deps.dataDir, FEATURE_ID), 'key.json'), { force: true })
-    } else if (key !== undefined) {
-      await writeFeatureJson(this.deps.dataDir, FEATURE_ID, 'key', KeyFileSchema, { key: key.trim() })
+    const keyFile = async (name: string, value: string | null | undefined): Promise<void> => {
+      if (value === null) await rm(path.join(await featureDir(this.deps.dataDir, FEATURE_ID), `${name}.json`), { force: true })
+      else if (value !== undefined) await writeFeatureJson(this.deps.dataDir, FEATURE_ID, name, KeyFileSchema, { key: value.trim() })
     }
+    await keyFile('key', key)
+    await keyFile('tts-key', ttsKey)
     return this.settings()
+  }
+
+  /** The person's photo for the photo avatar: normalised to a square (FFmpeg when present), kept private in <data>/ai/. */
+  async setPhoto(bytes: Buffer, landmarks = DEFAULT_LANDMARKS): Promise<PublicSettings> {
+    const ext = photoExt(bytes)
+    if (!ext) throw new AiError('The photo must be a PNG, JPEG or WebP picture.', 415)
+    const dir = await featureDir(this.deps.dataDir, FEATURE_ID)
+    const made = await normalisePhoto(bytes, ext)
+    for (const old of ['jpg', 'png', 'webp']) await rm(path.join(dir, `avatar-photo.${old}`), { force: true })
+    const file = `avatar-photo.${made.ext}`
+    await atomicWrite(path.join(dir, file), made.bytes)
+    return this.setSettings({ avatar: { look: 'photo', photo: { file, landmarks } } })
+  }
+
+  /** Move the eyes and mouth markers of the kept photo. */
+  async setLandmarks(landmarks: NonNullable<Settings['avatar']['photo']>['landmarks']): Promise<PublicSettings> {
+    const current = await this.settings()
+    if (!current.avatar.photo) throw new AiError('There is no photo yet.', 404)
+    return this.setSettings({ avatar: { ...current.avatar, photo: { ...current.avatar.photo, landmarks } } })
+  }
+
+  /** The kept photo's file, for the settings preview. */
+  async photoFile(): Promise<{ file: string; type: string } | undefined> {
+    const photo = (await this.settings()).avatar.photo
+    if (!photo) return undefined
+    return { file: path.join(await featureDir(this.deps.dataDir, FEATURE_ID), photo.file), type: photo.file.endsWith('.png') ? 'image/png' : photo.file.endsWith('.webp') ? 'image/webp' : 'image/jpeg' }
+  }
+
+  /** The person's TTS service as the speaker needs it, or undefined for the local engine. */
+  private async ttsConfig(): Promise<TtsConfig | undefined> {
+    const { tts } = await this.settings()
+    if (tts.engine === 'local') return undefined
+    return { engine: tts.engine, url: tts.url, model: tts.model, voice: tts.voice, speed: tts.speed, key: await this.ttsKey() }
   }
 
   async provider(id?: ProviderId): Promise<Provider> {
@@ -218,27 +264,72 @@ export class AiEngine {
     const text = (script ?? m.segments.map((s) => s.text).join(' ')).trim()
     if (!text) throw new AiError('A voice-over needs a script: nothing was said in this recording.', 400)
     if (text.length > 20_000) throw new AiError('The script is longer than 20000 characters.', 400)
-    const engine = await synthesise(text, path.join(this.deps.library.folder(id), 'ai-voice.wav'))
+    const wavFile = path.join(this.deps.library.folder(id), 'ai-voice.wav')
+    // The person's own TTS service when Settings, AI, Voice names one; otherwise the engine on this computer.
+    const cfg = await this.ttsConfig()
+    let engine: string
+    if (cfg) {
+      await atomicWrite(wavFile, await speak(cfg, text, this.deps.fetcher))
+      engine = cfg.engine
+    } else {
+      engine = await synthesise(text, wavFile)
+    }
+    // Also an audio track of the recording (when it has tracks and FFmpeg can make it), so every player and export has it.
+    const rec = await this.recording(id)
+    const track = await voiceTrack(this.deps.library, rec, wavFile).catch(() => false)
     const file = await this.read(id)
-    const saved = await this.write(id, { ...file, voice: { file: 'ai-voice.wav', engine, script: text, at: this.now() } })
+    const saved = await this.write(id, { ...file, voice: { file: 'ai-voice.wav', engine, script: text, at: this.now(), ...(track ? { track: true } : {}) } })
     // A new voice-over: the avatar's mouth follows the new one (or turns off when it cannot be read).
     if (saved.avatar?.on) return this.avatar(id, true).catch(() => this.avatar(id, false))
     return saved
   }
 
-  /** Turn the synthetic avatar on (its mouth made from the current voice-over, avatar.ts) or off. */
+  /**
+   * Turn the AI avatar on (its lip sync estimated from the current voice-over's audio, avatar.ts, in the look chosen
+   * in Settings, AI) or off. The photo look copies the person's photo into the recording's folder, so share pages and
+   * exports have it wherever the recording goes.
+   */
   async avatar(id: string, on: boolean): Promise<AiFile> {
     const file = await this.read(id)
     if (!on) return this.write(id, file.avatar ? { ...file, avatar: { ...file.avatar, on: false } } : file)
     if (!file.voice) throw new AiError('The avatar speaks the voice-over: synthesise a voice-over first (AI panel, Voice-over).', 404)
-    const { readFile } = await import('node:fs/promises')
     let levels: string
+    let visemes: string
     try {
-      levels = mouthLevels(await readFile(path.join(this.deps.library.folder(id), file.voice.file)))
+      const wav = await readFile(path.join(this.deps.library.folder(id), file.voice.file))
+      levels = mouthLevels(wav)
+      visemes = visemesFromWav(wav)
     } catch (error) {
       throw new AiError(`The voice-over could not be read for the avatar: ${(error as Error).message}`, 422)
     }
-    return this.write(id, { ...file, avatar: { on: true, fps: AVATAR_FPS, levels, voiceAt: file.voice.at, at: this.now() } })
+    const { avatar: chosen } = await this.settings()
+    let photo: NonNullable<AiFile['avatar']>['photo']
+    if (chosen.look === 'photo' && chosen.photo) {
+      const ext = chosen.photo.file.split('.').pop()!
+      const name = `ai-avatar-photo.${ext}`
+      const dir = this.deps.library.folder(id)
+      for (const old of ['jpg', 'png', 'webp']) if (old !== ext) await rm(path.join(dir, `ai-avatar-photo.${old}`), { force: true })
+      const tmp = path.join(dir, `${name}.tmp`)
+      await copyFile(path.join(await featureDir(this.deps.dataDir, FEATURE_ID), chosen.photo.file), tmp)
+      await rename(tmp, path.join(dir, name))
+      photo = { file: name, landmarks: chosen.photo.landmarks }
+    }
+    const look = chosen.look === 'photo' && !photo ? 'classic' : chosen.look
+    return this.write(id, {
+      ...file,
+      avatar: { on: true, fps: AVATAR_FPS, levels, visemes, look, seed: seedOf(id), voiceAt: file.voice.at, at: this.now(), ...(photo ? { photo } : {}) },
+    })
+  }
+
+  /** What a page needs to draw the avatar of a recording (undefined when it is off). */
+  async avatarView(id: string): Promise<Awaited<ReturnType<typeof avatarView>>> {
+    return avatarView(this.deps.library, await this.recording(id), await this.read(id))
+  }
+
+  /** The studio recorded the avatar as the camera track (R1-05): note it, so surfaces know the bubble is an avatar. */
+  async avatarTrack(id: string, on: boolean): Promise<AiFile> {
+    const file = await this.read(id)
+    return this.write(id, { ...file, avatarTrack: on })
   }
 
   async translate(id: string, kind: Kind, to: string): Promise<AiFile> {

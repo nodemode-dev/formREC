@@ -1,11 +1,13 @@
 /**
- * AI avatar (Loom R2-45), the honest local kind: a drawn face whose mouth opens with the synthesised voice-over. No
- * generated likeness of a person, no model, no network. The voice-over WAV (media.ts synthesise) is read here, its loudness
- * measured in frames (25 a second), and each frame becomes a mouth-open level 0 (closed) to 3 (wide), kept in ai.json as
- * a string of digits. The player's avatar layer (web/src/avatar-layer.ts) draws the face over the picture, labelled
- * "Synthetic avatar, synthesised voice", and plays the voice in step with the recording's timeline. It is drawn by the
- * player only: it is not burnt into exports or share pages.
+ * AI avatar (Loom R2-45), the honest local kind: a face whose mouth moves with the voice-over. No generated likeness of
+ * a person, no model, no network. The voice-over WAV (a local engine's, or the person's own TTS service, tts.ts) is read
+ * here and its lip sync estimated from the audio itself (web/src/avatar-visemes.ts: energy, zero-crossing rate and
+ * formant-band centroids per 10 ms frame, mapped to seven visemes and smoothed), kept in ai.json as a string with one
+ * character a frame. The older loudness levels (25 a second, 0 to 3) are still made, for the files and tests of 0.4.0.
+ * The avatar is drawn by the player, by share pages and embeds, and burnt into MP4 exports (avatar-raster.ts), always
+ * labelled "AI avatar".
  */
+import { encode, estimateVisemes } from '../../../web/src/avatar-visemes.js'
 
 export const AVATAR_FPS = 25
 
@@ -67,4 +69,60 @@ export function mouthLevels(wav: Buffer, fps = AVATAR_FPS, maxFrames = 30 * 60 *
     const r = v / loud
     return r < 0.12 ? '0' : r < 0.4 ? '1' : r < 0.75 ? '2' : '3'
   }).join('')
+}
+
+/** A RIFF WAVE file around integer PCM samples. */
+export function wavFromPcm(data: Buffer, rate: number, channels: number, bits: number): Buffer {
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0, 'ascii')
+  head.writeUInt32LE(36 + data.length, 4)
+  head.write('WAVE', 8, 'ascii')
+  head.write('fmt ', 12, 'ascii')
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(channels, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE((rate * channels * bits) / 8, 28)
+  head.writeUInt16LE((channels * bits) / 8, 32)
+  head.writeUInt16LE(bits, 34)
+  head.write('data', 36, 'ascii')
+  head.writeUInt32LE(data.length, 40)
+  return Buffer.concat([head, data])
+}
+
+/** WAV files with the same format joined end to end. */
+export function concatWav(wavs: readonly Buffer[]): Buffer {
+  const first = readWav(wavs[0]!)
+  const parts = wavs.map((w) => {
+    const p = readWav(w)
+    if (p.rate !== first.rate || p.channels !== first.channels || p.bits !== first.bits) throw new WavError('the pieces are not in the same audio format')
+    return p.data
+  })
+  return wavFromPcm(Buffer.concat(parts), first.rate, first.channels, first.bits)
+}
+
+/** The WAV's samples as one mono track (-1 to 1): the channels averaged. */
+export function monoSamples(wav: Buffer): { samples: Float32Array; rate: number } {
+  const p = readWav(wav)
+  const total = Math.floor(p.data.length / (p.bits / 8))
+  const frames = Math.floor(total / p.channels)
+  const samples = new Float32Array(frames)
+  for (let i = 0; i < frames; i++) {
+    let sum = 0
+    for (let c = 0; c < p.channels; c++) sum += sample(p, i * p.channels + c)
+    samples[i] = sum / p.channels
+  }
+  return { samples, rate: p.rate }
+}
+
+/** The lip sync of a voice-over: one character per 10 ms (avatar-visemes.ts). */
+export function visemesFromWav(wav: Buffer, maxFrames = 30 * 60 * 100): string {
+  const { samples, rate } = monoSamples(wav)
+  return encode(estimateVisemes(samples, rate, { maxFrames }))
+}
+
+/** How long a WAV plays, in ms. */
+export function wavDurationMs(wav: Buffer): number {
+  const p = readWav(wav)
+  return Math.round((p.data.length / (p.bits / 8) / p.channels / p.rate) * 1000)
 }

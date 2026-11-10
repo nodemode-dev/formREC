@@ -6,7 +6,12 @@
  *
  * Routes (behind the token):
  *   GET  /api/ai/settings                         provider, model, auto outputs, hasKey (never the key)
- *   PUT  /api/ai/settings                         { provider?, model?, auto?, key?: string | null }
+ *   PUT  /api/ai/settings                         { provider?, model?, auto?, key?: string | null, tts?, ttsKey?: string | null, avatar?: { look } }
+ *   PUT  /api/ai/avatar/photo[?landmarks=json]    body = a PNG, JPEG or WebP (at most 8 MB): the photo avatar's picture (avatar-photo.ts)
+ *   GET  /api/ai/avatar/photo                     the kept photo
+ *   PUT  /api/ai/avatar/landmarks                 { eyeL, eyeR, mouth } where the photo's eyes and mouth are, 0 to 1
+ *   GET  /api/ai/recordings/:id/avatar            { avatar } what a page needs to draw the avatar (avatar-view.ts), or null when off
+ *   POST /api/ai/recordings/:id/avatar-track      { on } the studio recorded the avatar as the camera track
  *   GET  /api/ai/recordings/:id                   ai.json (empty when nothing was made)
  *   POST /api/ai/recordings/:id/generate          { kinds, tone?, target?, provider? }
  *   PUT  /api/ai/recordings/:id/outputs/:kind     { text, items? } an edit by the person
@@ -30,10 +35,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
-import { readJsonBody } from '../../server/files.js'
+import { readJsonBody, sendFile } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { BadId } from '../../store/library.js'
-import { AI_FILES, EmbeddingSettingsSchema, ItemSchema, KINDS, KindSchema, LABELS, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
+import { AI_FILES, EmbeddingSettingsSchema, ItemSchema, KINDS, KindSchema, LABELS, LandmarksSchema, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
+import { PHOTO_LIMIT } from './avatar-photo.js'
 import { AiEngine, AiError } from './engine.js'
 import { ProviderError } from './provider.js'
 import { ToolMissing } from './media.js'
@@ -57,6 +63,9 @@ const SettingsBody = z.object({
   auto: z.array(KindSchema).max(KINDS.length).optional(),
   embeddings: EmbeddingSettingsSchema.optional(),
   key: z.string().min(10).max(400).nullable().optional(),
+  ttsKey: z.string().min(8).max(400).nullable().optional(),
+  tts: SettingsSchema.shape.tts.optional(),
+  avatar: z.object({ look: z.enum(['classic', 'minimal', 'robot', 'photo']) }).optional(),
 })
 const SetBody = z.object({ text: z.string().max(200_000), items: z.array(ItemSchema).max(500).optional(), tone: ToneSchema.optional(), target: TargetSchema.optional() })
 const ApplyBody = z.object({ kind: z.enum(['title', 'summary', 'overlays', 'jira-updates']), which: z.array(z.number().int().min(0).max(49)).max(50).optional() })
@@ -90,6 +99,18 @@ async function body<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await readJsonBody(req))
 }
 
+/** A raw body of at most `limit` bytes (the avatar's photo). */
+async function readBytes(req: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length
+    if (size > limit) throw new AiError(`The photo is larger than ${limit / 1024 / 1024} MB.`, 413)
+    chunks.push(chunk as Buffer)
+  }
+  return Buffer.concat(chunks)
+}
+
 export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
   return async (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean> => {
     if (parts[1] !== 'ai') return false
@@ -99,6 +120,25 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
       if (what === 'settings' && parts.length === 3) {
         if (method === 'GET') return done(res, await engine.settings())
         if (method === 'PUT') return done(res, await engine.setSettings(await body(req, SettingsBody)))
+      }
+      if (what === 'avatar' && id === 'photo' && parts.length === 4) {
+        if (method === 'PUT') {
+          const bytes = await readBytes(req, PHOTO_LIMIT)
+          const landmarks = url.searchParams.get('landmarks')
+          return done(res, await engine.setPhoto(bytes, landmarks ? LandmarksSchema.parse(JSON.parse(landmarks)) : undefined))
+        }
+        if (method === 'GET') {
+          const photo = await engine.photoFile()
+          if (!photo) {
+            sendJson(res, 404, { error: 'no photo' })
+            return true
+          }
+          await sendFile(req, res, photo.file, photo.type)
+          return true
+        }
+      }
+      if (what === 'avatar' && id === 'landmarks' && parts.length === 4 && method === 'PUT') {
+        return done(res, await engine.setLandmarks(await body(req, LandmarksSchema)))
       }
       if (what === 'search' && parts.length === 3 && method === 'GET') {
         return done(res, await engine.search((url.searchParams.get('q') ?? '').slice(0, 500), 20, undefined, filtersOf(url)))
@@ -148,6 +188,10 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
         }
         if (verb === 'avatar' && parts.length === 5 && method === 'POST') {
           return done(res, await engine.avatar(id, (await body(req, z.object({ on: z.boolean() }))).on))
+        }
+        if (verb === 'avatar' && parts.length === 5 && method === 'GET') return done(res, { avatar: (await engine.avatarView(id)) ?? null })
+        if (verb === 'avatar-track' && parts.length === 5 && method === 'POST') {
+          return done(res, await engine.avatarTrack(id, (await body(req, z.object({ on: z.boolean() }))).on))
         }
         if (verb === 'figma' && parts.length === 5 && method === 'GET') {
           const made = await engine.figma(id)

@@ -61,12 +61,28 @@ export const AiFileSchema = z.object({
   /** Pictures taken at each step (ffmpeg, when present), used by step-by-step guides and the agent prompt. */
   frames: z.array(FrameSchema).max(200).default([]),
   /** A synthesised voice-over (a local text-to-speech engine, labelled as synthesised wherever it is shown). */
-  voice: z.object({ file: z.literal('ai-voice.wav'), engine: z.string().max(40), script: z.string().max(20_000), at: z.string() }).optional(),
+  voice: z.object({
+    file: z.literal('ai-voice.wav'), engine: z.string().max(60), script: z.string().max(20_000), at: z.string(),
+    /** The voice is also one of the recording's audio tracks (track-ai-voice.webm), so every player and export has it. */
+    track: z.boolean().optional(),
+  }).optional(),
   /**
-   * The synthetic avatar (avatar.ts): a drawn face whose mouth follows the voice-over, mouth-open levels 0..3 per frame,
-   * made from the voice of `voiceAt` (a newer voice-over needs it made again). Shown by the player, labelled synthetic.
+   * The AI avatar (avatar.ts, Loom R2-45): its mouth follows the voice-over, estimated from the audio itself as one
+   * viseme per 10 ms (`visemes`, avatar-visemes.ts encode) and, for older files, as mouth-open levels 0..3 at `fps`
+   * (`levels`); made from the voice of `voiceAt` (a newer voice-over needs it made again). Drawn in the look chosen
+   * in Settings, AI (a drawn one or the person's photo), always labelled "AI avatar", by the player, share pages and
+   * embeds, and burnt into MP4 exports. `track` says the studio recorded the avatar as the camera track instead.
    */
-  avatar: z.object({ on: z.boolean(), fps: z.number().int().min(5).max(60), levels: z.string().regex(/^[0-3]*$/).max(60 * 60 * 60), voiceAt: z.string(), at: z.string() }).optional(),
+  avatar: z.object({
+    on: z.boolean(), fps: z.number().int().min(5).max(60), levels: z.string().regex(/^[0-3]*$/).max(60 * 60 * 60), voiceAt: z.string(), at: z.string(),
+    visemes: z.string().regex(/^[0-9:;<=>?@A-L]*$/).max(60 * 60 * 100).optional(),
+    look: z.enum(['classic', 'minimal', 'robot', 'photo']).optional(),
+    seed: z.number().int().min(0).max(4294967295).optional(),
+    /** The photo copied into the recording's folder for the photo look (ai-avatar-photo.<ext>), with its landmarks. */
+    photo: z.object({ file: z.string().regex(/^ai-avatar-photo\.(jpg|png|webp)$/), landmarks: z.lazy(() => LandmarksSchema) }).optional(),
+  }).optional(),
+  /** The studio recorded the AI avatar as this recording's camera track (R1-05): the bubble is the avatar, labelled. */
+  avatarTrack: z.boolean().optional(),
 })
 export type AiFile = z.infer<typeof AiFileSchema>
 
@@ -86,19 +102,43 @@ export const EmbeddingSettingsSchema = z.object({
 })
 export type EmbeddingSettings = z.infer<typeof EmbeddingSettingsSchema>
 
+/** Where the eyes and the mouth are on the avatar's photo, 0 to 1 of the picture (the mesh puppet is driven from them). */
+const Point = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
+export const LandmarksSchema = z.object({ eyeL: Point, eyeR: Point, mouth: Point.extend({ w: z.number().min(0.05).max(0.6) }) })
+
 export const SettingsSchema = z.object({
   provider: ProviderIdSchema.default('local'),
   embeddings: EmbeddingSettingsSchema.prefault({}),
   model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:-]+$/).default('claude-sonnet-5-5'),
   /** Made automatically after a recording is saved (with the local provider or the Anthropic API; never the agent). */
   auto: z.array(KindSchema).max(KINDS.length).default(['title', 'summary', 'chapters', 'tasks', 'ctas']),
+  /**
+   * Who speaks a voice-over: the local engine (flite, espeak-ng, say), or the person's own text-to-speech service:
+   * an OpenAI-compatible /v1/audio/speech endpoint (OpenAI, or any server that speaks that API) or ElevenLabs. The
+   * service's key is kept apart (tts-key.json, 0600) and never sent back.
+   */
+  tts: z.object({
+    engine: z.enum(['local', 'openai', 'elevenlabs']).default('local'),
+    /** The service's base URL (https://api.openai.com, https://api.elevenlabs.io, or the person's own server). */
+    url: z.string().url().max(300).regex(/^https?:\/\//).optional(),
+    /** OpenAI-compatible: the model (tts-1, gpt-4o-mini-tts...). ElevenLabs: model_id. */
+    model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:/-]+$/).optional(),
+    /** OpenAI-compatible: the voice name. ElevenLabs: the voice_id. */
+    voice: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:/-]+$/).optional(),
+    speed: z.number().min(0.25).max(4).optional(),
+  }).default({ engine: 'local' }),
+  /** How the avatar looks: one of the drawn looks, or the person's photo (kept in <data>/ai/avatar-photo.<ext>) with where its eyes and mouth are. */
+  avatar: z.object({
+    look: z.enum(['classic', 'minimal', 'robot', 'photo']).default('classic'),
+    photo: z.object({ file: z.string().regex(/^avatar-photo\.(jpg|png|webp)$/), landmarks: LandmarksSchema }).optional(),
+  }).default({ look: 'classic' }),
 })
 export type Settings = z.infer<typeof SettingsSchema>
 
 export const KeyFileSchema = z.object({ key: z.string().min(10).max(400) })
 
-/** The files the media route may serve from a recording folder: frames and the voice-over. */
-export const AI_FILES = /^ai-(frame-\d{1,3}\.jpg|voice\.wav)$/
+/** The files the media route may serve from a recording folder: frames, the voice-over and the avatar's photo. */
+export const AI_FILES = /^ai-(frame-\d{1,3}\.jpg|voice\.wav|avatar-photo\.(jpg|png|webp))$/
 
 /** Labels people see, by kind. */
 export const LABELS: Record<Kind, string> = {
