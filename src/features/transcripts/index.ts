@@ -91,7 +91,8 @@ export async function importTranscript(library: Library, id: string, body: z.inf
     language: body.language ?? 'en',
     engine: format === 'txt' ? 'imported text' : `imported ${format.toUpperCase()}`,
     words,
-    segments: format === 'txt' ? undefined : cues.map((c) => ({ startMs: c.startMs, endMs: c.endMs, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) })),
+    // Each cue (or line of text) stays one caption, as the person wrote it.
+    segments: cues.map((c) => ({ startMs: c.startMs, endMs: c.endMs, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) })),
     edited: false,
     durationMs: rec.durationMs,
   }))
