@@ -77,9 +77,58 @@ stays. Insights, notifications and webhooks then fire on your computer as if the
   "the changes journal is full". Nothing trims it yet; do not delete the file by hand, because FormRec's cursor would then
   point past the end.
 
+## SSO and SCIM for teams (Settings, SSO and provisioning)
+
+Optional, owner-only, and only on a relay. Everything is configured from the owner's computer (signed `/relay-api/sso/...`).
+
+- **Domains.** The owner claims a domain. The relay issues a random token and proves the domain by a DNS TXT record
+  (`_formrec-challenge.<domain>` = `formrec-domain-verification=<token>`, read with `node:dns/promises`) or by a one-time
+  link emailed to `admin@`, `administrator@`, `hostmaster@`, `postmaster@` or `webmaster@` the domain (24 hours, needs the
+  relay's mail). Public mail providers (gmail.com and the like) cannot be claimed. The list shows the method and the date.
+- **SSO is OpenID Connect, not SAML.** A verified domain gets one OpenID Connect connection (`src/features/share/oidc.ts`:
+  discovery, PKCE, state, nonce, RS256 and ES256 ID tokens) that works with Okta, Microsoft Entra, Google Workspace and any
+  issuer with discovery. FormRec does not implement SAML 2.0: doing it safely needs XML canonicalization and signature
+  verification that has not been built and tested against an identity provider's real signed samples, so it is left out
+  rather than half done.
+- **Domain Capture.** A person who signs in through the domain's SSO joins the workspace on the spot (just-in-time) with the
+  role from the ID token claim the owner names (`default`, `creator`, `viewer`, `admin`; `default` is a viewer, like Loom's
+  `loomMemberRole`) or the domain's default role. A person the workspace deactivated stays out. With Domain Capture off, only
+  people the workspace already knows get in.
+- **Enforce SSO.** The relay then refuses an email link (and any other provider) for addresses at the domain, ends that
+  domain's other sessions, and answers with the SSO start address. It can be switched on only after one successful SSO sign-in,
+  so a wrong client id cannot lock a team out.
+- **SCIM 2.0** (RFC 7643, RFC 7644) at `<relay>/scim/v2`: ServiceProviderConfig, ResourceTypes, Schemas, Users and Groups
+  with filters (`eq ne co sw ew gt ge lt le pr`, `and or not`), paging (at most 200 a page), PATCH (add, replace, remove,
+  including `active` and group members) and DELETE. A bearer token the owner creates or rotates (shown once; the relay keeps
+  a SHA-256 hash). `userName` is the person's email and must be on a verified domain. A person's role is the extension
+  attribute `urn:formrec:params:scim:schemas:extension:workspace:2.0:User` `role`, else the highest role the owner mapped to one of
+  their groups, else the SCIM default role. `active:false` or DELETE deactivates the person on the relay at once: their
+  sessions and enrolled relay keys end before the answer is sent. Not supported: bulk, sort, ETag, password change.
+- **The computer stays the source of truth.** People made on the relay (SSO or SCIM) reach the owner's computer through the
+  sync's pull (`GET /relay-api/workspace?scimSince=N`); the computer applies them and acknowledges the revision (`scimAck`)
+  in its next push. Until then the relay keeps the identity provider's version of those people over the pushed one
+  (`mergePushed`), so the owner's push can never undo a deprovision. For people the identity provider provisions, it is the
+  authority for role, active and groups.
+
+## What the relay stores, and what it does not claim (R4-42, R4-46 to R4-51)
+
+- **Stored on the relay, in its data folder** (0600 files in 0700 folders): published recordings and their records, the
+  people list and policy the owner pushed, engage data, sign-in sessions (only the hash of each cookie id), email links
+  (hashed), the SSO settings (`sso/config.json`: domains, connections, the SCIM token as a hash), the SCIM users and groups
+  (`sso/scim.json`), the activity log, and the OpenID client secrets and mail settings the owner pushed (plain in their 0600
+  files, like the viewer sign-in providers).
+- **Encryption at rest.** With `FORMREC_RELAY_SEAL_KEY` media is AES-256-GCM sealed. Records, people, SSO settings, client
+  secrets and the SCIM data are not sealed by it; protect the data folder or volume with the host's disk encryption.
+- **Region and residency (R4-46).** The data lives where the operator runs the relay; FormRec has no regions of its own.
+- **No certification (R4-47, R4-48, R4-49).** FormRec claims no SOC 2, ISO 27001, GDPR or HIPAA compliance or attestation.
+  The relay is software you run; any such claim belongs to you and your host.
+- **Availability (R4-51).** No uptime promise. The operator's host decides the uptime.
+- **Isolation (R4-50).** Files 0600 in 0700 folders, https required for the relay address, signed owner requests, hashed
+  tokens and cookies.
+
 ## Seams left for later
 
-Viewer sign-in, SSO, SCIM and team library sync are not part of this release. The places they plug in are
+Team library sync is not part of this release. The places it plugs in are
 `addRelayRoute` in `src/relay/api.ts` (add a route behind the same signed-request check) and the `/apps/<id>/...` mount, which
 hands an integration app an `AppContext` (`src/apps/context.ts`), the same one FormRec's own tunnel uses.
 
