@@ -3,7 +3,9 @@
  */
 import type { IntegrationApp } from './types.js'
 
-export const APPS: readonly IntegrationApp[] = []
+import { slackApp } from './slack.js'
+
+export const APPS: readonly IntegrationApp[] = [slackApp]
 
 export function appById(id: string): IntegrationApp | undefined {
   return APPS.find((a) => a.id === id)

@@ -1,0 +1,61 @@
+# FormRec for Slack. Slack, Your Apps, Create New App, From a manifest, paste this file.
+# Reference: https://docs.slack.dev/reference/app-manifest/
+#
+# Before pasting, replace every RELAY.EXAMPLE.COM below with the address your FormRec relay is reachable at
+# (the host of FormRec's public address, with no https:// and no path): five request URLs, the OAuth redirect
+# and the unfurl domain. Slack only plays a video in its own window when the video's host is in unfurl_domains.
+_metadata:
+  major_version: 2
+  minor_version: 1
+
+display_information:
+  name: FormRec
+  description: Recordings that play in Slack, from your own computer.
+  long_description: >-
+    FormRec shows a recording right in the conversation where its link is pasted, with the player, the poster
+    and the title. Type /formrec to pick one of your recent shares and post it, or /formrec record to open
+    the recorder. App Home lists your recent recordings, and you can be messaged when somebody watches,
+    comments on or reacts to a recording, with a link to that moment.
+  background_color: "#1a1a1a"
+
+features:
+  app_home:
+    home_tab_enabled: true
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: true
+  bot_user:
+    display_name: FormRec
+    always_online: false
+  slash_commands:
+    - command: /formrec
+      description: Post a recording, or open the recorder
+      usage_hint: "[link | record]"
+      should_escape: false
+      url: https://RELAY.EXAMPLE.COM/apps/slack/command
+  unfurl_domains:
+    - RELAY.EXAMPLE.COM
+
+oauth_config:
+  redirect_urls:
+    - https://RELAY.EXAMPLE.COM/apps/slack/oauth
+  scopes:
+    bot:
+      - links:read
+      - links:write
+      - links.embed:write
+      - commands
+      - chat:write
+      - im:write
+
+settings:
+  event_subscriptions:
+    request_url: https://RELAY.EXAMPLE.COM/apps/slack/events
+    bot_events:
+      - link_shared
+      - app_home_opened
+  interactivity:
+    is_enabled: true
+    request_url: https://RELAY.EXAMPLE.COM/apps/slack/interactive
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
