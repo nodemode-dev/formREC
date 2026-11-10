@@ -99,15 +99,19 @@ Optional, owner-only, and only on a relay. Everything is configured from the own
   and Recipient equal the ACS address; InResponseTo is a request this relay made in the last 5 minutes and is used once;
   an assertion id is used once; the time window is checked with 60 seconds of skew; a NameID or attribute with an XML
   comment inside is refused; the email must be in the verified domain; DOCTYPE and entities are refused. Requests and
-  assertion ids are kept in `<data>/sso/saml-state.json`. After the identity is known SAML and OpenID Connect share one
-  path (session, Domain Capture, role, Enforce SSO), so they cannot drift.
+  assertion ids are kept in `<data>/sso/saml-state.json`. When that file is there but cannot be read, every SAML step
+  (starting a sign-in, the response, single logout) answers 503 with a page that says single sign-on is paused, makes no
+  session and leaves the file as it is; the relay's log names it, and sign-in works again once the owner repairs or
+  removes it. After the identity is known SAML and OpenID Connect share one path (session, Domain Capture, role, Enforce
+  SSO), so they cannot drift.
 - **SAML sign-in started at the identity provider.** Identity providers are mostly used from an app tile (Okta, Entra),
   which posts a response nobody asked for. Off by default, per connection; the owner turns it on in Settings, SSO and
   provisioning, "Sign-in from the provider". When off, such a response is refused as before. When on, the ACS accepts a
   response that has no InResponseTo (neither on the Response nor in the signed assertion's bearer confirmation) only if
   everything else holds exactly as for sign-in started here: assertion signed by one of the connection's certificates,
   audience, Destination, Recipient, NotOnOrAfter, an assertion id not seen before (the same replay cache, kept until the
-  assertion expires), a clean NameID, the email at the verified domain. A response that carries an InResponseTo still goes
+  assertion expires), a clean NameID, the email at the verified domain. It must also be at most five minutes old by its
+  IssueInstant (with the minute of skew), whatever NotOnOrAfter the provider gave, since no request of ours bounds it. A response that carries an InResponseTo still goes
   the other way, against the requests this relay made, with the cookie. A signed answer to one of our requests cannot be
   passed off as unsolicited by stripping the attribute from the Response around it: the assertion's own InResponseTo is
   signed and refused. RelayState, when present, is taken only as a path on this server (a share page or the same few paths
