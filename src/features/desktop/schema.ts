@@ -60,6 +60,32 @@ export function defaultSettings(): DesktopSettings {
   return DesktopSettingsSchema.parse({})
 }
 
+/**
+ * A display as the picker lists it: the desktop shell's monitor list (Tauri: name, position, size in physical pixels,
+ * scale) or the browser's Window Management API (`getScreenDetails`). `id` is the position and size, `x,y,WxH`, which
+ * a name is not (identical monitors can share a name).
+ */
+export const DisplaySchema = z.object({
+  id: z.string().min(1).max(80),
+  index: z.number().int().min(0).max(63),
+  name: z.string().min(1).max(120),
+  x: z.number().int().min(-100_000).max(100_000),
+  y: z.number().int().min(-100_000).max(100_000),
+  width: z.number().int().positive().max(32_768),
+  height: z.number().int().positive().max(32_768),
+  scale: z.number().positive().max(16).default(1),
+  primary: z.boolean().default(false),
+})
+export type Display = z.infer<typeof DisplaySchema>
+
+export const DisplayListSchema = z.object({
+  formrec: z.literal(1).default(1),
+  /** Where the list came from: the desktop shell, the browser, or nothing yet. */
+  source: z.enum(['shell', 'browser', 'none']).default('none'),
+  displays: z.array(DisplaySchema).max(16).default([]),
+})
+export type DisplayList = z.infer<typeof DisplayListSchema>
+
 const ms = z.number().int().min(0).max(10 * 60 * 60 * 1000)
 
 /**

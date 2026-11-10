@@ -6,8 +6,16 @@
  *                                              as the annotate feature's click ripples (importClicks), with zoom
  *                                              keyframes on the click areas when the settings' zoomOnClicks is on
  *   GET  /api/desktop/recordings/:id/clicks    read it back
+ *   GET  /api/desktop/distractions             what FormRec can hide and quiet on this computer, and what is changed now
+ *   POST /api/desktop/distractions/apply       { hide?, quiet? } tidy the desktop for a take (undo commands saved first)
+ *   POST /api/desktop/distractions/restore     put everything back (also what a take that never ended left)
+ *   POST /api/desktop/distractions/setup       open the one-time set up for Do not disturb (Shortcuts, Settings)
+ *   GET  /api/desktop/displays                 the displays the picker lists, with the picked one (settings.display)
+ *   PUT  /api/desktop/displays                 { source, displays } the list the shell or the browser read
+ *   PUT  /api/desktop/display                  { id | null } pick the display to capture (also where the overlay goes)
  * formrec:// links are read by the documents feature (GET /api/documents/deeplink?url=), not here.
- * MCP: formrec_desktop_clicks (read only) gives an agent the click log of a recording.
+ * MCP: formrec_desktop_clicks (read only) gives an agent the click log of a recording; formrec_desktop_distractions
+ * reads, applies or restores the distraction controls; formrec_desktop_displays lists the displays and picks one.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
@@ -16,9 +24,23 @@ import { sendJson } from '../../server/http.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import type { Feature, FeatureContext } from '../types.js'
 import { importClicks } from '../annotate/track.js'
-import { CLICKS_SIDECAR, ClickLogSchema, DesktopSettingsSchema, defaultSettings } from './schema.js'
+import { CLICKS_SIDECAR, ClickLogSchema, DesktopSettingsSchema, DisplayListSchema, defaultSettings } from './schema.js'
+import { distractionsFor } from './distractions.js'
 
 const ID = 'desktop'
+const WantSchema = z.object({ hide: z.boolean().optional(), quiet: z.boolean().optional() })
+const PickSchema = z.object({ id: z.string().min(1).max(80).nullable() })
+
+async function readSettings(dataDir: string) {
+  return (await readFeatureJson(dataDir, ID, 'settings', DesktopSettingsSchema)) ?? defaultSettings()
+}
+
+async function readDisplays(dataDir: string) {
+  const list = (await readFeatureJson(dataDir, ID, 'displays', DisplayListSchema)) ?? DisplayListSchema.parse({})
+  const picked = (await readSettings(dataDir)).display
+  // Settings saved before the picker hold a display's name; the id is what the picker stores.
+  return { ...list, picked: list.displays.find((d) => d.id === picked || d.name === picked)?.id ?? null }
+}
 const RECORDING_ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 
 async function body<T>(req: IncomingMessage, res: ServerResponse, schema: z.ZodType<T>, limit = 256 * 1024): Promise<T | undefined> {
@@ -52,6 +74,53 @@ function routes(ctx: FeatureContext) {
         if (value) sendJson(res, 200, await writeFeatureJson(ctx.dataDir, ID, 'settings', DesktopSettingsSchema, value))
         return true
       }
+    }
+    if (kind === 'distractions') {
+      const tidy = await distractionsFor(ctx.dataDir)
+      if (parts.length === 3 && method === 'GET') {
+        sendJson(res, 200, tidy.status())
+        return true
+      }
+      if (parts.length === 4 && method === 'POST' && rid === 'apply') {
+        const want = await body(req, res, WantSchema)
+        if (want) sendJson(res, 200, await tidy.apply(want))
+        return true
+      }
+      if (parts.length === 4 && method === 'POST' && rid === 'restore') {
+        sendJson(res, 200, await tidy.restore())
+        return true
+      }
+      if (parts.length === 4 && method === 'POST' && rid === 'setup') {
+        const opened = await tidy.setupQuiet()
+        sendJson(res, opened ? 200 : 404, opened ? { opened } : { error: 'this system has nothing to set up' })
+        return true
+      }
+    }
+    if (kind === 'displays' && parts.length === 3) {
+      if (method === 'GET') {
+        sendJson(res, 200, await readDisplays(ctx.dataDir))
+        return true
+      }
+      if (method === 'PUT') {
+        const list = await body(req, res, DisplayListSchema)
+        if (!list) return true
+        await writeFeatureJson(ctx.dataDir, ID, 'displays', DisplayListSchema, list)
+        sendJson(res, 200, await readDisplays(ctx.dataDir))
+        return true
+      }
+    }
+    if (kind === 'display' && parts.length === 3 && method === 'PUT') {
+      const pick = await body(req, res, PickSchema)
+      if (!pick) return true
+      const list = await readDisplays(ctx.dataDir)
+      if (pick.id !== null && !list.displays.some((d) => d.id === pick.id)) {
+        sendJson(res, 404, { error: `no display ${pick.id} in the list` })
+        return true
+      }
+      const settings = await readSettings(ctx.dataDir)
+      await writeFeatureJson(ctx.dataDir, ID, 'settings', DesktopSettingsSchema, { ...settings, display: pick.id })
+      sendJson(res, 200, await readDisplays(ctx.dataDir))
+      return true
     }
     if (kind === 'recordings' && rid && what === 'clicks' && parts.length === 5) {
       if (!RECORDING_ID.test(rid) || !(await ctx.library.exists(rid))) {
@@ -100,5 +169,36 @@ export const feature: Feature = {
       const value = log ?? { formrec: 1, kind: 'clicks', screen: null, clicks: [] }
       return { content: [{ type: 'text', text: JSON.stringify(value) }] }
     })
+    server.registerTool('formrec_desktop_distractions', {
+      title: 'Hide desktop clutter and silence notifications',
+      description: 'Reads, applies or restores FormRec\'s distraction controls on the computer FormRec runs on: hide desktop icons (macOS Finder, Windows HideIcons, GNOME extension, XFCE) and Do not disturb (macOS Focus through a Shortcuts shortcut, Windows notification switch, GNOME banners, freedesktop Inhibit). action "status" says what each would change and what is changed now; "apply" changes what is not already as wanted (the commands that undo it are saved first); "restore" puts it all back, also after a crash. Always restore after a take.',
+      inputSchema: {
+        action: z.enum(['status', 'apply', 'restore']).describe('status reads, apply changes, restore undoes'),
+        hide: z.boolean().optional().describe('With apply: hide desktop icons'),
+        quiet: z.boolean().optional().describe('With apply: turn notifications off'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async ({ action, hide, quiet }) => {
+      const tidy = await distractionsFor(deps.dataDir)
+      const status = action === 'apply' ? await tidy.apply({ hide, quiet }) : action === 'restore' ? await tidy.restore() : tidy.status()
+      return { content: [{ type: 'text', text: JSON.stringify(status) }] }
+    })
+    server.registerTool('formrec_desktop_displays', {
+      title: 'Displays to capture',
+      description: 'The displays FormRec\'s picker lists (name, position and size in pixels, scale, which is main) as the desktop app or the browser last reported them, and which one is picked for the next screen take. Pass pick (a display id from the list, or null for the main display) to choose one.',
+      inputSchema: { pick: z.string().min(1).max(80).nullable().optional().describe('A display id from the list to capture next, or null for the main display') },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async ({ pick }) => {
+      let list = await readDisplays(deps.dataDir)
+      if (pick !== undefined && (pick === null || list.displays.some((d) => d.id === pick))) {
+        await writeFeatureJson(deps.dataDir, ID, 'settings', DesktopSettingsSchema, { ...(await readSettings(deps.dataDir)), display: pick })
+        list = await readDisplays(deps.dataDir)
+      }
+      return { content: [{ type: 'text', text: JSON.stringify(list) }] }
+    })
+  },
+  async start(ctx) {
+    // A take that never ended (a crash, a power cut) left the desktop changed: put it back at the next start.
+    await (await distractionsFor(ctx.dataDir)).recover()
   },
 }
