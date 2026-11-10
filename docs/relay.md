@@ -88,9 +88,10 @@ Optional, owner-only, and only on a relay. Everything is configured from the own
 - **SSO is OpenID Connect or SAML 2.0.** A verified domain gets one connection of either kind. OpenID Connect
   (`src/features/share/oidc.ts`: discovery, PKCE, state, nonce, RS256 and ES256 ID tokens) works with Okta, Microsoft
   Entra, Google Workspace and any issuer with discovery. SAML 2.0 (`src/features/sso/saml.ts`, over @node-saml/node-saml
-  5.2.0 and its xml-crypto) is Web Browser SSO, service-provider initiated: the AuthnRequest goes by HTTP-Redirect and the
-  response comes back by HTTP-POST. Routes on any share server: `/s-api/auth/saml/sso-<hash>/metadata` (the service
-  provider's metadata, to hand to the identity provider), `/login` and `/acs`. The owner gives the identity provider's
+  5.2.0 and its xml-crypto) is Web Browser SSO, service-provider initiated (or started at the identity provider, below): the
+  AuthnRequest goes by HTTP-Redirect and the response comes back by HTTP-POST. Routes on any share server:
+  `/s-api/auth/saml/sso-<hash>/metadata` (the service provider's metadata, to hand to the identity provider), `/login`,
+  `/acs` and `/slo` (single logout, below). The owner gives the identity provider's
   metadata (address or pasted XML) or types the entity id, sign-in address (https) and certificates (up to 6, so a
   certificate can be rotated). Checks, all refused with a clear message and no session: the assertion must be signed
   (a response signed only on the outside is refused, so in Microsoft Entra set the signing option to sign the SAML
@@ -99,7 +100,38 @@ Optional, owner-only, and only on a relay. Everything is configured from the own
   an assertion id is used once; the time window is checked with 60 seconds of skew; a NameID or attribute with an XML
   comment inside is refused; the email must be in the verified domain; DOCTYPE and entities are refused. Requests and
   assertion ids are kept in `<data>/sso/saml-state.json`. After the identity is known SAML and OpenID Connect share one
-  path (session, Domain Capture, role, Enforce SSO), so they cannot drift. Single logout is not built.
+  path (session, Domain Capture, role, Enforce SSO), so they cannot drift.
+- **SAML sign-in started at the identity provider.** Identity providers are mostly used from an app tile (Okta, Entra),
+  which posts a response nobody asked for. Off by default, per connection; the owner turns it on in Settings, SSO and
+  provisioning, "Sign-in from the provider". When off, such a response is refused as before. When on, the ACS accepts a
+  response that has no InResponseTo (neither on the Response nor in the signed assertion's bearer confirmation) only if
+  everything else holds exactly as for sign-in started here: assertion signed by one of the connection's certificates,
+  audience, Destination, Recipient, NotOnOrAfter, an assertion id not seen before (the same replay cache, kept until the
+  assertion expires), a clean NameID, the email at the verified domain. A response that carries an InResponseTo still goes
+  the other way, against the requests this relay made, with the cookie. A signed answer to one of our requests cannot be
+  passed off as unsolicited by stripping the attribute from the Response around it: the assertion's own InResponseTo is
+  signed and refused. RelayState, when present, is taken only as a path on this server (a share page or the same few paths
+  a sign-in may return to; no scheme, host, `//` or backslash); anything else is ignored and the person lands on the front
+  page. What it gives up: the login-CSRF guard of sign-in started here (a cookie that must equal the RelayState) cannot
+  apply, because no browser began the sign-in, which is why it is off by default and Settings says so in one line.
+- **SAML single logout** (`src/features/sso/saml-logout.ts`, `/s-api/auth/saml/sso-<hash>/slo`, both bindings). The SP
+  metadata lists the endpoint over HTTP-Redirect and HTTP-POST and a signing certificate: the relay makes an RSA 2048 key
+  pair for the connection the first time it is saved, keeps it in `<data>/sso/saml-keys.json` (0600, a sealed record on a
+  sealed relay, removed with the connection) and signs its logout messages with it (SHA-256). Signing out of a share
+  server with a session that came from SAML ends the local session first, in any case; when the identity provider's
+  metadata has a SingleLogoutService for the Redirect binding, the answer also carries the signed LogoutRequest address (the
+  NameID and SessionIndex kept from the sign-in are in it) and the page goes there. A LogoutRequest from the provider must
+  be signed by one of the connection's certificates (a query signature over HTTP-Redirect, an enveloped signature over
+  HTTP-POST), come from the pinned issuer, be addressed to this endpoint, be at most 5 minutes old, carry a request id
+  not seen before, a plain-text NameID and at least one SessionIndex; it ends the SAML sessions of this connection with
+  that NameID and one of those SessionIndex values and nothing else (email-link sessions, other people, other
+  connections stay), and is answered with a signed LogoutResponse sent back to the provider's address (Success; Requester
+  with UnknownPrincipal when it knew no such session). Unsigned, wrong-key, changed, misaddressed, stale, replayed,
+  unknown-session and malformed messages change nothing. node-saml 5.2.0 supplies the signature checks and the message
+  building; it accepts an unsigned Redirect-binding message with a debug line only, does not compare Destination, ignores
+  IssueInstant and remembers no request id, so those checks are this relay's. A LogoutResponse to our request is taken
+  once and only when signed. A provider with no SingleLogoutService is signed out of locally only; its own requests are
+  still honoured, with no address to answer to.
 - **Domain Capture.** A person who signs in through the domain's SSO joins the workspace on the spot (just-in-time) with the
   role from the ID token claim the owner names (`default`, `creator`, `viewer`, `admin`; `default` is a viewer, like Loom's
   `loomMemberRole`) or the domain's default role. A person the workspace deactivated stays out. With Domain Capture off, only
