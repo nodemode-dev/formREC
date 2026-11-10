@@ -11,6 +11,7 @@ import { marksPanel } from './marks.js'
 import { guestsPanel } from './studio-guests.js'
 import { levelMeter, type Meter } from './meter.js'
 import { button, field, icon, panel, relabel, type IconName } from './view-kit.js'
+import { studioPlugins, type StudioContext } from './features/registry.js'
 
 const LEAVE = 'formrec:leave'
 const POLL_MS = 1000
@@ -70,6 +71,12 @@ export function studioView(preset?: Mode): HTMLElement {
   const stateChip = h('span', { class: 'rv-rec-chip', 'data-rec-chip': '' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), h('span', { 'data-rec-chip-text': '' }, STATE_LABEL['idle']!))
   const meterSlot = h('div', { class: 'rv-stage-meter', 'data-stage-meter': '' })
   const stage = h('div', { class: 'stage rv-stage', 'data-stage': '' }, screenBox, h('div', { class: 'rv-stage-top' }, stateChip), meterSlot)
+  // Studio plugins (features/registry.ts) draw over the stage from its first frame and follow the take.
+  const pluginCtx: StudioContext = { get mode() { return mode.value() }, signal: life.signal }
+  for (const p of studioPlugins.all()) { const el = p.stage?.(pluginCtx, stage); if (el) stage.append(el) }
+  const tell = (state: 'recording' | 'paused' | 'stopped' | 'saved', savedId?: string): void => {
+    for (const p of studioPlugins.all()) { try { p.onState?.(state, pluginCtx, savedId) } catch { /* a plugin never stops a take */ } }
+  }
   const placeholder = (): void => {
     const chosen = MODES.find((m) => m.mode === mode.value())!
     screenBox.replaceChildren(h('div', { class: 'rv-stage-empty' },
@@ -184,6 +191,7 @@ export function studioView(preset?: Mode): HTMLElement {
         micId: mic.value || undefined,
       })
       await fillDevices().catch(() => undefined)
+      for (const p of studioPlugins.all()) if (p.screen && sources.screen) sources.screen = await p.screen(sources.screen, pluginCtx)
       session = await api.createSession(title.value.trim() || 'Recording', chosen.mode)
       if (life.signal.aborted) return release()
       screenBox.replaceChildren(preview(sources))
@@ -234,6 +242,7 @@ export function studioView(preset?: Mode): HTMLElement {
       )
     })
     recorders.forEach((r) => r.start())
+    tell('recording')
     say('Recording')
     buttons()
   }
@@ -243,6 +252,7 @@ export function studioView(preset?: Mode): HTMLElement {
     const resume = session.state === 'paused'
     session = await api.control(session.id, resume ? 'resume' : 'pause')
     recorders.forEach((r) => (resume ? r.resume() : r.pause()))
+    tell(resume ? 'recording' : 'paused')
     buttons()
   }
 
@@ -252,6 +262,7 @@ export function studioView(preset?: Mode): HTMLElement {
     let results: PromiseSettledResult<number>[]
     try {
       session = await api.control(session.id, 'stop')
+      tell('stopped')
       buttons()
       say('Sending the last of your tracks...')
       results = await Promise.allSettled(recorders.map((r) => r.stop()))
@@ -269,6 +280,7 @@ export function studioView(preset?: Mode): HTMLElement {
     try {
       const saved = await api.save(session.id, { title: title.value.trim() || session.title, summary: '', durationMs: takeMs() ?? 0, marks: marks.marks() })
       release()
+      tell('saved', saved.id)
       location.hash = `#/f/${saved.id}`
     } catch (error) {
       say(`Saving failed: ${(error as Error).message}`)
