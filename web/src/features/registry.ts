@@ -1,0 +1,152 @@
+/**
+ * The client's extension points. A feature module (web/src/features/<id>.ts) registers what it adds when it loads;
+ * the views that own each place (the player, the library, the studio, Settings, the router) draw what is registered.
+ * Registration happens at module load, before the first route is drawn, so every slot is filled in the view's first
+ * frame: nothing is inserted into a live view later, and nothing moves (CLAUDE.md, zero layout shift).
+ *
+ * Rules for what a feature draws:
+ * - build with h() from ../dom.js, never parse text as HTML;
+ * - reserve the space it needs (fixed heights, aspect ratios), update text and attributes in place afterwards;
+ * - style it in web/styles/<id>.css with tokens only, scoped under its own data attribute or class;
+ * - find elements by data attributes, never by visible text;
+ * - release what it holds when ctx.signal aborts (the view is leaving).
+ */
+import type { Recording } from '../api.js'
+
+/** What the player gives a feature: the recording, its timeline, and where to draw over the picture. */
+export interface PlayerContext {
+  rec: Recording
+  /** A demo shipped with the app: read only, never in the library; most features stay out of demos. */
+  demo: boolean
+  /** The URL of one of this recording's files (with the token, or the demo's path). */
+  src(file: string): string
+  /** The timeline, in ms from the start of the recording. */
+  now(): number
+  seek(ms: number): void
+  play(): void
+  pause(): void
+  /** About four times a second while playing, and after every seek. */
+  onTime(listener: (ms: number) => void): void
+  /** The main picture (the lead track), or null for audio-only recordings. */
+  video: HTMLVideoElement | null
+  /** The picture's box (position: relative, 16:9): overlays are absolutely positioned children of it. */
+  stage: HTMLElement
+  /** Aborted when the view is replaced. */
+  signal: AbortSignal
+  /** Ask the router to draw the player again (after a change that alters the recording). */
+  reload(): void
+}
+
+export interface PlayerPanel {
+  id: string
+  /** The tab's label beside Chapters. */
+  title: string
+  order: number
+  /** Shown in demos too (default false). */
+  demo?: boolean
+  render(ctx: PlayerContext): HTMLElement
+}
+
+/** A control in the player's header (Share, Edit, Download...). */
+export interface PlayerAction {
+  id: string
+  order: number
+  demo?: boolean
+  render(ctx: PlayerContext): HTMLElement
+}
+
+/** Something drawn over the picture (captions, annotations, a call to action) or in the strip under it. */
+export interface PlayerLayer {
+  id: string
+  order: number
+  demo?: boolean
+  /** 'stage': absolutely positioned over the picture; 'below': a block under the picture, before the tracks. */
+  place: 'stage' | 'below'
+  render(ctx: PlayerContext): HTMLElement | null
+}
+
+/** An action on one recording, offered on library cards (their menu) and in the player's More menu. */
+export interface RecordingAction {
+  id: string
+  label: string
+  order: number
+  /** Hidden for recordings this returns false for. */
+  when?(rec: Recording): boolean
+  run(rec: Recording): void | Promise<void>
+}
+
+/** A section of Settings: a tab in the rail and a page in the scrolling column. */
+export interface SettingsSection {
+  id: string
+  title: string
+  order: number
+  /** Inline SVG markup is not allowed; give a function that builds the icon with ../view-kit.js icon() or h(). */
+  icon?(): Element
+  render(): HTMLElement
+}
+
+/** A view on its own route, for example #/edit/<id> or #/meetings. */
+export interface ViewRoute {
+  id: string
+  /** Tested against the hash without the leading '#', for example /^\/edit\/([a-z0-9-]+)$/. */
+  pattern: RegExp
+  /** The centred title bar text and the status bar's view name. */
+  title: string
+  view(match: RegExpExecArray): Promise<HTMLElement> | HTMLElement
+}
+
+/** What the studio lets a feature take part in (the studio feature draws the studio and calls these). */
+export interface StudioContext {
+  mode: 'screen' | 'camera' | 'audio'
+  signal: AbortSignal
+}
+
+export interface StudioPlugin {
+  id: string
+  order: number
+  /** A panel in the studio's side column (sources, effects, notes...). */
+  panel?(ctx: StudioContext): HTMLElement
+  /** Change a captured camera stream before it is recorded and previewed (effects); return the stream to record. */
+  camera?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
+  /** Change a captured screen stream before it is recorded (annotations drawn into it, blurred regions). */
+  screen?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
+  /** Change a captured microphone stream (noise suppression). */
+  mic?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
+  /** Draw over the studio's stage while recording (drawing tools, the teleprompter). */
+  stage?(ctx: StudioContext, stage: HTMLElement): HTMLElement | null
+  /** Recording lifecycle: started, paused, resumed, stopped, saved (with the saved recording's id). */
+  onState?(state: 'recording' | 'paused' | 'stopped' | 'saved', ctx: StudioContext, savedId?: string): void
+  /** Extra data saved with the take, written by the feature's own API after 'saved'. */
+}
+
+/** A command anyone can run: menus, keyboard shortcuts, the desktop app's native menu (by id). */
+export interface Command {
+  id: string
+  label: string
+  /** For example 'mod+shift+l' (mod is Cmd on a Mac, Ctrl elsewhere). Shown in menus; bound while no input has focus. */
+  shortcut?: string
+  run(): void | Promise<void>
+}
+
+function registry<T extends { id: string; order?: number }>() {
+  const items: T[] = []
+  return {
+    add(item: T): void {
+      if (items.some((i) => i.id === item.id)) throw new Error(`registered twice: ${item.id}`)
+      items.push(item)
+      items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    },
+    all(): readonly T[] {
+      return items
+    },
+  }
+}
+
+export const playerPanels = registry<PlayerPanel>()
+export const playerActions = registry<PlayerAction>()
+export const playerLayers = registry<PlayerLayer>()
+export const recordingActions = registry<RecordingAction>()
+export const settingsSections = registry<SettingsSection>()
+export const viewRoutes = registry<ViewRoute>()
+export const studioPlugins = registry<StudioPlugin>()
+export const commands = registry<Command>()

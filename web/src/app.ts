@@ -9,6 +9,35 @@ import { defaultMode } from './prefs.js'
 import { wireSettings } from './settings.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
+// Every feature registers its slots before the first view is drawn.
+import './features/index.js'
+import { commands, viewRoutes } from './features/registry.js'
+
+/** 'mod+shift+l' and the like: mod is Cmd on a Mac and Ctrl elsewhere. */
+export function shortcutMatches(shortcut: string, e: KeyboardEvent): boolean {
+  const keys = shortcut.toLowerCase().split('+')
+  const key = keys[keys.length - 1]
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+  const want = new Set(keys.slice(0, -1))
+  const mod = mac ? e.metaKey : e.ctrlKey
+  return e.key.toLowerCase() === key && want.has('mod') === mod && want.has('shift') === e.shiftKey && want.has('alt') === e.altKey
+}
+
+function wireCommands(): void {
+  document.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement | null
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+    const hit = commands.all().find((c) => c.shortcut && shortcutMatches(c.shortcut, e))
+    if (!hit) return
+    e.preventDefault()
+    void hit.run()
+  })
+  // The desktop app's native menu and the browser extension run commands by id with a 'formrec:command' event.
+  window.addEventListener('formrec:command', (e) => {
+    const id = (e as CustomEvent<string>).detail
+    void commands.all().find((c) => c.id === id)?.run()
+  })
+}
 
 /** Fired on window before a view is replaced; views release what they hold. */
 export const LEAVE = 'formrec:leave'
@@ -27,7 +56,9 @@ async function route(): Promise<void> {
     const player = /^\/f\/([a-z0-9-]+)$/.exec(hash)
     const demo = /^\/demo\/([a-z0-9-]+)$/.exec(hash)
     const record = /^\/record(?:\?mode=(screen|camera|audio))?$/.exec(hash)
-    if (player?.[1]) next = await playerView(player[1])
+    const own = viewRoutes.all().map((r) => [r, r.pattern.exec(hash)] as const).find(([, m]) => m !== null)
+    if (own?.[1]) next = await own[0].view(own[1])
+    else if (player?.[1]) next = await playerView(player[1])
     else if (demo?.[1] && DEMOS.some((d) => d.id === demo[1])) next = await demoView(demo[1])
     else if (record) next = studioView((record[1] as Mode | undefined) ?? defaultMode())
     else if (hash === '/library') next = await libraryView()
@@ -53,6 +84,7 @@ token()
 wireTheme()
 wireChrome()
 wireSettings()
+wireCommands()
 void api.info().then((info) => {
   const slot = document.querySelector('[data-status="version"]')
   if (slot) slot.textContent = `FormRec ${info.version}`

@@ -53,6 +53,8 @@ export function wireChrome(): void {
   }
 }
 
+import { viewRoutes } from './features/registry.js'
+
 /** The same name as app.ts's LEAVE: a view being replaced closes any menu it drew. */
 const LEAVE_EVENT = 'formrec:leave'
 
@@ -69,6 +71,7 @@ export function markRoute(hash: string): void {
   for (const tab of document.querySelectorAll<HTMLElement>('.tabs [data-route]')) current(tab, tab.dataset.route === name && !(name === 'record' && mode))
   for (const item of document.querySelectorAll<HTMLElement>('[data-side-start]')) current(item, name === 'record' && item.dataset.sideStart === mode)
   for (const item of document.querySelectorAll<HTMLElement>('[data-side-demo]')) current(item, item.dataset.sideDemo === demo)
-  const title = TITLES[name] ?? 'Home'
+  const own = viewRoutes.all().find((r) => r.pattern.test(hash))
+  const title = own?.title ?? TITLES[name] ?? 'Home'
   for (const slot of document.querySelectorAll<HTMLElement>('[data-title], [data-status="view"]')) if (slot.textContent !== title) slot.textContent = title
 }

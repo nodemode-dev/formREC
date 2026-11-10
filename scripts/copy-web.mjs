@@ -7,6 +7,8 @@ for (const name of ['index.html', 'guest.html', 'app.css']) {
 }
 // The views' stylesheet (studio, library, player, guest page) is loaded after app.css when it exists.
 if (existsSync('web/views.css')) await copyFile('web/views.css', 'dist/web/views.css')
+// Each feature's stylesheet (web/styles/<id>.css), linked from index.html after views.css.
+await cp('web/styles', 'dist/web/styles', { recursive: true })
 // The official mark at the sizes the shell shows, and the favicon; the server serves only names on its fixed list.
 await cp('web/brand', 'dist/web/brand', { recursive: true })
 // The demos ship with the client: each demos/<id>/ holds a finished recording, its poster, README and CREDITS.

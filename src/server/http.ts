@@ -30,7 +30,8 @@ export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
 export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
-const CLIENT_FILE = /^[a-z0-9-]+\.(html|js|css)$/
+/** The client's files: top level, or the features' modules and styles one folder down (fixed folder names). */
+const CLIENT_FILE = /^(?:(?:features|styles)\/)?[a-z0-9-]+\.(html|js|css)$/
 /** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
 export const DEMO_IDS = new Set(['self-tour', 'studio-guest'])
 const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
@@ -53,6 +54,8 @@ export interface ServerOptions {
   codebase?: { root: string; repoUrl?: string }
   webDir?: string
   now?: () => Date
+  /** Per-recording files features add (src/features/index.ts featureFile); checked after the core MEDIA names. */
+  mediaFile?: (name: string) => boolean
 }
 
 export function defaultWebDir(): string {
@@ -83,7 +86,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
   if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
   if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
-  if (kind === 'recordings' && id && file && method === 'GET' && MEDIA.test(file)) return media(req, res, opts, id, file)
+  if (kind === 'recordings' && id && file && parts.length === 4 && method === 'GET' && (MEDIA.test(file) || opts.mediaFile?.(file) === true)) return media(req, res, opts, id, file)
   if (kind === 'uploads' && !id && method === 'POST') return startRecording(req, res, opts, url)
   if (kind === 'uploads' && id && method === 'PUT') return finishRecording(req, res, opts, id)
   for (const routes of opts.routes ?? []) {

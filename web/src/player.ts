@@ -3,6 +3,7 @@ import { DEMOS, demoFile } from './demos.js'
 import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
 import { button, icon, length, panel, when } from './view-kit.js'
+import { playerActions, playerLayers, playerPanels, recordingActions, type PlayerContext, type RecordingAction } from './features/registry.js'
 
 /** Where a recording's files come from: the library (with the token) or a demo shipped with the app. */
 type Src = (file: string) => string
@@ -65,18 +66,81 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
   const chapters = rec.chapters.length > 0
     ? h('ol', { class: 'chapters rv-chapters', 'data-player-chapters': '' }, ...items)
     : h('p', { class: 'rv-hint rv-pad' }, 'This recording has no chapters. Marks made while recording become chapters.')
+  // What features add (web/src/features/registry.ts): drawn now, in this first frame, never inserted later.
+  const leave = new AbortController()
+  window.addEventListener('formrec:leave', () => leave.abort(), { once: true })
+  const box = stage.querySelector<HTMLElement>('.rv-stage-screen') ?? stage
+  const ctx: PlayerContext = {
+    rec, demo, src,
+    now: () => timeline.ms,
+    seek: (ms) => timeline.seek(ms),
+    play: () => { void box.querySelector<HTMLMediaElement>('video, audio')?.play().catch(() => undefined) },
+    pause: () => { box.querySelector<HTMLMediaElement>('video, audio')?.pause() },
+    onTime: (listener) => timeline.onTime(listener),
+    video: box.querySelector<HTMLVideoElement>('video'),
+    stage: box,
+    signal: leave.signal,
+    reload: () => window.dispatchEvent(new HashChangeEvent('hashchange')),
+  }
+  const shown = <T extends { demo?: boolean }>(list: readonly T[]): T[] => list.filter((x) => !demo || x.demo === true)
+  for (const layer of shown(playerLayers.all()).filter((l) => l.place === 'stage')) {
+    const el = layer.render(ctx)
+    if (el) box.append(el)
+  }
+  const below = shown(playerLayers.all()).filter((l) => l.place === 'below').map((l) => l.render(ctx))
+  if (actions) {
+    for (const action of shown(playerActions.all())) actions.append(action.render(ctx))
+    const more = recordingActions.all().filter((a) => !a.when || a.when(rec))
+    if (!demo && more.length > 0) actions.append(moreMenu(rec, more))
+  }
+  const panels = shown(playerPanels.all())
+  const tabs = panels.length === 0 ? null : sideTabs(rec, panels.map((p) => ({ id: p.id, title: p.title, body: p.render(ctx) })))
   return h('section', { class: 'rv rv-player', 'data-view': demo ? 'demo' : 'player' },
     head,
     rec.summary ? h('p', { class: 'rv-sub rv-summary' }, rec.summary) : null,
     h('div', { class: 'player rv-player-grid' },
-      h('div', { class: 'rv-player-main' }, stage, extra),
+      h('div', { class: 'rv-player-main' }, stage, ...below, extra),
       h('aside', { class: 'rv-panel rv-chapters-panel', 'data-player-chapters-panel': '' },
-        h('header', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Chapters'), h('span', { class: 'rv-count' }, String(rec.chapters.length))),
-        codebaseLine(rec, demo),
-        chapters,
+        tabs?.strip ?? h('header', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Chapters'), h('span', { class: 'rv-count' }, String(rec.chapters.length))),
+        h('div', { class: 'rv-side-page', 'data-player-side': 'chapters' }, codebaseLine(rec, demo), chapters),
+        ...(tabs?.pages ?? []),
       ),
     ),
   )
+}
+
+/** The side column's tabs: Chapters first, then each feature's panel. Every page exists from the start; tabs only show one. */
+function sideTabs(rec: Recording, pages: { id: string; title: string; body: HTMLElement }[]): { strip: HTMLElement; pages: HTMLElement[] } {
+  const all = [{ id: 'chapters', title: `Chapters ${rec.chapters.length}` }, ...pages]
+  const bodies = pages.map((p) => h('div', { class: 'rv-side-page', 'data-player-side': p.id, hidden: true }, p.body))
+  const buttons = all.map((p, i) => h('button', {
+    type: 'button', role: 'tab', class: 'rv-side-tab', 'data-player-tab': p.id, 'aria-selected': String(i === 0),
+  }, p.title))
+  const strip = h('div', { class: 'rv-panel-head rv-side-tabs', role: 'tablist', 'data-player-tabs': '' }, ...buttons)
+  strip.addEventListener('click', (e) => {
+    const want = (e.target as HTMLElement).closest<HTMLElement>('[data-player-tab]')?.dataset['playerTab']
+    if (!want) return
+    for (const b of buttons) b.setAttribute('aria-selected', String(b.dataset['playerTab'] === want))
+    const column = strip.parentElement
+    for (const page of column?.querySelectorAll<HTMLElement>('[data-player-side]') ?? []) page.hidden = page.dataset['playerSide'] !== want
+  })
+  return { strip, pages: bodies }
+}
+
+/** The More menu: actions features offer on one recording (also on library cards). */
+function moreMenu(rec: Recording, list: readonly RecordingAction[]): HTMLElement {
+  const items = list.map((a) => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-recording-action': a.id }, a.label))
+  const menu = h('details', { class: 'rv-more', 'data-player-more': '' },
+    h('summary', { class: 'rv-btn rv-ghost', 'aria-label': 'More actions' }, icon('more', 14)),
+    h('div', { class: 'rv-menu', role: 'menu' }, ...items))
+  menu.addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-recording-action]')?.dataset['recordingAction']
+    const action = list.find((a) => a.id === id)
+    if (!action) return
+    menu.removeAttribute('open')
+    void action.run(rec)
+  })
+  return menu
 }
 
 function captions(video: HTMLVideoElement, src: Src): void {

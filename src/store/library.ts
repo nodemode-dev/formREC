@@ -6,6 +6,8 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import type { Events, FeatureEvents } from '../features/types.js'
 import { RecordingSchema, TRACK_ID, type Recording, type RecordingInput } from '../model/recording.js'
 import { captionsVtt, chaptersVtt } from '../captions/vtt.js'
 
@@ -31,6 +33,9 @@ export function newId(title: string, now: Date = new Date()): string {
 }
 
 export class Library {
+  /** Features listen here for recordings saved and removed (src/features/types.ts). */
+  readonly events: Events = new EventEmitter() as Events
+
   constructor(readonly dataDir: string) {}
 
   get root(): string {
@@ -81,7 +86,17 @@ export class Library {
     await atomicWrite(path.join(dir, 'captions.vtt'), captionsVtt(valid.chapters))
     await atomicWrite(path.join(dir, 'chapters.vtt'), chaptersVtt(valid.chapters))
     await atomicWrite(path.join(dir, 'recording.json'), `${JSON.stringify(valid, null, 2)}\n`)
+    this.announce('saved', valid)
     return valid
+  }
+
+  /** Listeners are features; one that throws must not fail a save or a removal. */
+  private announce<K extends keyof FeatureEvents>(name: K, ...args: FeatureEvents[K]): void {
+    try {
+      ;(this.events.emit as (event: K, ...rest: FeatureEvents[K]) => boolean)(name, ...args)
+    } catch {
+      // ignored on purpose
+    }
   }
 
   async get(id: string): Promise<Recording | undefined> {
@@ -120,7 +135,9 @@ export class Library {
   }
 
   async remove(id: string): Promise<void> {
+    const had = await this.exists(id)
     await rm(this.folder(id), { recursive: true, force: true })
+    if (had) this.announce('removed', id)
   }
 }
 

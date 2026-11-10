@@ -3,7 +3,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { GUIDE } from './guide.js'
 import { demosTool } from './demos.js'
-import { getTool, listTool, recordTool, validateTool, type ToolDeps } from './tools.js'
+import { getTool, listTool, recordTool, resolvePlayerBase, validateTool, type ToolDeps } from './tools.js'
+import { FEATURES } from '../features/index.js'
 
 const walkInput = {
   walkthrough: z.record(z.string(), z.unknown()).optional().describe('the walkthrough object (see formrec_guide)'),
@@ -72,6 +73,9 @@ export function buildServer(deps: ToolDeps, version: string): McpServer {
     },
     () => reply(() => demosTool(deps)),
   )
+  // Each feature registers its own tools (src/features/<id>/index.ts `mcp`).
+  const featureDeps = { library: deps.library, dataDir: deps.library.dataDir, playerBase: () => resolvePlayerBase(deps.playerBase) }
+  for (const feature of FEATURES) feature.mcp?.(server, featureDeps)
   return server
 }
 

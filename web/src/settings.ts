@@ -6,10 +6,32 @@
  */
 import { api } from './api.js'
 import { defaultMode, setDefaultMode, type StudioMode } from './prefs.js'
+import { h } from './dom.js'
+import { settingsSections } from './features/registry.js'
 
-export type Section = 'appearance' | 'recording' | 'guests' | 'library' | 'agents' | 'about'
+/** The built-in sections, then each feature's (web/src/features/registry.ts settingsSections), before About. */
+export type Section = string
 
 const SECTIONS: Section[] = ['appearance', 'recording', 'guests', 'library', 'agents', 'about']
+
+/** Feature sections join the rail and the page before About. The dialog is closed while this runs, so nothing moves. */
+function addFeatureSections(dialog: HTMLDialogElement): void {
+  const nav = dialog.querySelector<HTMLElement>('.settings-nav')
+  const aboutTab = nav?.querySelector<HTMLElement>('[data-settings-tab="about"]')
+  const aboutPage = dialog.querySelector<HTMLElement>('[data-settings-page="about"]')
+  if (!nav || !aboutTab || !aboutPage) return
+  for (const s of settingsSections.all()) {
+    if (SECTIONS.includes(s.id)) continue
+    const tab = h('button', { class: 'settings-tab', type: 'button', role: 'tab', 'aria-selected': 'false', 'data-settings-tab': s.id },
+      s.icon ? s.icon() : '', h('span', {}, s.title))
+    nav.insertBefore(tab, aboutTab)
+    const heading = `set-${s.id}`
+    const page = h('section', { class: 'settings-page', 'data-settings-page': s.id, 'aria-labelledby': heading },
+      h('h3', { class: 'settings-sechead', id: heading }, s.title), s.render())
+    aboutPage.before(page)
+    SECTIONS.splice(SECTIONS.indexOf('about'), 0, s.id)
+  }
+}
 
 let dialog: HTMLDialogElement | null = null
 let pages: HTMLElement | null = null
@@ -87,6 +109,7 @@ export function wireSettings(): void {
   dialog = document.querySelector<HTMLDialogElement>('[data-settings]')
   pages = dialog?.querySelector<HTMLElement>('[data-settings-pages]') ?? null
   if (!dialog || !pages) return
+  addFeatureSections(dialog)
   document.addEventListener('click', (e) => {
     const opener = (e.target as HTMLElement).closest<HTMLElement>('[data-settings-open]')
     if (!opener) return

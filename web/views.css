@@ -269,9 +269,23 @@
 .rv .rv-track-name span, .rv .rv-track-time span { color: var(--text-muted); font-size: var(--fs-11); }
 .rv .rv-track-time { display: flex; flex-direction: column; align-items: flex-end; color: var(--text-secondary); font: var(--fs-12) var(--mono); font-variant-numeric: tabular-nums; }
 .rv .rv-chapters-panel { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100vh - var(--titlebar-h) - var(--statusbar-h) - var(--space-8) - var(--space-2)); }
-.rv .rv-codebase { display: flex; align-items: center; gap: 6px; margin: 0; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-11); }
+.rv .rv-codebase { flex: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-11); }
 .rv .rv-chapters { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; gap: 2px; padding: 6px; }
 .rv .rv-chapters > li, .rv .rv-anchor, .rv .rv-chapters-panel { min-width: 0; }
+/* The side column's tabs (Chapters, then each feature's panel) and pages: every page exists, one is shown. */
+.rv .rv-side-tabs { gap: 2px; padding: 0 var(--space-1); overflow-x: auto; scrollbar-width: none; }
+.rv .rv-side-tab { flex: none; height: var(--ctl-md); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: 600 var(--fs-11) / 1 inherit; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; }
+.rv .rv-side-tab:hover { color: var(--text-primary); background: var(--bg-hover); }
+.rv .rv-side-tab[aria-selected="true"] { color: var(--accent-ink); background: var(--accent-wash); }
+.rv .rv-side-page { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.rv .rv-side-page[hidden] { display: none; }
+/* The More menu in the player's header (recording actions features offer). */
+.rv .rv-more { position: relative; }
+.rv .rv-more > summary { list-style: none; }
+.rv .rv-more > summary::-webkit-details-marker { display: none; }
+.rv .rv-menu { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: var(--z-menu); display: flex; flex-direction: column; min-width: 220px; padding: var(--space-1); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
+.rv .rv-menu-item { height: var(--ctl); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.rv .rv-menu-item:hover, .rv .rv-menu-item:focus-visible { background: var(--bg-hover); }
 .rv .chapter { padding: 10px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; transition: background-color .12s ease, border-color .12s ease; }
 .rv .chapter:hover { background: var(--bg-hover); }
 .rv .chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

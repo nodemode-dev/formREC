@@ -40,6 +40,7 @@ const ICONS: Record<string, [string, Record<string, string>][]> = {
   sort: [['path', { d: 'M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3' }]],
   back: [['path', { d: 'M15 6l-6 6 6 6' }]],
   shield: [['path', { d: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z' }]],
+  more: [['circle', { cx: '6', cy: '12', r: '1.3', fill: 'currentColor', stroke: 'none' }], ['circle', { cx: '12', cy: '12', r: '1.3', fill: 'currentColor', stroke: 'none' }], ['circle', { cx: '18', cy: '12', r: '1.3', fill: 'currentColor', stroke: 'none' }]],
 }
 
 export type IconName = keyof typeof ICONS

@@ -7,6 +7,8 @@ import { Sessions } from './store/sessions.js'
 import { Room } from './guests/room.js'
 import { Devices } from './guests/devices.js'
 import { GuestListener } from './guests/server.js'
+import { FEATURES, featureFile } from './features/index.js'
+import type { FeatureContext } from './features/types.js'
 
 export interface AppOptions {
   dataDir: string
@@ -25,6 +27,8 @@ export interface App {
   room: Room
   devices: Devices
   guests: GuestListener
+  /** What every feature was given (src/features/types.ts). */
+  features: FeatureContext
   close(): Promise<void>
 }
 
@@ -38,20 +42,44 @@ export function createApp(opts: AppOptions): App {
     { sessions, room, devices, webDir },
     { dataDir: opts.dataDir, port: opts.guestPort, host: opts.guestHost, addresses: opts.addresses },
   )
-  const server = createServer({
+  let server: http.Server | undefined
+  const ctx: FeatureContext = {
+    library,
+    dataDir: opts.dataDir,
+    token: opts.token,
+    events: library.events,
+    port: () => {
+      const address = server?.address()
+      return address && typeof address === 'object' ? address.port : undefined
+    },
+    now: () => new Date(),
+    webDir,
+    codebase: opts.codebase,
+  }
+  server = createServer({
     library,
     token: opts.token,
     codebase: opts.codebase,
     webDir,
-    routes: [studioRoutes({ sessions, room, devices, guests, codebase: opts.codebase, engine: opts.engine })],
+    routes: [
+      studioRoutes({ sessions, room, devices, guests, codebase: opts.codebase, engine: opts.engine }),
+      ...FEATURES.flatMap((f) => (f.routes ? [f.routes(ctx)] : [])),
+    ],
+    mediaFile: featureFile,
   })
+  // Features start once the server exists; one that fails to start is reported and left out, never fatal.
+  const started = FEATURES.filter((f) => f.start).map((f) =>
+    f.start!(ctx).catch((error: unknown) => process.stderr.write(`formrec: ${f.id} did not start: ${(error as Error).message}\n`)))
   return {
     server,
     sessions,
     room,
     devices,
     guests,
+    features: ctx,
     async close() {
+      await Promise.allSettled(started)
+      await Promise.allSettled(FEATURES.filter((f) => f.stop).map((f) => f.stop!()))
       await guests.stop()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
