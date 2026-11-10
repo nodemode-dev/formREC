@@ -41,8 +41,9 @@ const hostGet = async (p: string): Promise<any> => (await fetch(`${api}${p}`, { 
 
 function runGradle(env: Record<string, string>): Promise<{ code: number; log: string }> {
   const args = ['--no-daemon', '-Dorg.gradle.jvmargs=-Xmx1536m', 'cleanTestDebugUnitTest', ':app:testDebugUnitTest', '--tests', 'ai.nodemode.formrec.FormRecServerE2ETest']
-  const heavy = '/home/claude/bin/heavy'
-  const [cmd, argv] = existsSync(heavy) ? [heavy, ['./gradlew', ...args]] : ['./gradlew', args]
+  // FORMREC_BUILD_WRAPPER: a command the build runs under (one that takes a lock on a shared build machine, say).
+  const wrap = process.env.FORMREC_BUILD_WRAPPER
+  const [cmd, argv] = wrap ? [wrap, ['./gradlew', ...args]] : ['./gradlew', args]
   return new Promise((resolve) => {
     const child = spawn(cmd!, argv as string[], { cwd: ANDROID, env: { ...process.env, ANDROID_HOME: SDK, ...env } })
     let log = ''

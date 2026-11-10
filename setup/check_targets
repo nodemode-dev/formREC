@@ -22,7 +22,8 @@
 # placeholders are made for the run when absent and removed afterwards (both are gitignored).
 #
 # CARGO_TARGET_DIR is respected (use one shared directory; each target adds roughly 200 MB to 2 GB). When
-# /home/claude/bin/heavy exists the cargo commands run through it.
+# FORMREC_BUILD_WRAPPER names a command (one that takes a lock on a shared build machine, say), the cargo commands run
+# through it.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,7 +42,7 @@ command -v cargo >/dev/null || { echo "check_targets: cargo is not installed" >&
 INSTALLED="$(rustup target list --installed 2>/dev/null || true)"
 HOST="$(rustc -vV | sed -n 's/^host: //p')"
 HEAVY=()
-[ -x /home/claude/bin/heavy ] && HEAVY=(/home/claude/bin/heavy)
+[ -n "${FORMREC_BUILD_WRAPPER:-}" ] && HEAVY=("$FORMREC_BUILD_WRAPPER")
 
 SCRATCH="$(mktemp -d)"
 MADE=()

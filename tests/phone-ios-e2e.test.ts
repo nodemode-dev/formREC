@@ -12,7 +12,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -52,8 +51,9 @@ const hostGet = async (p: string): Promise<any> => (await fetch(`${api}${p}`, { 
 
 function runSwiftTest(env: Record<string, string>): Promise<{ code: number; log: string }> {
   const args = ['test', '--scratch-path', path.join(os.tmpdir(), 'formrec-ios-build'), '--filter', 'RealServerTests']
-  const heavy = '/home/claude/bin/heavy'
-  const [inner, innerArgs] = existsSync(heavy) ? [heavy, [swift, ...args]] : [swift, args]
+  // FORMREC_BUILD_WRAPPER: a command the build runs under (one that takes a lock on a shared build machine, say).
+  const wrap = process.env.FORMREC_BUILD_WRAPPER
+  const [inner, innerArgs] = wrap ? [wrap, [swift, ...args]] : [swift, args]
   // libcurl (URLSession on Linux) takes its trusted certificates from the system bundle and reads no environment
   // variable for it, so the run gets a private mount namespace in which that bundle is the computer's certificate:
   // nothing on the machine changes, and the client trusts exactly that certificate.
