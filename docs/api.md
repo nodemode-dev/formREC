@@ -75,7 +75,10 @@ From `src/features/ai/index.ts`:
 | POST | `/api/ai/recordings/:id/frames` | a frame at each step (ffmpeg) |
 | POST | `/api/ai/recordings/:id/voice` | { script? } a synthesised voice-over (local TTS) |
 | POST | `/api/ai/recordings/:id/translate` | { kind, to } |
-| POST | `/api/ai/recordings/:id/apply` | { kind: title \| summary } use it as the recording's own |
+| POST | `/api/ai/recordings/:id/apply` | { kind: title \| summary \| overlays \| jira-updates, which? } title or summary: use it as the recording's own; overlays: onto the annotate track; jira-updates: Jira work items (integrations) |
+| GET | `/api/ai/recordings/:id/jira-updates` | { updates }: the suggested updates, as apply would create them |
+| POST | `/api/ai/recordings/:id/avatar` | { on } the synthetic avatar that speaks the voice-over (avatar.ts) |
+| GET | `/api/ai/recordings/:id/figma` | a zip: a PNG at each step and README.txt, for Figma (figma.ts) |
 | GET | `/api/ai/material/:id?kind=` | the material and instruction (what the agent provider hands out) |
 | GET | `/api/ai/search?q=&id=` | moments that match |
 | POST | `/api/ai/ask` | { question, id? } an answer with citations |
@@ -156,6 +159,8 @@ From `src/features/extension/index.ts`:
 | POST | `/api/extension/code` | a one-time pairing code { code, pairing: "<port>-ABCD-EFGH", expiresAt } |
 | GET | `/api/extension/browsers` | the paired browsers (never their tokens) |
 | DELETE | `/api/extension/browsers/:id` | revoke one: its token stops working at once |
+| GET | `/api/extension/recordings/:id/bugreport` | { bugReport \| null, summary }: the take's console, failed requests and device (Bug report mode) |
+| DELETE | `/api/extension/recordings/:id/bugreport` | forget it (the recording stays) |
 
 From `src/features/integrations/index.ts`:
 
