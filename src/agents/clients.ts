@@ -162,9 +162,20 @@ export interface ClientInfo {
   snippet: string
 }
 
-function which(bin: string): string | undefined {
-  const run = spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { encoding: 'utf8' })
-  return run.status === 0 ? run.stdout.split(/\r?\n/)[0] || undefined : undefined
+/** A command on the PATH, found by looking at the folders (no child process, so the server's event loop never waits). */
+export function which(bin: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
+  const exts = platform === 'win32' ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';') : ['']
+  for (const dir of (env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean)) {
+    for (const ext of exts) {
+      const file = path.join(dir, bin + ext)
+      try {
+        if (statSync(file).isFile()) return file
+      } catch {
+        // not here
+      }
+    }
+  }
+  return undefined
 }
 
 function readJson(file: string): Record<string, unknown> {

@@ -100,7 +100,6 @@ function fillInfo(): void {
     if (info.dataDir) setText('[data-settings-value="data-dir"]', info.dataDir)
     setText('[data-settings-value="version"]', info.version)
   }, () => undefined)
-  void refreshAgents()
   void api.list().then((all) => setText('[data-settings-value="recordings"]', String(all.length)), () => undefined)
 }
 
