@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FormRec</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body data-popup data-view="loading">
+  <header class="fr-head">
+    <img src="icons/icon-32.png" width="20" height="20" alt="">
+    <strong>FormRec</strong>
+    <span class="fr-note" data-popup-server></span>
+  </header>
+
+  <section class="fr-body" data-view-pane="pair" hidden>
+    <p class="fr-note">Pair this browser with FormRec on this computer. In FormRec, open Settings, Browser extension, and copy the pairing code.</p>
+    <label class="fr-field"><span>Pairing code</span><input class="fr-input" data-pair-code placeholder="51234-ABCD-EFGH" autocomplete="off" spellcheck="false"></label>
+    <button class="fr-btn is-primary is-wide" type="button" data-action="pair">Pair</button>
+    <div class="fr-status" data-pair-status role="status"></div>
+    <p class="fr-note">The extension gets its own token that can only start recordings, upload them, list them and make links. You can revoke it in FormRec at any time.</p>
+  </section>
+
+  <section class="fr-body" data-view-pane="record" hidden>
+    <div class="fr-seg" role="group" aria-label="What to record" data-modes>
+      <button type="button" data-mode="tab" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>Tab</button>
+      <button type="button" data-mode="screen" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Screen</button>
+      <button type="button" data-mode="camera" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>Camera</button>
+      <button type="button" data-mode="audio" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Audio</button>
+    </div>
+    <label class="fr-field"><span>Title</span><input class="fr-input" data-record-title placeholder="This tab's title" maxlength="200"></label>
+    <div class="fr-row">
+      <label class="fr-toggle"><input type="checkbox" data-pref="camera" checked> Camera bubble</label>
+      <label class="fr-toggle"><input type="checkbox" data-pref="mic" checked> Microphone</label>
+    </div>
+    <button class="fr-btn is-primary is-wide" type="button" data-action="record"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg><span data-record-label>Quick Record</span></button>
+    <div class="fr-row">
+      <button class="fr-btn" type="button" data-action="pause" disabled>Pause</button>
+      <button class="fr-btn" type="button" data-action="stop" disabled>Stop and save</button>
+    </div>
+    <div class="fr-status" data-record-status role="status"></div>
+    <div class="fr-link" data-last><code data-last-url>No recording yet</code><button class="fr-btn" type="button" data-action="copy" disabled>Copy</button></div>
+    <ul class="fr-list" data-recent aria-label="Recent recordings"></ul>
+    <div class="fr-row">
+      <button class="fr-btn" type="button" data-action="allow" title="Allow the camera and microphone for the extension">Allow camera, mic</button>
+      <button class="fr-btn" type="button" data-action="unpair">Unpair</button>
+    </div>
+  </section>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
