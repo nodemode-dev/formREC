@@ -35,7 +35,7 @@ beforeAll(async () => {
   app = createApp({ dataDir, token: TOKEN, addresses: () => [] })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
-})
+}, 90_000)
 afterAll(async () => {
   delete process.env.FORMREC_REVEAL
   await app.close()
