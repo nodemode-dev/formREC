@@ -15,23 +15,25 @@ import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
 import { allowedRoots } from './anchors/codebase.js'
 
-const HELP = `recording ${version()}: walkthrough videos linked to the UI and the code.
+const HELP = `FormRec ${version()}: record any app, website or your whole screen, with camera, microphone and guests,
+or have an agent record a walkthrough of any website over MCP.
 
   formrec serve [--codebase DIR] [--repo-url URL] [--guest-port N] [--open] [--desktop]
                                                            the studio, library and player
                                                            (--desktop: for the FormRec app; prints one JSON line,
                                                            opens no browser, stops when standard input closes)
   formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
-                                                           make a recording without a person
-  formrec validate WALKTHROUGH.json [--codebase DIR]         check steps and code anchors
+                                                           play a walkthrough of any website headless and save it
+  formrec validate WALKTHROUGH.json [--codebase DIR]         check the steps (and code anchors, when there are any)
   formrec list                                               saved recordings
   formrec url                                                the player's address with its token (the running
                                                            server's, the desktop app's first; else FORMREC_PORT)
-  formrec mcp [--codebase DIR]                               MCP server on stdio
+  formrec mcp [--codebase DIR]                               MCP server on stdio, for Claude Code, Codex, Cursor...
+  formrec agents install|status|sync                         connect agent clients (formrec agents help)
   formrec version | help
 
 Settings: FORMREC_DATA (default ~/formrec), FORMREC_PORT (default 8770), FORMREC_TOKEN,
-FORMREC_CODEBASES (folders code anchors may be read from; default: --codebase, else the current folder).`
+FORMREC_CODEBASES (folders optional code anchors may be read from; default: --codebase, else the current folder).`
 
 function stringFlag(args: Args, name: string): string | undefined {
   const value = args.flags[name]
@@ -175,6 +177,11 @@ async function main(argv: readonly string[]): Promise<void> {
     case 'mcp':
       // Asked on every call: the desktop app or `formrec serve` may start or stop while the MCP server runs.
       return serveMcp({ library: library(), playerBase, allowedRoots: roots }, version())
+    case 'agents': {
+      const { runAgents } = await import('./agents/index.js')
+      process.exitCode = await runAgents(argv.slice(1))
+      return
+    }
     case 'version':
       return print(version())
     default:

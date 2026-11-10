@@ -1,7 +1,8 @@
 name: agents
 
-# The agent kit stays in step with the MCP server: the formrec-harness tool reference is regenerated
-# from the built server's tools/list and formrec_demos, and .agents/skills mirrors .claude/skills.
+# The agent kit stays in step with the MCP server: the formrec-harness tool references (core and feature tools)
+# are regenerated from the built server's tools/list and formrec_demos, .agents/skills mirrors .claude/skills,
+# and the skills, their EVALS.json and .claude-plugin pass the family's limits (formrec agents sync --check).
 
 on:
   push:
@@ -29,4 +30,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node scripts/agents.mjs sync --check
+      - run: npm run agents:check
+      - run: node dist/src/cli.js agents status
