@@ -98,7 +98,7 @@ From `src/features/agents/index.ts`:
 | method | path | what it does |
 |---|---|---|
 | GET | `/api/agents` | { server, clients: [{ id, name, config, found, state, snippet, http? }], tools: [names], |
-| POST | `/api/agents/install` | { client, transport?: "stdio" \| "http" } -> { said: [lines], clients }   writes that |
+| POST | `/api/agents/install` | { client, transport?: "stdio" \| "http" \| "relay" } -> { said: [lines], clients, relay } |
 | POST | `/api/agents/mcp-token/rotate` | -> { http, clients }   a new MCP token; the old one stops working at once |
 
 From `src/features/ai/index.ts`:
@@ -129,6 +129,19 @@ From `src/features/ai/index.ts`:
 | GET | `/api/ai/index` | { model, recordings, chunks, embedded, pending, errors }: the search index |
 | POST | `/api/ai/index` | { rebuild? } bring the index up to date (or make every vector again) |
 | POST | `/api/ai/ask` | { question, id?, space?, tag?, from?, to?, person? } an answer with citations |
+
+From `src/features/analytics/routes.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/analytics` | { schema: { version, tables: [{ name, kind, rows? }] }, destinations: [...] } |
+| GET | `/api/analytics/schema` | the documented schema: every table, its key and columns |
+| GET | `/api/analytics/export?table=&format=&since=` | one table as a CSV or NDJSON download (since: an updated_at, facts only) |
+| POST | `/api/analytics/destinations` | { label, schedule, hour?, target: { kind: folder\|postgres\|bigquery\|snowflake\|webhook, ... }, secret? } |
+| PATCH | `/api/analytics/destinations/:id` | { label?, enabled?, schedule?, hour? } |
+| PUT | `/api/analytics/destinations/:id/secret` | { password? \| key? , passphrase? }   write-only |
+| DELETE | `/api/analytics/destinations/:id` |  |
+| POST | `/api/analytics/destinations/:id/run` | { full? } runs now and answers with the result and the destination |
 
 From `src/features/annotate/index.ts`:
 
@@ -186,8 +199,8 @@ From `src/features/effects/index.ts`:
 | DELETE | `/api/effects/:id` | forget the layout (the player falls back to the default bubble) |
 | PUT | `/api/effects/:id/avatar` | body = PNG, at most 512 KB -> saved as effects-avatar.png beside the recording |
 | GET | `/api/effects/:id/noise-filter` | { recordingId, enabled, setting, default }: the player's Noise filter (noise.ts) |
-| PUT | `/api/effects/:id/noise-filter` | { enabled: boolean \| null } (null follows the workspace default) |
-| GET | `/api/effects/-/noise` | { stored, settings: { playerNoiseFilterDefault } } the workspace default (noise.ts) |
+| PUT | `/api/effects/:id/noise-filter` | { enabled: boolean \| null } (null sets the workspace default now); the |
+| GET | `/api/effects/-/noise` | { stored, settings: { playerNoiseFilterDefault } } the workspace policy's default (noise.ts) |
 | PUT | `/api/effects/-/noise` | { playerNoiseFilterDefault: boolean } |
 | GET | `/api/effects/-/prefs` | { stored, prefs: { bubble, mirror } } the viewer's current bubble choices |
 | PUT | `/api/effects/-/prefs` | { bubble?, mirror? } -> saved by the studio's effects panel; read by the desktop |
@@ -196,10 +209,10 @@ From `src/features/effects/noise.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| GET | `/api/effects/-/noise` | { stored, settings: { playerNoiseFilterDefault } } |
+| GET | `/api/effects/-/noise` | { stored, settings: { playerNoiseFilterDefault } }   the workspace default |
 | PUT | `/api/effects/-/noise` | { playerNoiseFilterDefault: boolean } -> the same |
-| GET | `/api/effects/:id/noise-filter` | { recordingId, enabled, setting: boolean \| null, default } |
-| PUT | `/api/effects/:id/noise-filter` | { enabled: boolean \| null } (null follows the default) -> the same |
+| GET | `/api/effects/:id/noise-filter` | { recordingId, enabled, setting: boolean, default } |
+| PUT | `/api/effects/:id/noise-filter` | { enabled: boolean \| null } (null sets the workspace default now) -> the same |
 
 From `src/features/engage/routes.ts`:
 
@@ -226,7 +239,7 @@ From `src/features/extension/index.ts`:
 | POST | `/api/extension/code` | a one-time pairing code { code, pairing: "<port>-ABCD-EFGH", expiresAt } |
 | GET | `/api/extension/browsers` | the paired browsers (never their tokens) |
 | DELETE | `/api/extension/browsers/:id` | revoke one: its token stops working at once |
-| GET | `/api/extension/recordings/:id/bugreport` | { bugReport \| null, summary }: the take's console, failed requests and device (Bug report mode) |
+| GET | `/api/extension/recordings/:id/bugreport` | { bugReport \| null, summary, code }: the take's console, failed requests and device (Bug report mode), and code: the stack frames and the failing step mapped to the codebase (ai/bugcode.ts) or null |
 | DELETE | `/api/extension/recordings/:id/bugreport` | forget it (the recording stays) |
 
 From `src/features/integrations/index.ts`:
@@ -237,6 +250,8 @@ From `src/features/integrations/index.ts`:
 | PUT | `/api/integrations/services/:service` | save a service's fields (empty secret fields keep the saved value) |
 | DELETE | `/api/integrations/services/:service` | disconnect a service |
 | POST | `/api/integrations/services/:service/test` | check the connection (a test message for Slack and Teams) |
+| GET | `/api/integrations/apps` | the twelve integration apps: fields (secrets as set or not), address, status (?check=1 probes the address) |
+| PUT | `/api/integrations/apps/:id` | { values } keep locally (0600) and push to the relay with a signed PUT /relay-api/apps/:id |
 | PUT | `/api/integrations/options` | { previews, publicBase } |
 | POST | `/api/integrations/webhooks` | { label, url, events } -> the webhook with its secret (shown once) |
 | DELETE | `/api/integrations/webhooks/:id` | remove a webhook |
@@ -251,6 +266,18 @@ From `src/features/integrations/index.ts`:
 | PUT | `/api/integrations/sdk` | { enabled, port } |
 | POST | `/api/integrations/sdk/pairings/:id` | { approve } a page's pairing request |
 | DELETE | `/api/integrations/sdk/paired` | ?origin= forget a paired page |
+
+From `src/features/integrations/recsdk.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/integrations/recsdk` | the apps (keys without private parts), the relay, and whether it has them |
+| POST | `/api/integrations/recsdk/apps` | { name, origins, mode, auth, guestCount, guestSeconds } register an app |
+| PUT | `/api/integrations/recsdk/apps/:id` | change an app's name, origins, mode, auth or limits |
+| DELETE | `/api/integrations/recsdk/apps/:id` | remove an app |
+| POST | `/api/integrations/recsdk/apps/:id/keys` | { publicKey? } add a public key; without one a P-256 pair is made and the private key shown once |
+| DELETE | `/api/integrations/recsdk/apps/:id/keys/:kid` | remove a key |
+| POST | `/api/integrations/recsdk/push` | send the list to the relay now |
 
 From `src/features/library/routes.ts`:
 
@@ -352,6 +379,12 @@ From `src/features/phone/native.ts`:
 | POST | `/uploads/:id/complete` | { title?, durationMs? } -> { id, title, durationMs } (repeating it answers the same) |
 | POST | `/uploads/:id/discard` | remove the unfinished upload |
 
+From `src/features/relay/bridge.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/relay-api/bridge/reply.` | One MCP server per remote session (the relay mints the session id); sessions idle for 30 |
+
 From `src/features/relay/routes.ts`:
 
 | method | path | what it does |
@@ -366,6 +399,31 @@ From `src/features/relay/routes.ts`:
 | PUT | `/api/relay/recordings/:id` | publish (or republish) now |
 | DELETE | `/api/relay/recordings/:id` | unpublish |
 | PUT | `/api/relay/apps/:appId` | { config } push an integration app's fields to the relay (owner key) |
+| GET | `/api/relay/remote` | the relay's MCP address, the bridge switch and its state, the connected agents |
+| PUT | `/api/relay/remote/bridge` | { bridge, ownerEmail? } the owner's bridge switch (owner key) |
+| DELETE | `/api/relay/remote/clients/:grantId` | revoke a connected agent (owner key) |
+
+From `src/features/share/admin.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/s-api/admin/me` | { email, role, can } |
+| GET | `/s-api/admin/people` | people, groups, seats, invitations, join requests   (manage-people) |
+| PATCH | `/s-api/admin/people/:id` | { role?, active? }                                   (manage-people) |
+| POST | `/s-api/admin/requests/:id/approve\|deny` | a domain-join request ({ role? } on approve)         (manage-people) |
+| PATCH | `/s-api/admin/branding` | the workspace branding                               (manage-branding) |
+| GET | `/s-api/admin/recordings?owner=&access=` | every recording with its owner and access level      (see-all-recordings) |
+| PATCH | `/s-api/admin/recordings/:id` | { owner?, access? }                                  (see-all-recordings) |
+| GET | `/s-api/admin/activity?actor=&since=&until=&format=csv` | the activity log, one person or a date range  (see-activity) |
+
+From `src/features/share/invite.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/s-api/invite/:token` | a page that says who invited you and with which role, and the sign-in methods when the |
+| POST | `/s-api/invite/:token` | accept. With a sign-in method set up the viewer must be signed in as the invited |
+| GET | `/s-api/join` | whether the signed-in viewer's domain lets them join and what happens |
+| POST | `/s-api/join` | ask to join through an approved domain: instant access as a creator, or a request an |
 
 From `src/features/share/listener.ts`:
 
@@ -495,18 +553,35 @@ From `src/features/workspace/index.ts`:
 | DELETE | `/api/workspace/profiles/:id` | take it off the list (its folder stays) |
 | POST | `/api/workspace/profiles/:id/switch` | remember it as active; { restart } says the app must reopen |
 | POST | `/api/workspace/transfer` | { ids, to } move recordings to another profile |
-| GET | `/api/workspace/people` | people and groups |
-| POST | `/api/workspace/people` | { name, email, groups? } |
+| GET | `/api/workspace/people` | people (with roles), groups, seats, invitations, join requests |
+| POST | `/api/workspace/people` | { name, email, groups?, role? } |
 | POST | `/api/workspace/people/import` | { format: csv\|vcard, text } |
-| PATCH | `/api/workspace/people/:id` | { name?, groups?, active? } |
-| DELETE | `/api/workspace/people/:id?confirm=EMAIL` | deactivated people only |
+| PATCH | `/api/workspace/people/:id` | { name?, groups?, active?, role? } |
+| DELETE | `/api/workspace/people/:id?confirm=EMAIL[&content=delete` | \| &to=<email\|owner>]   deactivated people only; their |
+| PUT | `/api/workspace/seats` | { limit: number \| null } the seat limit (warns, never removes) |
+| DELETE | `/api/workspace/invitations/:id` | revoke |
+| POST | `/api/workspace/requests/:id/approve\|deny` | a domain-join request (approve: { role? }) |
+| GET | `/api/workspace/spaces` | the spaces with their members (All company holds every active person) |
+| GET | `/api/workspace/admin/recordings?owner=&access=` | every recording with its owner and access level |
+| PATCH | `/api/workspace/admin/recordings/:id` | { owner?, access? } |
+| POST | `/api/workspace/delete` | { confirm: <workspace name>, recordings? } clear people, spaces and policies |
 | POST | `/api/workspace/groups` | { name };  DELETE /api/workspace/groups/:id |
-| GET | `/api/workspace/activity?action=&actor=&since=&until=&limit=` | newest first;  GET /api/workspace/activity.csv |
+| GET | `/api/workspace/activity?action=&actor=&since=&until=&limit=` | newest first; actor (or person) is one email, owner, |
 | GET | `/api/workspace/insights` | counts, storage per profile, largest, per month; and usage |
 | GET | `/api/workspace/retention?dry=1` | what a sweep would do;  POST /api/workspace/retention/sweep |
 | GET | `/api/workspace/trash` | POST /api/workspace/trash/:id/restore |
 | POST | `/api/workspace/archive/:id` | { archived } |
 | GET | `/api/workspace/privacy` | the data folder's mode and any loose file |
+
+From `src/features/wtdiff/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/wtdiff/recordings/:id` | { baseline, check, schedule, versions, steps }: what the Freshness panel draws |
+| POST | `/api/wtdiff/recordings/:id/check` | replay the walkthrough and compare; answers the report (can take minutes) |
+| POST | `/api/wtdiff/recordings/:id/rerecord` | { steps?: "changed" \| "all" \| [step ids] }; a new version of the recording |
+| PUT | `/api/wtdiff/recordings/:id/schedule` | { mode: "off" \| "daily" \| "head" } |
+| GET | `/api/wtdiff/stale` | { stale: { <id>: "stale" \| "broken" } }: which recordings are out of date |
 
 From `src/relay/api.ts`:
 
@@ -525,10 +600,53 @@ From `src/relay/api.ts`:
 | GET | `/relay-api/recordings/:id/files/:name` | a recorded reply, or a request's answer (video.webm) |
 | GET | `/relay-api/recordings/:id/codes` | one-time codes viewers are waiting for |
 | POST | `/relay-api/recordings/:id/engage` | { comments, reactions, follows, deleted } merged by id |
-| PUT | `/relay-api/workspace` | { policy, branding, people, logo } (owner) |
+| PUT | `/relay-api/workspace` | { policy, branding, people, visibility, logo, auth, mail } (owner or an admin key) |
+| GET | `/relay-api/workspace` | { people } what the relay's people did since the push (owner or an admin key) |
+| POST | `/relay-api/enrollments` | { role?, email? } (owner) a code that enrolls a key with that role |
 | PUT | `/relay-api/requests` | { items } the owner's video requests (owner) |
 | PUT | `/relay-api/apps/:id` | { config } an integration app's fields (owner) |
+| PUT | `/relay-api/sdk/apps` | { apps } the recorder SDK apps, replacing the list (owner) |
+| GET | `/relay-api/sdk/apps` | the recorder SDK apps the relay has (owner) |
 | GET | `/relay-api/changes?since=<cursor>` | what happened on the relay, in order |
+| POST | `/relay-api/bridge/poll` | (owner) the computer's long poll for forwarded MCP calls |
+| POST | `/relay-api/bridge/reply` | (owner) the computer's answer to one forwarded call |
+| GET | `/relay-api/grants` | (owner) the agents connected through OAuth |
+| DELETE | `/relay-api/grants/:id` | (owner) revoke one |
+
+From `src/relay/bridge.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/relay-api/bridge/poll` | (owner key) held up to 25 seconds; answers { calls: [{ id, session, kind, message }] } |
+| POST | `/relay-api/bridge/reply` | (owner key) { id, response? \| status+error? } for one call |
+
+From `src/relay/oauth.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/.well-known/oauth-protected-resource[/mcp[/bridge]]` | what protects /mcp and /mcp/bridge, and who issues tokens |
+| GET | `/.well-known/oauth-authorization-server` | endpoints and what they support |
+| POST | `/oauth/register` | RFC 7591: { client_name, redirect_uris } -> { client_id }   (public clients, no secret) |
+| GET | `/oauth/authorize` | response_type=code, client_id, redirect_uri, code_challenge (S256), state, scope, resource |
+| POST | `/oauth/signin` | the email field of the approval page (a form; the link comes back to /oauth/authorize) |
+| POST | `/oauth/consent` | the person's decision; redirects to the client's redirect_uri with code, state and iss |
+| POST | `/oauth/token` | authorization_code (with code_verifier) and refresh_token (rotated) |
+| POST | `/oauth/revoke` | RFC 7009 |
+| GET | `/oauth/connections` | the signed-in person's connected agents, each with Revoke (POST /oauth/connections/revoke) |
+
+From `src/relay/recsdk/server.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/sdk/formrec-record-sdk.js` | the drop-in script |
+| GET | `/sdk/formrec-record-sdk.d.ts` | its TypeScript types |
+| GET | `/sdk/record?app=<appId>` | the hosted recorder page (an iframe or popup; frame-ancestors = the app's origins) |
+| GET | `/sdk/record.js` | /sdk/record.css           the page's script and style |
+| POST | `/sdk/v1/session` | { appId, jwt?, guest?, hostOrigin? } -> a session token bound to the origin |
+| POST | `/sdk/v1/recordings` | { title?, kind, mimeType? } -> { id, maxBytes, maxMs } |
+| PUT | `/sdk/v1/recordings/:id/chunks/:n` | one chunk, in order (X-FormRec-Sha256 optional) |
+| POST | `/sdk/v1/recordings/:id/complete` | { durationMs, title? } -> { shareUrl, embedUrl, html } |
+| DELETE | `/sdk/v1/recordings/:id` | discard an unfinished recording (restart, cancel) |
 
 ## The guest listener
 
