@@ -18,9 +18,11 @@ import {
   serverEntry,
   type Env,
 } from './clients.js'
+import { installRelayClient, relayMcpUrl } from './relay-clients.js'
 import { sync } from './sync.js'
 
 export * from './clients.js'
+export * from './relay-clients.js'
 export * from './sync.js'
 
 export const AGENTS_USAGE = `formrec agents: connect Claude Code, Codex, Cursor, Claude Desktop and VS Code to FormRec.
@@ -34,6 +36,10 @@ export const AGENTS_USAGE = `formrec agents: connect Claude Code, Codex, Cursor,
                     connect over Streamable HTTP instead: the endpoint (default http://127.0.0.1:8775/mcp, from
                     formrec mcp --http; the app's is http://127.0.0.1:8770/mcp) and the MCP token go into the
                     client's settings (Claude Desktop cannot; it runs local programs only)
+  formrec agents install [claude|codex|cursor|vscode ...] --relay [--url https://your-relay] [--dry-run]
+                    connect to the relay's MCP endpoint (recordings shared with the person who signs in, and, for
+                    the owner, this computer through the bridge) as formrec-relay; the connected relay by default.
+                    No token is written: the client opens a browser to sign in (OAuth 2.1 with PKCE)
   formrec agents status       each client: here or not, connected or not, and the text to paste by hand
   formrec agents sync [--check]
                     in a checkout: regenerate the tool references from the live server, mirror .claude/skills to
@@ -73,6 +79,34 @@ export async function runAgents(argv: readonly string[], o: AgentsOptions = {}):
     if (unknown.length) {
       log(`unknown client ${unknown.join(', ')} (${CLIENT_IDS.join(', ')})`)
       return 2
+    }
+    if (rest.includes('--relay')) {
+      const bad = named.filter((n) => !isHttpClient(n))
+      if (bad.length) {
+        log(`${bad.join(', ')} cannot connect to a relay (${HTTP_CLIENT_IDS.join(', ')} can)`)
+        return 2
+      }
+      let given = urlAt >= 0 ? rest[urlAt + 1] : undefined
+      if (!given) {
+        const { readConnection } = await import('../features/relay/state.js')
+        const { loadConfig } = await import('../store/config.js')
+        given = (await readConnection(loadConfig().dataDir))?.url
+      }
+      if (!given) {
+        log('no relay is connected here: connect one in Settings, Relay, or pass --url https://your-relay')
+        return 2
+      }
+      let url: string
+      try {
+        url = relayMcpUrl(given)
+      } catch (error) {
+        log((error as Error).message)
+        return 2
+      }
+      for (const id of named.length ? named.filter(isHttpClient) : HTTP_CLIENT_IDS) {
+        for (const line of installRelayClient(id, { url, e, dry: rest.includes('--dry-run'), claudeBin: o.claudeBin })) log(line)
+      }
+      return 0
     }
     if (rest.includes('--http')) {
       const bad = named.filter((n) => !isHttpClient(n))

@@ -67,10 +67,13 @@ const EmailBody = z.object({
 })
 const PROVIDER = /^[a-z0-9][a-z0-9-]{0,30}$/
 
-/** Where a sign-in may send the browser back to: this server's front page or one share page; anything else is "/". */
+/**
+ * Where a sign-in may send the browser back to: this server's front page, one share page, or the relay's agent
+ * approval (an authorization request by its id, or the list of connected agents); anything else is "/".
+ */
 export function safeReturn(value: string | null | undefined): string {
   const v = value ?? ''
-  return /^\/(?:(?:v|e)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?|s-api\/(?:invite\/[A-Za-z0-9_-]{20,64}|join))?$/.test(v) ? v : '/'
+  return /^\/(?:(?:(?:v|e)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?)|s-api\/(?:invite\/[A-Za-z0-9_-]{20,64}|join)|oauth\/authorize\?req=[A-Za-z0-9_-]{22}|oauth\/connections)?$/.test(v) ? v : '/'
 }
 
 /** Who is signed in on this request, or undefined. The workspace and engage ask this; sessions slide here. */
@@ -134,7 +137,7 @@ export async function signInOptions(deps: AuthDeps, returnTo = '/'): Promise<Sig
 const sessionCookie = (id: string): string => cookie(SESSION_COOKIE, id, COOKIE_DAYS)
 const clearCookie = (name: string): string => `${name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`
 
-function nameFromEmail(email: string): string {
+export function nameFromEmail(email: string): string {
   const local = (email.split('@')[0] ?? 'viewer').replace(/[._-]+/g, ' ').trim()
   return (local.replace(/\b\w/g, (c) => c.toUpperCase()) || 'Viewer').slice(0, 80)
 }
@@ -175,24 +178,34 @@ export async function handleAuth(deps: AuthDeps, origin: string, ip: string, req
 
 async function emailStart(deps: AuthDeps, origin: string, ip: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = EmailBody.parse(await readJsonBody(req, 4096))
-  if (!deps.access.allow(`mail:${ip}`, 10) || !deps.access.allow(`mail-to:${body.email}`, 3)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  const out = await sendSignInLink(deps, origin, ip, body.email, safeReturn(body.return))
+  return sendJson(res, out.status, out.body)
+}
+
+/**
+ * Mail a sign-in link to an address and say what to answer. Only an address that could open something here is mailed;
+ * the relay's agent approval (src/relay/oauth.ts) adds `also` for its own people, such as the owner's address.
+ */
+export async function sendSignInLink(deps: AuthDeps, origin: string, ip: string, email: string, ret: string, also?: (email: string) => Promise<boolean>): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (!deps.access.allow(`mail:${ip}`, 10) || !deps.access.allow(`mail-to:${email}`, 3)) return { status: 429, body: { error: 'too many tries; wait a minute' } }
   const settings = await readAuthSettings(deps.dataDir)
   const mail = await mailer(deps)
   if (!settings.email.enabled || !mail || !(await mail.ready(deps.dataDir).catch(() => false))) {
-    return sendJson(res, 503, { error: 'email sign-in is not set up', fallback: 'code' })
+    return { status: 503, body: { error: 'email sign-in is not set up', fallback: 'code' } }
   }
   // The same answer whether or not the address may watch anything here: the page never tells who is on a list.
   const note = 'If this address may watch something here, a sign-in link is on its way. It works once, for 15 minutes.'
-  if (!(await mayHaveAccess(deps, body.email))) return sendJson(res, 200, { ok: true, note })
-  const token = await issueMagic(deps.dataDir, body.email, safeReturn(body.return), deps.now())
+  const known = (await mayHaveAccess(deps, email)) || (also ? await also(email) : false)
+  if (!known) return { status: 200, body: { ok: true, note } }
+  const token = await issueMagic(deps.dataDir, email, ret, deps.now())
   const link = `${origin}/s-api/auth/magic/${token}`
   await mail.send(deps.dataDir, {
-    to: [body.email],
+    to: [email],
     subject: 'Your FormRec sign-in link',
     text: `Open this link to sign in and watch what was shared with you:\n\n${link}\n\nIt works once and expires in 15 minutes. If you did not ask for it, ignore this message.\n`,
     html: `<p>Open this link to sign in and watch what was shared with you:</p><p><a href="${link}">Sign in to FormRec</a></p><p>It works once and expires in 15 minutes. If you did not ask for it, ignore this message.</p>`,
   }).catch(() => undefined)
-  return sendJson(res, 200, { ok: true, note })
+  return { status: 200, body: { ok: true, note } }
 }
 
 async function magic(deps: AuthDeps, res: ServerResponse, token: string): Promise<void> {

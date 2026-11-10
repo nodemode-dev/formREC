@@ -6,8 +6,9 @@
  * computer's stores. Routes /api/relay (routes.ts); state in <data>/relay/ and each recording's relay.json; the
  * public link comes first in a share's links (origin source, order 10) and so in the MCP tools of every feature.
  */
-import type { Feature } from '../types.js'
+import type { Feature, FeatureContext } from '../types.js'
 import { addOriginSource } from '../share/origin.js'
+import { BridgeRuntime } from './bridge.js'
 import { relayTools } from './mcp.js'
 import { relayRoutes } from './routes.js'
 import { runtimeFor, type RelayRuntime } from './runtime.js'
@@ -28,18 +29,39 @@ addOriginSource({
 })
 
 const running = new Set<RelayRuntime>()
+const bridges = new WeakMap<FeatureContext, BridgeRuntime>()
+const bridging = new Set<BridgeRuntime>()
+
+/** This app's bridge to the owner's remote agent (bridge.ts): the full local tool set, over the relay's long poll. */
+export function bridgeFor(ctx: FeatureContext): BridgeRuntime {
+  let b = bridges.get(ctx)
+  if (!b) {
+    b = new BridgeRuntime(ctx, () => ({
+      library: ctx.library,
+      playerBase: async () => `http://127.0.0.1:${ctx.port() ?? 8770}/?token=${ctx.token}`,
+      allowedRoots: ctx.codebase ? [ctx.codebase.root] : undefined,
+    }))
+    bridges.set(ctx, b)
+  }
+  return b
+}
 
 export const feature: Feature = {
   id: 'relay',
-  routes: (ctx) => relayRoutes(runtimeFor(ctx)),
+  routes: (ctx) => relayRoutes(runtimeFor(ctx), bridgeFor(ctx)),
   async start(ctx) {
     const rt = runtimeFor(ctx)
     rt.start(ctx)
     running.add(rt)
+    const bridge = bridgeFor(ctx)
+    bridge.start()
+    bridging.add(bridge)
   },
   async stop() {
     for (const rt of running) rt.stop()
     running.clear()
+    await Promise.all([...bridging].map((b) => b.stop()))
+    bridging.clear()
   },
   mcp: (server, deps) => relayTools(server, deps),
 }

@@ -35,11 +35,12 @@ export class RelayClient {
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  private async send(method: string, pathWithQuery: string, body: Buffer | undefined, sha: string): Promise<Response> {
+  private async send(method: string, pathWithQuery: string, body: Buffer | undefined, sha: string, abort?: AbortSignal): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (this.keys) Object.assign(headers, signedHeaders(this.keys, method, pathWithQuery, sha, this.now()))
     if (body) headers['Content-Type'] = 'application/octet-stream'
-    return this.fetchFn(`${this.base}${pathWithQuery}`, { method, headers, body: body ? new Uint8Array(body) : undefined, signal: AbortSignal.timeout(10 * 60_000) })
+    const timeout = AbortSignal.timeout(10 * 60_000)
+    return this.fetchFn(`${this.base}${pathWithQuery}`, { method, headers, body: body ? new Uint8Array(body) : undefined, signal: abort ? AbortSignal.any([timeout, abort]) : timeout })
   }
 
   private async readJson<T>(res: Response): Promise<T> {
@@ -54,9 +55,10 @@ export class RelayClient {
     return value as T
   }
 
-  async json<T>(method: string, pathWithQuery: string, body?: unknown): Promise<T> {
+  /** A signed JSON call; `abort` ends a call that is waiting (the bridge's long poll). */
+  async json<T>(method: string, pathWithQuery: string, body?: unknown, abort?: AbortSignal): Promise<T> {
     const raw = body === undefined ? undefined : Buffer.from(JSON.stringify(body))
-    return this.readJson<T>(await this.send(method, pathWithQuery, raw, raw ? sha256Hex(raw) : EMPTY_SHA))
+    return this.readJson<T>(await this.send(method, pathWithQuery, raw, raw ? sha256Hex(raw) : EMPTY_SHA, abort))
   }
 
   async download(pathWithQuery: string): Promise<Buffer> {

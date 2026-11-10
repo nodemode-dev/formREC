@@ -19,9 +19,15 @@ import { EngageStore } from '../features/engage/store.js'
 import { Access } from '../features/share/access.js'
 import { PublicShareServer } from '../features/share/listener.js'
 import { findShare, getShare, shareNews } from '../features/share/store.js'
+import type { AuthDeps } from '../features/share/viewer-auth.js'
+import { version } from '../version.js'
 import { relayApi } from './api.js'
 import { RelayAuth } from './auth.js'
+import { BridgeHub, readBridgeConfig } from './bridge.js'
 import { Capture, Journal, type News } from './changes.js'
+import { OAuthServer } from './oauth.js'
+import { OAuthStore } from './oauth-store.js'
+import { Remote } from './remote.js'
 import { openSealed, parseSealKey } from './seal.js'
 import { RecSdk } from './recsdk/server.js'
 import { RelayStore } from './store.js'
@@ -41,6 +47,8 @@ export interface RelayOptions {
   apps?: readonly IntegrationApp[]
   fetch?: typeof fetch
   log?: (message: string) => void
+  /** Viewer sign-in hooks (the fetch toward OpenID providers, the mail sender); tests pass fakes, the relay the real ones. */
+  viewerAuth?: AuthDeps['viewerAuth']
 }
 
 export interface Relay {
@@ -48,6 +56,8 @@ export interface Relay {
   dataDir: string
   url(): string
   auth: RelayAuth
+  /** The authorization server's clients, grants and tokens (remote agents). */
+  oauth: OAuthStore
   library: Library
   engage: EngageStore
   bus: AppBus
@@ -96,8 +106,16 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
     dataDir: o.dataDir, library, webDir, origin, access, journal, clientIp, sealKey, now,
     announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
   })
+  const viewerAuth = o.viewerAuth ?? (o.fetch ? { fetch: o.fetch } : undefined)
+  const oauthStore = new OAuthStore(o.dataDir, now)
+  const authDeps: AuthDeps = { library, dataDir: o.dataDir, webDir, now, access, viewerAuth }
+  const oauth = new OAuthServer({ store: oauthStore, auth: authDeps, origin, bridge: { config: () => readBridgeConfig(o.dataDir) }, clientIp })
+  const remote = new Remote({
+    dataDir: o.dataDir, oauth, store: oauthStore, hub: new BridgeHub(() => now().getTime()), version: version(), clientIp, now,
+    tools: { library, dataDir: o.dataDir, engage, access, now, origin, afterWrite: (id) => capture.afterViewer(id) },
+  })
   const api = relayApi({
-    dataDir: o.dataDir, auth, store, capture, engage, access, sealed: Boolean(sealKey), clientIp, apps, appContext, sdk,
+    dataDir: o.dataDir, auth, store, capture, engage, access, sealed: Boolean(sealKey), clientIp, apps, appContext, sdk, remote,
     announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
   })
 
@@ -112,10 +130,11 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   engage.events.on('notification', onNotify)
 
   const server = new PublicShareServer(
-    { library, dataDir: o.dataDir, webDir, access, now, engage, hardened: true, readOnlyWorkspace: true, viewerAuth: o.fetch ? { fetch: o.fetch } : undefined, clientIp: (req) => forwardedIp(req, o.trustProxy === true) },
+    { library, dataDir: o.dataDir, webDir, access, now, engage, hardened: true, readOnlyWorkspace: true, viewerAuth, clientIp: (req) => forwardedIp(req, o.trustProxy === true) },
     {
       origin,
       async before(req, res, url) {
+        if ((await oauth.handle(req, res, url)) || (await remote.handle(req, res, url))) return true
         if (await api(req, res, url)) return true
         if (await sdk.handle(req, res, url)) return true
         const parts = url.pathname.split('/').filter(Boolean)
@@ -155,8 +174,9 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   if (firstCode) log(`enrollment code ${firstCode.code} (single use, expires ${firstCode.expiresAt}); run "formrec relay enroll" for another`)
   log(`listening on ${o.host ?? '0.0.0.0'}:${port}, public address ${origin()}${sealKey ? ', media sealed at rest' : ''}`)
   return {
-    port, dataDir: o.dataDir, url: origin, auth, library, engage, bus, appContext, firstCode,
+    port, dataDir: o.dataDir, url: origin, auth, oauth: oauthStore, library, engage, bus, appContext, firstCode,
     async close() {
+      await remote.close()
       shareNews.off('event', onEvent)
       engage.events.off('notification', onNotify)
       setFileOpener(undefined)

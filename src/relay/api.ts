@@ -25,6 +25,11 @@
  *   PUT    /relay-api/sdk/apps                         { apps } the recorder SDK apps, replacing the list (owner)
  *   GET    /relay-api/sdk/apps                         the recorder SDK apps the relay has (owner)
  *   GET    /relay-api/changes?since=<cursor>           what happened on the relay, in order
+ *   GET|PUT /relay-api/bridge                          (owner) the owner's bridge switch { enabled, ownerEmail } and whether the computer is polling
+ *   POST   /relay-api/bridge/poll                      (owner) the computer's long poll for forwarded MCP calls
+ *   POST   /relay-api/bridge/reply                     (owner) the computer's answer to one forwarded call
+ *   GET    /relay-api/grants                           (owner) the agents connected through OAuth
+ *   DELETE /relay-api/grants/:id                       (owner) revoke one
  * and /apps/<id>/... to the integration apps. Other features add routes with addRelayRoute (viewer sign-in, SSO,
  * SCIM and team library sync come later and plug in there).
  */
@@ -52,6 +57,7 @@ import { AuthError, keyActor, keyRole, RelayAuth, type RelayKey } from './auth.j
 import { RECORDING_ID, SHA256 } from './allow.js'
 import type { Capture } from './changes.js'
 import type { Tombstone } from './merge.js'
+import type { Remote } from './remote.js'
 import { RelayError, type RelayStore } from './store.js'
 import { H_SHA } from './sign.js'
 import { AppsFileSchema } from './recsdk/model.js'
@@ -84,6 +90,8 @@ export interface ApiContext {
   appContext: AppContext
   sdk: RecSdk
   announceShared(recordingId: string): void
+  /** Remote agents (remote.ts): the bridge's poll, reply and switch, and the connected agents (owner key). */
+  remote: Remote
 }
 
 const JSON_LIMIT = 8 * 1024 * 1024
@@ -100,7 +108,7 @@ async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
 }
 
 /** A signed JSON body: its hash must be the one the signature covered. */
-async function readSigned<T>(req: IncomingMessage, schema: z.ZodType<T>, limit = JSON_LIMIT, signed = true): Promise<T> {
+export async function readSigned<T>(req: IncomingMessage, schema: z.ZodType<T>, limit = JSON_LIMIT, signed = true): Promise<T> {
   const body = await readBody(req, limit)
   if (signed && createHash('sha256').update(body).digest('hex') !== req.headers[H_SHA]) throw new RelayError(400, 'the body does not match X-FormRec-Sha256')
   let json: unknown
@@ -235,6 +243,7 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
     const mine = new Set((await ctx.store.list(key)).map((m) => m.id))
     return sendJson(res, 200, { ...page, changes: page.changes.filter((c) => mine.has(c.recordingId)) })
   }
+  if ((a === 'bridge' || a === 'grants') && (await ctx.remote.api(req, res, key, parts, (schema) => readSigned(req, schema)))) return
   if (a === 'workspace' && method === 'PUT') return workspace(ctx, req, res, key)
   if (a === 'workspace' && method === 'GET') {
     need(key, 'manage-people')

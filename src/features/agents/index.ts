@@ -5,8 +5,10 @@
  *
  *   GET  /api/agents           { server, clients: [{ id, name, config, found, state, snippet, http? }], tools: [names],
  *                                http: { url, token } }   http: this server's /mcp endpoint and the MCP token
- *   POST /api/agents/install   { client, transport?: "stdio" | "http" } -> { said: [lines], clients }   writes that
- *                                client's config, with a backup
+ *                              relay: { connected, url?, bridgeUrl?, owner?, clients: [{ id, state, snippet }] }   the
+ *                                connected relay's MCP endpoint, for agents that sign in with OAuth (no token)
+ *   POST /api/agents/install   { client, transport?: "stdio" | "http" | "relay" } -> { said: [lines], clients, relay }
+ *                                writes that client's config, with a backup ("relay": the relay's /mcp as formrec-relay)
  *   POST /api/agents/mcp-token/rotate   -> { http, clients }   a new MCP token; the old one stops working at once
  *
  * The logic is src/agents/clients.ts, shared with `formrec agents` (src/cli.ts).
@@ -15,8 +17,10 @@ import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Feature, FeatureContext } from '../types.js'
-import { CLIENT_IDS, clientStatus, currentEnv, findRoot, installClient, installHttpClient, isHttpClient, serverEntry, type HttpEndpoint } from '../../agents/clients.js'
+import { CLIENT_IDS, clientStatus, currentEnv, findRoot, HTTP_CLIENT_IDS, installClient, installHttpClient, isHttpClient, serverEntry, type HttpEndpoint } from '../../agents/clients.js'
+import { installRelayClient, relaySnippet, relayState } from '../../agents/relay-clients.js'
 import { mcpToken, rotateMcpToken } from '../../mcp/token.js'
+import { readConnection } from '../relay/state.js'
 import { readJsonBody } from '../../server/files.js'
 import { version } from '../../version.js'
 import type { ServerResponse } from 'node:http'
@@ -26,7 +30,19 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
-const InstallBody = z.object({ client: z.enum(CLIENT_IDS), transport: z.enum(['stdio', 'http']).optional() }).strict()
+const InstallBody = z.object({ client: z.enum(CLIENT_IDS), transport: z.enum(['stdio', 'http', 'relay']).optional() }).strict()
+
+/** The connected relay's MCP endpoint and, per client, whether it is set up and what to paste. */
+async function relayInfo(ctx: FeatureContext) {
+  const conn = await readConnection(ctx.dataDir)
+  if (!conn) return { connected: false, clients: [] as { id: string; state: string; snippet: string }[] }
+  const url = `${conn.url}/mcp`
+  const e = currentEnv()
+  return {
+    connected: true, url, bridgeUrl: `${conn.url}/mcp/bridge`, owner: conn.owner,
+    clients: HTTP_CLIENT_IDS.map((id) => ({ id, state: relayState(id, url, e), snippet: relaySnippet(id, url, e.platform) })),
+  }
+}
 
 /** This server's own MCP endpoint and token, as Settings shows them. */
 async function endpoint(ctx: FeatureContext): Promise<HttpEndpoint> {
@@ -66,7 +82,7 @@ export const feature: Feature = {
       toolNames ??= listTools(ctx).catch(() => [])
       const http = await endpoint(ctx)
       const { entry, clients } = state(http)
-      sendJson(res, 200, { server: entry, clients, tools: await toolNames, http })
+      sendJson(res, 200, { server: entry, clients, tools: await toolNames, http, relay: await relayInfo(ctx) })
       return true
     }
     if (parts.length === 4 && parts[2] === 'mcp-token' && parts[3] === 'rotate' && method === 'POST') {
@@ -86,6 +102,16 @@ export const feature: Feature = {
       const http = await endpoint(ctx)
       try {
         const id = parsed.data.client
+        if (parsed.data.transport === 'relay') {
+          const relay = await relayInfo(ctx)
+          if (!relay.connected || !relay.url) sendJson(res, 409, { error: 'not connected to a relay; connect one in Settings, Relay' })
+          else if (!isHttpClient(id)) sendJson(res, 400, { error: `${id} cannot connect to a relay` })
+          else {
+            const said = installRelayClient(id, { url: relay.url, e })
+            sendJson(res, 200, { said, clients: clientStatus(entry, e, undefined, http), relay: await relayInfo(ctx) })
+          }
+          return true
+        }
         if (parsed.data.transport === 'http' && !isHttpClient(id)) {
           sendJson(res, 400, { error: `${id} cannot connect over HTTP` })
           return true
