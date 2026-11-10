@@ -1,5 +1,5 @@
 // FormRec for Android: records the screen with MediaProjection and sends it to the paired FormRec over the local network.
-// Not kept in the repository: the Gradle wrapper jar. Run `gradle wrapper` once in this folder (apps/mobile-api.md, 6).
+// Build with the wrapper in this folder: ./gradlew :app:assembleDebug (apps/android/README.md).
 
 pluginManagement {
     repositories {
