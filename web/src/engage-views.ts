@@ -26,7 +26,8 @@ function head(title: string, sub: string, ...tools: (Node | null)[]): HTMLElemen
   return h('header', { class: 'rv-viewhead eg-viewhead' }, h('div', {}, h('h1', {}, title), h('p', { class: 'rv-sub' }, sub)), h('div', { class: 'rv-actions' }, ...tools))
 }
 
-export function hubView(): HTMLElement {
+/** Async: the router waits, so the view arrives filled and its tables never push the panels below them. */
+export async function hubView(): Promise<HTMLElement> {
   const days = h('select', { class: 'eg-input', 'data-eg-hub-days': '', 'aria-label': 'Period' },
     h('option', { value: '30' }, 'Last 30 days'), h('option', { value: '90', selected: true }, 'Last 90 days'), h('option', { value: '365' }, 'Last year')) as HTMLSelectElement
   const csv = h('a', { class: 'rv-btn rv-ghost', href: csvHref('hub/csv?days=90'), download: 'formrec-engagement.csv', 'data-eg-hub-csv': '' }, icon('download', 14), h('span', {}, 'Export CSV'))
@@ -43,7 +44,7 @@ export function hubView(): HTMLElement {
   const actCsv = h('a', { class: 'rv-btn rv-ghost', href: csvHref('activity/csv'), download: 'formrec-activity.csv', 'data-eg-act-csv': '' }, icon('download', 14), h('span', {}, 'Export activity'))
   const activity = h('ul', { class: 'eg-activity', 'data-eg-activity': '' })
 
-  const loadHub = () => void engageJson<Hub>(`hub?days=${days.value}`).then((hub) => {
+  const loadHub = () => engageJson<Hub>(`hub?days=${days.value}`).then((hub) => {
     for (const [k] of tiles) values.get(k)!.textContent = k === 'avgCompletion' ? pct(hub.totals[k]) : String(hub.totals[k])
     const top = Math.max(1, ...hub.viewsByDay.map((d) => d.views))
     const w = 730 / hub.viewsByDay.length
@@ -73,18 +74,17 @@ export function hubView(): HTMLElement {
     if (from.value) q.set('from', from.value)
     if (to.value) q.set('to', to.value)
     actCsv.setAttribute('href', csvHref(`activity/csv${q.size ? `?${q}` : ''}`))
-    void engageJson<ActivityItem[]>(`activity${q.size ? `?${q}` : ''}`).then((items) => {
+    return engageJson<ActivityItem[]>(`activity${q.size ? `?${q}` : ''}`).then((items) => {
       activity.replaceChildren(...(items.length ? items.slice(0, 100).map((a) => h('li', { 'data-eg-act': a.kind },
         h('span', { class: 'eg-when' }, new Date(a.at).toLocaleString()), h('strong', {}, a.actorName), h('span', {}, ACT[a.kind] ?? a.kind),
         a.recordingId ? h('a', { href: `#/f/${a.recordingId}` }, a.recordingId) : null, a.detail ? h('span', { class: 'eg-act-detail' }, a.detail) : null))
         : [h('li', { class: 'eg-empty' }, 'Nothing in this range.')]))
     }, () => undefined)
   }
-  days.addEventListener('change', () => { csv.setAttribute('href', csvHref(`hub/csv?days=${days.value}`)); loadHub() })
-  from.addEventListener('change', loadActivity)
-  to.addEventListener('change', loadActivity)
-  loadHub()
-  loadActivity()
+  days.addEventListener('change', () => { csv.setAttribute('href', csvHref(`hub/csv?days=${days.value}`)); void loadHub() })
+  from.addEventListener('change', () => void loadActivity())
+  to.addEventListener('change', () => void loadActivity())
+  await Promise.all([loadHub(), loadActivity()])
   return h('section', { class: 'rv eg-root eg-view', 'data-view': 'insights' },
     head('Insights', 'Who watched, how far, and what they did, across every recording in this library.', days, csv),
     h('div', { class: 'eg-stats eg-stats-wide' }, ...tiles.map(([k, label]) => h('div', { class: 'eg-stat' }, values.get(k)!, h('span', {}, label)))),
@@ -114,7 +114,7 @@ const TABS: [string, string, (n: Note) => boolean][] = [
   ['received', 'Received', (n) => n.kind === 'request'],
 ]
 
-export function notificationsView(): HTMLElement {
+export async function notificationsView(): Promise<HTMLElement> {
   let tab = sessionStorage.getItem('formrec.engage.tab') ?? 'all'
   sessionStorage.removeItem('formrec.engage.tab')
   const tabs = h('div', { class: 'eg-segs eg-tabs', role: 'tablist', 'data-eg-note-tabs': '' },
@@ -143,7 +143,7 @@ export function notificationsView(): HTMLElement {
       list.append(r)
     }
   }
-  const load = () => void engageJson<{ items: Note[]; unread: number }>('notifications').then((v) => {
+  const load = () => engageJson<{ items: Note[]; unread: number }>('notifications').then((v) => {
     items = v.items
     unread.textContent = String(v.unread)
     draw()
@@ -153,11 +153,11 @@ export function notificationsView(): HTMLElement {
     if (id) { tab = id; draw() }
   })
   readAll.addEventListener('click', () => void engageJson('notifications/read', 'POST', { all: true }).then(load, () => undefined))
-  void engageJson<Digest>('digest?hours=24').then((d) => {
+  const digest = engageJson<Digest>('digest?hours=24').then((d) => {
     digestText.textContent = `In the last day: ${d.views} ${d.views === 1 ? 'view' : 'views'}, ${d.comments} ${d.comments === 1 ? 'comment' : 'comments'}, ${d.reactions} ${d.reactions === 1 ? 'reaction' : 'reactions'}, ${d.ctaClicks} CTA ${d.ctaClicks === 1 ? 'click' : 'clicks'}${d.replies ? `, ${d.replies} recorded replies` : ''}.${d.recordings[0] ? ` Most active: ${d.recordings[0].title}.` : ''}`
   }, () => undefined)
-  load()
   draw()
+  await Promise.all([load(), digest])
   return h('section', { class: 'rv eg-root eg-view', 'data-view': 'notifications' },
     head('Notifications', 'Views, comments, mentions, reactions and the videos people recorded for you.', readAll),
     h('section', { class: 'rv-panel eg-card eg-digest' }, h('header', { class: 'rv-panel-head' }, glyph('bell', 14), h('span', { class: 'rv-panel-title' }, 'Daily digest'), h('span', { class: 'eg-spacer' }), h('a', { href: '#/insights' }, 'Insights')), digestText),
@@ -227,10 +227,10 @@ function requestsBox(): HTMLElement {
 
 interface Watched { recordingId: string; title: string; at: string; positionMs: number; durationMs: number }
 
-export function historyView(): HTMLElement {
+export async function historyView(): Promise<HTMLElement> {
   const list = h('ul', { class: 'eg-notes', 'data-eg-history': '' })
   const empty = h('p', { class: 'eg-empty' }, 'Nothing watched this week. The list starts over after a week without watching.')
-  void engageJson<Watched[]>('history').then((items) => {
+  await engageJson<Watched[]>('history').then((items) => {
     empty.hidden = items.length > 0
     list.replaceChildren(...items.map((w) => h('li', { class: 'eg-note-row', 'data-eg-watched': w.recordingId },
       h('span', { class: 'eg-note-icon', 'aria-hidden': 'true' }, glyph('play', 14)),

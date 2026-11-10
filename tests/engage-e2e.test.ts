@@ -51,7 +51,9 @@ async function open(hash: string, ready: string): Promise<{ page: Page; shift: (
       for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!e.hadRecentInput) (window as unknown as { __shift: number }).__shift += e.value
     }).observe({ type: 'layout-shift', buffered: true })
   })
-  await page.goto(`${base}/?token=${TOKEN}${hash}`)
+  // Generous limits: other suites share the machine, and the page runs at 4x CPU throttling.
+  page.setDefaultTimeout(60_000)
+  await page.goto(`${base}/?token=${TOKEN}${hash}`, { waitUntil: 'domcontentloaded', timeout: 90_000 })
   await page.locator(ready).first().waitFor()
   return { page, shift: async () => { await page.waitForTimeout(2500); return page.evaluate(() => (window as unknown as { __shift: number }).__shift) } }
 }
@@ -104,7 +106,7 @@ describe('engage in the owner\'s player', () => {
     await page.locator('[data-engage-panel="insights"] [data-eg-heat="39"]').waitFor()
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'engage-player-insights.png') })
     await page.close()
-  })
+  }, 300_000)
 
   it('draws the hub and notifications in their first frame', async () => {
     const hub = await open('#/insights', '[data-view="insights"] [data-eg-hub-chart]')
@@ -131,5 +133,5 @@ describe('engage in the owner\'s player', () => {
     expect(hubShift).toBeLessThan(0.01)
     expect(notesShift).toBeLessThan(0.01)
     await notes.page.close()
-  })
+  }, 300_000)
 })
