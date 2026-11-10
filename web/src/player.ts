@@ -89,8 +89,12 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
   }
   const below = shown(playerLayers.all()).filter((l) => l.place === 'below').map((l) => l.render(ctx))
   if (actions) {
-    for (const action of shown(playerActions.all())) actions.append(action.render(ctx))
-    const more = recordingActions.all().filter((a) => !a.when || a.when(rec))
+    const buttons = shown(playerActions.all())
+    for (const action of buttons) actions.append(action.render(ctx))
+    // A recording action whose feature already put the same action in this row as a button (Share, Edit, Export) is
+    // for library cards; the More menu leaves it out so nothing is offered twice.
+    const inRow = new Set(buttons.map((b) => b.id))
+    const more = recordingActions.all().filter((a) => !inRow.has(a.id) && (!a.when || a.when(rec)))
     if (!demo && more.length > 0) actions.append(moreMenu(rec, more))
   }
   const panels = shown(playerPanels.all())
