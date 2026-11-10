@@ -1,0 +1,81 @@
+# Effects: the camera, the bubble and the microphone (FormRec 0.4.0)
+
+Feature id `effects`. Server: `src/features/effects/` (`index.ts` routes and MCP tools, `schema.ts` the zod schema and the geometry). Client: `web/src/features/effects.ts` (registrations), `web/src/effects-layout.ts` (layout, geometry copy, remembered choices, span clock), `web/src/effects-pipeline.ts` (pure image maths, the `Pipeline`, the avatar stream), `web/src/effects-render.ts` (WebGL2 drawing and the frame loop), `web/src/effects-worker.ts` (the worker that draws), `web/src/effects-audio.ts` and `web/src/effects-gate.ts` (microphone). Styles: `web/styles/effects.css`. Tests: `tests/effects-schema.test.ts`, `tests/effects-pipeline.test.ts`, `tests/effects-routes.test.ts`, `tests/effects-browser.test.ts`.
+
+## Rows
+
+| Row | Loom feature | What FormRec does | Where | Verified by |
+| --- | --- | --- | --- | --- |
+| R1-05 | Avatar instead of camera | The panel's "Bubble picture" switch: Camera or Avatar. Avatar records a still picture (the viewer's own, cropped to 256 px) or initials on a colour as the camera track, so the player and any export show it like a camera. When a recording has no camera track, `effects.json` `avatar` (initials, or `effects-avatar.png` uploaded beside the recording) is drawn as the bubble by the player layer. | `avatarStream` in effects-pipeline.ts; `[data-effects-source]`, `[data-effects-avatar-*]`; `PUT /api/effects/:id/avatar`; `effects.json` `avatar`; MCP `formrec_set_bubble_layout` `avatar` | effects-browser "processes a 720p camera..." (avatar stream colour); effects-routes "takes an avatar picture as a PNG only..."; effects-schema (avatar validation). The player's avatar-without-camera drawing has no browser test. |
+| R1-14 | Bubble across apps (desktop) vs one tab | The layout is recording data: `effects.json` per recording and the viewer's choices in `localStorage` `formrec.effects` (`Prefs` in effects-layout.ts). The floating window over other apps is the desktop agent's; it reads the same `Prefs` shape and `bubbleRect`. In the browser the bubble is laid out on the studio stage and the player. | effects-layout.ts `Prefs`, `bubbleRect`; schema.ts | effects-schema "is the same geometry on the client"; effects-pipeline "reads remembered choices defensively" |
+| R1-15 | Bubble shapes | Circle, rounded square (Loom's squircle), square, portrait (3:4). Loom's landscape rectangle is not offered: the brief asked for these four. | `[data-effects-shape]`; CSS `[data-effects-bubble="<shape>"]` | effects-browser player test (portrait geometry, shape attribute); check-view test (rounded) |
+| R1-16 | Bubble sizes | Five steps (12, 16, 20, 26, 34 percent of the picture's width) on a slider, changeable before and during a take. | `SIZE_STEPS`; `[data-effects-size]` | effects-schema "puts a corner bubble a margin from the edges, at the size step"; browser geometry checks at size 4 |
+| R1-17 | Bubble position | The four corners (buttons) or anywhere by dragging the bubble on the studio stage (or the #/effects check view); a drop near a corner snaps to it; remembered. | `dropPosition`; `[data-effects-corner]`, `[data-effects-handle]` | effects-pipeline "snaps a dragged bubble..."; effects-browser check-view test (drag to the centre, stored position 0.5) |
+| R1-18 | Bubble fills the screen | Double-click the bubble on the stage, the "Fill the screen" button or the `effects.fill-bubble` command: while recording this becomes a `fill` span on the take's clock, and the player gives the camera the whole picture during it. | `SpanClock`; `[data-effects-fill]`; `data-effects-span="fill"` | effects-pipeline "records hide and fill spans..."; effects-browser check view (double-click sets fill) and player (fill span covers the stage); screenshots effects-check-fill.png, effects-player-fill.png |
+| R1-20 | Camera frames | Ring, thick ring, glow, double, or none, in any colour; drawn with box-shadow so the bubble's box never changes. | `[data-effects-frame]`; `bubble.frame` | effects-browser player test (thick frame colour in the computed box-shadow) |
+| R1-21 | Virtual backgrounds and blur | Blur, a solid colour, four preset gradients (Dusk, Studio, Forest, Ocean) or the viewer's picture. Blur uses the camera's own `backgroundBlur` constraint when the platform offers it; everything else (and blur elsewhere) uses FormRec's own segmentation, see Segmentation below. | `Renderer` in effects-render.ts; `browserBlur`; `[data-effects-background]` | effects-browser "processes a 720p camera..." (blur and preset run with `builtin` segmentation); effects-pipeline "separates a person-coloured figure..." |
+| R1-22 | Camera filters | None, Vivid, Mono, Chrome, Warm, Vibey, Rainbow (a moving hue wash), as colour matrices in the shader. | `filterMatrix`; `[data-effects-filter]` | effects-pipeline "colour filters"; effects-browser (Mono output pixels are grey) |
+| R1-23 | Touch up my appearance | A slider: an edge-preserving smoothing weighted by a skin-tone test, so skin is smoothed and edges, eyes and hair are kept; remembered. | shader `uTouch`, `skinLikelihood`; `[data-effects-touchup]` | effects-pipeline "knows skin tones..."; effects-browser touch-up run |
+| R1-24 | Auto lighting | Levels from each frame's histogram (2nd and 98th percentiles, mean pulled toward 0.47), bounded so a dark room's noise is not blown up, and eased over frames so it never flickers. | `frameStats`, `autoLevels`; `[data-effects-autolight]` | effects-pipeline "auto lighting" |
+| R1-25 | Flip (mirror) camera | Mirror switch, baked into the recorded camera track (set it before recording, as in Loom). | shader `uMirror`; `[data-effects-mirror]` | effects-browser mono-mirror run |
+| R1-27 | Mic level indicator | The panel's meter, with a "too loud" state that turns it red (peak at or above 0.89, held for 0.8 s) and a quiet state. The studio's own meter stays as it was. | `loudness`; `[data-effects-meter][data-level]` | effects-pipeline "reads the level as quiet, ok or loud..."; effects-browser check-view test (meter leaves quiet with the fake microphone) |
+| R1-28 | Background noise suppression | Applied at capture, so the track carries the cleaned voice: the browser's noiseSuppression, echoCancellation and autoGainControl through applyConstraints, plus an optional stronger filter (85 Hz high-pass, a gate in an AudioWorklet, a gentle compressor). Loom's player-only noise filter is not built: FormRec's player plays the track as recorded. | `processMic`, `micConstraints`; `effects-gate.ts`; `[data-effects-ns]`, `[data-effects-strong]` | effects-pipeline "opens the gate for speech..."; effects-browser (processMic on the fake microphone: constraints applied, worklet loaded under the CSP, one live track) |
+| R2-17 | Recording enhancements | Touch-up and auto lighting are chosen before recording and baked into the camera track; what was applied is stored in `effects.json` `capture` for the record. Not adjustable afterwards, as in Loom. | `effects.json` `capture`; `layoutPatch` | effects-routes (capture stored and validated) |
+
+## effects.json (for the export)
+
+`<data>/recordings/<id>/effects.json`, validated by `EffectsSchema` (exported from `src/features/effects/schema.ts`). The edit feature's export renders the same layout with `bubbleRect(bubble, width, height)` and `bubbleRadius(bubble, bubbleWidth)` from that file.
+
+```json
+{
+  "effects": 1,
+  "bubble": {
+    "shape": "circle | rounded | square | portrait",
+    "size": 3,
+    "position": { "corner": "top-left | top-right | bottom-left | bottom-right" },
+    "frame": { "style": "none | ring | thick | glow | double", "color": "#ffffff" }
+  },
+  "spans": [{ "startMs": 4000, "endMs": 9000, "mode": "fill | hidden" }],
+  "avatar": { "kind": "initials", "text": "AL", "color": "#f97316" },
+  "capture": {
+    "source": "camera | avatar", "mirror": false, "filter": "none | vivid | mono | chrome | warm | vibey | rainbow",
+    "touchUp": 0.4, "autoLight": true, "background": "none | blur | color | preset | image",
+    "segmentation": "none | browser | builtin", "noiseSuppression": true, "strongNoiseFilter": false
+  },
+  "updatedAt": "2026-11-10T12:00:00.000Z"
+}
+```
+
+- `position` is a corner, or `{ "x": 0..1, "y": 0..1 }`: the bubble's centre as fractions of the picture, clamped so the bubble stays inside.
+- `size` 1 to 5 picks the width from `SIZE_STEPS` (0.12, 0.16, 0.2, 0.26, 0.34 of the picture's width); circle, rounded and square are square, portrait is 4:3 tall at that width. Corner bubbles sit `MARGIN` (0.025 of the picture's width) from the edges.
+- Corner radius: circle half the width, rounded 22 percent of the width, portrait 12 percent, square none.
+- Frames are drawn outside the bubble: ring 3 px, thick 6 px, glow an 18 px blur over 3 px, double two 3 px rings with a 3 px dark gap, at 1080p scale.
+- `spans` are on the recording's timeline (ms), sorted, never overlapping (`normalizeSpans`). In a `fill` span the camera covers the whole picture (cover-cropped); in a `hidden` span there is no bubble. The player switches at its time updates (about four times a second).
+- `avatar` is shown as the bubble only when the recording has no camera track; `{ "kind": "image", "file": "effects-avatar.png" }` names the picture beside the recording.
+- `capture` is informational: these effects are already in the camera track.
+- No file means the defaults: a circle, size 3, bottom right, white ring, no spans.
+
+## Routes and tools
+
+- `GET /api/effects/:id` gives `{ recordingId, stored, effects }` (defaults when nothing is stored). `PUT /api/effects/:id` takes a patch (bubble fields merge; spans, avatar and capture replace; `avatar: null` removes it). `DELETE /api/effects/:id` forgets it. `PUT /api/effects/:id/avatar` takes a PNG of at most 512 KB, checked by its signature, saved as `effects-avatar.png` (served by the media route through the feature's `files` pattern `^effects-avatar\.png$`). All behind the token; ids are checked; unknown recordings are 404.
+- MCP: `formrec_bubble_layout` (read only) and `formrec_set_bubble_layout` (shape, size, corner or at, frame, spans, avatar initials).
+- The studio saves the layout on `onState('saved', ctx, id)`.
+
+## Segmentation: what quality it reaches
+
+The browser's `backgroundBlur` constraint is used when the camera offers it (Chrome on some platforms); it does blur only. Everywhere else FormRec segments a 160 x 90 copy of each frame: a head-and-shoulders prior, a colour model learned as it runs (background colours from the frame's edges, person colours from its centre, then its own confident answers), and motion near the body, smoothed in space and over frames, upsampled and feathered in the shader. On a synthetic person-coloured figure against a distinct background it separates cleanly within 12 frames (unit test). It has not been measured on real people: the test machine's fake camera shows a synthetic pattern. Expected weak spots: hair or clothes close to the wall's colour, hands far from the body, a person sitting far off centre, and edges that lag a fast move by a few frames. It is good enough for a blurred background behind a centred speaker; for a replaced background it is noticeably rougher than a learned model. No model was vendored.
+
+## Measurements
+
+Measured on the build machine, which is a shared 2 CPU VM (load average 40 to 75 during the runs, 16 other build agents) whose WebGL2 is SwiftShader, a software renderer; the numbers say nothing about a machine with a GPU, where this shader costs well under a millisecond.
+
+- Frame time at 1280 x 720 (tests/effects-browser.test.ts, no CPU throttling): see the report printed by the test (`effects frame time at 1280x720`); on this machine it was 64 ms a frame with no effects when the load was lower and 500 to 900 ms at load 40 to 70, every path (worker, page, element) alike. The drawing runs in a worker where the browser allows it, so the page stays responsive however slow a frame is; frames that cannot be drawn in time are dropped by the processor's two-frame queue.
+- CPU-side parts in Node at load 67: segmentation 4.4 ms a frame (160 x 90), frame statistics 0.54 ms.
+- Layout shift at 4x CPU throttling (Chromium's layout-shift observer from the first frame): the #/effects check view, with preview, every control changed, a drag and a double-click: 0. The player with a stored layout, through a fill span and a hidden span: 0. The bubble is placed by `transform` only and held invisible (not moved) until its layout arrives.
+
+## Not built
+
+- Loom's player-side noise filter for already recorded audio (FormRec filters at capture).
+- A landscape bubble shape.
+- The floating bubble window over other apps (the desktop agent's, from this layout data).
+- The studio does not yet call studio plugins (the studio agent wires `camera()`, `mic()`, `panel()`, `stage()` and `onState()`); until it does, the effects are reachable at `#/effects` and through the plugin registry, which the tests call directly.
