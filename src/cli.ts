@@ -33,10 +33,16 @@ or have an agent record a walkthrough of any website over MCP.
                                                            server's, the desktop app's first; else FORMREC_PORT)
   formrec mcp [--codebase DIR]                               MCP server on stdio, for Claude Code, Codex, Cursor...
   formrec agents install|status|sync                         connect agent clients (formrec agents help)
+  formrec relay [--port N] [--data DIR] [--public-url URL]   run a relay: your share links on the internet, from a
+                                                           server you own (docs/relay.md); prints a single-use
+                                                           enrollment code on first start
+  formrec relay enroll [--data DIR]                          make a new enrollment code (24 hours)
   formrec version | help
 
 Settings: FORMREC_DATA (default ~/formrec), FORMREC_PORT (default 8770), FORMREC_TOKEN,
-FORMREC_CODEBASES (folders optional code anchors may be read from; default: --codebase, else the current folder).`
+FORMREC_CODEBASES (folders optional code anchors may be read from; default: --codebase, else the current folder).
+Relay: FORMREC_RELAY_DATA (default ~/formrec-relay), PORT (default 8780), FORMREC_RELAY_URL, FORMREC_RELAY_SEAL_KEY,
+FORMREC_RELAY_TRUST_PROXY=1.`
 
 function stringFlag(args: Args, name: string): string | undefined {
   const value = args.flags[name]
@@ -195,6 +201,10 @@ async function main(argv: readonly string[]): Promise<void> {
       const { runAgents } = await import('./agents/index.js')
       process.exitCode = await runAgents(argv.slice(1))
       return
+    }
+    case 'relay': {
+      const { runRelay } = await import('./relay/cli.js')
+      return runRelay(args, print)
     }
     case 'version':
       return print(version())
