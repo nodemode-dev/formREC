@@ -3,6 +3,7 @@
  * (GET /api/documents/deeplink?url=...) and the client and the MCP tools use the same function, so every caller agrees.
  *
  *   formrec://open?file=<absolute path to a .frec or a video>   import it, then show it        { action: 'open', file }
+ *                                                              (?path= is read the same way)
  *   formrec://record?mode=screen|camera|audio                  the studio in that mode        { action: 'route', hash }
  *   formrec://f/<recording id>[?t=<seconds>]                    a recording in the player      { action: 'route', hash }
  *   formrec://share/<share token>                              a share link, for the share feature's route
@@ -66,7 +67,8 @@ export function parseDeepLink(input: string): DeepLink {
       return { action: 'route', hash: `#/share/${rest.join('/')}`, target: 'share', id: rest.join('/') }
     }
     case 'open': {
-      const file = query.get('file')
+      // ?file= is the form; ?path= is what desktop builds before 0.4.0 emitted, read the same way.
+      const file = query.get('file') ?? query.get('path')
       if (rest.length > 0 || !file) return none('open needs ?file=<path>')
       if (/[\0\r\n]/.test(file)) return none('the file path is not well formed')
       const absolute = file.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file) || file.startsWith('\\\\')

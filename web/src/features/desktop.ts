@@ -7,7 +7,7 @@
  *   studio registered one (./registry.ts commands), else a `formrec:desktop-control` event on window
  *   ({ detail: { action } }, action one of desktop-logic.ts CONTROL_ACTIONS) for the studio to listen to;
  * - opens formrec:// links and files the shell received (`window.formrecDesktop.link`), resolved by the documents
- *   feature's parser (POST /api/documents/deeplink), else by this feature's (POST /api/desktop/link);
+ *   feature's parser (GET /api/documents/deeplink?url=); a file becomes a `formrec:open-file` event for documents;
  * - shows `formrec:notify` events ({ detail: { title, body } }) as native notifications;
  * - saves the take's click log with the recording once the studio says it is saved;
  * - adds Settings, Desktop app: the floating windows, the display, shortcuts, the desktop tidy and quiet, and the
@@ -28,6 +28,7 @@ interface Settings {
   controls: boolean
   highlightClicks: boolean
   logClicks: boolean
+  zoomOnClicks: boolean
   display: string | null
   hideSystemUi: boolean
   quiet: boolean
@@ -85,17 +86,14 @@ export function control(action: ControlAction): void {
   window.dispatchEvent(new CustomEvent('formrec:desktop-control', { detail: { action } }))
 }
 
+/** A link the shell received, read by the one parser there is (the documents feature's, GET /api/documents/deeplink). */
 async function openLink(link: string): Promise<void> {
-  const documents = await api<unknown>('POST', '/api/documents/deeplink', { link, url: link })
-  let result = documents === undefined ? undefined : readResolved(documents)
-  if (!result || 'error' in result) {
-    const own = await api<unknown>('POST', '/api/desktop/link', { link })
-    result = readResolved(own)
-  }
+  const result = readResolved(await api<unknown>('GET', `/api/documents/deeplink?url=${encodeURIComponent(link)}`))
   if ('hash' in result) {
     location.hash = result.hash
   } else if ('open' in result) {
-    // Importing a package or a video is the documents feature's; it listens for this when it is there.
+    // Importing a package or a video is the documents feature's: web/src/features/documents.ts listens for this,
+    // opens the file (POST /api/documents/open) and shows the new recording in the player.
     window.dispatchEvent(new CustomEvent('formrec:open-file', { detail: { path: result.open } }))
   } else {
     notify('FormRec could not open the link', result.error)
@@ -220,7 +218,8 @@ function render(): HTMLElement {
       row('Camera bubble', 'Your camera over every app during screen takes. Drag it anywhere; double-click it to fill the screen.', switchFor('bubble'), 'bubble'),
       row('Recording controls', 'A small toolbar with the timer, pause, stop, restart, cancel and draw. Left out of the video on macOS and Windows.', switchFor('controls'), 'controls'),
       row('Highlight clicks', 'A ripple where each click lands, in any app (macOS and Windows).', switchFor('highlightClicks'), 'highlightClicks'),
-      row('Keep a click log', 'Saved with the recording so the editor can show, hide or zoom to clicks later.', switchFor('logClicks'), 'logClicks'),
+      row('Keep a click log', 'Saved with the recording as ripples the editor can show, hide or zoom to later.', switchFor('logClicks'), 'logClicks'),
+      row('Zoom to clicks', 'With the click log: the saved recording also zooms in where the clicks are (change it in the editor).', switchFor('zoomOnClicks'), 'zoomOnClicks'),
       row('Display', 'Where the overlay and toolbar go. Choose the same display in the screen picker when you start.', display, 'display'),
     ),
     h('div', { class: 'settings-group', 'data-desktop-group': 'tidy' },

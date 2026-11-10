@@ -322,6 +322,11 @@ function wire(): void {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTimeout(drawRecent, 0) })
   window.addEventListener('hashchange', () => { markExportItem(); void refreshRecent() })
   window.addEventListener('formrec:open-link', (e) => { const link = (e as CustomEvent<string>).detail; if (typeof link === 'string') void openLink(link) })
+  // The desktop app's file association (web/src/features/desktop.ts): { detail: { path } }, opened like open?file=.
+  window.addEventListener('formrec:open-file', (e) => {
+    const file = (e as CustomEvent<{ path?: unknown }>).detail?.path
+    if (typeof file === 'string') void openLink(`formrec://open?file=${encodeURIComponent(file)}`)
+  })
   let depth = 0
   const files = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') === true
   window.addEventListener('dragenter', (e) => { if (!files(e)) return; depth++; say('Drop a FormRec package or a video to open it') })

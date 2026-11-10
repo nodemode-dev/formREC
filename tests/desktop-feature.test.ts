@@ -1,17 +1,18 @@
 /**
- * The desktop feature (FormRec 0.4.0): its server routes with a temp data folder, its link reader, its client logic,
+ * The desktop feature (FormRec 0.4.0): its server routes with a temp data folder, its client logic,
  * its MCP tool, and the floating windows' pages in Chromium with the Tauri IPC stood in by a recorder. The Rust side
  * (shortcuts, tray, windows, click hook, CLI passthrough) is tested by `cargo test` in src-tauri. Needs `npm run build`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { chromium, type Browser, type Page } from 'playwright'
 import { createApp, type App } from '../src/app.js'
 import { feature } from '../src/features/desktop/index.js'
-import { DEFAULT_SHORTCUTS, defaultSettings, resolveLink } from '../src/features/desktop/schema.js'
+import { DEFAULT_SHORTCUTS, defaultSettings } from '../src/features/desktop/schema.js'
 import { Library } from '../src/store/library.js'
 import { TakeClock, normalizeShortcut, readResolved, shownElapsed, timer, isControl } from '../web/src/desktop-logic.js'
 import { tempDir } from './helpers.js'
@@ -69,35 +70,27 @@ describe('desktop routes', () => {
     await writeFile(path.join(lib.folder(id), 'recording.json'), '{}')
     expect((await call(`/api/desktop/recordings/${id}/clicks`)).status).toBe(404)
     expect((await call(`/api/desktop/recordings/${id}/clicks`, 'PUT', { ...log, clicks: [{ t: -1, x: 0, y: 0 }] })).status).toBe(400)
-    expect((await call(`/api/desktop/recordings/${id}/clicks`, 'PUT', log)).status).toBe(200)
+    const put = await call(`/api/desktop/recordings/${id}/clicks`, 'PUT', log)
+    expect(put.status).toBe(200)
+    expect(put.json.annotate).toEqual({ clicks: 1, zooms: 0 })
     expect((await call(`/api/desktop/recordings/${id}/clicks`)).json).toEqual(log)
+    // The log became the annotate feature's click ripples (read back through annotate's own route).
+    const track = (await call(`/api/annotate/${id}`)).json
+    const clicks = track.items.filter((i: any) => i.kind === 'click')
+    expect(clicks).toHaveLength(1)
+    expect(clicks[0]).toMatchObject({ startMs: 1520 })
+    // With Zoom to clicks on, saving it again adds zoom keyframes, and the clicks are not doubled.
+    await call('/api/desktop/settings', 'PUT', { ...(await call('/api/desktop/settings')).json, zoomOnClicks: true })
+    expect((await call(`/api/desktop/recordings/${id}/clicks`, 'PUT', log)).json.annotate.zooms).toBeGreaterThan(0)
+    const again = (await call(`/api/annotate/${id}`)).json
+    expect(again.items.filter((i: any) => i.kind === 'click')).toHaveLength(1)
+    expect(again.items.some((i: any) => i.kind === 'zoom')).toBe(true)
     expect(existsSync(path.join(lib.folder(id), 'desktop-clicks.json'))).toBe(true)
     expect((await call('/api/desktop/recordings/..%2Fx/clicks')).status).toBe(404)
   })
 
-  it('reads formrec:// links', async () => {
-    expect((await call('/api/desktop/link', 'POST', { link: 'formrec://record?mode=screen' })).json).toEqual({ hash: '#/record?mode=screen' })
-    expect((await call('/api/desktop/link', 'POST', { link: 'https://x' })).json).toHaveProperty('error')
-  })
-})
-
-describe('resolveLink', () => {
-  const demos = new Set(['self-tour'])
-  it('maps every route and refuses the rest', () => {
-    expect(resolveLink('formrec://', demos)).toEqual({ hash: '#/' })
-    expect(resolveLink('formrec://home', demos)).toEqual({ hash: '#/' })
-    expect(resolveLink('formrec://library', demos)).toEqual({ hash: '#/library' })
-    expect(resolveLink('formrec://record', demos)).toEqual({ hash: '#/record' })
-    expect(resolveLink('formrec://record?mode=audio', demos)).toEqual({ hash: '#/record?mode=audio' })
-    expect(resolveLink('formrec://record?mode=evil', demos)).toHaveProperty('error')
-    expect(resolveLink('formrec://f/abc-1', demos)).toEqual({ hash: '#/f/abc-1' })
-    expect(resolveLink('formrec://f/ABC', demos)).toHaveProperty('error')
-    expect(resolveLink('formrec://f/a/b', demos)).toHaveProperty('error')
-    expect(resolveLink('formrec://demo/self-tour', demos)).toEqual({ hash: '#/demo/self-tour' })
-    expect(resolveLink('formrec://demo/other', demos)).toHaveProperty('error')
-    expect(resolveLink('formrec://open?path=/home/a/My%20Take.frec', demos)).toEqual({ open: '/home/a/My Take.frec' })
-    expect(resolveLink('formrec://open?path=relative.frec', demos)).toHaveProperty('error')
-    expect(resolveLink('javascript:alert(1)', demos)).toHaveProperty('error')
+  it('has no link reader of its own (the documents feature parses formrec:// links)', async () => {
+    expect((await call('/api/desktop/link', 'POST', { link: 'formrec://record?mode=screen' })).status).toBe(404)
   })
 })
 
@@ -137,6 +130,10 @@ describe('desktop client logic', () => {
     expect(readResolved({ hash: 'javascript:1' })).toHaveProperty('error')
     expect(readResolved({ hash: '#/x" onload="' })).toHaveProperty('error')
     expect(readResolved({ open: '/a.frec' })).toEqual({ open: '/a.frec' })
+    // The documents feature's DeepLink shape (GET /api/documents/deeplink).
+    expect(readResolved({ action: 'route', hash: '#/library', target: 'library' })).toEqual({ hash: '#/library' })
+    expect(readResolved({ action: 'open', file: '/a.frec' })).toEqual({ open: '/a.frec' })
+    expect(readResolved({ action: 'none', error: 'unknown link: x' })).toEqual({ error: 'unknown link: x' })
     expect(readResolved(null)).toHaveProperty('error')
     expect(isControl('pause')).toBe(true)
     expect(isControl('rm')).toBe(false)
@@ -282,6 +279,33 @@ describe('Settings, Desktop app', () => {
     const shift = await page.evaluate(() => (window as any).__shift as number)
     console.log(`desktop settings layout shift: ${shift}`, await page.evaluate(() => (window as any).__sources))
     expect(shift).toBe(0)
+    await context.close()
+  })
+})
+
+describe('opening a file from the operating system', () => {
+  it('a file the shell hands over is opened by documents and ends on the player', async () => {
+    let ffmpeg = true
+    try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }) } catch { ffmpeg = false }
+    if (!ffmpeg) return
+    const work = await tempDir('formrec-desktop-open-')
+    const clip = path.join(work, 'Opened from Finder.webm')
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=15', '-t', '1', '-c:v', 'libvpx', clip])
+    // The link exactly as src-tauri/src/links.rs file_link builds it: '/' kept, everything else percent-encoded.
+    const link = `formrec://open?file=${[...Buffer.from(clip)].map((b) => /[A-Za-z0-9\-_.~/]/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join('')}`
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+    const page = await context.newPage()
+    await page.addInitScript((links: string[]) => {
+      const w = window as any
+      const ready = { links, os: 'linux', clicks: false, hideGuidance: '', quietGuidance: '', hideSteps: [], quietSteps: [] }
+      w.__TAURI_INTERNALS__ = { invoke: (cmd: string) => Promise.resolve(cmd === 'desktop_ready' ? ready : null) }
+    }, [link])
+    await page.goto(`${base}/?token=${TOKEN}#/`)
+    await page.waitForFunction(() => /^#\/f\/[a-z0-9-]+$/.test(location.hash), undefined, { timeout: 20_000 })
+    await page.locator('[data-view="player"]').waitFor()
+    const id = (await page.evaluate(() => location.hash)).slice(3)
+    const rec = (await call(`/api/recordings/${id}`)).json
+    expect(rec.title).toBe('Opened from Finder')
     await context.close()
   })
 })

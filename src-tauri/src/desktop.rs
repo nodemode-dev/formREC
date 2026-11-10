@@ -719,7 +719,7 @@ mod tests {
             "Alt+Shift+X",
             "Alt+Shift+R",
             "Alt+Shift+D",
-            "Alt+Shift+C",
+            "Alt+Shift+E",
         ] {
             assert!(Shortcut::from_str(keys).is_ok(), "{keys}");
         }

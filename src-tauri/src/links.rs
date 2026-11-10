@@ -1,7 +1,7 @@
 //! What the operating system hands the app to open: `formrec://` links (the deep-link plugin, a second launch's
 //! arguments through single-instance) and files (a `.frec` package, or a video for "Open With"; launch arguments on
 //! Windows and Linux, `RunEvent::Opened` on macOS). Both become one `formrec://` link the page resolves through the
-//! server (`POST /api/documents/deeplink`, the documents feature's parser), so a link and a file go one way.
+//! server (`GET /api/documents/deeplink?url=`, the documents feature's parser), so a link and a file go one way.
 //!
 //! Links are queued until the page says it is ready (`desktop_ready`) and then handed over as JSON string literals.
 
@@ -37,7 +37,8 @@ fn encode(text: &str) -> String {
     out
 }
 
-/// A file to open as a link, `formrec://open?path=<percent-encoded absolute path>`, when its type is one FormRec opens.
+/// A file to open as a link, `formrec://open?file=<percent-encoded absolute path>` (the documents feature's
+/// `src/features/documents/deeplink.ts` form), when its type is one FormRec opens.
 pub fn file_link(path: &Path) -> Option<String> {
     if !path.is_absolute() {
         return None;
@@ -46,7 +47,7 @@ pub fn file_link(path: &Path) -> Option<String> {
     if !FILE_TYPES.contains(&ext.as_str()) {
         return None;
     }
-    let link = format!("{SCHEME}://open?path={}", encode(&path.to_string_lossy()));
+    let link = format!("{SCHEME}://open?file={}", encode(&path.to_string_lossy()));
     (link.len() <= MAX_LINK).then_some(link)
 }
 
@@ -98,7 +99,7 @@ mod tests {
     fn files_become_open_links() {
         assert_eq!(
             file_link(Path::new("/home/a/My Take.frec")).as_deref(),
-            Some("formrec://open?path=/home/a/My%20Take.frec")
+            Some("formrec://open?file=/home/a/My%20Take.frec")
         );
         assert!(file_link(Path::new("/home/a/clip.MP4")).is_some());
         assert!(file_link(Path::new("/home/a/notes.txt")).is_none());
@@ -113,7 +114,7 @@ mod tests {
             links,
             vec![
                 "formrec://f/abc".to_string(),
-                "formrec://open?path=/work/take.frec".to_string()
+                "formrec://open?file=/work/take.frec".to_string()
             ]
         );
     }

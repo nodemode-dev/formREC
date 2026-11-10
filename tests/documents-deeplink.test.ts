@@ -17,6 +17,10 @@ describe('documents deep links', () => {
   it('opens packages and videos by absolute path', () => {
     expect(parseDeepLink('formrec://open?file=%2FUsers%2Fme%2FDesktop%2Ftour.frec')).toEqual({ action: 'open', file: '/Users/me/Desktop/tour.frec' })
     expect(parseDeepLink('formrec://open?file=C%3A%5CUsers%5Cme%5Ctour.mp4')).toEqual({ action: 'open', file: 'C:\\Users\\me\\tour.mp4' })
+    // The desktop shell's file_link form (src-tauri/src/links.rs: '/' kept, the rest percent-encoded), and ?path=.
+    expect(parseDeepLink('formrec://open?file=/home/a/My%20Take.frec')).toEqual({ action: 'open', file: '/home/a/My Take.frec' })
+    expect(parseDeepLink('formrec://open?path=/home/a/My%20Take.frec')).toEqual({ action: 'open', file: '/home/a/My Take.frec' })
+    expect(parseDeepLink('formrec://open?path=relative.frec')).toMatchObject({ action: 'none' })
     expect(parseDeepLink('formrec://open?file=tour.frec')).toMatchObject({ action: 'none' })
     expect(parseDeepLink('formrec://open?file=%2Fetc%2Fpasswd')).toMatchObject({ action: 'none' })
     expect(parseDeepLink('formrec://open')).toMatchObject({ action: 'none' })

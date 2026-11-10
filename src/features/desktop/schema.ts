@@ -1,6 +1,6 @@
 /**
  * The desktop feature's formats: the desktop app's settings (shortcuts, the floating windows, clicks, the display, the
- * desktop tidy and quiet), the click log the shell's system-wide click hook writes per take, and formrec:// links.
+ * desktop tidy and quiet) and the click log the shell's system-wide click hook writes per take.
  */
 import { z } from 'zod'
 
@@ -21,7 +21,8 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
   cancel: 'Alt+Shift+X',
   restart: 'Alt+Shift+R',
   draw: 'Alt+Shift+D',
-  confetti: 'Alt+Shift+C',
+  // Not Alt+Shift+C: that is the studio's Cancel (web/src/studio-logic.ts SHORTCUTS), and a global shortcut wins.
+  confetti: 'Alt+Shift+E',
 }
 
 export const DesktopSettingsSchema = z.object({
@@ -42,6 +43,8 @@ export const DesktopSettingsSchema = z.object({
   highlightClicks: z.boolean().default(true),
   /** Keep a click log with the recording, for the editor to show or hide the clicks later. */
   logClicks: z.boolean().default(true),
+  /** With the click log: also zoom keyframes on the click areas (the annotate feature's auto-zoom). */
+  zoomOnClicks: z.boolean().default(false),
   /** The display the overlay and toolbar go on (a name from the shell's display list); null: the main display. */
   display: z.string().max(120).nullable().default(null),
   hideSystemUi: z.boolean().default(false),
@@ -80,40 +83,5 @@ export type ClickLog = z.infer<typeof ClickLogSchema>
 /** The per-recording file the click log is kept in: <data>/recordings/<id>/desktop-clicks.json. */
 export const CLICKS_SIDECAR = 'desktop-clicks'
 
-const RECORDING_ID = /^[a-z0-9][a-z0-9-]{0,80}$/
-const MODES = new Set(['screen', 'camera', 'audio'])
-
-export type LinkResult = { hash: string } | { open: string } | { error: string }
-
-/**
- * FormRec's own reading of a formrec:// link, used when the documents feature's parser (/api/documents/deeplink) is
- * not there: home, library, record?mode=, f/<id>, demo/<id>, settings, and open?path= (handed back as a path to open;
- * importing a package is the documents feature's). Anything else is refused, never guessed.
- */
-export function resolveLink(text: string, demos: ReadonlySet<string>): LinkResult {
-  let url: URL
-  try {
-    url = new URL(text)
-  } catch {
-    return { error: 'not a link' }
-  }
-  if (url.protocol !== 'formrec:' || text.length > 4096) return { error: 'not a formrec:// link' }
-  // formrec://record?mode=screen: the first part is the URL's host, the rest its path.
-  const parts = [url.hostname, ...url.pathname.split('/')].filter(Boolean).map((p) => decodeURIComponent(p))
-  const [first, second] = parts
-  if (!first || first === 'home') return { hash: '#/' }
-  if (first === 'library' && !second) return { hash: '#/library' }
-  if (first === 'record' && !second) {
-    const mode = url.searchParams.get('mode')
-    if (mode === null) return { hash: '#/record' }
-    return MODES.has(mode) ? { hash: `#/record?mode=${mode}` } : { error: `no recording mode ${mode}` }
-  }
-  if ((first === 'f' || first === 'recording') && second && RECORDING_ID.test(second) && parts.length === 2) return { hash: `#/f/${second}` }
-  if (first === 'demo' && second && demos.has(second) && parts.length === 2) return { hash: `#/demo/${second}` }
-  if (first === 'open' && !second) {
-    const p = url.searchParams.get('path')
-    if (p && (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p)) && !p.includes('\0')) return { open: p }
-    return { error: 'open needs an absolute path' }
-  }
-  return { error: `FormRec has no page for ${first}` }
-}
+// formrec:// links are read by one parser, the documents feature's (src/features/documents/deeplink.ts, served at
+// GET /api/documents/deeplink?url=); the desktop app has none of its own.

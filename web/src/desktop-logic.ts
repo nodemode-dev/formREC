@@ -112,6 +112,9 @@ export function normalizeShortcut(text: string): string | null {
 export function readResolved(value: unknown): { hash: string } | { open: string } | { error: string } {
   if (!value || typeof value !== 'object') return { error: 'no answer' }
   const v = value as Record<string, unknown>
+  // The documents feature's DeepLink (src/features/documents/deeplink.ts): { action: 'route' | 'open' | 'none', ... }.
+  if (v.action === 'open') return typeof v.file === 'string' ? { open: v.file } : { error: 'the link names no file' }
+  if (v.action === 'none') return { error: typeof v.error === 'string' ? v.error : 'the link names no FormRec page' }
   const route = typeof v.hash === 'string' ? v.hash : typeof v.route === 'string' ? v.route : undefined
   if (route !== undefined) {
     const hash = route.startsWith('#/') ? route : route.startsWith('/') ? `#${route}` : undefined
