@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "MDN on a phone, in dark mode",
+  "goal": "Show what MDN Web Docs looks like on a phone",
+  "baseUrl": "https://developer.mozilla.org",
+  "page": { "device": "Pixel 7", "colorScheme": "dark" },
+  "steps": [
+    { "id": "home", "title": "MDN", "say": "MDN's home page on a phone, in dark mode.", "action": { "kind": "goto", "url": "/en-US/" } },
+    { "id": "down", "title": "Scroll", "say": "The page reflows for the narrow screen.", "action": { "kind": "scroll", "by": { "y": 800 } } }
+  ]
+}

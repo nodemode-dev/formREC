@@ -1,0 +1,17 @@
+{
+  "formrec": 1,
+  "title": "Find an article on Wikipedia",
+  "goal": "Show how to look up Ada Lovelace on Wikipedia and jump to a section",
+  "summary": "Search from the main page, open the article, and use the contents to move around it. No account and no codebase.",
+  "baseUrl": "https://en.wikipedia.org",
+  "viewport": { "width": 1280, "height": 800 },
+  "page": { "deviceScaleFactor": 1, "colorScheme": "light", "locale": "en-GB" },
+  "steps": [
+    { "id": "home", "title": "The main page", "say": "Wikipedia's main page. The search box is at the top.", "action": { "kind": "goto", "url": "/wiki/Main_Page" } },
+    { "id": "search", "title": "Search", "say": "Type the name you are looking for.", "action": { "kind": "fill", "target": { "role": "searchbox", "name": "Search Wikipedia" }, "value": "Ada Lovelace" } },
+    { "id": "open", "title": "Open the article", "say": "Enter opens the article.", "action": { "kind": "press", "key": "Enter" } },
+    { "id": "loaded", "title": "The article", "say": "The article opens with a summary and a picture.", "action": { "kind": "waitFor", "url": "/wiki/Ada_Lovelace" } },
+    { "id": "read", "title": "Read on", "say": "Scroll to read on.", "action": { "kind": "scroll", "by": { "y": 700 } } },
+    { "id": "top", "title": "Back to the top", "say": "Home takes you back to the top.", "action": { "kind": "press", "key": "Home" } }
+  ]
+}

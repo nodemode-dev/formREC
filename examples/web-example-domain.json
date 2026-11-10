@@ -1,0 +1,16 @@
+{
+  "formrec": 1,
+  "title": "Follow a link from example.com",
+  "goal": "Show what example.com is and where its link goes",
+  "baseUrl": "https://example.com",
+  "viewport": { "width": 1024, "height": 640 },
+  "page": { "deviceScaleFactor": 2 },
+  "pace": { "typingDelayMs": 90 },
+  "steps": [
+    { "id": "home", "title": "Example Domain", "say": "example.com is a domain kept for examples in documents.", "action": { "kind": "goto", "url": "/" } },
+    { "id": "heading", "title": "The heading", "say": "The page says what it is for.", "highlight": { "role": "heading", "name": "Example Domain" } },
+    { "id": "more", "title": "Learn more", "say": "Learn more goes to the page that explains it.", "action": { "kind": "click", "target": { "role": "link", "name": "Learn more" } } },
+    { "id": "there", "title": "The explanation", "say": "And this is that page.", "action": { "kind": "waitFor", "networkIdle": true } },
+    { "id": "back", "title": "Back", "say": "Back returns to example.com.", "action": { "kind": "back" } }
+  ]
+}
