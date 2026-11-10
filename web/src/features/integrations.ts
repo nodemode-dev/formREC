@@ -1,12 +1,12 @@
 /**
  * The integrations feature's client side, registered through ./registry.ts when this module loads: the Settings
- * section (integrations-settings.ts), the player's Send to menu (integrations-send.ts), the #/meetings view and its
- * reminders (integrations-meetings.ts), and a command to open Meetings.
+ * section (integrations-settings.ts), the player's Send to menu (integrations-send.ts), the meeting reminders
+ * (integrations-meetings.ts), and a command to open Meetings. The #/meetings view is the meetings feature's (./meetings.ts).
  */
-import { commands, playerActions, settingsSections, viewRoutes } from './registry.js'
+import { commands, playerActions, settingsSections } from './registry.js'
 import { integrationsSettings } from './integrations-settings.js'
 import { sendMenu } from './integrations-send.js'
-import { meetingsView, startReminders } from './integrations-meetings.js'
+import { startReminders } from './integrations-meetings.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
@@ -25,8 +25,6 @@ function plugIcon(): Element {
 settingsSections.add({ id: 'integrations', title: 'Integrations', order: 60, icon: plugIcon, render: integrationsSettings })
 
 playerActions.add({ id: 'integrations-send', order: 50, render: (ctx) => sendMenu(ctx) })
-
-viewRoutes.add({ id: 'meetings', pattern: /^\/meetings$/, title: 'Meetings', view: () => meetingsView() })
 
 commands.add({ id: 'integrations.meetings', label: 'Meetings', run: () => { location.hash = '#/meetings' } })
 

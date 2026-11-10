@@ -1,0 +1,61 @@
+/* The meetings feature's styles. Tokens only (app.css :root, views.css .rv). Scoped under .mt-view, .mt-settings and the
+   fixed pieces [data-meetings-indicator], [data-meetings-consent], [data-meetings-offer]. The Meetings rows reuse the
+   integrations rows' classes (.ig-meeting ...), styled by integrations.css under .ig-meetings-view. */
+.mt-view {
+  --mt-card-pad: var(--space-4);
+  --mt-runs-h: 168px;
+  --mt-status-h: 18px;
+  --mt-run-h: 56px;
+  display: flex; flex-direction: column; gap: var(--space-4);
+}
+.mt-view .mt-tools { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); }
+.mt-view .mt-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--mt-card-pad); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--bg-node); }
+.mt-view .mt-card-title, .mt-view .mt-group-title { margin: 0; font-size: var(--fs-13); font-weight: 600; color: var(--text-secondary); }
+.mt-view .mt-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.mt-view .mt-input { flex: 1 1 220px; min-width: 0; height: var(--ctl); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font: var(--fs-13) var(--font); }
+.mt-view .mt-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mt-view .mt-status { min-height: var(--mt-status-h); margin: 0; font-size: var(--fs-12); line-height: var(--mt-status-h); color: var(--text-muted); overflow-wrap: anywhere; }
+.mt-view .mt-status[data-tone="ok"] { color: var(--ok); }
+.mt-view .mt-status[data-tone="bad"] { color: var(--bad); }
+.mt-view .mt-domains { min-height: var(--mt-status-h); margin: 0; }
+.mt-view .mt-runs-card { position: relative; }
+.mt-view .mt-runs { height: var(--mt-runs-h); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.mt-view .mt-runs:empty { display: block; }
+.mt-view .mt-runs-empty { position: absolute; left: var(--mt-card-pad); right: var(--mt-card-pad); top: calc(var(--mt-card-pad) + var(--fs-13) + var(--space-5)); margin: 0; font-size: var(--fs-12); color: var(--text-muted); }
+.mt-view .mt-run { display: flex; align-items: center; gap: var(--space-3); min-height: var(--mt-run-h); padding: var(--space-2) 0; }
+.mt-view .mt-run + .mt-run { border-top: 1px solid var(--line-2); }
+.mt-view .mt-run-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--text-muted); }
+.mt-view .mt-run[data-state="recording"] .mt-run-dot { background: var(--bad); }
+.mt-view .mt-run[data-state="saved"] .mt-run-dot { background: var(--ok); }
+.mt-view .mt-run[data-state="failed"] .mt-run-dot { background: var(--warn); }
+.mt-view .mt-run-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: var(--fs-13); }
+.mt-view .mt-run-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-muted); }
+.mt-view .mt-group { display: flex; flex-direction: column; gap: var(--space-2); }
+.mt-view .mt-mark { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-12); color: var(--text-secondary); cursor: pointer; }
+.mt-view a.rv-btn { text-decoration: none; }
+.mt-view .ig-meeting-actions { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 900px) { .mt-view .mt-tools { grid-template-columns: minmax(0, 1fr); } }
+
+.mt-settings .mt-message { width: 100%; height: auto; padding: var(--space-2); resize: vertical; }
+.mt-settings .settings-row .mt-message { flex: none; width: 360px; max-width: 100%; }
+
+/* Fixed pieces: they do not take part in the page's layout. */
+.mt-indicator { position: fixed; top: var(--space-2); right: var(--space-4); z-index: var(--z-menu); display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--bad); border-radius: var(--radius-pill); background: var(--bg-secondary); color: var(--text); font-size: var(--fs-12); box-shadow: var(--shadow-menu); }
+.mt-indicator[hidden] { display: none; }
+.mt-indicator-dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--bad); }
+.mt-indicator-where { color: var(--text-muted); }
+.mt-indicator-stop { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-sm); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-pill); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-11); cursor: pointer; }
+
+.mt-consent { width: min(520px, calc(100vw - var(--space-8))); padding: var(--space-5); border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--bg-secondary); color: var(--text); z-index: var(--z-dialog); }
+.mt-consent::backdrop { background: color-mix(in srgb, var(--bg-primary) 70%, transparent); }
+.mt-consent .mt-consent-title { margin: 0 0 var(--space-3); font-size: var(--fs-16); }
+.mt-consent .mt-consent-points { margin: 0 0 var(--space-3); padding-left: var(--space-5); font-size: var(--fs-13); color: var(--text-secondary); }
+.mt-consent .mt-consent-message { width: 100%; padding: var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); font: var(--fs-13) var(--font); resize: none; box-sizing: border-box; }
+.mt-consent .mt-consent-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
+
+.mt-offer { position: fixed; right: var(--space-4); bottom: calc(var(--ctl-xl) + var(--space-2)); z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--space-2); width: min(360px, calc(100vw - var(--space-8))); padding: var(--space-3) var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-lg); background: var(--bg-secondary); box-shadow: var(--shadow-menu); }
+.mt-offer[hidden] { display: none; }
+.mt-offer .mt-offer-main { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-13); }
+.mt-offer .mt-offer-text { font-size: var(--fs-12); color: var(--text-secondary); }
+.mt-offer .mt-offer-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mt-offer a.rv-btn { text-decoration: none; }

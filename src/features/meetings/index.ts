@@ -28,7 +28,7 @@ import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
 import { readJsonBody } from '../../server/files.js'
 import { readSidecar, writeSidecar } from '../store.js'
 import { policy } from '../workspace/policy.js'
-import { engineFor } from '../ai/index.js'
+import { readConnections, service } from '../integrations/connections.js'
 import { clearMeetingCache, listMeetings, type CalendarMeeting } from './calendars.js'
 import { consentInfo } from './consent.js'
 import { answerNow, listWindows, type WindowList } from './detect.js'
@@ -65,8 +65,10 @@ export async function meetingsView(ctx: FeatureContext, now = ctx.now()) {
   const [settings, accounts, pol] = await Promise.all([readSettings(ctx.dataDir), readAccounts(ctx.dataDir), policy(ctx.dataDir)])
   const list = await listMeetings(ctx.dataDir, now)
   const domains = ownerDomains(settings, list.meetings, [accounts.google?.email, accounts.microsoft?.email])
-  const meetings = list.meetings.map((m) => ({ ...m, ...decide(m, settings, domains), product: undefined as string | undefined }))
+  const meetings = list.meetings.map((m) => { const d = decide(m, settings, domains); return { ...m, marked: d.record, why: d.why } })
+  const connections = await readConnections(ctx.dataDir)
   return {
+    remindMinutes: service(connections, 'calendar')?.remindMinutes ?? 2,
     now: now.toISOString(),
     meetings,
     sources: list.sources,
@@ -202,7 +204,7 @@ export async function autoTick(ctx: FeatureContext, now = ctx.now()): Promise<st
   const view = await meetingsView(ctx, now)
   const started: string[] = []
   for (const m of view.meetings) {
-    if (!m.record || !m.joinUrl || m.allDay || launched.has(m.id)) continue
+    if (!m.marked || !m.joinUrl || m.allDay || launched.has(m.id)) continue
     const t = now.getTime()
     if (new Date(m.start).getTime() - 60_000 > t || new Date(m.end).getTime() <= t) continue
     launched.add(m.id)
@@ -252,7 +254,7 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
     const [settings, accounts] = await Promise.all([readSettings(deps.dataDir), readAccounts(deps.dataDir)])
     const list = await listMeetings(deps.dataDir)
     const domains = ownerDomains(settings, list.meetings, [accounts.google?.email, accounts.microsoft?.email])
-    return { rule: settings.rule, sources: list.sources, errors: list.errors, meetings: list.meetings.map((m) => ({ id: m.id, title: m.title, start: m.start, end: m.end, joinUrl: m.joinUrl, attendees: m.attendees, ...decide(m, settings, domains) })) }
+    return { rule: settings.rule, sources: list.sources, errors: list.errors, meetings: list.meetings.map((m) => ({ id: m.id, title: m.title, start: m.start, end: m.end, joinUrl: m.joinUrl, attendees: m.attendees, marked: decide(m, settings, domains).record, why: decide(m, settings, domains).why })) }
   }))
   server.registerTool('formrec_meeting_recap', {
     title: 'Recap of a meeting recording',
