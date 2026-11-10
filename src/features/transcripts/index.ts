@@ -405,7 +405,7 @@ export const feature: Feature = {
           if (made) await writeTranscript(ctx.library, rec.id, made)
           return
         }
-        if ((await readSettings(ctx.dataDir)).auto && (await videoSettings(ctx.library, rec.id)).transcript) q.transcribe(rec.id)
+        if ((await readSettings(ctx.dataDir)).auto && (await videoSettings(ctx.library, rec.id)).transcript) q.transcribe(rec.id, { auto: true })
       })().catch(() => undefined)
     }
     const removed = (id: string): void => {

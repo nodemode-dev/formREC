@@ -69,12 +69,16 @@ export class Queue {
     return job
   }
 
-  /** Transcribe one recording. An edited transcript is kept unless `replace` is set. */
-  transcribe(id: string, opts: { language?: string; model?: ModelName; replace?: boolean } = {}): Job {
+  /**
+   * Transcribe one recording. An edited transcript is kept unless `replace` is set. An automatic job (`auto`, queued
+   * when a recording is saved) keeps any transcript that arrived while it waited or ran, such as an imported VTT.
+   */
+  transcribe(id: string, opts: { language?: string; model?: ModelName; replace?: boolean; auto?: boolean } = {}): Job {
     return this.add(id, 'transcribe', async (job) => {
       const rec = await this.library.get(id)
       if (!rec) throw new Error(`no recording ${id}`)
       const old = await readTranscript(this.library, id)
+      if (opts.auto && old) return 'Kept the transcript it already has'
       if (old?.edited && !opts.replace) throw new Error('This transcript was corrected by hand; transcribe again with replace to overwrite it.')
       const settings = await readSettings(this.dataDir)
       const sources = await mediaOf(this.library, rec)
@@ -114,6 +118,7 @@ export class Queue {
         edited: false,
         durationMs: rec.durationMs,
       })
+      if (opts.auto && (await readTranscript(this.library, id))) return 'Kept the transcript that arrived while transcribing'
       await writeTranscript(this.library, id, { ...t, ...(Object.keys(names).length ? { speakerNames: names } : {}) })
       return [`${t.words.length} words in ${t.language}`, ...notes].join('. ')
     })
