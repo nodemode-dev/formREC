@@ -63,6 +63,7 @@ describe('recordWalkthrough', () => {
     expect(rec.codebase).toMatchObject({ commit: repo.commit, root: await realpath(repo.root) })
     expect(rec.chapters.map((c) => c.stepId)).toEqual(['home', 'name', 'save', 'look', 'missing', 'settings'])
     expect(rec.chapters[0]?.code[0]).toMatchObject({ status: 'ok', line: 4 })
+    expect(rec.chapters[0]!.startMs).toBe(0)
     expect(rec.chapters[0]!.endMs - rec.chapters[0]!.startMs).toBeGreaterThanOrEqual(MIN_HOLD_MS)
     expect(rec.chapters[3]?.error).toBeUndefined()
     expect(rec.chapters[4]?.error).toMatch(/Timeout|waiting/i)

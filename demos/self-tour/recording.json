@@ -22,7 +22,7 @@
       "stepId": "home",
       "title": "Home",
       "say": "Home starts a screen, camera or audio recording, opens the demos that ship with FormRec, and lists the latest recordings.",
-      "startMs": 55,
+      "startMs": 0,
       "endMs": 9054,
       "ui": {
         "route": "#/",

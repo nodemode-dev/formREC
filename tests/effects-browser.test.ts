@@ -5,7 +5,7 @@
  * Set FX_SHOTS=<folder> to also write screenshots there.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -214,8 +214,13 @@ describe('the player applies a stored bubble layout', () => {
     const library = app.features.library
     const id = 'bubble-take'
     const folder = await library.prepare(id)
-    await copyFile(path.join(DEMO, 'track-host-camera.webm'), path.join(folder, 'track-host-screen.webm'))
-    await copyFile(path.join(DEMO, 'track-gb79803fc395c76f9-camera.webm'), path.join(folder, 'track-host-camera.webm'))
+    // The demo's own track files, read from its recording.json (the demo is remade by scripts/make-demos.mjs, so file
+    // names change): its host camera stands in for the screen, the guest's camera for the bubble.
+    const demo = JSON.parse(await readFile(path.join(DEMO, 'recording.json'), 'utf8')) as { tracks: { kind: string; host: boolean; file: string }[] }
+    const hostCamera = demo.tracks.find((t) => t.kind === 'camera' && t.host)!.file
+    const guestCamera = demo.tracks.find((t) => t.kind === 'camera' && !t.host)!.file
+    await copyFile(path.join(DEMO, hostCamera), path.join(folder, 'track-host-screen.webm'))
+    await copyFile(path.join(DEMO, guestCamera), path.join(folder, 'track-host-camera.webm'))
     await library.save({
       formrec: 1, id, title: 'Bubble take', summary: '', source: 'person', createdAt: new Date().toISOString(), mode: 'screen',
       video: 'track-host-screen.webm', durationMs: 20000, chapters: [],

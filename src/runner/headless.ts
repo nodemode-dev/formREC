@@ -195,6 +195,8 @@ async function playAll(run: Run) {
   }
   await overlay(run.page, 'caption', '')
   await run.page.waitForTimeout(200)
+  // Chapters start at 0:00, as Loom's do (R3-40): the page load before the first step belongs to the first chapter.
+  if (chapters[0]) chapters[0] = { ...chapters[0], startMs: 0 }
   return { chapters, durationMs: Date.now() - t0, video: first.video() }
 }
 

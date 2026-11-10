@@ -67,9 +67,27 @@ async function shiftTotal(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __shifts: { value: number; input: boolean }[] }).__shifts.filter((s) => !s.input).reduce((n, s) => n + s.value, 0))
 }
 
+/**
+ * OpenCV's classic QRCodeDetector fails on some valid codes (the code is valid: the module grid is exact and the
+ * Aruco-based detector reads it every time; the classic one printed '' for about one link in a hundred, whose port and
+ * pairing digits change on every run, at 168 px as drawn and at any larger scale too). The Aruco detector goes first,
+ * the classic one is the fallback where the Aruco one does not exist (OpenCV before 4.8).
+ */
+const DECODE_QR = [
+  'import cv2,sys',
+  'im=cv2.imread(sys.argv[1])',
+  'found=[cv2.QRCodeDetectorAruco()] if hasattr(cv2,"QRCodeDetectorAruco") else []',
+  'found.append(cv2.QRCodeDetector())',
+  'out=""',
+  'for d in found:',
+  '    out=d.detectAndDecode(im)[0]',
+  '    if out: break',
+  'print(out)',
+].join('\n')
+
 function decodeQr(file: string): string | undefined {
   if (spawnSync('python3', ['-I', '-c', 'import cv2'], { stdio: 'ignore' }).status !== 0) return undefined
-  return execFileSync('python3', ['-I', '-c', 'import cv2,sys\nprint(cv2.QRCodeDetector().detectAndDecode(cv2.imread(sys.argv[1]))[0])', file], { encoding: 'utf8' }).trim()
+  return execFileSync('python3', ['-I', '-c', DECODE_QR, file], { encoding: 'utf8' }).trim()
 }
 
 describe('record from a phone', () => {
