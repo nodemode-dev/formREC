@@ -17,6 +17,8 @@ import type { Change } from '../../relay/changes.js'
 import { diffAgainst, mergeEngage, snapshotOf, updatedAtOf } from '../../relay/merge.js'
 import { afterComment, snippetAt } from '../engage/handlers.js'
 import { OWNER_ID, viewerIdFor, type Viewer } from '../engage/store.js'
+import { isReady, readMailSettings, type MailSettings } from '../../mail/settings.js'
+import { readAuthSettings } from '../share/auth-store.js'
 import { appendEvent, getShare, readEvents } from '../share/store.js'
 import { readPeople } from '../workspace/people.js'
 import { branding, policy } from '../workspace/policy.js'
@@ -54,6 +56,11 @@ async function reconcile(env: RelayEnv, result: SyncResult): Promise<void> {
   }
 }
 
+async function pushableMail(dataDir: string): Promise<MailSettings | null> {
+  const s = await readMailSettings(dataDir)
+  return isReady(s) ? s : null
+}
+
 async function pushWorkspace(env: RelayEnv, client: RelayClient, conn: Connection): Promise<Connection> {
   const b = await branding(env.dataDir)
   const logoFile = await imagePath(env.dataDir, 'logo', b.logo)
@@ -62,6 +69,10 @@ async function pushWorkspace(env: RelayEnv, client: RelayClient, conn: Connectio
     branding: b,
     people: await readPeople(env.dataDir),
     logo: logoFile ? (await readFile(logoFile)).toString('base64') : null,
+    // Viewer sign-in on the relay: the providers (secrets included, over the signed owner push) and, when the owner
+    // has a way to send set up, the mail the relay's email links go out through. No mail set up pushes null.
+    auth: await readAuthSettings(env.dataDir),
+    mail: await pushableMail(env.dataDir),
   }
   const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex')
   if (hash !== conn.workspaceHash) {

@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mailSeam } from '../src/features/meetings/recap.js'
 import { mailStatus } from '../src/mail/index.js'
-import { startSmtp, type SmtpServer } from './mail-helpers.js'
+import { find, parseMime, startSmtp, type SmtpServer } from './mail-helpers.js'
 import { world, type World } from './viewer-auth-helpers.js'
 
 let smtp: SmtpServer
@@ -55,7 +55,7 @@ describe('the mail seams use src/mail as it is', () => {
     expect(asked.status).toBe(200)
     const link = smtp.messages.find((m) => m.to.join() === 'ana@example.com')
     expect(link).toBeDefined()
-    expect(link!.raw).toContain(`${w.origin}/s-api/auth/magic/`)
+    expect(find(parseMime(link!.raw), 'text/plain')!.body.toString('utf8')).toContain(`${w.origin}/s-api/auth/magic/`)
     expect(link!.auth).toMatchObject({ user: 'owner@example.com' })
     // A stranger gets the same answer and no mail.
     const before = smtp.messages.length

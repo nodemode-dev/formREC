@@ -14,7 +14,7 @@
  *   GET    /relay-api/recordings/:id/files/:name       a recorded reply, or a request's answer (video.webm)
  *   GET    /relay-api/recordings/:id/codes             one-time codes viewers are waiting for
  *   POST   /relay-api/recordings/:id/engage            { comments, reactions, follows, deleted } merged by id
- *   PUT    /relay-api/workspace                        { policy, branding, people, logo } (owner)
+ *   PUT    /relay-api/workspace                        { policy, branding, people, logo, auth, mail } (owner)
  *   PUT    /relay-api/requests                         { items } the owner's video requests (owner)
  *   PUT    /relay-api/apps/:id                         { config } an integration app's fields (owner)
  *   GET    /relay-api/changes?since=<cursor>           what happened on the relay, in order
@@ -34,7 +34,9 @@ import type { EngageStore } from '../features/engage/store.js'
 import type { Access } from '../features/share/access.js'
 import { imageKind, PeopleSchema, saveImage, removeImage } from '../features/workspace/people.js'
 import { BrandingSchema, PolicySchema } from '../features/workspace/policy.js'
+import { AuthSettingsSchema, writeAuthSettings } from '../features/share/auth-store.js'
 import { writeFeatureJson } from '../features/store.js'
+import { MailSettingsSchema, writeMailSettings } from '../mail/settings.js'
 import { AuthError, RelayAuth, type RelayKey } from './auth.js'
 import { RECORDING_ID, SHA256 } from './allow.js'
 import type { Capture } from './changes.js'
@@ -113,6 +115,10 @@ const WorkspaceBody = z.object({
   people: PeopleSchema,
   /** The logo's bytes, base64 (PNG or JPEG, at most 512 KB), or null for none. */
   logo: z.string().max(800_000).nullable().default(null),
+  /** The viewer sign-in settings with the providers' secrets (share/auth.json); absent from an older install: keep. */
+  auth: AuthSettingsSchema.optional(),
+  /** The mail settings the relay sends from (mail/settings.json); null when the owner has none set up; absent: keep. */
+  mail: MailSettingsSchema.nullable().optional(),
 })
 const RequestsBody = z.object({ items: z.array(RequestSchema).max(500) })
 const AppBody = z.object({ config: z.record(z.string().max(60), z.string().max(8000)) })
@@ -222,6 +228,11 @@ async function workspace(ctx: ApiContext, req: IncomingMessage, res: ServerRespo
   await writeFeatureJson(ctx.dataDir, 'workspace', 'policy', PolicySchema, body.policy)
   await writeFeatureJson(ctx.dataDir, 'workspace', 'branding', BrandingSchema, branding)
   await writeFeatureJson(ctx.dataDir, 'workspace', 'people', PeopleSchema, body.people)
+  // Viewer sign-in lives here as it does on the owner's computer: the settings (secrets included, in a 0600 file) are
+  // the owner's, the sessions and email links are the relay's own, and email links go out through the mail pushed here.
+  if (body.auth) await writeAuthSettings(ctx.dataDir, body.auth)
+  if (body.mail) await writeMailSettings(ctx.dataDir, body.mail)
+  else if (body.mail === null) await writeMailSettings(ctx.dataDir, MailSettingsSchema.parse({}))
   sendJson(res, 200, { saved: true })
 }
 
