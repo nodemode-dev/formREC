@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { chromium, type Browser, type Page } from 'playwright'
@@ -157,11 +157,12 @@ describe('the library in a browser', () => {
     await page.locator('[data-recording="rec-101"] [data-library-card-menu] summary').click()
     await page.locator('[data-recording="rec-101"] [data-library-action="restore"]').click()
     await poll(() => page.locator('[data-library-cards] [data-recording]:visible').count()).toBe(1)
-    expect(await app.features.library.exists('rec-101')).toBe(true)
+    await poll(() => app.features.library.exists('rec-101')).toBe(true)
 
     const after = await shifts()
     // eslint-disable-next-line no-console
     console.log(`library layout shift at 4x CPU throttling: load ${load.unexpected.toFixed(4)}, unexpected after interactions ${after.unexpected.toFixed(4)}, total including input-driven ${after.total.toFixed(4)}`)
+    if (SHOTS) await writeFile(path.join(SHOTS, 'layout-shift.json'), JSON.stringify({ recordings: COUNT, cpuThrottling: 4, load: load.unexpected, unexpected: after.unexpected, total: after.total }, null, 2))
     expect(after.unexpected).toBeLessThan(0.001)
   }, 400_000)
 
