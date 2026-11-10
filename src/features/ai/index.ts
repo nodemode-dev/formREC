@@ -21,6 +21,8 @@
  *   POST /api/ai/recordings/:id/translate         { kind, to }
  *   POST /api/ai/recordings/:id/apply             { kind: title | summary | overlays | jira-updates, which? } title or summary: use it as the recording's own; overlays: onto the annotate track; jira-updates: Jira work items (integrations)
  *   GET  /api/ai/recordings/:id/jira-updates      { updates }: the suggested updates, as apply would create them
+ *   GET  /api/ai/:id/scenes                       { suggestions, items, text, tools, settings, note? }: chapter suggestions from screen changes
+ *                                                 merged with the recording's chapters and speech (scenes.ts); saves nothing
  *   POST /api/ai/recordings/:id/avatar            { on } the synthetic avatar that speaks the voice-over (avatar.ts)
  *   GET  /api/ai/recordings/:id/figma            a zip: a PNG at each step and README.txt, for Figma (figma.ts)
  *   GET  /api/ai/material/:id?kind=               the material and instruction (what the agent provider hands out)
@@ -202,6 +204,7 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
         }
         if (verb === 'jira-updates' && parts.length === 5 && method === 'GET') return done(res, { updates: jiraUpdates(await engine.read(id)) })
       }
+      if (what && ID.test(what) && id === 'scenes' && parts.length === 4 && method === 'GET') return done(res, await engine.sceneChapters(what))
       void ctx
       return false
     } catch (error) {
@@ -297,6 +300,12 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
     const { question, ...filters } = input
     return engine.ask(question, undefined, filters)
   }))
+  server.registerTool('formrec_scene_chapters', {
+    title: 'Chapter suggestions from screen changes',
+    description: 'Suggest chapters for a recording from what changes on screen (FFmpeg scene detection; a page change counts, a cursor move or typing does not), merged with its walkthrough steps and transcript chapters: a chapter near a screen change moves to the change, long silent stretches get scene chapters. Named from the walkthrough step, else the text at the top of the frame (Tesseract, when installed), else "Scene N". Saves nothing: answers suggestions, items and `text` ("m:ss title" lines); save them with formrec_ai_set kind "chapters" or let the person accept them in the player\'s AI panel.',
+    inputSchema: { id: rid },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, (input) => reply(() => engine.sceneChapters(input.id)))
   server.registerTool('formrec_ai_tasks', {
     title: 'Check off a task',
     description: 'Mark one of a recording\'s tasks (index from formrec_ai_get outputs.tasks.items) done or not done.',

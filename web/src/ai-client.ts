@@ -9,6 +9,8 @@ export interface Item { atMs?: number; endMs?: number; text: string; url?: strin
 export interface Output { text: string; items?: Item[]; provider: ProviderId | 'person'; model?: string; at: string; tone?: Tone; target?: Target; translations?: Record<string, string> }
 export interface Frame { atMs: number; file: string; title: string }
 export interface AiFile { ai: 1; outputs: Partial<Record<string, Output>>; frames: Frame[]; voice?: { file: string; engine: string; script: string; at: string } }
+/** Chapter suggestions from screen changes (GET /api/ai/:id/scenes): `text` is "m:ss title" lines, as the chapters editor holds them. */
+export interface SceneSuggestions { suggestions: { atMs: number; endMs: number; title: string; source: string; titleFrom: string }[]; text: string; note?: string }
 export type EmbeddingProviderId = 'builtin' | 'ollama' | 'openai'
 export interface EmbeddingSettings { provider: EmbeddingProviderId; model?: string; url?: string }
 export interface AiSettings { provider: ProviderId; model: string; auto: string[]; embeddings: EmbeddingSettings; hasKey: boolean }
@@ -37,6 +39,7 @@ export const ai = {
   set: (id: string, kind: string, text: string) => api.json<AiFile>(`${rec(id)}/outputs/${kind}`, 'PUT', { text }),
   task: (id: string, n: number, done: boolean) => api.json<AiFile>(`${rec(id)}/tasks/${n}`, 'POST', { done }),
   frames: (id: string) => api.json<AiFile>(`${rec(id)}/frames`, 'POST', {}),
+  scenes: (id: string) => api.json<SceneSuggestions>(`/api/ai/${encodeURIComponent(id)}/scenes`, 'GET'),
   voice: (id: string, script: string) => api.json<AiFile>(`${rec(id)}/voice`, 'POST', script ? { script } : {}),
   apply: (id: string, kind: 'title' | 'summary') => api.json<unknown>(`${rec(id)}/apply`, 'POST', { kind }),
   ask: (question: string, filters: MomentFilters & { id?: string } = {}) => api.json<Answer>('/api/ai/ask', 'POST', { question, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) }),
@@ -81,7 +84,7 @@ export function takeSeek(id: string): number | undefined {
 const SVG = 'http://www.w3.org/2000/svg'
 
 /** The ai feature's mark (a spark) and a copy icon, inline currentColor SVG. */
-export function aiIcon(name: 'spark' | 'copy' | 'agent' | 'ask', size = 14): SVGSVGElement {
+export function aiIcon(name: 'spark' | 'copy' | 'agent' | 'ask' | 'scenes', size = 14): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: String(size), height: String(size), fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v)
   const paths: Record<typeof name, string[]> = {
@@ -89,6 +92,7 @@ export function aiIcon(name: 'spark' | 'copy' | 'agent' | 'ask', size = 14): SVG
     copy: ['M9 9h10v11H9z', 'M5 15V4h10'],
     agent: ['M5 8h14v11H5z', 'M12 4v4M9 13h.01M15 13h.01M9 16h6'],
     ask: ['M4 5h16v11H9l-5 4z', 'M9 10h6'],
+    scenes: ['M3 5h8v14H3z', 'M13 5h8v14h-8z', 'M7 9h.01M17 9h.01'],
   }
   for (const d of paths[name]) {
     const p = document.createElementNS(SVG, 'path')

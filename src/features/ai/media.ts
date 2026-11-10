@@ -12,7 +12,7 @@ export class ToolMissing extends Error {
   readonly status = 424
 }
 
-function run(cmd: string, args: string[], timeoutMs = 60_000, input?: string): Promise<{ stdout: string; stderr: string }> {
+export function run(cmd: string, args: string[], timeoutMs = 60_000, input?: string): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(error, { stderr: String(stderr) }))

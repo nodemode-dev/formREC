@@ -22,6 +22,7 @@ import { embedderFor } from './embed.js'
 import { words } from './text.js'
 import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, instruction, localProvider, type Fetch, type Provider } from './provider.js'
 import { extractFrames, sceneChanges, synthesise } from './media.js'
+import { sceneChapters, type SceneChapters } from './scenes.js'
 import { readBugReport } from '../extension/bugreport.js'
 import { allowedRoots } from '../../anchors/codebase.js'
 import { mapBugReport } from './bugcode.js'
@@ -204,6 +205,12 @@ export class AiEngine {
     if (rec.video === 'video.webm') return this.deps.library.file(rec.id, 'video.webm')
     const track = rec.tracks.find((t) => t.file === rec.video)
     return track ? this.deps.library.trackFile(rec.id, track.id) : undefined
+  }
+
+  /** Chapter suggestions from screen changes merged with the recording's own chapters and speech (scenes.ts); nothing is saved. */
+  async sceneChapters(id: string): Promise<SceneChapters> {
+    const rec = await this.recording(id)
+    return sceneChapters({ library: this.deps.library, rec, material: await this.material(id), video: this.mainVideo(rec) })
   }
 
   private async scenes(rec: Recording): Promise<number[]> {

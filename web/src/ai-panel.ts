@@ -157,6 +157,34 @@ function tasksPage(state: PanelState): HTMLElement {
   )
 }
 
+/**
+ * Chapters from screen changes: one icon in the chapters editor's tools (its slot is there from the first frame). It asks
+ * for the suggestions, shows them in a confirm, and saves them as the person's own edit only when accepted.
+ */
+function scenesAction(state: PanelState): HTMLElement[] {
+  const b = h('button', {
+    type: 'button', class: 'ai-iconbtn', title: 'Suggest chapters from screen changes', 'aria-label': 'Suggest chapters from screen changes', 'data-ai-scenes': '',
+  }, aiIcon('scenes')) as HTMLButtonElement
+  b.addEventListener('click', () => {
+    void (async () => {
+      state.say('Looking at the screen changes...')
+      b.disabled = true
+      try {
+        const found = await ai.scenes(state.ctx.rec.id)
+        if (found.suggestions.length === 0) return state.say(found.note ?? 'No chapters found from the screen.')
+        state.say(found.note ?? 'Chapters suggested from the screen.')
+        if (!confirm(`Use these ${found.suggestions.length} chapters from the screen changes? They replace the chapters in the box.\n\n${found.text}`)) return
+        await state.run(() => ai.set(state.ctx.rec.id, 'chapters', found.text), 'Saving your chapters...', 'The chapters are saved.')
+      } catch (error) {
+        state.say((error as Error).message)
+      } finally {
+        b.disabled = false
+      }
+    })()
+  })
+  return [b]
+}
+
 function summaryPage(state: PanelState): HTMLElement {
   const { ctx } = state
   const use = (kind: 'title' | 'summary'): HTMLElement[] => [h('button', {
@@ -184,7 +212,7 @@ function summaryPage(state: PanelState): HTMLElement {
   return h('div', { class: 'ai-page', 'data-ai-page': 'summary' },
     outputEditor(state, { id: 'title', kinds: ['title'], rows: 1, single: true, title: 'Title', extra: () => use('title') }),
     outputEditor(state, { id: 'summary', kinds: ['summary'], rows: 4, title: 'Summary', extra: () => use('summary') }),
-    outputEditor(state, { id: 'chapters', kinds: ['chapters'], rows: 5, title: 'Chapters' }),
+    outputEditor(state, { id: 'chapters', kinds: ['chapters'], rows: 5, title: 'Chapters', extra: () => scenesAction(state) }),
     outputEditor(state, { id: 'extras', kinds: EXTRAS, rows: 6, title: 'More' }),
     h('div', { class: 'ai-editor', 'data-ai-editor': 'voice' },
       h('div', { class: 'ai-editor-head' }, h('strong', { class: 'ai-editor-title' }, 'Voice-over'), engine, h('span', { class: 'ai-editor-tools' }, speak)),
