@@ -5,6 +5,8 @@
  * moments the camera was turned off.
  */
 import { z } from 'zod'
+import { readSidecar } from '../features/store.js'
+import type { Library } from '../store/library.js'
 
 export const LAYOUTS = ['screen-camera', 'screen', 'camera', 'audio', 'meeting', 'presentation', 'canvas'] as const
 export const TARGETS = ['monitor', 'window', 'browser', 'current-tab', 'region', 'none'] as const
@@ -54,6 +56,65 @@ export function addTrim(trims: readonly Range[], nowMs: number, lengthMs: number
   const length = Math.max(0, Math.min(lengthMs, nowMs))
   if (length === 0) return [...trims]
   return mergeRanges([...trims, { atMs: nowMs - length, lengthMs: length }])
+}
+
+/** A span of the recording's timeline, in ms (start inclusive, end exclusive). */
+export interface Span { startMs: number; endMs: number }
+
+/**
+ * The spans of a recording that are kept: its whole timeline minus the ranges trimmed with Live Rewind. The take's
+ * timeline is the recording's (the player skips trims at the same times), so these are recording times. Every copy
+ * of a recording (edit's export, documents' export, share's MP4, the transcript, the AI material, the share page's
+ * skip list) starts from this list, so a rewound mistake is in none of them. A recording without studio.json, or
+ * without trims, keeps all of it.
+ */
+export function keptRanges(rec: { durationMs: number }, meta?: Pick<StudioMeta, 'trims'> | null): Span[] {
+  const end = Math.max(1, Math.round(rec.durationMs))
+  const out: Span[] = []
+  let at = 0
+  for (const t of mergeRanges(meta?.trims ?? [])) {
+    const s = Math.max(0, Math.min(end, t.atMs))
+    const e = Math.max(0, Math.min(end, t.atMs + t.lengthMs))
+    if (s > at) out.push({ startMs: at, endMs: s })
+    at = Math.max(at, e)
+  }
+  if (at < end) out.push({ startMs: at, endMs: end })
+  return out
+}
+
+/** The ranges trimmed with Live Rewind as recording-time spans (the complement of keptRanges). */
+export function rewoundRanges(rec: { durationMs: number }, meta?: Pick<StudioMeta, 'trims'> | null): Span[] {
+  const kept = keptRanges(rec, meta)
+  const end = Math.max(1, Math.round(rec.durationMs))
+  const out: Span[] = []
+  let at = 0
+  for (const k of kept) {
+    if (k.startMs > at) out.push({ startMs: at, endMs: k.startMs })
+    at = k.endMs
+  }
+  if (at < end) out.push({ startMs: at, endMs: end })
+  return out
+}
+
+/** The ranges the camera was off, as recording-time spans (the bubble is hidden there in the player and exports). */
+export function cameraOffRanges(meta?: Pick<StudioMeta, 'cameraOff'> | null): Span[] {
+  return mergeRanges(meta?.cameraOff ?? []).map((r) => ({ startMs: r.atMs, endMs: r.atMs + r.lengthMs }))
+}
+
+/** Whether a span [startMs, endMs) lies in a kept span: its middle is kept (words, captions and transcript lines). */
+export function isKept(kept: readonly Span[], startMs: number, endMs: number = startMs): boolean {
+  const mid = (startMs + Math.max(startMs, endMs)) / 2
+  return kept.some((k) => mid >= k.startMs && mid < k.endMs)
+}
+
+/** studio.json of a recording, or undefined when it has none or it cannot be read (never throws). */
+export async function readStudioMeta(library: Library, id: string): Promise<StudioMeta | undefined> {
+  return readSidecar(library, id, 'studio', StudioMetaSchema).catch(() => undefined)
+}
+
+/** keptRanges for a recording in the library. */
+export async function loadKeptRanges(library: Library, rec: { id: string; durationMs: number }): Promise<Span[]> {
+  return keptRanges(rec, await readStudioMeta(library, rec.id))
 }
 
 export function mergeRanges(ranges: readonly Range[]): Range[] {

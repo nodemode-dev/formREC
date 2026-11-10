@@ -13,6 +13,23 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Word } from './schema.js'
+import { isKept, loadKeptRanges, type Span } from '../../studio/meta.js'
+import type { Library } from '../../store/library.js'
+
+/**
+ * The words that stay in a transcript: those said in the recording's kept ranges (src/studio/meta.ts keptRanges).
+ * Footage trimmed with Live Rewind is kept on disk but skipped by the player and left out of every copy, so what was
+ * said there is not in the transcript (or its captions, search and the AI material built on it). Times stay on the
+ * recording's timeline, where the player shows them.
+ */
+export function keptWords<W extends { startMs: number; endMs: number }>(words: readonly W[], kept: readonly Span[]): W[] {
+  return words.filter((w) => isKept(kept, w.startMs, w.endMs))
+}
+
+/** keptWords for a recording in the library (reads its studio.json). */
+export async function keptWordsOf<W extends { startMs: number; endMs: number }>(library: Library, rec: { id: string; durationMs: number }, words: readonly W[]): Promise<W[]> {
+  return keptWords(words, await loadKeptRanges(library, rec))
+}
 
 /**
  * The multilingual ggml models from the whisper.cpp project (MIT), pinned by size and SHA-256 (the Git LFS object id

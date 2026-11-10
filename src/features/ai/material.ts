@@ -10,6 +10,7 @@ import { z } from 'zod'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import type { Frame } from './schema.js'
+import { isKept, loadKeptRanges, type Span } from '../../studio/meta.js'
 
 export interface Segment { startMs: number; endMs: number; text: string; speaker?: string }
 export interface Link { url: string; atMs: number }
@@ -74,9 +75,18 @@ export function findLinks(rec: Recording, segments: readonly Segment[]): Link[] 
   return [...seen].map(([url, atMs]) => ({ url, atMs })).sort((a, b) => a.atMs - b.atMs)
 }
 
+/**
+ * The lines said in the recording's kept ranges (src/studio/meta.ts keptRanges): what was trimmed with Live Rewind is
+ * in no summary, title, chapter or answer. A line counts as said where its middle is.
+ */
+export function keptSegments(segments: readonly Segment[], kept: readonly Span[]): Segment[] {
+  return segments.filter((s) => isKept(kept, s.startMs, s.endMs))
+}
+
 export async function gather(library: Library, rec: Recording, frames: Frame[], player?: string): Promise<Material> {
+  const kept = await loadKeptRanges(library, rec)
   const fromFile = await readTranscript(library, rec.id)
-  const segments = fromFile ?? chapterSegments(rec)
+  const segments = keptSegments(fromFile ?? chapterSegments(rec), kept)
   return {
     rec, segments, frames, player,
     transcript: fromFile ? 'transcripts' : segments.length > 0 ? 'chapters' : 'none',
