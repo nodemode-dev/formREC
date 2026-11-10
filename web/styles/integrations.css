@@ -45,7 +45,9 @@
   --ig-status-h: 34px;
 }
 [data-integrations-send] > summary { list-style: none; }
-[data-integrations-send] .ig-send-menu { width: var(--ig-menu-w); max-height: var(--ig-menu-h); overflow-y: auto; }
+[data-integrations-send] .rv-menu.ig-send-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; width: calc(var(--ig-menu-w) * 1.6); max-height: var(--ig-menu-h); overflow-y: auto; }
+[data-integrations-send] .ig-send-status { grid-column: 1 / -1; }
+[data-integrations-send] .ig-send-item { justify-content: flex-start; width: 100%; }
 [data-integrations-send] .ig-send-group { display: flex; flex-direction: column; padding-bottom: var(--space-1); }
 [data-integrations-send] .ig-send-head { padding: var(--space-2) var(--space-3) var(--space-1); font-size: var(--fs-11); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
 [data-integrations-send] .ig-send-item[data-ready="false"] { color: var(--text-muted); }
