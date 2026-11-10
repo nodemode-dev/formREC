@@ -74,12 +74,30 @@ People have roles (owner, admin, creator, viewer; pre-roles contacts become view
 
 SSO on a relay is OpenID Connect per verified domain (DNS TXT, or a link to a role mailbox; public mail providers cannot be claimed). SAML is not built: a safe one needs XML canonicalization and signature checks tested against an IdP's real signed samples, which were not available. Enforce SSO needs one successful SSO sign-in first, so nobody is locked out, and ends the domain's other sessions. The SCIM 2.0 server keeps a revision per user and group; the computer pulls what is newer and acknowledges it in its push, and the relay keeps anything newer than the acknowledgement, so the owner's push cannot undo a deprovision. Deprovisioning ends sessions and the person's relay keys before it answers.
 
+## v0.5.0 · team spaces across computers {#teamsync}
+
+- refers-to: features/teamsync/service.ts, routes.ts, overlay.ts; relay/team.ts; features/library/sync-folder.ts `syncFolder` `listConflicts`; features/workspace/leaving.ts
+- logged: v0.5.0 · 2026-11-10
+
+A team space lives on the relay or in a folder several computers share. On the relay every enrolled FormRec publishes as itself (its key) and the routes check the one permission table in workspace/roles.ts: a closed space is seen by its members, its admins and admin or owner keys, an open space by every enrolled key, and moving a recording makes that space its only home, Loom's rule. Members list the Team index and Save a copy; a leaving person's relay recordings change hands with their keys revoked. A shared folder cannot lock, so no two computers write the same file: each keeps its own list under `.formrec-sync/` with a version vector per recording, takes versions that are ahead, ignores ones behind, and brings concurrent ones in as a conflicted copy the person resolves, so no version is ever lost. Files are hash-checked before use, which covers a file the sync client is still writing.
+
+## v0.5.0 · Zoom cloud recordings {#zoom}
+
+- refers-to: features/zoom/client.ts, oauth.ts, import.ts, auto.ts, settings.ts, index.ts; features/library `importVideoFile`; features/transcripts `importTranscript`, queue.ts `transcribe` (`auto`)
+- logged: v0.5.0 · 2026-11-10
+
+Zoom is its own feature over the library's one importer: the best MP4 through `importVideoFile`, the VTT through `importTranscript`, the chat as `zoom-chat.md` (a document, so it never looks like viewer comments) and the M4A kept beside it, the meeting's start as the recording's date. The person connects their own Zoom app, Server-to-Server OAuth or a General app with PKCE on a 127.0.0.1 loopback redirect; secrets stay in `zoom/secrets.json` and the client sees only that one is set. S2S has no `me`, hence the Zoom user setting; the account scope uses `/accounts/{accountId}/recordings` and needs `recording:master`. The download token goes only to Zoom's hosts or the configured endpoints, over https. A meeting UUID that starts with "/" or contains "//" is double encoded, as Zoom's API reference says. Auto-import looks back from the last check minus 30 minutes, because Zoom lists a recording only once it is processed, and moves the last check only when the whole check succeeded. The patch schema carries no defaults: Zod 4 applies a default inside `optional()`, which wiped the endpoints when only `autoImport` was sent.
+
+Automatic transcription (queued on save) keeps a transcript that arrived while it waited or ran, so the imported VTT is not replaced by whisper's; transcribing by hand still replaces an unedited transcript.
+
 ## v0.5.0 · per-video settings and renditions, one owner each {#per-video}
 
 - refers-to: features/workspace/policy.ts `RecordingDefaultsSchema`, video-settings.ts `videoSettings` `recordingDefault` `setVideoSettings`; features/edit/renditions.ts, media.ts `LADDER`; features/share/renditions.ts `RenditionQueue`, content.ts `pickRendition`; features/effects/noise.ts
 - logged: v0.5.0 · 2026-11-10
 
 The workspace owns every per-video setting and its default (R4-40), in `<recording>/workspace.json`, written when a new recording is saved or, for older ones, on first read from what engage, share and transcripts stored before, so upgrading changes nothing. A copy of a default would drift, and "defaults apply to new videos only" needs the values written down at save time. The noise filter moved here too: effects reads it and migrated its old values once.
+
+The share renditions leave the AI avatar out (the export option `avatar: false`; recipe `v2`, so older ladders are made again), and the share page always draws the avatar and its voice live over whichever quality plays. Burning it in made it vanish from pages whose ladder predated the avatar, and a plain-file recording's renditions never had it, so the one place that draws it is the page.
 
 Edit owns the rendition ladder (360, 720, 1080, 2160, never above the source; H.264 and AAC, faststart, `-preset veryfast`) because it owns exports: it renders a hidden master through its own exporter so trims, annotations and the bubble are in, except for a plain file recording, which is encoded straight from its file. share-renditions.json carries an inputs fingerprint so an unchanged recording is skipped, and is rewritten after each rung so a partial ladder is servable and a stopped run resumes. Share only queues it (one job at a time; edits abort and rerun) and serves `video?q=`; downloads stay original.
 

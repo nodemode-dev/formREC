@@ -10,7 +10,8 @@
 <p align="center">
   <b>Record any app, website or desktop, like Loom; walkthroughs, podcasts and messages, by a person or by an agent.</b><br>
   Every camera, screen and microphone on its own track, guests on the same Wi-Fi who record themselves,<br>
-  agent walkthroughs of any website over MCP, and hand-offs to the Form family's editors. Local, no account elsewhere.
+  agent walkthroughs of any website over MCP, and hand-offs to the Form family's editors. Local first, no account elsewhere:<br>
+  share links reach the internet through a relay you run or a tunnel, and twelve apps open your recordings where you work.
 </p>
 
 <p align="center">
@@ -23,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="#demos">Demos</a> · <a href="#desktop-app">Desktop app</a> · <a href="#use-it">Run it from source</a> · <a href="#mcp">MCP</a> · <a href="#develop">Develop</a>
+  <a href="#demos">Demos</a> · <a href="#desktop-app">Desktop app</a> · <a href="#use-it">Run it from source</a> · <a href="#public-links">Public links</a> · <a href="#mcp">MCP</a> · <a href="#develop">Develop</a>
 </p>
 
 <br>
@@ -84,15 +85,16 @@ FormRec records anything on your screen and finishes it itself; FormCut and Form
 
 ### Everything Loom does, on your computer
 
-FormRec 0.4.0 covers every feature in Loom's Help Center, loom.com and Atlassian's Loom pages: 289 rows (264 Loom features and the 25 Form family gaps), each checked against the code and a test. [`docs/LOOM_PARITY.md`](docs/LOOM_PARITY.md) is the row-by-row table with sources; Loom's cloud parts are done the local way (a link on this network or a page you host instead of Loom's servers, a library profile instead of a workspace).
+FormRec 0.5.0 covers every feature in Loom's Help Center, loom.com and Atlassian's Loom pages: 289 rows (264 Loom features and the 25 Form family gaps), each checked against the code and a test by the people who built it and again by an independent audit. 268 rows work the way Loom's do, 13 reach Loom's outcome another way (each says how), 8 do not apply to an app on your computer, and none is partial or missing. [`docs/LOOM_PARITY.md`](docs/LOOM_PARITY.md) is the row-by-row table with sources, and [`docs/parity/`](docs/parity) maps each feature's rows to its code and tests. Loom's cloud parts run on servers you choose: a relay you deploy, a tunnel, or this network.
 
 - **Record.** Seven layouts (screen and camera, screen, camera, audio, meeting, slides, canvas), the whole screen, a window, a tab or part of the screen, up to 4K, a countdown, pause, restart, cancel, Live Rewind, screenshots, speaker notes and a teleprompter, crash recovery. The camera bubble in four shapes and five sizes anywhere on the picture, with frames, filters, touch-up, auto lighting, background blur or a picture, mirror and noise suppression. Drawing, click highlights, confetti and blurred areas while recording. In the desktop app the bubble, the controls and the drawing float over every app, with a tray Quick Record and global shortcuts; a browser extension records a tab with a Bug report mode (console and failed requests); a phone records in its browser on the same Wi-Fi.
 - **Edit.** Trim, split, stitch and add clips, edit by deleting words in the transcript, remove filler words and silences, noise reduction, music, a frame, overlays (text, arrows, boxes, blur, zoom), a synthesised voice to fix a line, versions and revert, custom and automatic thumbnails, GIF previews. One exporter: MP4, WebM, GIF, M4A and WAV with burnt-in captions, the bubble and the drawings; hand-offs to FormCut, FormEncoder and FormWav.
 - **Transcripts and AI.** Local transcription with whisper.cpp (about 80 languages), editable, searchable, SRT/VTT/TXT, styled and translated captions. Titles, summaries, chapters, tasks, messages for Slack, Teams, email and Jira, SOPs, guides, bug reports and pages, meeting notes, a prompt for Claude Code, Codex or Cursor from any recording, and Ask your recordings with timestamped citations: through your Anthropic key, your own agent over MCP, or local rules that always work.
-- **Share.** A link on this network (HTTPS, unguessable) or a page you host anywhere (encrypted with a password), with privacy by link, password or people, expiry, an email gate, downloads, branding, recommended speed, embeds and oEmbed, GIFs for email, a viewer page with speed, captions, transcript, chapters, theatre, picture in picture and keyboard shortcuts.
+- **Share.** A public link through your relay or a tunnel, a link on this network (HTTPS, unguessable) or a page you host anywhere (encrypted with a password), with privacy by link, password, people or your company's domain, viewers who sign in with a magic link or your identity provider, expiry, an email gate, downloads, branding, recommended speed, quality from 360p to 4K, embeds and oEmbed, GIFs for email, a viewer page with speed, captions, transcript, chapters, theatre, picture in picture and keyboard shortcuts. Invitations, notifications and digests go out through your own SMTP, Gmail or Microsoft 365 account.
 - **Engage.** Timestamped comments with threads, mentions and resolving, reactions, recorded replies, tasks, call-to-action buttons, video requests, viewer insights (views, completion, heatmap, CSV), notifications and a daily digest.
-- **Library and workspace.** Folders, spaces, tags, playlists, search across transcripts and comments, five sorts, archive, a Trash you can restore from, bulk actions, imports of MP4, MOV, WebM, M4V, WMV and AVI, bulk export, `.frec` packages with Open and Open Recent, library profiles, people and groups, policies, retention, branding, an activity log and insights.
-- **Integrations.** Slack and Teams, Jira, Linear and GitHub issues, Notion and Confluence pages, signed webhooks (Zapier, Make, n8n), calendar meetings, a recorder SDK and an embed SDK for your own pages, and the documented local API ([`docs/api.md`](docs/api.md)).
+- **Library and workspace.** Folders, spaces, tags, playlists, search across transcripts and comments, five sorts, archive, a Trash you can restore from, bulk actions, imports of MP4, MOV, WebM, M4V, WMV and AVI and of your Zoom cloud recordings (by hand or as they appear, with their transcript and chat), bulk export, `.frec` packages with Open and Open Recent, library profiles, people and groups, policies, retention, branding, an activity log and insights.
+- **Accounts and teams.** Owner, admin, creator and viewer roles with seats, invitations and hand-over when someone leaves; single sign-on through any OpenID Connect provider and SCIM 2.0 provisioning on the relay; team spaces that several FormRec installs share through one relay, with conflicted copies instead of lost edits.
+- **Integrations.** Twelve apps that open and post your recordings where you work: Slack, Google (Gmail, Docs, Slides, Calendar), Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma, plus Teams messages, Confluence pages, signed webhooks (Zapier, Make, n8n), calendar meetings and a meeting notetaker, a recorder SDK and an embed SDK for your own pages, analytics export, and the documented local API ([`docs/api.md`](docs/api.md)).
 
 ## Demos
 
@@ -131,6 +133,15 @@ node dist/src/cli.js record examples/formrec-self-tour.json --base-url "$(node d
 
 That example tours formrec's own UI with anchors into this repo (run `serve` first).
 
+## Public links
+
+A share link works on this network by default. Two ways make it work for anyone on the internet, and the share dialog shows the public link first once either is on:
+
+- **A relay you run.** `formrec relay` is a small server you deploy ([Cloud Run](relay/cloudrun.md), [a VPS](relay/vps.md) or the [Dockerfile](relay/Dockerfile)). In FormRec, Settings, Relay, paste its address and the enrollment code it printed, then choose "Publish to the relay" when you share. Your computer stays the source of truth: it pushes only what a share page reads, signed with its own key, and pulls back the views, comments and replies. Media can be sealed at rest. The relay also carries viewer sign-in, single sign-on and SCIM, team spaces, the hosted recorder SDK and remote agents over MCP. [`docs/relay.md`](docs/relay.md) has every setting.
+- **A tunnel, no server.** Settings, Public link starts a Cloudflare quick tunnel (or your named tunnel, Tailscale Funnel or ngrok) to a share-only server on 127.0.0.1:8776. Links work while this computer is on.
+
+Either way the public server answers the share routes only, with lower limits than the app, and never the library or the API.
+
 ## MCP
 
 Connect an agent in one of three ways:
@@ -138,6 +149,8 @@ Connect an agent in one of three ways:
 - **In the app:** Settings, Agents. Claude Code, Codex, Cursor, Claude Desktop and VS Code each have the exact text to paste, a Copy button, Connect (writes it for you, with a backup) and whether it is connected.
 - **From a terminal:** `formrec agents install` (from a checkout, `npm run agents -- install`) connects Claude Code, Codex and Cursor for your account; name `desktop` or `vscode` to add those, `--dry-run` to see what it would change. `formrec agents status` says what is connected. It registers the installed app's `formrec-desktop mcp` when the app is on this computer (it brings its own Node), else this Node by its absolute path.
 - **As a Claude Code plugin:** `.claude-plugin/` carries the server and both skills (`/plugin marketplace add nodemode-dev/formREC`, then `/plugin install formrec@formrec`; it runs the checkout's build).
+
+- **Over HTTP:** the app serves the same tools at `/mcp` (Streamable HTTP, with a bearer token), and `formrec mcp --http` runs them on port 8775. An agent somewhere else connects to your relay with OAuth 2.1: its `/mcp` works over what is published there, as the person who approved the agent, and when you turn the bridge on, `/mcp/bridge` passes every call to this computer while it is online.
 
 By hand, any MCP client:
 
@@ -178,6 +191,11 @@ The feature modules add their own tools (editing, transcripts, sharing, comments
 | `FORMCUT_ENGINE` | engine.json in FormCut's data folder | the FormCut to hand recordings to |
 | `--guest-port` | `8771` | the guest listener, HTTPS on every interface, only while guests are on |
 | `FORMREC_CODEBASES` | `--codebase`, else the current folder (none when that is your home folder or `/`) | folders code anchors may be read from (path-list) |
+| `FORMREC_WHISPER` | `whisper-cli`, `whisper-cpp` or `main` on the PATH | whisper.cpp for local transcription (models download only when you ask, checked by SHA-256) |
+| `FORMREC_RNNOISE_MODEL` | none: FFmpeg's `afftdn` | an RNNoise model file for exports' noise reduction (`arnndn`); the live noise filter uses the bundled RNNoise module |
+| `FORMREC_RELAY_URL`, `FORMREC_RELAY_DATA`, `PORT`, `FORMREC_RELAY_SEAL_KEY`, `FORMREC_RELAY_TRUST_PROXY` | see [`docs/relay.md`](docs/relay.md) | the relay (`formrec relay`) |
+
+Ports: 8770 the command line's app, 8772 the desktop app, 8775 `formrec mcp --http` and 8776 the tunnel's share server are on 127.0.0.1; 8771 guests (HTTPS, only while guests are on), 8773 share links and 8774 the recorder SDK listen on this network while they are turned on; 8780 is the relay, on the server you deploy it to.
 
 ## Develop
 
