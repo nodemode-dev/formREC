@@ -63,10 +63,15 @@ beforeAll(async () => {
   browser = await chromium.launch()
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
   await context.addInitScript(() => {
-    const w = window as unknown as { __cls: number }
+    const w = window as unknown as { __cls: number; __src: string[] }
     w.__cls = 0
+    w.__src = []
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) w.__cls += e.value
+      for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean; sources?: { node?: Element }[] })[]) {
+        if (e.hadRecentInput) continue
+        w.__cls += e.value
+        w.__src.push(`${e.value.toFixed(6)} ${(e.sources ?? []).map((s) => s.node ? `${s.node.nodeName}.${(s.node as HTMLElement).className}` : 'none').join(' | ')}`)
+      }
     }).observe({ type: 'layout-shift', buffered: true })
   })
   page = await context.newPage()
@@ -90,7 +95,7 @@ describe('one of each, in the browser', () => {
     await poll(() => page.$$eval('[data-recent] img[data-thumb-poster]', (imgs) => imgs.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true)
     const sizes = await page.$$eval('[data-recent]', (cards) => cards.map((c) => Math.round(c.getBoundingClientRect().height)))
     expect(new Set(sizes).size).toBe(1)
-    expect(await cls()).toBe(0)
+    expect([await cls(), await page.evaluate(() => (window as unknown as { __src: string[] }).__src)]).toEqual([0, []])
   })
 
   it('library cards: the poster, one Duplicate and one Rename, and Duplicate keeps the folder', async (t) => {
