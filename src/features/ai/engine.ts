@@ -13,6 +13,10 @@ import { clock, gather, materialText, parseClock, type Material } from './materi
 import { makeLocal, sentences, steps } from './heuristic.js'
 import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, instruction, localProvider, type Fetch, type Provider } from './provider.js'
 import { extractFrames, sceneChanges, synthesise } from './media.js'
+import { readBugReport } from '../extension/bugreport.js'
+import { figmaZip } from './figma.js'
+import { AVATAR_FPS, mouthLevels } from './avatar.js'
+import { addOverlayItems, jiraBody, jiraUpdates, overlayItems, type JiraUpdate } from './apply.js'
 
 export const FEATURE_ID = 'ai'
 
@@ -99,7 +103,10 @@ export class AiEngine {
   async material(id: string): Promise<Material> {
     const rec = await this.recording(id)
     const file = await this.read(id)
-    return gather(this.deps.library, rec, file.frames, await this.deps.player?.(id))
+    const m = await gather(this.deps.library, rec, file.frames, await this.deps.player?.(id))
+    // Bug report mode: the console, failed requests and device the extension kept with this take, when it did.
+    const bug = await readBugReport(this.deps.library, id)
+    return bug ? { ...m, bug } : m
   }
 
   private mainVideo(rec: Recording): string | undefined {
@@ -184,7 +191,25 @@ export class AiEngine {
     if (text.length > 20_000) throw new AiError('The script is longer than 20000 characters.', 400)
     const engine = await synthesise(text, path.join(this.deps.library.folder(id), 'ai-voice.wav'))
     const file = await this.read(id)
-    return this.write(id, { ...file, voice: { file: 'ai-voice.wav', engine, script: text, at: this.now() } })
+    const saved = await this.write(id, { ...file, voice: { file: 'ai-voice.wav', engine, script: text, at: this.now() } })
+    // A new voice-over: the avatar's mouth follows the new one (or turns off when it cannot be read).
+    if (saved.avatar?.on) return this.avatar(id, true).catch(() => this.avatar(id, false))
+    return saved
+  }
+
+  /** Turn the synthetic avatar on (its mouth made from the current voice-over, avatar.ts) or off. */
+  async avatar(id: string, on: boolean): Promise<AiFile> {
+    const file = await this.read(id)
+    if (!on) return this.write(id, file.avatar ? { ...file, avatar: { ...file.avatar, on: false } } : file)
+    if (!file.voice) throw new AiError('The avatar speaks the voice-over: synthesise a voice-over first (AI panel, Voice-over).', 404)
+    const { readFile } = await import('node:fs/promises')
+    let levels: string
+    try {
+      levels = mouthLevels(await readFile(path.join(this.deps.library.folder(id), file.voice.file)))
+    } catch (error) {
+      throw new AiError(`The voice-over could not be read for the avatar: ${(error as Error).message}`, 422)
+    }
+    return this.write(id, { ...file, avatar: { on: true, fps: AVATAR_FPS, levels, voiceAt: file.voice.at, at: this.now() } })
   }
 
   async translate(id: string, kind: Kind, to: string): Promise<AiFile> {
@@ -204,6 +229,59 @@ export class AiEngine {
     const text = (await this.read(id)).outputs[kind]?.text.trim()
     if (!text) throw new AiError(`Make the ${kind} first.`, 404)
     return this.deps.library.save({ ...rec, [kind]: kind === 'title' ? text.slice(0, 200) : text.slice(0, 4000) })
+  }
+
+  /** Frames for Figma: a zip of a PNG at each step and README.txt (figma.ts says what Figma can and cannot do with them). */
+  async figma(id: string): Promise<{ zip: Buffer; frames: number; name: string }> {
+    const rec = await this.recording(id)
+    const video = this.mainVideo(rec)
+    if (!video) throw new AiError('This recording has no picture to take frames from.', 400)
+    const m = await this.material(id)
+    const list = steps({ ...m, frames: [] }, await this.scenes(rec))
+    const chosen = list.length > 0 ? list.map((s) => ({ atMs: s.atMs, title: s.title })) : [{ atMs: 0, title: rec.title }]
+    const { subjectOf } = await import('../integrations/subject.js')
+    const player = await this.deps.player?.(id)
+    const link = (await subjectOf(this.deps.library, rec, { playerBase: player ? `${new URL(player).origin}/` : undefined }).catch(() => undefined))?.link ?? player ?? `#/f/${id}`
+    const made = await figmaZip(video, rec.title, link, chosen)
+    return { ...made, name: `${rec.id}-figma-frames.zip` }
+  }
+
+  /** Put the suggested overlays on the recording's annotate track (apply.ts). Applying again replaces them. */
+  async applyOverlays(id: string): Promise<{ added: number; ids: string[] }> {
+    const rec = await this.recording(id)
+    const items = overlayItems(await this.read(id), rec.durationMs)
+    if (items.length === 0) throw new AiError('Make the overlays first: there are no suggested overlay items to add.', 404)
+    return addOverlayItems(this.deps.library, id, items, this.deps.now?.() ?? new Date())
+  }
+
+  /**
+   * Create Jira work items from the jira-updates output, through the integrations feature (apply.ts). `which` picks
+   * updates by their index in jiraUpdates (all when left out). Each result says what Jira answered, or why it failed.
+   */
+  async applyJira(id: string, which?: number[]): Promise<{ created: { title: string; id?: string; url?: string; error?: string }[] }> {
+    const rec = await this.recording(id)
+    const updates = jiraUpdates(await this.read(id))
+    if (updates.length === 0) throw new AiError('Make the Jira updates first: there are no suggested updates to create.', 404)
+    const chosen = which ? which.map((n) => updates[n]).filter((u): u is JiraUpdate => Boolean(u)) : updates
+    const { readConnections, service } = await import('../integrations/connections.js')
+    const { sendTo } = await import('../integrations/index.js')
+    const { subjectOf } = await import('../integrations/subject.js')
+    const c = await readConnections(this.deps.dataDir)
+    if (!service(c, 'jira')) throw new AiError('Jira is not connected: add the site, email, API token and project in Settings, Integrations.', 400)
+    const player = await this.deps.player?.(id)
+    const playerBase = player ? `${new URL(player).origin}/` : undefined
+    const s = await subjectOf(this.deps.library, rec, { publicBase: c.publicBase, playerBase })
+    const bug = await readBugReport(this.deps.library, id)
+    const created: { title: string; id?: string; url?: string; error?: string }[] = []
+    for (const u of chosen) {
+      try {
+        const made = await sendTo(this.deps.library, c, 'jira', { ...s, ai: { ...s.ai, bugReport: jiraBody(rec, u, s.link, bug) } }, { title: u.title })
+        created.push({ title: u.title, id: (made as { id?: string }).id, url: (made as { url?: string }).url })
+      } catch (error) {
+        created.push({ title: u.title, error: (error as Error).message })
+      }
+    }
+    return { created }
   }
 
   /** After a recording is saved: the outputs Settings asks for, made once, when the recording has none yet. */

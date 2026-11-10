@@ -62,6 +62,11 @@ export const AiFileSchema = z.object({
   frames: z.array(FrameSchema).max(200).default([]),
   /** A synthesised voice-over (a local text-to-speech engine, labelled as synthesised wherever it is shown). */
   voice: z.object({ file: z.literal('ai-voice.wav'), engine: z.string().max(40), script: z.string().max(20_000), at: z.string() }).optional(),
+  /**
+   * The synthetic avatar (avatar.ts): a drawn face whose mouth follows the voice-over, mouth-open levels 0..3 per frame,
+   * made from the voice of `voiceAt` (a newer voice-over needs it made again). Shown by the player, labelled synthetic.
+   */
+  avatar: z.object({ on: z.boolean(), fps: z.number().int().min(5).max(60), levels: z.string().regex(/^[0-3]*$/).max(60 * 60 * 60), voiceAt: z.string(), at: z.string() }).optional(),
 })
 export type AiFile = z.infer<typeof AiFileSchema>
 

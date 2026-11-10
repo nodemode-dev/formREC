@@ -14,7 +14,12 @@
  *   POST /api/ai/recordings/:id/frames            a frame at each step (ffmpeg)
  *   POST /api/ai/recordings/:id/voice             { script? } a synthesised voice-over (local TTS)
  *   POST /api/ai/recordings/:id/translate         { kind, to }
- *   POST /api/ai/recordings/:id/apply             { kind: title | summary } use it as the recording's own
+ *   POST /api/ai/recordings/:id/apply             { kind: title | summary } use it as the recording's own;
+ *                                                 { kind: overlays } add the suggested overlays to the annotate track;
+ *                                                 { kind: jira-updates, which? } create the Jira work items (integrations)
+ *   GET  /api/ai/recordings/:id/jira-updates      { updates }: the suggested updates, as apply would create them
+ *   POST /api/ai/recordings/:id/avatar            { on } the synthetic avatar that speaks the voice-over (avatar.ts)
+ *   GET  /api/ai/recordings/:id/figma            a zip: a PNG at each step and README.txt, for Figma (figma.ts)
  *   GET  /api/ai/material/:id?kind=               the material and instruction (what the agent provider hands out)
  *   GET  /api/ai/search?q=&id=                    moments that match
  *   POST /api/ai/ask                              { question, id? } an answer with citations
@@ -33,6 +38,7 @@ import { ToolMissing } from './media.js'
 import { materialText } from './material.js'
 import { instruction } from './provider.js'
 import { agentPrompt, steps } from './heuristic.js'
+import { jiraUpdates } from './apply.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 
@@ -50,7 +56,8 @@ const SettingsBody = z.object({
   key: z.string().min(10).max(400).nullable().optional(),
 })
 const SetBody = z.object({ text: z.string().max(200_000), items: z.array(ItemSchema).max(500).optional(), tone: ToneSchema.optional(), target: TargetSchema.optional() })
-const AskBody = z.object({ question: z.string().min(1).max(2000), id: z.string().regex(ID).optional() })
+const ApplyBody = z.object({ kind: z.enum(['title', 'summary', 'overlays', 'jira-updates']), which: z.array(z.number().int().min(0).max(49)).max(50).optional() })
+const AskBody =z.object({ question: z.string().min(1).max(2000), id: z.string().regex(ID).optional() })
 
 function status(error: unknown): number {
   if (error instanceof AiError || error instanceof ProviderError || error instanceof ToolMissing) return error.status
@@ -108,8 +115,21 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
           return done(res, await engine.translate(id, input.kind, input.to))
         }
         if (verb === 'apply' && parts.length === 5 && method === 'POST') {
-          return done(res, await engine.apply(id, (await body(req, z.object({ kind: z.enum(['title', 'summary']) }))).kind))
+          const input = await body(req, ApplyBody)
+          if (input.kind === 'overlays') return done(res, await engine.applyOverlays(id))
+          if (input.kind === 'jira-updates') return done(res, await engine.applyJira(id, input.which))
+          return done(res, await engine.apply(id, input.kind))
         }
+        if (verb === 'avatar' && parts.length === 5 && method === 'POST') {
+          return done(res, await engine.avatar(id, (await body(req, z.object({ on: z.boolean() }))).on))
+        }
+        if (verb === 'figma' && parts.length === 5 && method === 'GET') {
+          const made = await engine.figma(id)
+          res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': made.zip.length, 'Content-Disposition': `attachment; filename="${made.name}"`, 'Cache-Control': 'no-store', 'X-Frames': String(made.frames) })
+          res.end(made.zip)
+          return true
+        }
+        if (verb === 'jira-updates' && parts.length === 5 && method === 'GET') return done(res, { updates: jiraUpdates(await engine.read(id)) })
       }
       void ctx
       return false

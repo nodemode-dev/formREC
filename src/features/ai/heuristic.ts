@@ -6,6 +6,7 @@
  */
 import type { Item, Kind, Target, Tone } from './schema.js'
 import { clock, type Material, type Segment } from './material.js'
+import { consoleErrorLines, environmentLine, failedRequestLines, issueSections } from './bugreport.js'
 
 export interface Made { text: string; items?: Item[] }
 
@@ -257,14 +258,19 @@ function makeRaw(kind: Kind, m: Material, opts: MakeOptions): Made {
     case 'issue-linear':
     case 'issue-github': {
       const failed = m.rec.chapters.find((c) => c.error)
+      // With a bug report from the extension, the first console error says what happened and when.
+      const firstError = m.bug?.console.find((c) => c.level === 'error')
+      const actual = failed?.error ?? (firstError ? `${firstError.text} (at ${clock(firstError.atMs)} in the video)` : 'Describe what happened instead (see the video).')
+      const videoAt = failed ? failed.startMs : firstError?.atMs
       return {
         text: [
           `${kind === 'issue-github' ? '## ' : ''}${failed ? `Bug: ${failed.title} fails` : `Bug: ${title(m, list)}`}`, '',
           '**Description**', failed?.error ?? summary(m, list), '',
           '**Steps to reproduce**', ...list.map((s, i) => `${i + 1}. ${s.title}${s.page ? ` (${s.page})` : ''}`), '',
           '**Expected**', 'Describe what should happen.', '',
-          '**Actual**', failed?.error ?? 'Describe what happened instead (see the video).', '',
-          `**Video**: ${link}${failed ? ` at ${clock(failed.startMs)}` : ''}`,
+          '**Actual**', actual, '',
+          ...issueSections(m.bug, (t) => `**${t}**`),
+          `**Video**: ${link}${videoAt !== undefined ? ` at ${clock(videoAt)}` : ''}`,
         ].join('\n'),
       }
     }
@@ -300,6 +306,10 @@ export function agentPrompt(m: Material, list: Step[], target: Target): string {
   if (list.length === 0) lines.push('1. Nothing was marked or said; watch the recording and describe the task first.')
   if (tasks.length > 0) lines.push('', '## Requests heard', ...tasks.map((t) => `- [${clock(t.atMs ?? 0)}] ${t.text}`))
   if (m.links.length > 0) lines.push('', '## Links', ...m.links.map((l) => `- [${clock(l.atMs)}] ${l.url}`))
+  if (m.bug) {
+    lines.push('', '## Console and network (captured by the browser extension)', `- Environment: ${environmentLine(m.bug)}`,
+      ...consoleErrorLines(m.bug).map((l) => `- ${l}`), ...failedRequestLines(m.bug).map((l) => `- ${l}`))
+  }
   lines.push('', '## Material',
     `- Recording id: ${m.rec.id}${m.player ? ` (${m.player})` : ''}`,
     '- With the FormRec MCP server connected: formrec_get for chapters and code, formrec_ai_material for the full transcript and frames.',

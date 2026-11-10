@@ -11,6 +11,7 @@ import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import type { Frame } from './schema.js'
 import { isKept, loadKeptRanges, type Span } from '../../studio/meta.js'
+import { materialLines, type BugReport } from './bugreport.js'
 
 export interface Segment { startMs: number; endMs: number; text: string; speaker?: string }
 export interface Link { url: string; atMs: number }
@@ -24,6 +25,8 @@ export interface Material {
   frames: Frame[]
   /** The player link on the running server, when known. */
   player?: string
+  /** What the browser extension kept with a tab recording in Bug report mode (console, failed requests, device). */
+  bug?: BugReport
 }
 
 const Seg = z.object({
@@ -137,6 +140,7 @@ export function materialText(m: Material, maxChars = 60_000): string {
     lines.push('', 'Links seen or mentioned:')
     for (const l of m.links) lines.push(`[${clock(l.atMs)}] ${l.url}`)
   }
+  lines.push(...materialLines(m.bug))
   lines.push('', `Transcript (${m.transcript === 'transcripts' ? 'from the transcript' : m.transcript === 'chapters' ? 'from what the chapters say' : 'none'}):`)
   for (const s of m.segments) lines.push(`[${clock(s.startMs)}]${s.speaker ? ` ${s.speaker}:` : ''} ${s.text}`)
   const text = lines.join('\n')
