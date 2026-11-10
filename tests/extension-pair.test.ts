@@ -151,6 +151,11 @@ describe('extension token scope', () => {
     const ext = await pair()
     const b = await call('/api/extension/x/bubble', ext)
     expect(b.body).toMatchObject({ shape: 'circle', corner: 'bottom-left', from: 'default' })
+    // The studio's effects panel saves the viewer's choices through effects' own route; the gate reads them.
+    const saved = await call('/api/effects/-/prefs', TOKEN, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bubble: { shape: 'portrait', size: 5, position: { corner: 'top-right' }, frame: { style: 'none', color: '#ffffff' } }, mirror: false }) })
+    expect(saved.status).toBe(200)
+    const after = await call('/api/extension/x/bubble', ext)
+    expect(after.body).toEqual({ shape: 'rounded', size: 340, corner: 'top-right', mirror: false, border: false, from: 'effects' })
   })
 })
 

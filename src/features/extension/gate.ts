@@ -15,7 +15,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import type { FeatureContext } from '../types.js'
-import { readFeatureJson } from '../store.js'
+import { readPrefs, type Prefs } from '../effects/index.js'
 import { Browsers, ExtensionError, PairSchema, type PairedBrowser } from './browsers.js'
 import { scopeOf, type Scope } from './scope.js'
 
@@ -35,7 +35,7 @@ export function browsersFor(dataDir: string): Browsers {
 /** Where the share feature makes a link for a recording (its route list); a missing route falls back to the local player. */
 export const SHARE_PATH = (id: string): string => `/api/share/recordings/${encodeURIComponent(id)}`
 
-/** The camera bubble's layout: the effects feature's when it keeps one (<data>/effects/bubble.json), else these. */
+/** The camera bubble's layout: the effects feature's prefs when saved (<data>/effects/prefs.json), else these. */
 export const BubbleSchema = z.object({
   shape: z.enum(['circle', 'rounded', 'square']).catch('circle'),
   size: z.number().min(96).max(480).catch(200),
@@ -45,6 +45,21 @@ export const BubbleSchema = z.object({
 })
 export type Bubble = z.infer<typeof BubbleSchema>
 export const DEFAULT_BUBBLE: Bubble = { shape: 'circle', size: 200, corner: 'bottom-left', mirror: true, border: true }
+
+/** Effects' size steps 1 to 5 as the extension bubble's pixels. */
+const SIZE_PX = [120, 160, 200, 260, 340] as const
+
+/** The effects feature's bubble choices in the extension's bubble shape (a portrait bubble shows as rounded). */
+export function bubbleFromPrefs(prefs: Prefs): Bubble {
+  const b = prefs.bubble
+  return BubbleSchema.parse({
+    shape: b.shape === 'portrait' ? 'rounded' : b.shape,
+    size: SIZE_PX[b.size - 1] ?? DEFAULT_BUBBLE.size,
+    corner: 'corner' in b.position ? b.position.corner : `${b.position.y < 0.5 ? 'top' : 'bottom'}-${b.position.x < 0.5 ? 'left' : 'right'}`,
+    mirror: prefs.mirror,
+    border: b.frame.style !== 'none',
+  })
+}
 
 export function extensionOrigin(origin: string | undefined): boolean {
   if (!origin) return true
@@ -152,8 +167,9 @@ async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBr
   if (scope.kind === 'refused') throw new ExtensionError(scope.status, scope.reason)
   if (scope.kind === 'hello') return send(res, 200, { browser: { id: browser.id, name: browser.name }, port: ctx.port() })
   if (scope.kind === 'bubble') {
-    const effects = await readFeatureJson(ctx.dataDir, 'effects', 'bubble', z.record(z.string(), z.unknown())).catch(() => undefined)
-    return send(res, 200, effects ? { ...BubbleSchema.parse({ ...DEFAULT_BUBBLE, ...effects }), from: 'effects' } : { ...DEFAULT_BUBBLE, from: 'default' })
+    // The viewer's current choices from the effects panel (GET /api/effects/-/prefs, src/features/effects/index.ts).
+    const { stored, prefs } = await readPrefs(ctx.dataDir).catch(() => ({ stored: false, prefs: undefined }))
+    return send(res, 200, stored && prefs ? { ...bubbleFromPrefs(prefs), from: 'effects' } : { ...DEFAULT_BUBBLE, from: 'default' })
   }
   if (scope.kind === 'share') {
     const rec = await upstream(ctx, 'GET', `/api/recordings/${encodeURIComponent(scope.recording)}`, undefined)

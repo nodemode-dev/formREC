@@ -5,6 +5,9 @@
  *   PUT    /api/effects/:id          EffectsPatch JSON -> the stored effects (merged over what is there)
  *   DELETE /api/effects/:id          forget the layout (the player falls back to the default bubble)
  *   PUT    /api/effects/:id/avatar   body = PNG, at most 512 KB -> saved as effects-avatar.png beside the recording
+ *   GET    /api/effects/-/prefs      { stored, prefs: { bubble, mirror } } the viewer's current bubble choices
+ *   PUT    /api/effects/-/prefs      { bubble?, mirror? } -> saved by the studio's effects panel; read by the desktop
+ *                                    app's bubble window and the browser extension's gate
  * MCP: formrec_bubble_layout (read), formrec_set_bubble_layout (change).
  * The camera and microphone processing itself runs in the browser (web/src/effects-pipeline.ts, effects-audio.ts).
  */
@@ -15,10 +18,10 @@ import { z } from 'zod'
 import type { Feature, FeatureContext } from '../types.js'
 import type { Library } from '../../store/library.js'
 import { BadId, atomicWrite } from '../../store/library.js'
-import { readSidecar, writeSidecar, removeSidecar } from '../store.js'
+import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar, removeSidecar } from '../store.js'
 import { readJsonBody } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
-import { applyPatch, defaultEffects, EffectsPatchSchema, EffectsSchema, type Effects, type EffectsPatch } from './schema.js'
+import { applyPatch, BubbleSchema, DEFAULT_BUBBLE, defaultEffects, EffectsPatchSchema, EffectsSchema, type Bubble, type Effects, type EffectsPatch } from './schema.js'
 
 export const FEATURE_ID = 'effects'
 export const AVATAR_FILE = 'effects-avatar.png'
@@ -39,6 +42,32 @@ export async function readEffects(library: Library, id: string): Promise<{ recor
   await mustExist(library, id)
   const stored = await readSidecar(library, id, FEATURE_ID, EffectsSchema)
   return { recordingId: id, stored: Boolean(stored), effects: stored ?? defaultEffects(new Date(0)) }
+}
+
+/**
+ * The viewer's current bubble choices (the studio's effects panel saves them as it changes them), for the camera
+ * bubbles outside the studio: the desktop app's floating bubble and the browser extension's. <data>/effects/prefs.json.
+ * Per-recording layouts stay in effects.json; this is only what the next take starts with.
+ */
+export const PrefsSchema = z.object({
+  effects: z.literal(1),
+  bubble: BubbleSchema,
+  mirror: z.boolean(),
+  updatedAt: z.string(),
+}).strict()
+export type Prefs = z.infer<typeof PrefsSchema>
+export const PrefsPatchSchema = z.object({ bubble: EffectsPatchSchema.shape.bubble, mirror: z.boolean().optional() }).strict()
+export const PREFS_ID = '-'
+
+export async function readPrefs(dataDir: string): Promise<{ stored: boolean; prefs: Prefs }> {
+  const stored = await readFeatureJson(dataDir, FEATURE_ID, 'prefs', PrefsSchema).catch(() => undefined)
+  return { stored: Boolean(stored), prefs: stored ?? { effects: 1, bubble: DEFAULT_BUBBLE, mirror: true, updatedAt: new Date(0).toISOString() } }
+}
+
+export async function changePrefs(dataDir: string, patch: z.infer<typeof PrefsPatchSchema>, now: Date): Promise<Prefs> {
+  const { prefs } = await readPrefs(dataDir)
+  const next: Prefs = { effects: 1, bubble: { ...prefs.bubble, ...(patch.bubble ?? {}) } as Bubble, mirror: patch.mirror ?? prefs.mirror, updatedAt: now.toISOString() }
+  return writeFeatureJson(dataDir, FEATURE_ID, 'prefs', PrefsSchema, next)
 }
 
 export async function changeEffects(library: Library, id: string, patch: EffectsPatch, now: Date): Promise<Effects> {
@@ -80,6 +109,16 @@ function routes(ctx: FeatureContext) {
     const method = req.method ?? 'GET'
     const id = parts[2] ?? ''
     try {
+      // '-' is never a recording id (ID starts with a letter or digit), so it cannot shadow one.
+      if (id === PREFS_ID && parts[3] === 'prefs' && parts.length === 4) {
+        if (method === 'GET') { sendJson(res, 200, await readPrefs(ctx.dataDir)); return true }
+        if (method === 'PUT') {
+          const patch = PrefsPatchSchema.safeParse(await readJsonBody(req, 64 * 1024))
+          if (!patch.success) throw new EffectsError(z.prettifyError(patch.error), 400)
+          sendJson(res, 200, { stored: true, prefs: await changePrefs(ctx.dataDir, patch.data, ctx.now()) })
+          return true
+        }
+      }
       if (parts.length === 3 && method === 'GET') { sendJson(res, 200, await readEffects(ctx.library, id)); return true }
       if (parts.length === 3 && method === 'PUT') {
         const patch = EffectsPatchSchema.safeParse(await readJsonBody(req, 256 * 1024))

@@ -7,7 +7,8 @@
  * - a player layer that applies a recording's layout to the player's camera bubble (shape, size, place, frame, the
  *   spans where it is hidden or fills the picture), and shows the avatar when the recording has no camera;
  * - two commands: hide or show the bubble, fill the screen with the camera.
- * Choices are remembered per viewer (localStorage `formrec.effects`, effects-layout.ts).
+ * Choices are remembered per viewer (localStorage `formrec.effects`, effects-layout.ts); the bubble's shape, size,
+ * place, frame and mirroring also go to /api/effects/-/prefs for the desktop app's and the extension's bubbles.
  */
 import { token } from '../api.js'
 import { h } from '../dom.js'
@@ -60,9 +61,27 @@ function setSpan(el: HTMLElement, mode: 'none' | Span['mode']): void {
   if ((el.dataset['effectsSpan'] ?? 'none') !== mode) el.dataset['effectsSpan'] = mode
 }
 
+let sharePending: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * The bubble choices also go to the server (PUT /api/effects/-/prefs), for the camera bubbles outside this page: the
+ * desktop app's floating bubble and the browser extension's. Sent once the person stops changing them for a moment.
+ */
+function shareBubble(): void {
+  clearTimeout(sharePending)
+  sharePending = setTimeout(() => {
+    void fetch('/api/effects/-/prefs', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bubble: prefs.bubble, mirror: prefs.mirror }),
+    }).catch(() => undefined)
+  }, 400)
+}
+
 function update(change: Partial<Prefs>): void {
   prefs = { ...prefs, ...change }
   savePrefs(prefs)
+  if ('bubble' in change || 'mirror' in change) shareBubble()
   if (live.pipeline) live.pipeline.effects = cameraEffects(prefs)
   for (const s of live.stages) applyBubble(s, prefs.bubble)
   for (const v of live.views) v.refresh()
@@ -152,6 +171,8 @@ function filePicker(attr: string, onFile: (f: File) => void): HTMLInputElement {
 }
 
 function effectsPanel(ctx: StudioContext): HTMLElement {
+  // The choices this browser remembers are the ones the next take uses: hand them to the bubbles outside the page too.
+  shareBubble()
   // The preview: a reserved 16:9 box with the processed picture inside the chosen bubble shape.
   const video = h('video', { class: 'fx-preview-video', autoplay: true, playsinline: true, 'data-effects-preview-video': '' }) as HTMLVideoElement
   video.muted = true

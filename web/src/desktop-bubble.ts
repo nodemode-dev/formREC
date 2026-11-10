@@ -1,8 +1,9 @@
 /**
  * The camera bubble (web/desktop-bubble.html), in the shell's transparent, always-on-top `bubble` window over every
  * app while a screen take records (R1-14), so the screen recording carries it. Drag it anywhere; double-click fills
- * the display with it and back (R1-18). Its shape and mirroring come from the effects feature's layout when the
- * server has one (GET /api/effects/layout: { shape: circle | rounded | square, mirror }), else a mirrored circle.
+ * the display with it and back (R1-18). Its shape and mirroring are the viewer's current choices in the studio's
+ * effects panel (GET /api/effects/-/prefs: { stored, prefs: { bubble: { shape }, mirror } }; a portrait bubble shows
+ * rounded), else a mirrored circle.
  */
 import { invoke, pageToken } from './desktop-logic.js'
 
@@ -14,12 +15,13 @@ let filled = false
 async function layout(): Promise<void> {
   if (!root) return
   try {
-    const res = await fetch('/api/effects/layout', { headers: { Authorization: `Bearer ${pageToken(location.search)}` } })
+    const res = await fetch('/api/effects/-/prefs', { headers: { Authorization: `Bearer ${pageToken(location.search)}` } })
     if (!res.ok) return
-    const value = (await res.json()) as Record<string, unknown>
-    const bubble = (value.bubble && typeof value.bubble === 'object' ? value.bubble : value) as Record<string, unknown>
-    if (typeof bubble.shape === 'string' && SHAPES.has(bubble.shape)) root.dataset.shape = bubble.shape
-    if (typeof bubble.mirror === 'boolean') root.dataset.mirror = String(bubble.mirror)
+    const value = (await res.json()) as { stored?: unknown; prefs?: { bubble?: { shape?: unknown }; mirror?: unknown } }
+    if (value.stored !== true || !value.prefs) return
+    const shape = value.prefs.bubble?.shape === 'portrait' ? 'rounded' : value.prefs.bubble?.shape
+    if (typeof shape === 'string' && SHAPES.has(shape)) root.dataset.shape = shape
+    if (typeof value.prefs.mirror === 'boolean') root.dataset.mirror = String(value.prefs.mirror)
   } catch {
     // No effects layout: the defaults in the markup stay.
   }
