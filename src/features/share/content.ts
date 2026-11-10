@@ -7,6 +7,7 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { z } from 'zod'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
 import { readRenditions } from '../edit/renditions.js'
@@ -119,14 +120,59 @@ export function qualityParam(value: string | null): number | 'original' | undefi
  * layer plays the voice itself. Undefined when the avatar is off, or when the page plays a rendition made by edit's
  * exporter (share-renditions.json): the exporter draws the avatar into those, so drawing it again would double it.
  */
-export async function avatarFiles(library: Library, rec: Recording): Promise<{ view: AvatarView; page: { look: string; shape: string }; voice: string } | undefined> {
+export async function avatarFiles(library: Library, rec: Recording): Promise<AvatarFiles | undefined> {
   const dir = library.folder(rec.id)
   const names = await readdir(dir).catch(() => [] as string[])
   if (names.includes('share-renditions.json')) return undefined
+  // On a relay the owner's computer already decided: share-avatar.json is what it computed (avatarPush below).
+  if (names.includes(AVATAR_PUSHED)) return readPushedAvatar(path.join(dir, AVATAR_PUSHED))
   const view = await avatarView(library, rec)
   if (!view) return undefined
   const voice = rec.tracks.some((t) => t.id === 'ai-voice') && names.includes('track-ai-voice.webm') ? 'track-ai-voice.webm' : 'ai-voice.wav'
   return { view: { ...view, ownVoice: true }, page: { look: view.look, shape: view.shape }, voice }
+}
+
+export interface AvatarFiles { view: AvatarView; page: { look: string; shape: string }; voice: string }
+
+/** The file a publish to a relay carries the avatar's view in; ai.json (every AI output) never leaves the computer. */
+export const AVATAR_PUSHED = 'share-avatar.json'
+
+const PushedAvatarSchema = z.object({
+  share: z.literal(1),
+  voice: z.string().regex(/^(track-ai-voice\.webm|ai-voice\.wav)$/),
+  view: z.object({
+    look: z.string().max(40),
+    seed: z.number(),
+    durationMs: z.number(),
+    visemes: z.string().max(4_000_000),
+    shape: z.string().max(40),
+    box: z.object({ w: z.string().max(40), h: z.string().max(40), tx: z.string().max(40), ty: z.string().max(40) }),
+    photo: z.boolean(),
+    photoFile: z.string().regex(/^ai-avatar-photo\.(jpg|png|webp)$/).optional(),
+    landmarks: z.custom<NonNullable<AvatarView['landmarks']>>((v) => typeof v === 'object' && v !== null).optional(),
+    ownVoice: z.boolean(),
+    inVideo: z.boolean().optional(),
+  }),
+})
+
+async function readPushedAvatar(file: string): Promise<AvatarFiles | undefined> {
+  try {
+    const { view, voice } = PushedAvatarSchema.parse(JSON.parse(await readFile(file, 'utf8')))
+    return { view: view as AvatarView, page: { look: view.look, shape: view.shape }, voice }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * What a relay needs of the avatar, from the owner's computer: share-avatar.json (the view avatarFiles built, so the
+ * relay computes nothing from ai.json), the voice file and the photo file. Undefined when the page shows no avatar.
+ */
+export async function avatarPush(library: Library, rec: Recording): Promise<{ data: Buffer; files: string[] } | undefined> {
+  const avatar = await avatarFiles(library, rec)
+  if (!avatar) return undefined
+  const data = Buffer.from(`${JSON.stringify({ share: 1, voice: avatar.voice, view: avatar.view })}\n`)
+  return { data, files: [avatar.voice, ...(avatar.view.photoFile ? [avatar.view.photoFile] : [])] }
 }
 
 /** Whether a CTA is on screen at ms, by the owner player's rule (web/src/features/engage.ts). */

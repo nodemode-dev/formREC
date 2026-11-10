@@ -1,8 +1,9 @@
 /**
  * What may be pushed to a relay: exactly the files a share page serves or reads, by name, with a size cap each.
  * Anything else (the walkthrough, the separate tracks, effects and edit state, AI output, the share events) never
- * leaves the computer. The names mirror src/features/share/content.ts (poster, GIF, MP4, captions, transcript) and
- * the renditions contract in DEV_PLAN.md (share-<height>.mp4 and share-renditions.json).
+ * leaves the computer. The names mirror src/features/share/content.ts (poster, GIF, MP4, captions, transcript, the
+ * avatar's files) and the renditions contract in DEV_PLAN.md (share-<height>.mp4 and share-renditions.json). A share
+ * page on the relay reads the same files the LAN listener does, so the per-video settings (workspace.json) go too.
  */
 const MB = 1024 * 1024
 const GB = 1024 * MB
@@ -14,6 +15,14 @@ interface Rule {
 
 const STATIC_RULES: Rule[] = [
   { test: /^(recording|share|engage|share-renditions)\.json$/, max: 4 * MB },
+  // The per-video settings the page reads (speed, downloads, comments, reactions, view counts, branded player, GIF
+  // thumbnail, transcript shown, Noise filter): workspace/video-settings.ts, as the owner's workspace resolved them.
+  { test: /^workspace\.json$/, max: 64 * 1024 },
+  // The AI avatar (ai feature): what the page draws it from, computed on the owner's computer (share/content.ts
+  // avatarFiles), its voice and its photo. Not ai.json, which holds every AI output.
+  { test: /^share-avatar\.json$/, max: 4 * MB },
+  { test: /^(track-ai-voice\.webm|ai-voice\.wav)$/, max: 400 * MB },
+  { test: /^ai-avatar-photo\.(jpg|png|webp)$/, max: 16 * MB },
   { test: /^transcripts\.json$/, max: 32 * MB },
   { test: /^(captions|chapters)\.vtt$/, max: 8 * MB },
   { test: /^transcript(-[a-z]{2,3}(-[a-z0-9]{2,8})?)?\.vtt$/, max: 8 * MB },
@@ -47,7 +56,7 @@ export function allowed(name: string): Allowed | undefined {
 
 /** Names whose bytes are media: sealed at rest when the relay has a seal key. */
 export function isMedia(name: string): boolean {
-  return /\.(mp4|webm|gif|png|jpg)$/.test(name)
+  return /\.(mp4|webm|gif|png|jpg|webp|wav)$/.test(name)
 }
 
 export const RECORDING_ID = /^[a-z0-9][a-z0-9-]{0,80}$/

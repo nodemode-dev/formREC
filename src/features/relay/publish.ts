@@ -1,8 +1,10 @@
 /**
  * Publishing a recording to the relay, and taking it down. What goes is exactly what the share page needs (the relay's
- * allowlist, src/relay/allow.ts): the recording and share records, the captions, chapters and transcript (unless the
- * owner hid the transcript from viewers), the call-to-action data, the poster, the GIF, the picture, and the MP4 and
- * renditions share made. A publish names the whole set; the relay keeps what it already has with the same hash, so a
+ * allowlist, src/relay/allow.ts): the recording and share records, the per-video settings (workspace.json: speed,
+ * downloads, comments, reactions, view counts, branded player, GIF thumbnail, transcript shown, Noise filter), the
+ * captions, chapters and transcript (unless the owner hid the transcript from viewers), the call-to-action data, the
+ * poster, the GIF (unless turned off), the picture, the MP4 and renditions share made, and the AI avatar's view, voice
+ * and photo. A publish names the whole set; the relay keeps what it already has with the same hash, so a
  * second publish sends only what changed. Hashes are cached by size and mtime, so noticing a change costs a stat.
  */
 import { createReadStream } from 'node:fs'
@@ -12,8 +14,8 @@ import path from 'node:path'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { sha256Hex } from '../../relay/sign.js'
-import { transcriptHidden } from '../transcripts/store.js'
-import { CAPTIONS, mediaFiles, MP4 } from '../share/content.js'
+import { videoSettings } from '../workspace/video-settings.js'
+import { AVATAR_PUSHED, avatarPush, CAPTIONS, mediaFiles, MP4 } from '../share/content.js'
 import { getShare, readSettings } from '../share/store.js'
 import { EngageSchema } from '../engage/model.js'
 import { RelayClient, RelayHttpError } from './client.js'
@@ -52,13 +54,21 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
   if (!share) throw new RelayHttpError(409, 'this recording is not shared; share it first')
   const settings = await readSettings(env.dataDir)
   const media = await mediaFiles(env.library, rec)
-  const wanted = new Set<string>(['recording.json', 'share.json', 'captions.vtt', 'chapters.vtt'])
-  if (!(await transcriptHidden(env.library, rec.id).catch(() => false))) for (const n of [...CAPTIONS, 'transcripts.json']) wanted.add(n)
+  // The per-video settings are made if the recording has none yet, then travel as the file: the relay's page reads
+  // speed, downloads, comments, reactions, view counts, the branded player, the GIF, the transcript and the Noise
+  // filter from it exactly as the LAN listener does (share/content.ts, listener.ts).
+  const own = await videoSettings(env.library, rec.id)
+  const wanted = new Set<string>(['recording.json', 'share.json', 'workspace.json', 'chapters.vtt'])
+  // Captions stay when the transcript is hidden from viewers (as on the LAN); the transcript itself does not.
+  for (const n of CAPTIONS) wanted.add(n)
+  if (own.transcriptShown) wanted.add('transcripts.json')
   if (media.video) wanted.add(media.video)
   if (media.poster) wanted.add(media.poster)
-  if (media.gif) wanted.add(media.gif)
-  if (share.download && settings.policy.downloads) wanted.add(MP4)
+  if (media.gif && own.gifThumbnail) wanted.add(media.gif)
+  if (own.download && settings.policy.downloads) wanted.add(MP4)
   for (const n of names) if (/^share-(360|720|1080|2160)\.mp4$/.test(n) || n === 'share-renditions.json') wanted.add(n)
+  const avatar = await avatarPush(env.library, rec).catch(() => undefined)
+  for (const n of avatar?.files ?? []) wanted.add(n)
   const out: PlannedFile[] = []
   for (const name of [...wanted].sort()) {
     if (!names.has(name)) continue
@@ -71,6 +81,7 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
     const data = Buffer.from(`${JSON.stringify({ engage: 1, ctas: engage.data.ctas, tasks: engage.data.tasks, switches: engage.data.switches })}\n`)
     out.push({ name: 'engage.json', data, size: data.length, mtimeMs: 0 })
   }
+  if (avatar) out.push({ name: AVATAR_PUSHED, data: avatar.data, size: avatar.data.length, mtimeMs: 0 })
   return out
 }
 

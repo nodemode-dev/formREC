@@ -58,14 +58,17 @@ beforeAll(async () => {
   await makeRecording(t, ids.open, 'Open tour')
   await makeRecording(t, ids.secret, 'Secret tour')
   await makeRecording(t, ids.people, 'People tour')
+  // Viewers comment without signing in here (the workspace's rule travels to the relay with the sync).
+  await t.owner('/api/workspace/policy', 'PATCH', { commentsNeedEmail: false })
   await connect(t, r)
-  const open = await t.owner(`/api/share/recordings/${ids.open}`, 'PUT', { privacy: 'link', listed: true })
+  const open =await t.owner(`/api/share/recordings/${ids.open}`, 'PUT', { privacy: 'link', listed: true })
   const secret = await t.owner(`/api/share/recordings/${ids.secret}`, 'PUT', { privacy: 'password', password: 'hunter22' })
   const people = await t.owner(`/api/share/recordings/${ids.people}`, 'PUT', { privacy: 'people', people: ['ana@example.com'] })
   shares.open = open.body.share.shareId
   shares.secret = secret.body.share.shareId
   shares.people = people.body.share.shareId
   for (const id of Object.values(ids)) await t.owner(`/api/relay/recordings/${id}`, 'PUT')
+  await t.owner('/api/relay/sync', 'POST')
 })
 afterAll(async () => {
   await stopTestApp(t)

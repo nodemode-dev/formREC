@@ -33,8 +33,11 @@ beforeAll(async () => {
   shareId = made.body.share.shareId
   const cta = await t.owner(`/api/engage/rec/${REC}/ctas`, 'POST', { label: 'Book a call', url: 'https://example.com/call' })
   ctaId = cta.body.id
+  // Viewers comment without signing in here (the workspace's rule travels to the relay with the sync).
+  await t.owner('/api/workspace/policy', 'PATCH', { commentsNeedEmail: false })
   await connect(t, r)
   expect((await t.owner(`/api/relay/recordings/${REC}`, 'PUT')).status).toBe(200)
+  await sync()
 })
 afterAll(async () => {
   shareNews.off('event', onEvent)

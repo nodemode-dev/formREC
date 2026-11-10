@@ -62,7 +62,7 @@ describe('publishing to the relay', () => {
   it('keeps the relay folder to what the page needs and records which key published it', async () => {
     const dir = path.join(r.dataDir, 'recordings', REC)
     const names = (await readdir(dir)).sort()
-    expect(names).toEqual(['captions.vtt', 'chapters.vtt', 'edit-thumb.png', 'recording.json', 'relay-manifest.json', 'share.json', 'video.webm'])
+    expect(names).toEqual(['captions.vtt', 'chapters.vtt', 'edit-thumb.png', 'recording.json', 'relay-manifest.json', 'share.json', 'video.webm', 'workspace.json'])
     const manifest = JSON.parse(await readFile(path.join(dir, 'relay-manifest.json'), 'utf8'))
     const key = (await t.owner('/api/relay/keys')).body.keys[0]
     expect(manifest.publishedBy).toBe(key.keyId)
