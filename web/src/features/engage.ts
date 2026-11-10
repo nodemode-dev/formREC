@@ -145,6 +145,40 @@ playerPanels.add({
 
 const SHOW_LABEL: Record<WCta['show'], string> = { whole: 'Whole recording', end: 'At the end', window: 'Between two times' }
 
+/** A scheduling-link preset as src/features/integrations/cta-presets.ts serves it. */
+export interface CtaPreset { id: string; label: string; buttonText: string; placeholder: string; hosts: string[] }
+
+let presetList: Promise<CtaPreset[]> | undefined
+
+/** The presets, asked once per page; none when the integrations feature is not there. */
+function ctaPresets(): Promise<CtaPreset[]> {
+  presetList ??= fetch('/api/integrations/cta-presets', { headers: { Authorization: `Bearer ${token()}` } })
+    .then((r) => (r.ok ? r.json() : []))
+    .then((v: unknown) => (Array.isArray(v) ? (v as CtaPreset[]).filter((p) => typeof p?.id === 'string' && Array.isArray(p.hosts)) : []))
+    .catch(() => [])
+  return presetList
+}
+
+/** Whether a link is on one of the preset's hosts (exact, or a subdomain), as cta-presets.ts checkCtaLink does. */
+export function presetHost(p: CtaPreset, link: string): boolean {
+  try {
+    const host = new URL(link).hostname.toLowerCase()
+    return p.hosts.some((h) => host === h || host.endsWith(`.${h}`))
+  } catch {
+    return false
+  }
+}
+
+/** Why a link does not fit the chosen preset, or undefined when it does (https, its hosts, a page past the home page). */
+export function presetProblem(p: CtaPreset, link: string): string | undefined {
+  let url: URL
+  try { url = new URL(link) } catch { return 'that is not a link' }
+  if (url.protocol !== 'https:') return 'scheduling links must be https'
+  if (!presetHost(p, link)) return `a ${p.label} link is on ${p.hosts.join(' or ')}`
+  if (url.pathname === '/' || url.pathname === '') return `paste your ${p.label} booking page, not its home page`
+  return undefined
+}
+
 playerPanels.add({
   id: 'engage-ctas',
   title: 'Buttons',
@@ -159,8 +193,24 @@ playerPanels.add({
     const to = h('input', { class: 'eg-input', placeholder: 'to 0:30', 'data-eg-cta-to': '', disabled: true }) as HTMLInputElement
     show.addEventListener('change', () => { from.disabled = to.disabled = show.value !== 'window' })
     const note = h('span', { class: 'eg-note', role: 'status' })
+    // Scheduling-link presets (the integrations feature's, GET /api/integrations/cta-presets): picking one fills the
+    // button text and the start of the link; the options join the select in place, so nothing moves.
+    const preset = h('select', { class: 'eg-input', 'data-eg-cta-preset': '', 'aria-label': 'Scheduling link preset' }, h('option', { value: '' }, 'Any link')) as HTMLSelectElement
+    let presets: CtaPreset[] = []
+    void ctaPresets().then((list) => {
+      presets = list
+      preset.append(...list.map((p) => h('option', { value: p.id, 'data-eg-cta-preset-option': p.id }, p.label)))
+    })
+    preset.addEventListener('change', () => {
+      const p = presets.find((x) => x.id === preset.value)
+      url.placeholder = p?.placeholder ?? 'https://'
+      if (!p) return
+      if (!label.value.trim() || presets.some((x) => x.buttonText === label.value.trim())) label.value = p.buttonText
+      if (!presetHost(p, url.value)) url.value = `https://${p.hosts[0]}/`
+      note.textContent = ''
+    })
     const form = h('form', { class: 'eg-composer eg-cta-form', 'data-eg-cta-form': '' },
-      h('div', { class: 'eg-grid2' }, label, url, show, style, from, to),
+      h('div', { class: 'eg-grid2' }, label, url, show, style, from, to, preset),
       h('div', { class: 'eg-row' }, h('button', { type: 'button', class: 'eg-btn eg-ghost', 'data-eg-cta-suggest': '', title: 'Suggest buttons for the pages this recording visited' }, 'Suggest from pages visited'),
         h('span', { class: 'eg-spacer' }), note, h('button', { type: 'submit', class: 'eg-btn eg-primary', 'data-eg-cta-add': '' }, 'Add button')))
     form.querySelector('[data-eg-cta-suggest]')!.addEventListener('click', () => void client.send('ctas/suggest', 'POST').then(
@@ -168,9 +218,14 @@ playerPanels.add({
       (error: Error) => { note.textContent = error.message }))
     form.addEventListener('submit', (e) => {
       e.preventDefault()
+      const chosen = presets.find((x) => x.id === preset.value)
+      if (chosen) {
+        const why = presetProblem(chosen, url.value.trim())
+        if (why) { note.textContent = why; return }
+      }
       const body: Record<string, unknown> = { label: label.value.trim(), url: url.value.trim(), show: show.value, style: style.value }
       if (show.value === 'window') { body['startMs'] = parseClock(from.value); body['endMs'] = parseClock(to.value) }
-      void client.send('ctas', 'POST', body).then(() => { label.value = ''; url.value = ''; note.textContent = '' }, (error: Error) => { note.textContent = error.message })
+      void client.send('ctas', 'POST', body).then(() => { label.value = ''; url.value = ''; preset.value = ''; url.placeholder = 'https://'; note.textContent = '' }, (error: Error) => { note.textContent = error.message })
     })
     const list = h('ul', { class: 'eg-ctas', 'data-eg-ctas': '' })
     const empty = h('p', { class: 'eg-empty' }, 'No buttons. A button links viewers to a page, over the picture.')

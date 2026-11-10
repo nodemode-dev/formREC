@@ -89,6 +89,17 @@ describe('engage in the owner\'s player', () => {
     await page.locator('[data-eg-cta-url]').fill('https://example.com/docs')
     await page.locator('[data-eg-cta-add]').click()
     await page.locator('[data-engage-layer="cta"] [data-eg-cta-button]:not([hidden])').waitFor()
+    // A scheduling-link preset from the integrations feature fills the text and the link's start, and checks the link.
+    await page.locator('[data-eg-cta-preset] [data-eg-cta-preset-option="calendly"]').waitFor({ state: 'attached' })
+    await page.locator('[data-eg-cta-preset]').selectOption('calendly')
+    await expect(page.locator('[data-eg-cta-label]').inputValue()).resolves.toBe('Book a time')
+    await expect(page.locator('[data-eg-cta-url]').inputValue()).resolves.toBe('https://calendly.com/')
+    await page.locator('[data-eg-cta-add]').click()
+    await expect.poll(() => page.locator('[data-engage-panel="ctas"] .eg-note').textContent()).toContain('booking page')
+    await page.locator('[data-eg-cta-url]').fill('https://calendly.com/me/30min')
+    await page.locator('[data-eg-cta-add]').click()
+    await expect.poll(async () => (await (await fetch(`${base}/api/engage/rec/${ID}/state`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json()).ctas
+      .some((c: { label: string; url: string }) => c.label === 'Book a time' && c.url === 'https://calendly.com/me/30min')).toBe(true)
     await page.locator('[data-player-tab="engage-comments"]').click()
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'engage-player-comments.png') })
     // Resolve the thread: it leaves the Open list.
