@@ -72,6 +72,8 @@ export interface RecordingAction {
   order: number
   /** Hidden for recordings this returns false for. */
   when?(rec: Recording): boolean
+  /** Library cards draw this in place of the plain item (a control that has parts of its own, like the export split). */
+  row?(rec: Recording): HTMLElement
   run(rec: Recording): void | Promise<void>
 }
 

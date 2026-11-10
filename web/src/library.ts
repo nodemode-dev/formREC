@@ -74,7 +74,7 @@ function card(e: Entry, extra: readonly RecordingAction[], poster: number | unde
   const own = ([id, label, states]: (typeof CARD_ACTIONS)[number]): HTMLElement => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-library-action': id, 'data-states': states }, label)
   const split = CARD_ACTIONS.findIndex(([id]) => id === 'archive')
   const sep = (): HTMLElement => h('span', { class: 'rv-menu-sep', role: 'separator', 'data-states': 'active archived' })
-  const theirs = extra.filter((a) => !a.when || a.when(f)).map((a) => h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-recording-action': a.id, 'data-states': 'active archived' }, a.label))
+  const theirs = extra.filter((a) => !a.when || a.when(f)).map((a) => a.row?.(f) ?? h('button', { type: 'button', class: 'rv-menu-item', role: 'menuitem', 'data-recording-action': a.id, 'data-states': 'active archived' }, a.label))
   const items = [
     ...CARD_ACTIONS.slice(0, split).map(own),
     ...(theirs.length ? [sep(), ...theirs] : []),

@@ -12,6 +12,7 @@ import { h } from '../dom.js'
 import { icon } from '../view-kit.js'
 import { commands, playerActions, recordingActions } from './registry.js'
 import { IMPORT_ACCEPT, IMPORT_EXT, uploadVideo } from '../library-model.js'
+import { exportControl } from '../export-control.js'
 
 // Packages are documents' own; videos go to the library's importer (the one importer, which also converts WMV and AVI).
 const PACKAGE = /\.frec$/i
@@ -185,12 +186,13 @@ async function recording(id: string): Promise<Recording> {
 }
 
 /** Export: a playable file through FFmpeg, or the FormRec package. */
-export async function exportDialog(id: string): Promise<void> {
+export async function exportDialog(id: string, preset?: { format: string }): Promise<void> {
   const [rec, info] = await Promise.all([recording(id), call<{ ffmpeg: boolean }>('/api/documents/info')])
   const studio = (rec.tracks ?? []).length > 0
   const format = select('format', [['mp4', 'MP4 video (H.264, AAC)'], ['webm', 'WebM video'], ['m4a', 'M4A audio'], ['wav', 'WAV audio']])
   const layout = select('layout', [['bubble', 'Screen with the camera in a corner'], ['screen', 'Screen only'], ['camera', 'Camera only'], ['side', 'Screen and camera side by side']])
   const captions = select('captions', [['none', 'No captions'], ['sidecar', 'Captions as an .srt file'], ['burn', 'Captions burnt into the picture']])
+  if (preset) format.value = preset.format
   const bar = h('progress', { class: 'documents-progress', max: '1', value: '0', 'data-documents-progress': '' }) as HTMLProgressElement
   const status = h('p', { class: 'documents-status', 'data-documents-status': '' }, info.ffmpeg ? 'Ready.' : 'Video export needs FFmpeg on this computer (FORMREC_FFMPEG or the PATH). The package below always works.')
   const links = h('div', { class: 'documents-links', 'data-documents-links': '' })
@@ -312,8 +314,20 @@ commands.add({ id: 'documents-reveal', label: revealLabel(), run: withRecording(
 commands.add({ id: 'documents-rename', label: 'Rename...', run: withRecording(renameDialog) })
 commands.add({ id: 'documents-clear-recent', label: 'Clear Recent', run: async () => { await post('/api/documents/recent', undefined, 'DELETE'); recentCache = []; drawRecent() } })
 
-recordingActions.add({ id: 'documents-export', label: 'Export...', order: 40, run: (rec) => exportDialog(rec.id) })
-recordingActions.add({ id: 'documents-package', label: 'Export as FormRec Package', order: 41, run: (rec) => downloadPackage(rec.id, rec.title) })
+// The one export entry point (R3-28, R4-54): the split control in the player's row and in the card menu (export-control.ts);
+// the FormRec package is an item of its menu, so it is not a second recording action.
+const exportOptions = (rec: Recording, variant: 'player' | 'card', src: (file: string) => string): HTMLElement => exportControl({
+  id: rec.id, variant, src,
+  dialog: (preset) => exportDialog(rec.id, preset),
+  pack: () => downloadPackage(rec.id, rec.title),
+})
+recordingActions.add({
+  id: 'documents-export',
+  label: 'Export...',
+  order: 40,
+  row: (rec) => exportOptions(rec, 'card', (file) => mediaUrl(rec.id, file)),
+  run: (rec) => exportDialog(rec.id),
+})
 recordingActions.add({ id: 'documents-rename', label: 'Rename...', order: 42, run: (rec) => renameDialog(rec.id) })
 recordingActions.add({ id: 'documents-reveal', label: revealLabel(), order: 43, run: (rec) => revealRecording(rec.id) })
 
@@ -323,7 +337,7 @@ playerActions.add({
   order: 40,
   render(ctx) {
     if (!ctx.demo) void post('/api/documents/recent', { id: ctx.rec.id }).then(() => refreshRecent(), () => undefined)
-    return h('button', { type: 'button', class: 'rv-btn', 'data-documents-export': ctx.rec.id, onclick: () => void exportDialog(ctx.rec.id) }, icon('download', 14), h('span', {}, 'Export'))
+    return exportOptions(ctx.rec, 'player', ctx.src)
   },
 })
 

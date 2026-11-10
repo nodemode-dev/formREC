@@ -88,7 +88,6 @@
 .rv-edit .edit-export-state { min-height: calc(var(--fs-12) * 1.4 * 2); color: var(--text-secondary); font-size: var(--fs-12); line-height: 1.4; }
 .rv-edit .edit-download[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .rv-edit[data-edit-busy] .edit-inner { cursor: progress; }
-.rv .edit-dl { min-width: calc(var(--ctl-xl) * 3); }
 .edit-settings .edit-dl-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; font-size: var(--fs-13); }
 .edit-settings dt { color: var(--text-secondary); }
 .edit-settings dd { margin: 0; overflow-wrap: anywhere; }

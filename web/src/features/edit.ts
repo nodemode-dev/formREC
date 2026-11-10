@@ -1,12 +1,12 @@
 /**
- * The edit feature's client side: the editor route (#/edit/<id>), the player's Edit and Download MP4 actions, the
+ * The edit feature's client side: the editor route (#/edit/<id>), the player's Edit action, the
  * player layer that plays the edited version (cut spans skipped, an Original/Edited switch), Duplicate and Edit on
  * library cards and the player's More menu, and an Editing section in Settings saying what this computer has.
  */
 import { h } from '../dom.js'
-import { button, icon, relabel } from '../view-kit.js'
+import { icon } from '../view-kit.js'
 import { playerActions, playerLayers, recordingActions, settingsSections, viewRoutes } from './registry.js'
-import { editApi, follow as followJob, type EditInfo } from '../edit-api.js'
+import { editApi, type EditInfo } from '../edit-api.js'
 import { follow } from '../edit-logic.js'
 import { editView } from '../edit-editor.js'
 import { libraryApi } from '../library-model.js'
@@ -24,34 +24,7 @@ playerActions.add({
   render: (ctx) => h('a', { class: 'rv-btn', href: `#/edit/${encodeURIComponent(ctx.rec.id)}`, 'data-player-edit': '' }, icon('editor', 14), 'Edit'),
 })
 
-// Download MP4 (R3-28): the current version's MP4, exported first when there is none yet. The label changes in place.
-playerActions.add({
-  id: 'edit-download',
-  order: 21,
-  render: (ctx) => {
-    const b = button('Download MP4', 'download', { class: 'edit-dl', 'data-player-download': '' })
-    b.addEventListener('click', async () => {
-      b.disabled = true
-      try {
-        const info = await editApi.get(ctx.rec.id)
-        let file = info.outputs.map((o) => o.file).filter((f) => f.startsWith(`edit-v${info.current}-`) && f.endsWith('.mp4')).pop()
-        if (!file) {
-          const job = await followJob(await editApi.export(ctx.rec.id, { format: 'mp4', height: 720 }), (j) => relabel(b, `Rendering ${j.percent}%`))
-          if (job.state !== 'done' || !job.file) throw new Error(job.error ?? 'The export failed.')
-          file = job.file
-        }
-        const a = h('a', { href: ctx.src(file), download: `${ctx.rec.id}.mp4` })
-        a.click()
-        relabel(b, 'Download MP4')
-      } catch (error) {
-        relabel(b, 'Download failed')
-        b.title = (error as Error).message
-      }
-      b.disabled = false
-    })
-    return b
-  },
-})
+// Download MP4 (R3-28) is the main part of the one export control (documents.ts, export-control.ts, edit-download.ts).
 
 // The edited version in the player: a switch over the picture; while Edited, cut spans are skipped as they play.
 playerLayers.add({

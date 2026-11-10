@@ -39,3 +39,17 @@
 .documents-grow { flex: 1; }
 .documents-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .documents-primary:disabled { opacity: .5; cursor: default; }
+
+/* The export control (export-control.ts): a split button in the player's row, a split row in the library card menu.
+   Its size is fixed (the main label never changes width) and the menu opens over the page, so nothing moves. */
+.rv [data-export-control] { position: relative; display: inline-flex; flex-direction: column; }
+.rv [data-export-control] .rv-split-bar { display: flex; }
+.rv [data-export-control] [data-export-toggle] .rv-label { display: none; }
+.rv [data-export-control] [data-export-menu][hidden] { display: none; }
+.rv [data-export-control].is-player .rv-split-main { min-width: calc(var(--ctl-xl) * 3); justify-content: flex-start; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rv [data-export-control].is-player .rv-split-toggle { width: var(--ctl-md); padding: 0; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.rv [data-export-control].is-player .rv-split-menu { left: 0; right: auto; }
+.rv [data-export-control].is-card { display: flex; width: 100%; }
+.rv [data-export-control].is-card [data-export-main] { flex: 1 1 auto; min-width: 0; }
+.rv [data-export-control].is-card [data-export-toggle] { flex: none; width: var(--ctl); justify-content: center; padding: 0; }
+.rv [data-export-control].is-card .rv-split-list { display: flex; flex-direction: column; padding-left: var(--space-4); }

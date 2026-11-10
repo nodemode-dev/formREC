@@ -125,8 +125,6 @@ export function fill(state: State): void {
       else if (v !== undefined && document.activeElement !== input) input.value = Array.isArray(v) ? v.join(', ') : String(v)
     }
   }
-  const previews = root.querySelector<HTMLInputElement>('[data-ig-previews]')
-  if (previews) previews.checked = state.previews
   const base = root.querySelector<HTMLInputElement>('[data-ig-public-base]')
   if (base && document.activeElement !== base) base.value = state.publicBase ?? ''
   const hooks = root.querySelector<HTMLElement>('[data-ig-webhooks]')
@@ -161,10 +159,8 @@ export async function refresh(): Promise<void> {
 }
 
 export function integrationsSettings(): HTMLElement {
-  const previews = h('input', { type: 'checkbox', 'data-ig-previews': '', 'aria-label': 'Show poster and summary in messages' }) as HTMLInputElement
   const base = h('input', { class: 'ig-input', type: 'url', placeholder: 'https://videos.example.com', 'data-ig-public-base': '', 'aria-label': 'Public link base' }) as HTMLInputElement
   const optionsResult = h('p', { class: 'ig-result', 'data-ig-result': 'options' }, '')
-  previews.addEventListener('change', () => void act(optionsResult, async () => { await integrations.options({ previews: previews.checked }); return previews.checked ? 'Messages show the poster and summary.' : 'Messages show the title and link only.' }))
   base.addEventListener('change', () => void act(optionsResult, async () => { await integrations.options({ publicBase: base.value.trim() }); return base.value.trim() ? 'Links point at your share pages.' : 'Links point at the share feature or this computer.' }))
 
   const label = h('input', { class: 'ig-input', type: 'text', placeholder: 'Zapier catch hook', 'data-ig-webhook-label': '', 'aria-label': 'Webhook name' }) as HTMLInputElement
@@ -207,7 +203,6 @@ export function integrationsSettings(): HTMLElement {
   root = h('div', { class: 'ig-settings', 'data-integrations-settings': '' },
     h('p', { class: 'settings-note' }, 'Tokens and webhook links are kept in your data folder (integrations/connections.json, readable only by you) and are never shown again in full. FormRec opens your mail app to send email; it does not send mail itself (no SMTP).'),
     h('div', { class: 'settings-group' },
-      row('Show poster and summary', 'Off: messages and unfurls show the title and link only (private previews).', h('span', { class: 'rv ig-switch' }, toggle(previews))),
       row('Public link base', 'Where you host share pages; links become <base>/<recording>/ when no share link exists.', base)),
     optionsResult,
     ...SERVICES.map(serviceBlock),

@@ -76,7 +76,7 @@ describe('documents in the browser', () => {
     // The player: the Export action is drawn in the first frame, and opening it puts it in Open Recent.
     const player = await page(`#/f/${recording.id}`)
     const p = player.page
-    await p.locator('[data-documents-export]').waitFor()
+    await p.locator('[data-export-control]').waitFor()
     await p.locator('video').evaluate((v: HTMLVideoElement) => new Promise((r) => (v.readyState >= 1 ? r(null) : v.addEventListener('loadedmetadata', () => r(null), { once: true }))))
     await p.waitForTimeout(800)
     shifts.player = await player.shift()
@@ -90,7 +90,8 @@ describe('documents in the browser', () => {
     await p.keyboard.press('Escape')
 
     // Export to MP4.
-    await p.locator('[data-documents-export]').click()
+    await p.locator('[data-export-toggle]').click()
+    await p.locator('[data-export-item="dialog"]').click()
     const dialog = p.locator('[data-documents-dialog="export"]')
     await dialog.waitFor()
     await shot(p, 'documents-export-dialog')

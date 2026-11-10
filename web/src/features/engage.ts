@@ -409,7 +409,6 @@ settingsSections.add({
   order: 40,
   icon: () => glyph('bell', 16),
   render() {
-    const name = h('input', { class: 'eg-input', maxlength: '80', 'data-eg-pref': 'ownerName' }) as HTMLInputElement
     const email = h('input', { class: 'eg-input', type: 'email', 'data-eg-pref': 'ownerEmail', placeholder: 'optional' }) as HTMLInputElement
     const os = h('input', { type: 'checkbox', 'data-eg-pref': 'os' }) as HTMLInputElement
     const kinds = KIND_LABELS.map(([k, label]) => ({ k, input: h('input', { type: 'checkbox', 'data-eg-pref-kind': k }) as HTMLInputElement, label }))
@@ -418,7 +417,6 @@ settingsSections.add({
     const send = h('input', { type: 'checkbox', 'data-eg-pref': 'digest-send' }) as HTMLInputElement
     const note = h('span', { class: 'eg-note', role: 'status', 'data-eg-pref-note': '' })
     const save = (patch: unknown) => void engageJson('settings', 'PATCH', patch).then(() => { note.textContent = 'Saved' }, (e: Error) => { note.textContent = e.message })
-    name.addEventListener('change', () => save({ ownerName: name.value.trim() || 'You' }))
     email.addEventListener('change', () => { if (email.value.trim()) save({ ownerEmail: email.value.trim() }) })
     os.addEventListener('change', () => save({ os: os.checked }))
     for (const k of kinds) k.input.addEventListener('change', () => save({ kinds: { [k.k]: k.input.checked } }))
@@ -426,7 +424,6 @@ settingsSections.add({
     hour.addEventListener('change', () => save({ digest: { hour: Number(hour.value) } }))
     send.addEventListener('change', () => save({ digest: { send: send.checked } }))
     void engageJson<SettingsValue>('settings').then((s) => {
-      name.value = s.ownerName
       email.value = s.ownerEmail ?? ''
       os.checked = s.os
       for (const k of kinds) k.input.checked = s.kinds[k.k] !== false
@@ -436,7 +433,7 @@ settingsSections.add({
     }, () => undefined)
     const row = (label: string, control: HTMLElement) => h('label', { class: 'eg-pref-row' }, h('span', {}, label), control)
     return h('div', { class: 'eg-root eg-prefs', 'data-engage-settings': '' },
-      row('Your name on comments', name), row('Your email (for mentions)', email),
+      row('Your email (for mentions)', email),
       h('label', { class: 'eg-switch' }, os, h('span', {}, 'Show notifications on this computer (the desktop app)')),
       h('div', { class: 'eg-sub' }, 'Tell me about'),
       ...kinds.map((k) => h('label', { class: 'eg-switch' }, k.input, h('span', {}, k.label))),
