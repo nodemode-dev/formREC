@@ -113,6 +113,15 @@ describe('Settings, Integrations, form.md in a browser', () => {
     await block.locator('[data-ig-field="workspaceId"]').selectOption(TEAM)
     await block.locator('[data-ig-field="parentPageId"]').fill(`${fake.base}/p/b4poonalfq5z3li2vslnxrbxaq`)
     await block.locator('[data-ig-formmd-transcript]').check()
+    // "Video in the page": built with the block (default the card), its note is there from the first paint, so choosing moves nothing.
+    expect(await block.locator('[data-ig-field="video"]').inputValue()).toBe('card')
+    const noteBox = async () => block.locator('[data-ig-formmd-note]').boundingBox()
+    const fieldsBox = async () => block.locator('.ig-fields').boundingBox()
+    const [noteBefore, fieldsBefore] = [await noteBox(), await fieldsBox()]
+    expect(await block.locator('[data-ig-formmd-note]').textContent()).toContain('views there are form.md\'s')
+    await block.locator('[data-ig-field="video"]').selectOption('video')
+    expect(await noteBox()).toEqual(noteBefore)
+    expect(await fieldsBox()).toEqual(fieldsBefore)
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'integrations-formmd-settings.png') })
     await block.locator('[data-ig-save="formmd"]').click()
     await poll(() => block.locator('[data-ig-result="formmd"]').textContent()).toBe('Saved.')
@@ -123,7 +132,7 @@ describe('Settings, Integrations, form.md in a browser', () => {
     expect(await block.locator('[data-ig-field="token"]').getAttribute('placeholder')).toBe('saved ...cdef')
     const saved = await api('/api/integrations')
     expect(JSON.stringify(saved)).not.toContain(FMD_TOKEN)
-    expect(saved.services.find((s: { id: string }) => s.id === 'formmd').fields).toMatchObject({ address: fake.base, workspaceId: TEAM, parentPageId: 'b4poonalfq5z3li2vslnxrbxaq', transcript: true })
+    expect(saved.services.find((s: { id: string }) => s.id === 'formmd').fields).toMatchObject({ address: fake.base, workspaceId: TEAM, parentPageId: 'b4poonalfq5z3li2vslnxrbxaq', transcript: true, video: 'video' })
 
     fake.on(`GET /api/pages/b4poonalfq5z3li2vslnxrbxaq`, { json: { page: { id: 'b4poonalfq5z3li2vslnxrbxaq' } } })
     await block.locator('[data-ig-test="formmd"]').click()
@@ -133,6 +142,7 @@ describe('Settings, Integrations, form.md in a browser', () => {
     // The menu and the boxes came back from the server without the page moving: the saved workspace is selected.
     expect(await block.locator('[data-ig-field="workspaceId"]').inputValue()).toBe(TEAM)
     expect(await block.locator('[data-ig-formmd-transcript]').isChecked()).toBe(true)
+    expect(await block.locator('[data-ig-field="video"]').inputValue()).toBe('video')
 
     // An address that is not form.md is refused with a reason, in the same line.
     await block.locator('[data-ig-field="address"]').fill('http://example.com')

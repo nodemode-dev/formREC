@@ -6,12 +6,17 @@
  * routes against it: the first publish makes a page whose Markdown (GET /api/pages/{id}/markdown) has the title, the
  * share link alone on a line as a bookmark block, the chapters' timestamped links and the tasks; the second publish
  * replaces that body in the same page. A third part asks form.md's own unfurler (GET /api/unfurl) what it reads from
- * FormRec's real share page, with and without form.md's FORMMD_FETCH_PRIVATE. Needs ffmpeg (the world makes a video).
+ * FormRec's real share page, with and without form.md's FORMMD_FETCH_PRIVATE. A fourth part is "Video in the page"
+ * (R4-76): the recording's MP4 uploaded through POST /api/files, the page's Markdown reading back `![title](f:<id>)`,
+ * its HTML holding a video element, the file streaming with a Range request, an unchanged MP4 not uploaded again, a
+ * changed one replacing the file, and one over form.md's upload limit (set to 1 MB through its admin settings) falling
+ * back to the card with the reason. Needs ffmpeg (the world makes a video).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -51,7 +56,7 @@ async function freePort(): Promise<number> {
   })
 }
 
-interface Formmd { base: string; token: string; workspace: string; child: ChildProcess; call(method: string, p: string, body?: unknown): Promise<{ status: number; text: string; json: any }> }
+interface Formmd { base: string; token: string; workspace: string; cookie: string; child: ChildProcess; call(method: string, p: string, body?: unknown): Promise<{ status: number; text: string; json: any }> }
 
 async function startFormmd(env: Record<string, string>): Promise<Formmd> {
   const port = await freePort()
@@ -77,7 +82,7 @@ async function startFormmd(env: Record<string, string>): Promise<Formmd> {
     try { json = JSON.parse(text) } catch { json = undefined }
     return { status: res.status, text, json }
   }
-  return { base, token, workspace: me.workspaces.find((w) => w.personal)!.id, child, call }
+  return { base, token, workspace: me.workspaces.find((w) => w.personal)!.id, cookie, child, call }
 }
 
 async function stopFormmd(f: Formmd | undefined): Promise<void> {
@@ -254,5 +259,139 @@ describe.skipIf(!BIN)('a FormRec recording lands in a real form.md page', () => 
     expect(page.text).toContain('<meta property="og:title" content="Release notes tour v2">')
     expect(page.text).toContain('<meta property="og:site_name" content="FormRec">')
     expect(page.text).toMatch(/<meta property="og:image" content="[^"]+\/media\/poster">/)
+  })
+
+  describe('video in the page', () => {
+    const VREC = 'real-fmd-video'
+    let vlink: string
+    let vpage = ''
+    let mp4: string
+    const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
+
+    /** The share's MP4 (share-download.mp4, which the share page serves as the owner's download), made with FFmpeg. */
+    function makeMp4(source: string, seconds = 2): void {
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', source, '-t', String(seconds), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4])
+    }
+    const choose = (video: 'card' | 'video') => api('PUT', '/services/formmd', { address: formmd.base, token: '', workspaceId: formmd.workspace, video })
+    // form.md writes a video block back as ![caption](/files/<id>): the f:<id> it was written with is its internal reference.
+    const files = async (md: string) => [...md.matchAll(/!\[([^\]]*)\]\(\/files\/([a-z0-9]+)\)/g)].map((m) => ({ caption: m[1]!, id: m[2]! }))
+    const fetchFile = (id: string, headers: Record<string, string> = {}) => fetch(`${formmd.base}/files/${id}`, { headers: { Authorization: `Bearer ${formmd.token}`, ...headers } })
+
+    beforeAll(async () => {
+      const id = await w.make(VREC, 'Video tour')
+      vlink = `${w.base}/v/${id}`
+      const share = JSON.parse(await readFile(path.join(w.library.folder(VREC), 'share.json'), 'utf8')) as Record<string, unknown>
+      await writeFile(path.join(w.library.folder(VREC), 'share.json'), JSON.stringify({ ...share, url: vlink }))
+      mp4 = path.join(w.library.folder(VREC), 'share-download.mp4')
+      makeMp4('testsrc=size=320x180:rate=25')
+    })
+
+    it('puts the MP4 in the page: the Markdown reads back the video, the HTML has the video element', async () => {
+      expect((await choose('video')).status).toBe(200)
+      const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+      expect(r.status).toBe(200)
+      expect(r.body).toMatchObject({ service: 'formmd', updated: false, video: 'uploaded' })
+      vpage = r.body.id
+      const md = (await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text
+      const [video] = await files(md)
+      expect(video).toMatchObject({ caption: 'Video tour' })
+      expect(md.split('\n').find((l) => l.trim())).toBe(`![Video tour](/files/${video!.id})`)
+      expect(md).not.toContain(`<${vlink}>`)
+      expect(md).toContain(`[Open the recording](${vlink})`)
+      expect(md).toContain('## Chapters')
+      const html = (await formmd.call('GET', `/api/pages/${vpage}/export?format=html`)).text
+      // The static export inlines the file into the video element; the caption is the title.
+      expect(html.includes('<figure class="media media--video"')).toBe(true)
+      expect(html.includes('<video src="data:video/mp4;base64,AAAA')).toBe(true)
+      expect(html.includes('<figcaption class="media__caption">Video tour</figcaption>')).toBe(true)
+      expect(html.includes('class="bookmark"')).toBe(false)
+    })
+
+    it('serves the uploaded file with ranges, byte for byte', async () => {
+      const [video] = await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)
+      const whole = await readFile(mp4)
+      const head = await fetchFile(video!.id, { Range: 'bytes=0-99' })
+      expect(head.status).toBe(206)
+      expect(head.headers.get('content-type')).toBe('video/mp4')
+      expect(head.headers.get('content-range')).toBe(`bytes 0-99/${whole.length}`)
+      expect(Buffer.from(await head.arrayBuffer()).equals(whole.subarray(0, 100))).toBe(true)
+      const tail = await fetchFile(video!.id, { Range: `bytes=${whole.length - 50}-` })
+      expect(tail.status).toBe(206)
+      expect(Buffer.from(await tail.arrayBuffer()).equals(whole.subarray(whole.length - 50))).toBe(true)
+      expect(sha(Buffer.from(await (await fetchFile(video!.id)).arrayBuffer()))).toBe(sha(whole))
+    })
+
+    it('publishing an unchanged recording again uploads nothing', async () => {
+      const [first] = await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)
+      const listed = async () => ((await formmd.call('GET', `/api/workspaces/${formmd.workspace}/files`)).json.files as { id: string }[]).length
+      const before = await listed()
+      const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+      expect(r.body).toMatchObject({ id: vpage, updated: true, video: 'unchanged' })
+      const [again] = await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)
+      expect(again!.id).toBe(first!.id)
+      expect(await listed()).toBe(before)
+      const kept = JSON.parse(await readFile(path.join(w.library.folder(VREC), 'formmd.json'), 'utf8')) as { video: { sha256: string; fileId: string } }
+      expect(kept.video).toEqual({ sha256: sha(await readFile(mp4)), fileId: first!.id })
+    })
+
+    it('a changed recording replaces the file in the block', async () => {
+      const [old] = await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)
+      makeMp4('testsrc2=size=320x180:rate=25', 3)
+      const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+      expect(r.body).toMatchObject({ id: vpage, updated: true, video: 'uploaded' })
+      const found = await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)
+      expect(found).toHaveLength(1)
+      expect(found[0]!.id).not.toBe(old!.id)
+      const now = Buffer.from(await (await fetchFile(found[0]!.id)).arrayBuffer())
+      expect(sha(now)).toBe(sha(await readFile(mp4)))
+    })
+
+    it('uploads again when form.md no longer has the file', async () => {
+      // A new page (the first deleted for good) cannot use a file that belongs to the old one.
+      expect((await formmd.call('DELETE', `/api/pages/${vpage}`)).status).toBe(200)
+      expect((await formmd.call('DELETE', `/api/pages/${vpage}/forever`)).status).toBe(204)
+      const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+      expect(r.body).toMatchObject({ updated: false, video: 'uploaded' })
+      expect(r.body.id).not.toBe(vpage)
+      vpage = r.body.id
+      expect(await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)).toHaveLength(1)
+    })
+
+    it('a recording over form.md\'s upload limit falls back to the card and says why', async () => {
+      const put = await fetch(`${formmd.base}/api/admin/settings`, { method: 'PUT', headers: { Cookie: formmd.cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ 'files.max_upload_mb': '1' }) })
+      expect(put.status).toBe(200)
+      try {
+        makeMp4('color=c=black:s=1280x720:r=25,noise=alls=100:allf=t', 4)
+        expect((await readFile(mp4)).length).toBeGreaterThan(1024 * 1024 + 4096)
+        const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+        expect(r.status).toBe(200)
+        expect(r.body).toMatchObject({ id: vpage, updated: true, video: 'card' })
+        expect(r.body.videoNote).toContain('files can be up to 1 MB')
+        const md = (await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text
+        expect(md.split('\n').find((l) => l.trim())).toBe(`<${vlink}>`)
+        expect(await files(md)).toHaveLength(0)
+      } finally {
+        await fetch(`${formmd.base}/api/admin/settings`, { method: 'PUT', headers: { Cookie: formmd.cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ 'files.max_upload_mb': '50' }) })
+      }
+    })
+
+    it('with no MP4 made yet, the share\'s own exporter makes it (no second encoder path)', async () => {
+      await rm(mp4, { force: true })
+      const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+      expect(r.body).toMatchObject({ id: vpage, video: 'uploaded' })
+      const [video] = await files((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text)
+      const sent = Buffer.from(await (await fetchFile(video!.id)).arrayBuffer())
+      expect(sha(sent)).toBe(sha(await readFile(mp4)))
+      expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', mp4]).toString()).toContain('h264')
+    })
+
+    it('keeps the card when the person chose the card', async () => {
+      expect((await choose('card')).status).toBe(200)
+      makeMp4('testsrc=size=320x180:rate=25')
+      const r = await api('POST', `/send/${VREC}`, { to: 'formmd' })
+      expect(r.body).toMatchObject({ id: vpage, video: 'card' })
+      expect(r.body.videoNote).toBeUndefined()
+      expect((await formmd.call('GET', `/api/pages/${vpage}/markdown`)).text.split('\n').find((l) => l.trim())).toBe(`<${vlink}>`)
+    })
   })
 })
