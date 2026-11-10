@@ -40,7 +40,7 @@ const live: {
   segmentation: Capture['segmentation']
 } = { clock: new SpanClock(), mode: 'none', stages: new Set(), views: new Set(), segmentation: 'none' }
 
-const SHAPE_LABEL: Record<Bubble['shape'], string> = { circle: 'Circle', rounded: 'Rounded square', square: 'Square', portrait: 'Portrait' }
+const SHAPE_LABEL: Record<Bubble['shape'], string> = { circle: 'Circle', rounded: 'Rounded square', square: 'Square', portrait: 'Portrait', landscape: 'Landscape' }
 const CORNER_LABEL: Record<string, string> = { 'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left', 'bottom-right': 'Bottom right' }
 const FILTER_LABEL: Record<string, string> = { none: 'None', vivid: 'Vivid', mono: 'Mono', chrome: 'Chrome', warm: 'Warm', vibey: 'Vibey', rainbow: 'Rainbow' }
 const FRAME_LABEL: Record<string, string> = { none: 'No frame', ring: 'Ring', thick: 'Thick ring', glow: 'Glow', double: 'Double' }

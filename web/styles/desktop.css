@@ -24,7 +24,8 @@
 .desktop-bubble[data-shape="circle"] { border-radius: var(--radius-pill); }
 .desktop-bubble[data-shape="rounded"] { border-radius: var(--radius-2xl); }
 .desktop-bubble[data-shape="square"] { border-radius: var(--radius-sm); }
-.desktop-bubble[data-fill="true"] { border-radius: 0; border-width: 0; cursor: default; }
+.desktop-bubble[data-shape="landscape"] { inset: 21.875% 0; border-radius: 6% / 10.667%; }
+.desktop-bubble[data-fill="true"] { inset: 0; border-radius: 0; border-width: 0; cursor: default; }
 .desktop-bubble[data-camera="off"] { background: var(--bg-tertiary); }
 .desktop-bubble-video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .desktop-bubble[data-mirror="true"] .desktop-bubble-video { transform: scaleX(-1); }

@@ -3,7 +3,7 @@
  * client cannot import) and the same geometry, plus the viewer's remembered choices. Pure, so tests run it in Node.
  */
 export type NoiseMode = 'off' | 'gate' | 'ml'
-export type Shape = 'circle' | 'rounded' | 'square' | 'portrait'
+export type Shape = 'circle' | 'rounded' | 'square' | 'portrait' | 'landscape'
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type FrameStyle = 'none' | 'ring' | 'thick' | 'glow' | 'double'
 export type Filter = 'none' | 'vivid' | 'mono' | 'chrome' | 'warm' | 'vibey' | 'rainbow'
@@ -20,12 +20,20 @@ export interface Capture {
 }
 export interface Effects { effects: 1; bubble: Bubble; spans: Span[]; avatar?: Avatar; capture?: Capture; updatedAt: string }
 
-export const SHAPES: readonly Shape[] = ['circle', 'rounded', 'square', 'portrait']
+export const SHAPES: readonly Shape[] = ['circle', 'rounded', 'square', 'portrait', 'landscape']
 export const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 export const FRAMES: readonly FrameStyle[] = ['none', 'ring', 'thick', 'glow', 'double']
 export const FILTERS: readonly Filter[] = ['none', 'vivid', 'mono', 'chrome', 'warm', 'vibey', 'rainbow']
 export const SIZE_STEPS = [0.12, 0.16, 0.2, 0.26, 0.34] as const
+/** The landscape bubble (16:9) is wider for the same step, so its area is about that of the others. */
+export const LANDSCAPE_SIZE_STEPS = [0.16, 0.21, 0.27, 0.34, 0.42] as const
 export const MARGIN = 0.025
+
+/** The bubble's width as a fraction of the picture's width, at a size step 1 to 5, for the shape. */
+export function sizeStep(shape: Shape, size: number): number {
+  const steps = shape === 'landscape' ? LANDSCAPE_SIZE_STEPS : SIZE_STEPS
+  return steps[size - 1] ?? steps[2]!
+}
 
 export const DEFAULT_BUBBLE: Bubble = { shape: 'circle', size: 3, position: { corner: 'bottom-right' }, frame: { style: 'ring', color: '#ffffff' } }
 
@@ -33,8 +41,8 @@ export interface Rect { x: number; y: number; width: number; height: number }
 
 /** Where the bubble sits in a picture of width x height (the server's bubbleRect, kept identical). */
 export function bubbleRect(bubble: Bubble, width: number, height: number): Rect {
-  const w = Math.round(width * (SIZE_STEPS[bubble.size - 1] ?? SIZE_STEPS[2]))
-  const h = Math.round(bubble.shape === 'portrait' ? w * 4 / 3 : w)
+  const w = Math.round(width * sizeStep(bubble.shape, bubble.size))
+  const h = Math.round(bubble.shape === 'portrait' ? w * 4 / 3 : bubble.shape === 'landscape' ? w * 9 / 16 : w)
   const m = Math.round(width * MARGIN)
   const p = bubble.position
   let x: number

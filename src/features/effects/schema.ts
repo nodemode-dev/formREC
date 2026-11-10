@@ -8,11 +8,11 @@
  * from too; this file re-exports it for the server.
  */
 import { z } from 'zod'
-import { bubbleRect, MARGIN, SIZE_STEPS, spanAt, type Rect } from '../../../shared/effects-layout.js'
+import { bubbleRect, LANDSCAPE_SIZE_STEPS, MARGIN, SIZE_STEPS, sizeStep, spanAt, type Rect } from '../../../shared/effects-layout.js'
 
-export { bubbleRect, MARGIN, SIZE_STEPS, spanAt, type Rect }
+export { bubbleRect, LANDSCAPE_SIZE_STEPS, MARGIN, SIZE_STEPS, sizeStep, spanAt, type Rect }
 
-export const SHAPES = ['circle', 'rounded', 'square', 'portrait'] as const
+export const SHAPES = ['circle', 'rounded', 'square', 'portrait', 'landscape'] as const
 export const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 export const FRAMES = ['none', 'ring', 'thick', 'glow', 'double'] as const
 export const FILTERS = ['none', 'vivid', 'mono', 'chrome', 'warm', 'vibey', 'rainbow'] as const
@@ -46,7 +46,7 @@ export const AvatarSchema = z.discriminatedUnion('kind', [
 
 export const BubbleSchema = z.object({
   shape: z.enum(SHAPES),
-  /** 1 (smallest) to 5 (largest), an index into SIZE_STEPS plus one. */
+  /** 1 (smallest) to 5 (largest), an index into SIZE_STEPS (LANDSCAPE_SIZE_STEPS for a landscape bubble) plus one. */
   size: z.number().int().min(1).max(5),
   position: PositionSchema,
   frame: FrameSchema,
@@ -118,6 +118,7 @@ export function bubbleRadius(bubble: Bubble, width: number): number {
   if (bubble.shape === 'circle') return width / 2
   if (bubble.shape === 'rounded') return width * 0.22
   if (bubble.shape === 'portrait') return width * 0.12
+  if (bubble.shape === 'landscape') return width * 0.06
   return 0
 }
 

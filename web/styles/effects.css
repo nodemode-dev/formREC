@@ -2,7 +2,7 @@
    Tokens only (app.css :root, views.css .rv); the feature's own tokens are scoped to the roots that use them. */
 .rv [data-effects-bubble], .rv [data-effects-panel] {
   --fx-frame-thin: 3px; --fx-frame-thick: 6px; --fx-glow: 18px;
-  --fx-radius-rounded: 22%; --fx-radius-portrait: 12% / 9%;
+  --fx-radius-rounded: 22%; --fx-radius-portrait: 12% / 9%; --fx-radius-landscape: 6% / 10.667%;
   --fx-ink: #ffffff;
   --fx-veil: rgb(0 0 0 / .45);
   --fx-preview-w: 132px;
@@ -23,6 +23,7 @@
 .rv [data-effects-bubble="circle"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="circle"] .fx-preview-bubble { border-radius: 50%; }
 .rv [data-effects-bubble="rounded"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="rounded"] .fx-preview-bubble { border-radius: var(--fx-radius-rounded); }
 .rv [data-effects-bubble="portrait"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="portrait"] .fx-preview-bubble { border-radius: var(--fx-radius-portrait); }
+.rv [data-effects-bubble="landscape"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="landscape"] .fx-preview-bubble { border-radius: var(--fx-radius-landscape); }
 .rv [data-effects-bubble="square"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="square"] .fx-preview-bubble { border-radius: 0; }
 
 /* Frames, drawn with box-shadow so they never change the bubble's box. */
@@ -76,6 +77,7 @@
 .rv .fx-shape-icon[data-shape="circle"] { border-radius: 50%; }
 .rv .fx-shape-icon[data-shape="rounded"] { border-radius: var(--radius-sm); }
 .rv .fx-shape-icon[data-shape="portrait"] { width: 11px; height: 15px; border-radius: 3px; }
+.rv .fx-shape-icon[data-shape="landscape"] { width: 16px; height: 9px; border-radius: 2px; }
 .rv .fx-corners { display: grid; grid-template-columns: repeat(2, var(--ctl-md)); grid-template-rows: repeat(2, var(--ctl-sm)); gap: 2px; padding: 2px; width: max-content; background: var(--bg-input); border: 1px solid var(--line-2); border-radius: var(--radius-md); }
 .rv .fx-corner { width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; }
 .rv .fx-corner[aria-pressed="true"] { background: var(--accent); }

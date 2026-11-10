@@ -38,7 +38,7 @@ export const SHARE_PATH = (id: string): string => `/api/share/recordings/${encod
 
 /** The camera bubble's layout: the effects feature's prefs when saved (<data>/effects/prefs.json), else these. */
 export const BubbleSchema = z.object({
-  shape: z.enum(['circle', 'rounded', 'square']).catch('circle'),
+  shape: z.enum(['circle', 'rounded', 'square', 'landscape']).catch('circle'),
   size: z.number().min(96).max(480).catch(200),
   corner: z.enum(['bottom-left', 'bottom-right', 'top-left', 'top-right']).catch('bottom-left'),
   mirror: z.boolean().catch(true),
@@ -49,13 +49,15 @@ export const DEFAULT_BUBBLE: Bubble = { shape: 'circle', size: 200, corner: 'bot
 
 /** Effects' size steps 1 to 5 as the extension bubble's pixels. */
 const SIZE_PX = [120, 160, 200, 260, 340] as const
+/** The same steps for a landscape bubble, which is wider (its width; its height is 9/16 of it). */
+const LANDSCAPE_PX = [160, 210, 270, 340, 420] as const
 
 /** The effects feature's bubble choices in the extension's bubble shape (a portrait bubble shows as rounded). */
 export function bubbleFromPrefs(prefs: Prefs): Bubble {
   const b = prefs.bubble
   return BubbleSchema.parse({
     shape: b.shape === 'portrait' ? 'rounded' : b.shape,
-    size: SIZE_PX[b.size - 1] ?? DEFAULT_BUBBLE.size,
+    size: (b.shape === 'landscape' ? LANDSCAPE_PX : SIZE_PX)[b.size - 1] ?? DEFAULT_BUBBLE.size,
     corner: 'corner' in b.position ? b.position.corner : `${b.position.y < 0.5 ? 'top' : 'bottom'}-${b.position.x < 0.5 ? 'left' : 'right'}`,
     mirror: prefs.mirror,
     border: b.frame.style !== 'none',

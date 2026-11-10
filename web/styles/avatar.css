@@ -35,6 +35,7 @@
 .avatar-layer[data-avatar-shape="rounded"] .avatar-face { border-radius: 22%; }
 .avatar-layer[data-avatar-shape="square"] .avatar-face { border-radius: 0; }
 .avatar-layer[data-avatar-shape="portrait"] .avatar-face { border-radius: 12%; }
+.avatar-layer[data-avatar-shape="landscape"] .avatar-face { border-radius: 6% / 10.667%; }
 .avatar-face svg, .avatar-face canvas { display: block; width: 100%; height: 100%; }
 .avatar-face .avatar-svg [data-role="bg"] { fill: var(--avatar-bg); }
 .avatar-face .avatar-svg [data-role="skin"] { fill: var(--avatar-skin); }

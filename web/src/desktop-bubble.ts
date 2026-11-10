@@ -3,11 +3,11 @@
  * app while a screen take records (R1-14), so the screen recording carries it. Drag it anywhere; double-click fills
  * the display with it and back (R1-18). Its shape and mirroring are the viewer's current choices in the studio's
  * effects panel (GET /api/effects/-/prefs: { stored, prefs: { bubble: { shape }, mirror } }; a portrait bubble shows
- * rounded), else a mirrored circle.
+ * rounded, a landscape one is drawn 16:9 across the square window), else a mirrored circle.
  */
 import { invoke, pageToken } from './desktop-logic.js'
 
-const SHAPES = new Set(['circle', 'rounded', 'square'])
+const SHAPES = new Set(['circle', 'rounded', 'square', 'landscape'])
 const root = document.querySelector<HTMLElement>('[data-desktop-bubble]')
 const video = document.querySelector<HTMLVideoElement>('[data-desktop-bubble-video]')
 let filled = false

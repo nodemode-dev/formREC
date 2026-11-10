@@ -181,7 +181,7 @@ function routes(ctx: FeatureContext) {
 
 const PatchInput = {
   id: z.string().describe('recording id from formrec_list'),
-  shape: z.enum(['circle', 'rounded', 'square', 'portrait']).optional().describe('bubble shape'),
+  shape: z.enum(['circle', 'rounded', 'square', 'portrait', 'landscape']).optional().describe('bubble shape'),
   size: z.number().int().min(1).max(5).optional().describe('1 smallest to 5 largest'),
   corner: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']).optional().describe('put the bubble in a corner'),
   at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe('or put its centre here, as fractions of the picture'),

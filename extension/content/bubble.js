@@ -27,11 +27,12 @@
     var l = Object.assign({ shape: 'circle', size: 200, corner: 'bottom-left', mirror: true, border: true }, layout || {})
     host = document.createElement('formrec-bubble')
     host.setAttribute('data-formrec-bubble', '')
-    host.style.cssText = 'position:fixed;z-index:2147483646;width:var(--fr-bubble-size);height:var(--fr-bubble-size);display:block;contain:strict;'
+    var height = l.shape === 'landscape' ? 'calc(var(--fr-bubble-size) * 9 / 16)' : 'var(--fr-bubble-size)'
+    host.style.cssText = 'position:fixed;z-index:2147483646;width:var(--fr-bubble-size);height:' + height + ';display:block;contain:strict;'
     place(host, l)
     var root = host.attachShadow({ mode: 'closed' })
     var style = document.createElement('style')
-    var radius = l.shape === 'circle' ? '50%' : l.shape === 'rounded' ? '18%' : '6px'
+    var radius = l.shape === 'circle' ? '50%' : l.shape === 'rounded' ? '18%' : l.shape === 'landscape' ? '6% / 10.667%' : '6px'
     style.textContent =
       ':host{--fr-ring:rgba(255,255,255,.92);--fr-shadow:0 8px 28px rgba(0,0,0,.35);--fr-radius:' + radius + '}' +
       '.frame{position:absolute;inset:0;border:0;width:100%;height:100%;border-radius:var(--fr-radius);box-shadow:var(--fr-shadow);' +
