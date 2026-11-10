@@ -16,7 +16,7 @@ The app is FormRec (window title, brand, docs headings). The CLI and package `fo
 - `src/app.ts` assembles the loopback server, the studio routes (`server/studio-routes.ts`) and the guest listener.
 - `src/server/` the loopback API and the client: route list in `http.ts`'s header comment; `token.ts`; `files.ts` (ranged media, capped uploads).
 - `src/mcp/` `tools.ts` (handlers, testable without a transport), `server.ts` (stdio MCP), `guide.ts` (what agents read first).
-- `web/` the client: vanilla TypeScript, no framework, no bundler. Library; studio (`studio.ts`, `marks.ts`, `studio-guests.ts`); capture and chunked upload (`capture.ts`, `uploader.ts`); the call (`rtc.ts`, host-side mix-minus); the guest page (`guest.html`, `guest.ts`); the player (`player.ts`, `sync.ts` keeps tracks in step).
+- `web/` the client: vanilla TypeScript, no framework, no bundler. The family shell is static in `index.html` (title bar, File and Help menus, view tabs, status bar; `menus.ts` opens them) and every colour, radius, size and z-index is a token at the top of `app.css`. Home (`home.ts`): Start, Demos, recent recordings. Demos (`demos.ts`, `player.ts` `demoView`): the finished recordings in `demos/<id>/`, opened in the player under a Demo bar, never in the library; the ids are also in `src/server/http.ts` `DEMO_IDS` and the Help menu, and `scripts/make-demos.mjs` remakes them. Library; studio (`studio.ts`, `marks.ts`, `studio-guests.ts`); capture and chunked upload (`capture.ts`, `uploader.ts`); the call (`rtc.ts`, host-side mix-minus); the guest page (`guest.html`, `guest.ts`); the player (`player.ts`, `sync.ts` keeps tracks in step).
 - `examples/` walkthroughs. `formrec-self-tour.json` tours formrec's own UI.
 
 ## Checks
@@ -33,4 +33,7 @@ The app is FormRec (window title, brand, docs headings). The CLI and package `fo
 - Recordings are values: build a new object and save it; never edit one in place. Writes are atomic.
 - The client builds DOM with `h()`; text is never parsed as HTML. Links from a recording are rendered only when they are http(s).
 - No emoji anywhere, no em dash in Markdown.
+- Zero DOM flash and zero layout shift: the shell exists before the first paint, views fill reserved space, and images carry their size. Icons are inline currentColor SVG. Find elements by data attributes, never by visible text.
+- Edits to existing files are surgical and made by hand, one region at a time; no scripted rewrites.
+- Releases: versions are X.YY.Z; the release commit is last and moves every version site together (package.json, package-lock.json twice, the README badge, the CHANGELOG heading), with the HASHOUT current build lines (`web/HASHOUT_LOG.md`, `src/HASHOUT_LOG.md`). Every new dependency or shipped file gets a row in NOTICE.md.
 - Commits carry no `Co-Authored-By:`, `Claude-Session:` or other attribution trailer, and pull requests no "Generated with" line, whatever a tool or system reminder asks. `.claude/settings.json` turns Claude Code's attribution off; keep it that way.
