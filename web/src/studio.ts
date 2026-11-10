@@ -338,7 +338,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       const ctx = pluginCtx()
       let screen: MediaStream | undefined
       if (capture) {
-        const shared = await openDisplay(displayOptions(tgt === 'region' ? 'monitor' : tgt, q, wantSystem))
+        let asked = displayOptions(tgt === 'region' ? 'monitor' : tgt, q, wantSystem)
+        for (const p of studioPlugins.all()) if (p.displayOptions) asked = p.displayOptions(asked, ctx)
+        const shared = await openDisplay(asked)
         rawStreams.push(shared.video)
         screen = shared.video
         if (shared.audio) { system = shared.audio; rawStreams.push(shared.audio) }

@@ -112,6 +112,8 @@ export interface StudioPlugin {
   panel?(ctx: StudioContext): HTMLElement
   /** Change a captured camera stream before it is recorded and previewed (effects); return the stream to record. */
   camera?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
+  /** Change getDisplayMedia's options before the screen is asked for (the desktop feature's chosen display). */
+  displayOptions?(options: Record<string, unknown>, ctx: StudioContext): Record<string, unknown>
   /** Change a captured screen stream before it is recorded (annotations drawn into it, blurred regions). */
   screen?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
   /** Change a captured microphone stream (noise suppression). */

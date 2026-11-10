@@ -61,3 +61,30 @@ body[data-drawing="true"] .desktop-canvas { pointer-events: auto; cursor: crossh
 [data-desktop-settings] .desktop-shortcut input[aria-invalid="true"] { border-color: var(--danger); }
 [data-desktop-settings] .settings-row .btn { flex: none; }
 [data-desktop-settings] .settings-row select { flex: none; width: 260px; }
+
+/* The studio's Display picker and Distractions panels (web/src/desktop-panels.ts). Every size is reserved: rows have a
+   fixed height, the list shows three and scrolls, and the status lines hold their lines before any text arrives. */
+[data-desktop-panel] {
+  --desktop-row-h: 52px;
+  --desktop-thumb-w: 64px;
+  --desktop-thumb-h: 36px;
+  --desktop-status-h: calc(var(--fs-12) * 1.5 * 3);
+}
+[data-desktop-panel] .desktop-display-list { display: flex; flex-direction: column; gap: var(--space-1); height: calc(var(--desktop-row-h) * 3 + var(--space-1) * 2); overflow-y: auto; }
+[data-desktop-panel] .desktop-display-row { display: flex; flex: none; align-items: center; gap: var(--space-2); width: 100%; height: var(--desktop-row-h); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); text-align: left; cursor: pointer; }
+[data-desktop-panel] .desktop-display-row:hover { background: var(--bg-hover); }
+[data-desktop-panel] .desktop-display-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[data-desktop-panel] .desktop-display-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+[data-desktop-panel] .desktop-display-thumb { flex: none; width: var(--desktop-thumb-w); height: var(--desktop-thumb-h); border-radius: var(--radius-sm); background: var(--media-bg) center / cover no-repeat; }
+[data-desktop-panel] .desktop-display-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-13); }
+[data-desktop-panel] .desktop-display-text strong, [data-desktop-panel] .desktop-display-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-desktop-panel] .desktop-display-where { font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-panel] .desktop-display-status, [data-desktop-panel] .desktop-distraction-status { margin: var(--space-2) 0 0; min-height: var(--desktop-status-h); font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-panel] .desktop-display-status[data-verdict="other"], [data-desktop-panel] .desktop-display-status[data-verdict="not-a-screen"] { color: var(--danger); }
+[data-desktop-panel] .desktop-panel-actions { display: flex; gap: var(--space-2); min-height: var(--ctl-md); }
+[data-desktop-panel] .desktop-panel-actions .btn { flex: none; }
+[data-desktop-panel] [data-empty] { visibility: hidden; }
+[data-desktop-panel] .desktop-distraction { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
+[data-desktop-panel] .desktop-distraction-label { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-13); }
+[data-desktop-panel] .desktop-distraction-hint, [data-desktop-panel] .desktop-distraction-more { font-size: var(--fs-12); color: var(--text-muted); min-height: calc(var(--fs-12) * 1.5 * 2); }
+[data-desktop-panel] .desktop-distraction-more { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

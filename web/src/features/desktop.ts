@@ -20,6 +20,7 @@ import { toggle } from '../view-kit.js'
 import { glyph } from '../desktop-icons.js'
 import { CONTROL_ACTIONS, inDesktop, invoke, isControl, normalizeShortcut, readResolved, TakeClock, type ControlAction, type TakeState } from '../desktop-logic.js'
 import { commands, settingsSections, studioPlugins } from './registry.js'
+import { displayOptionsHook, displayPanel, distractionPanel, loadServerCapabilities, redrawPanels, screenHook, serverTidy, setActive, setCapabilities, setHost } from '../desktop-panels.js'
 
 interface Settings {
   formrec: 1
@@ -37,9 +38,10 @@ interface Settings {
 interface Ready {
   links: string[]; os: string; clicks: boolean
   hideGuidance: string; quietGuidance: string; hideSteps: string[]; quietSteps: string[]
+  quietSetup?: string | null; recovered?: string[]
 }
 
-interface Display { name: string; width: number; height: number; scale: number; primary: boolean }
+interface Display { id: string; name: string; width: number; height: number; scale: number; primary: boolean }
 
 const SHORTCUT_ROWS: [string, string][] = [
   ['start-stop', 'Start or stop'],
@@ -121,6 +123,7 @@ function wireShell(): void {
     control: (action: unknown) => { if (isControl(action)) control(action) },
     link: (link: unknown) => { if (typeof link === 'string') void openLink(link) },
     quick: (m: unknown) => { if (typeof m === 'string') quick(m) },
+    tidy: (active: unknown) => setActive(active),
   }
   window.addEventListener('formrec:notify', (event) => {
     const detail = (event as CustomEvent<{ title?: unknown; body?: unknown }>).detail ?? {}
@@ -135,9 +138,30 @@ function wireShell(): void {
     settings = await api<Settings>('GET', '/api/desktop/settings')
     await configure()
     fillSettings(ready)
+    if (ready) {
+      setCapabilities({
+        hideChanges: ready.hideSteps, hideGuidance: ready.hideGuidance,
+        quietChanges: ready.quietSteps, quietGuidance: ready.quietGuidance,
+        ...(ready.quietSetup ? { quietSetup: ready.quietSetup } : {}),
+        active: { hide: [], quiet: [] },
+      })
+      if (ready.recovered?.length) notify('FormRec', `A take did not end properly. Put back: ${ready.recovered.join(', ')}.`)
+    }
     for (const link of ready?.links ?? []) await openLink(link)
   })()
 }
+
+setHost({
+  prefs: () => settings,
+  async update(patch) {
+    settings ??= await api<Settings>('GET', '/api/desktop/settings')
+    if (!settings) return
+    settings = { ...settings, ...patch }
+    await save()
+    redrawPanels()
+  },
+  api,
+})
 
 studioPlugins.add({
   id: 'desktop',
@@ -145,8 +169,19 @@ studioPlugins.add({
   onState(state, ctx, savedId) {
     mode = ctx.mode
     if (inDesktop()) void report(state, savedId)
+    else void serverTidy(state)
   },
 })
+
+// The studio's Display picker and Distractions panel (web/src/desktop-panels.ts).
+studioPlugins.add({
+  id: 'desktop-display',
+  order: 890,
+  panel: () => displayPanel(),
+  displayOptions: (options) => displayOptionsHook(options),
+  screen: (stream) => screenHook(stream),
+})
+studioPlugins.add({ id: 'desktop-distractions', order: 895, panel: () => distractionPanel() })
 
 for (const [action, label] of SHORTCUT_ROWS) {
   if (!(CONTROL_ACTIONS as readonly string[]).includes(action)) continue
@@ -181,6 +216,7 @@ async function save(): Promise<void> {
     return
   }
   settings = saved
+  redrawPanels()
   const failed = await configure()
   if (status) status.textContent = failed.length ? `Taken by another app: ${failed.join(', ')}.` : 'Saved.'
 }
@@ -220,7 +256,7 @@ function render(): HTMLElement {
       row('Highlight clicks', 'A ripple where each click lands, in any app (macOS and Windows).', switchFor('highlightClicks'), 'highlightClicks'),
       row('Keep a click log', 'Saved with the recording as ripples the editor can show, hide or zoom to later.', switchFor('logClicks'), 'logClicks'),
       row('Zoom to clicks', 'With the click log: the saved recording also zooms in where the clicks are (change it in the editor).', switchFor('zoomOnClicks'), 'zoomOnClicks'),
-      row('Display', 'Where the overlay and toolbar go. Choose the same display in the screen picker when you start.', display, 'display'),
+      row('Display', 'The display the studio\'s Display panel captures, and where the overlay and toolbar go. The system\'s screen picker still asks; FormRec tells you if you answered with another display.', display, 'display'),
     ),
     h('div', { class: 'settings-group', 'data-desktop-group': 'tidy' },
       row('Hide desktop clutter', '', switchFor('hideSystemUi'), 'hide'),
@@ -265,9 +301,11 @@ function fillSettings(ready: Ready | undefined): void {
     if (!select || !list) return
     for (const d of list) {
       const label = `${d.name}, ${Math.round(d.width / d.scale)} x ${Math.round(d.height / d.scale)}${d.primary ? ' (main)' : ''}`
-      select.append(h('option', { value: d.name }, label))
+      // The picker stores a display's id (position and size): two identical monitors can share a name.
+      select.append(h('option', { value: d.id }, label))
     }
-    select.value = settings?.display ?? ''
+    // Settings saved before the picker hold a name.
+    select.value = list.find((d) => d.id === settings?.display || d.name === settings?.display)?.id ?? ''
   })
 }
 
@@ -279,5 +317,7 @@ if (!inDesktop()) {
   void api<Settings>('GET', '/api/desktop/settings').then((s) => {
     settings = s
     fillSettings(undefined)
+    redrawPanels()
   })
+  void loadServerCapabilities()
 }
