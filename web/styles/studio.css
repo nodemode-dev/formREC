@@ -1,1 +1,81 @@
-/* The studio feature's styles. Tokens only (app.css :root, views.css .rv). */
+/* The studio feature's styles. Tokens only (app.css :root, views.css .rv); the studio's own tokens are defined here, scoped to the studio. */
+.rv[data-view="studio"], .rv-player-stage, .settings .studio-settings {
+  --studio-canvas-plain: var(--media-bg);
+  --studio-canvas-dusk-a: color-mix(in srgb, var(--accent) 55%, var(--media-bg));
+  --studio-canvas-dusk-b: var(--media-bg);
+  --studio-canvas-paper: var(--text-primary);
+  --studio-canvas-ink: var(--rec-ink, var(--text-primary));
+  --studio-canvas-ink-soft: color-mix(in srgb, var(--rec-ink, var(--text-primary)) 72%, transparent);
+  --studio-canvas-grid: color-mix(in srgb, var(--text-muted) 30%, transparent);
+  --studio-canvas-frame: var(--media-bg);
+  --studio-z-overlay: calc(var(--z-above) + 2);
+  --studio-z-prompter: calc(var(--z-above) + 1);
+  --studio-prompter-h: 34%;
+  --studio-count-size: 96px;
+  --studio-thumb-w: 64px;
+  --studio-thumb-h: 36px;
+  --studio-sheet-w: 360px;
+  --studio-kbd-w: 96px;
+}
+
+/* The layout picker: seven layouts in a fixed four-column grid, so choosing one moves nothing. */
+.rv .studio-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rv .studio-seg .rv-seg-item { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv .studio-seg .rv-seg-item[aria-pressed="true"] { background: var(--surface-raised); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+
+.rv .studio-region-inputs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
+.rv .studio-region-inputs input { min-width: 0; }
+.rv .studio-region.is-off, .rv .studio-inline.is-off { opacity: .45; pointer-events: none; }
+.rv .studio-inline { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); color: var(--text-secondary); }
+.rv .studio-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.rv .studio-mono { font-family: var(--mono); font-size: var(--fs-11); color: var(--text-secondary); }
+.rv .studio-icon-btn { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border-radius: var(--radius); }
+
+/* The tool row under the transport: the same height whatever is enabled. */
+.rv .studio-tools { min-height: var(--ctl-md); }
+.rv .studio-tool { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); }
+.rv .studio-tool[data-armed="true"], .rv .studio-danger[data-armed="true"] { color: var(--rec); border-color: var(--rec); }
+.rv .studio-tool[aria-pressed="true"] { color: var(--rec); }
+.rv .studio-hidden-hint { display: none; }
+/* Hidden controls (R1-35) keep their space: visibility only, the timer and status stay. */
+.rv [data-recbar][data-hide="true"] .rv-recbar-group { visibility: hidden; }
+.rv [data-recbar][data-hide="true"] .studio-hidden-hint { display: inline; margin-left: var(--space-2); }
+
+/* Stage overlays: absolutely positioned in the stage, shown with visibility. */
+.rv .studio-overlay { position: absolute; z-index: var(--studio-z-overlay); visibility: hidden; }
+.rv .studio-overlay[data-shown="true"] { visibility: visible; }
+.rv .studio-countdown { inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-2); background: var(--veil); color: var(--veil-ink); cursor: pointer; }
+.rv .studio-count-digit { font: 700 var(--studio-count-size)/1 var(--mono); min-width: 1.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.rv .studio-count-hint { font-size: var(--fs-12); opacity: .8; }
+.rv .studio-sheet { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(var(--studio-sheet-w), calc(100% - var(--space-6))); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); background: var(--panel); color: var(--text-primary); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); font-size: var(--fs-13); }
+.rv .studio-rewind-video { width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--media-bg); border-radius: var(--radius); }
+.rv .studio-rewind[data-preview="false"] .studio-rewind-video { visibility: hidden; }
+.rv .studio-rewind input[type="range"] { flex: 1 1 auto; }
+
+/* The teleprompter (R1-43): a fixed band at the top of the stage, its text scrolling inside. */
+.rv .studio-prompter { position: absolute; z-index: var(--studio-z-prompter); left: 10%; right: 10%; top: var(--space-6); height: var(--studio-prompter-h); overflow: hidden; padding: var(--space-3) var(--space-4); background: var(--veil); color: var(--veil-ink); border-radius: var(--radius-lg); font-size: var(--fs-20); line-height: 1.5; white-space: pre-wrap; visibility: hidden; pointer-events: none; }
+.rv .studio-prompter[data-shown="true"] { visibility: visible; }
+.rv .studio-prompter-text { padding-bottom: 100%; }
+
+/* The camera bubble in the studio follows the camera switch. */
+.rv[data-camera="off"] .studio-bubble { visibility: hidden; }
+
+/* Unsaved takes and screenshots: rows of fixed height. */
+.rv .studio-takes, .rv .studio-shots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.rv .studio-take, .rv .studio-shot { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl-lg); }
+.rv .studio-take-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; font-size: var(--fs-12); }
+.rv .studio-take-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .studio-take-actions { display: flex; gap: var(--space-1); }
+.rv .studio-shot-thumb { flex: 0 0 auto; width: var(--studio-thumb-w); height: var(--studio-thumb-h); overflow: hidden; border-radius: var(--radius-sm); background: var(--media-bg); }
+.rv .studio-shot-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rv .studio-note:empty { display: none; }
+
+/* The player: the bubble hides while the camera was off, or when the camera is part of the picture. */
+.rv-player-stage [data-studio-bubble="hidden"] video.bubble, .rv-player-stage[data-studio-bubble="hidden"] video.bubble { visibility: hidden; }
+.studio-player-layer { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+/* Settings, Recording extras: the shortcut list. */
+.settings .studio-keys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto; gap: var(--space-1); font-size: var(--fs-12); }
+.settings .studio-keys li { display: flex; gap: var(--space-2); align-items: baseline; }
+.settings .studio-keys kbd { min-width: var(--studio-kbd-w); font-family: var(--mono); font-size: var(--fs-11); color: var(--text-secondary); }
+.settings .studio-shortcuts { align-items: flex-start; }

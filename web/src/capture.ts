@@ -29,6 +29,8 @@ export interface Want {
   mic?: boolean
   cameraId?: string
   micId?: string
+  /** The quality preset's camera constraints (studio-logic.ts cameraConstraints), device included. */
+  cameraConstraints?: MediaTrackConstraints
 }
 
 export async function openSources(want: Want): Promise<Sources> {
@@ -41,7 +43,7 @@ export async function openSources(want: Want): Promise<Sources> {
     }
     if (want.camera) {
       sources.camera = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, ...(want.cameraId ? { deviceId: { exact: want.cameraId } } : {}) },
+        video: want.cameraConstraints ?? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, ...(want.cameraId ? { deviceId: { exact: want.cameraId } } : {}) },
       })
       opened.push(sources.camera)
     }
@@ -56,6 +58,17 @@ export async function openSources(want: Want): Promise<Sources> {
     stopSources(opened)
     throw error
   }
+}
+
+/**
+ * The screen, a window or a tab (getDisplayMedia with the studio's hints, studio-logic.ts displayOptions), split into
+ * its picture and, when the person shared it, the computer's sound as a stream of its own (R1-29).
+ */
+export async function openDisplay(options: Record<string, unknown>): Promise<{ video: MediaStream; audio?: MediaStream }> {
+  const shared = await navigator.mediaDevices.getDisplayMedia(options as DisplayMediaStreamOptions)
+  const audio = shared.getAudioTracks()
+  const video = new MediaStream(shared.getVideoTracks())
+  return audio.length ? { video, audio: new MediaStream(audio) } : { video }
 }
 
 export function stopSources(streams: Iterable<MediaStream | undefined>): void {
@@ -77,9 +90,11 @@ export class TrackRecorder {
     stream: MediaStream,
     register: (startedAtLocal: number, mime: string, nonce: string) => Promise<UploadTarget>,
     onState: (s: UploadState) => void,
+    /** The quality preset's video bitrate (R1-39); 6 Mb/s when not given. */
+    videoBits = 6_000_000,
   ) {
     const mime = pickMime(kind)
-    this.recorder = new MediaRecorder(stream, { mimeType: mime, ...(kind === 'mic' ? { audioBitsPerSecond: 192_000 } : { videoBitsPerSecond: 6_000_000 }) })
+    this.recorder = new MediaRecorder(stream, { mimeType: mime, ...(kind === 'mic' ? { audioBitsPerSecond: 192_000 } : { videoBitsPerSecond: videoBits }) })
     let settle: (t: Promise<UploadTarget>) => void = () => undefined
     const target = new Promise<UploadTarget>((resolve, reject) => { settle = (t) => void t.then(resolve, reject) })
     target.catch(() => undefined) // reported through the uploader's state

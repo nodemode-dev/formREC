@@ -7,6 +7,8 @@ export interface MarksPanel {
   el: HTMLElement
   marks(): MarkInput[]
   mark(): void
+  /** Keep only the marks before atMs (Live Rewind trimmed the rest), or none (a restarted take). */
+  keepBefore(atMs: number): void
 }
 
 export function marksPanel(now: () => number | undefined, signal: AbortSignal): MarksPanel {
@@ -52,5 +54,12 @@ export function marksPanel(now: () => number | undefined, signal: AbortSignal): 
       list,
     ),
   )
-  return { el, marks: () => marks, mark }
+  const keepBefore = (atMs: number): void => {
+    marks = marks.filter((m) => m.atMs < atMs)
+    for (const li of list.querySelectorAll<HTMLElement>('[data-mark]')) {
+      if (Number(li.dataset['mark']) > marks.length) li.remove()
+    }
+    empty.hidden = marks.length > 0
+  }
+  return { el, marks: () => marks, mark, keepBefore }
 }

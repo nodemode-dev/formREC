@@ -4,49 +4,73 @@
  * call and record themselves the same way. Editing happens in FormCut.
  */
 import { api, authHeaders, type Kind, type Session } from './api.js'
-import { clockOffset, listDevices, openSources, stopSources, TrackRecorder, type Sources } from './capture.js'
+import { clockOffset, listDevices, openDisplay, openSources, stopSources, TrackRecorder, type Sources } from './capture.js'
+import { token } from './api.js'
 import { clock, h } from './dom.js'
 import { HostCall } from './rtc.js'
 import { marksPanel } from './marks.js'
 import { guestsPanel } from './studio-guests.js'
 import { levelMeter, type Meter } from './meter.js'
-import { button, field, icon, panel, relabel, type IconName } from './view-kit.js'
+import { button, field, icon, panel, relabel, toggle, type IconName } from './view-kit.js'
 import { studioPlugins, type StudioContext } from './features/registry.js'
+import {
+  cameraConstraints, displayOptions, fitSize, layoutFor, layoutInfo, LAYOUTS, QUALITY, regionPixels, sessionMode, TARGET_LABEL, timeCheck, timerText,
+  type Layout, type Quality, type Target,
+} from './studio-logic.js'
+import { Compositor, hiddenVideo, readPalette, stillOf, type Backdrop, type CameraPlace } from './studio-compose.js'
+import { checkIn, countdown, notesPanel, recoverPanel, rewindSheet, shotsPanel, studioApi } from './studio-panels.js'
+import { loadSettings, saveSettings } from './studio-settings.js'
+import { sicon, type StudioIcon } from './studio-icons.js'
+import { setActiveStudio } from './studio-control.js'
 
 const LEAVE = 'formrec:leave'
 const POLL_MS = 1000
 export type Mode = Session['mode']
 
-const MODES: { mode: Mode; label: string; short: string; icon: IconName; want: Kind[] }[] = [
-  { mode: 'screen', label: 'Screen, camera and microphone', short: 'Screen', icon: 'screen', want: ['screen', 'camera', 'mic'] },
-  { mode: 'camera', label: 'Camera and microphone', short: 'Camera', icon: 'camera', want: ['camera', 'mic'] },
-  { mode: 'audio', label: 'Audio only (podcast)', short: 'Audio', icon: 'mic', want: ['mic'] },
+/** The layout picker's buttons: data-mode keeps the 0.3.0 values (screen, camera, audio) for the three first modes. */
+const MODES: { layout: Layout; dataMode: string; icon: IconName | StudioIcon }[] = [
+  { layout: 'screen-camera', dataMode: 'screen', icon: 'screen' },
+  { layout: 'screen', dataMode: 'screen-only', icon: 'region' },
+  { layout: 'camera', dataMode: 'camera', icon: 'camera' },
+  { layout: 'audio', dataMode: 'audio', icon: 'mic' },
+  { layout: 'meeting', dataMode: 'meeting', icon: 'meeting' },
+  { layout: 'presentation', dataMode: 'presentation', icon: 'slides' },
+  { layout: 'canvas', dataMode: 'canvas', icon: 'canvas' },
 ]
+const STUDIO_ICONS = new Set(['region', 'meeting', 'slides', 'canvas'])
+const anyIcon = (name: string, size: number): SVGSVGElement => (STUDIO_ICONS.has(name) ? sicon(name as StudioIcon, size) : icon(name as IconName, size))
 
 /** What the studio is doing, for the state chip and the stage overlay. */
-const STATE_LABEL: Record<string, string> = { idle: 'Not ready', ready: 'Ready', recording: 'Rec', paused: 'Paused', stopped: 'Take done', saved: 'Saved' }
+const STATE_LABEL: Record<string, string> = { idle: 'Not ready', ready: 'Ready', countdown: 'Starting', recording: 'Rec', paused: 'Paused', stopped: 'Take done', saved: 'Saved' }
 
-/** The segmented mode picker: one pressed button per mode, read through `value`. */
-function modePicker(preset: Mode | undefined, onChange: () => void): { el: HTMLElement; value: () => Mode; disable: (off: boolean) => void } {
-  let value: Mode = preset ?? 'screen'
+/** The segmented layout picker: one pressed button per layout, in a fixed grid, read through `value`. */
+function modePicker(preset: Layout, onChange: () => void): { el: HTMLElement; value: () => Layout; disable: (off: boolean) => void } {
+  let value: Layout = preset
   const items = MODES.map((m) => {
-    const b = h('button', { type: 'button', class: 'rv-seg-item', 'data-mode': m.mode, title: m.label, 'aria-pressed': String(m.mode === value) },
-      icon(m.icon, 16), h('span', {}, m.short)) as HTMLButtonElement
+    const info = layoutInfo(m.layout)
+    const b = h('button', { type: 'button', class: 'rv-seg-item', 'data-mode': m.dataMode, title: info.label, 'aria-pressed': String(m.layout === value) },
+      anyIcon(m.icon, 16), h('span', {}, info.short)) as HTMLButtonElement
     b.addEventListener('click', () => {
-      value = m.mode
-      items.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset['mode'] === value)))
+      value = m.layout
+      items.forEach((x, i) => x.setAttribute('aria-pressed', String(MODES[i]!.layout === value)))
       onChange()
     })
     return b
   })
   return {
-    el: h('div', { class: 'rv-seg', role: 'group', 'aria-label': 'What to record', 'data-studio-mode': '' }, ...items),
+    el: h('div', { class: 'rv-seg studio-seg', role: 'group', 'aria-label': 'What to record', 'data-studio-mode': '' }, ...items),
     value: () => value,
     disable: (off) => items.forEach((b) => { b.disabled = off }),
   }
 }
 
-export function studioView(preset?: Mode): HTMLElement {
+const sel = (attr: string, options: [string, string][], value: string): HTMLSelectElement => {
+  const s = h('select', { [attr]: '' }, ...options.map(([v, label]) => h('option', { value: v }, label))) as HTMLSelectElement
+  s.value = value
+  return s
+}
+
+export function studioView(preset?: Mode | Layout): HTMLElement {
   const life = new AbortController()
   let sources: Sources = {}
   let session: Session | undefined
@@ -58,30 +82,107 @@ export function studioView(preset?: Mode): HTMLElement {
   let sending = false
 
   let meter: Meter | undefined
+  const settings = loadSettings()
+  /** The 0.4.0 parts of a take: the computer's sound, the compositor, the rewind preview, the camera switch. */
+  let system: MediaStream | undefined
+  let rawStreams: MediaStream[] = []
+  let compositor: Compositor | undefined
+  let cameraOn = true
+  let lastCheckIn = 0
+  let counting = false
+  let checking = false
+  let cancelArmed: ReturnType<typeof setTimeout> | undefined
   const title = h('input', { placeholder: 'What this recording is', value: '', 'data-studio-title': '' }) as HTMLInputElement
   const camera = h('select', { 'data-studio-camera': '' }) as HTMLSelectElement
   const mic = h('select', { 'data-studio-mic': '' }) as HTMLSelectElement
   const cameraField = field('Camera', camera)
-  const mode = modePicker(preset, () => { placeholder(); devicesFor() })
-  /** The camera picker only matters when the mode records a camera; it keeps its space either way. */
-  const devicesFor = (): void => { cameraField.classList.toggle('is-off', mode.value() === 'audio') }
+  const mode = modePicker(layoutFor(preset), () => { placeholder(); devicesFor(); report() })
+  const target = sel('data-studio-target', (['monitor', 'window', 'browser', 'current-tab', 'region'] as Target[]).map((t) => [t, TARGET_LABEL[t]]), 'monitor')
+  const quality = sel('data-studio-quality', (Object.keys(QUALITY) as Quality[]).map((q) => [q, QUALITY[q].label]), settings.quality)
+  const systemAudio = h('input', { 'data-studio-system-audio': '' }) as HTMLInputElement
+  const regionInputs = (['x', 'y', 'width', 'height'] as const).map((k) => h('input', {
+    type: 'number', min: '0', max: '100', step: '1', value: k === 'width' || k === 'height' ? '50' : '25', 'data-studio-region': k, 'aria-label': `Region ${k} (percent)`,
+  }) as HTMLInputElement)
+  const regionSize = h('span', { class: 'rv-hint studio-mono', 'data-studio-region-size': '' }, 'Shown once the screen is shared')
+  const region = (): { x: number; y: number; width: number; height: number } => {
+    const [x, y, w, hh] = regionInputs.map((i) => Math.min(100, Math.max(0, Number(i.value) || 0)) / 100)
+    return { x: x!, y: y!, width: Math.max(0.01, w!), height: Math.max(0.01, hh!) }
+  }
+  const targetField = field('Capture', target)
+  const regionField = h('div', { class: 'rv-field studio-region', 'data-studio-region-field': '' }, h('label', {}, 'Region (percent of the screen: left, top, width, height; at least 251 px a side)'),
+    h('div', { class: 'studio-region-inputs' }, ...regionInputs), regionSize)
+  const systemField = h('label', { class: 'studio-inline', 'data-studio-system-field': '' }, toggle(systemAudio), h('span', {}, 'Record the computer\'s sound (its own track)'))
+  // The canvas and slides choices: one panel, its fields dimmed unless the layout uses them.
+  const backdrop = sel('data-studio-backdrop', [['dusk', 'Dusk gradient'], ['plain', 'Plain'], ['paper', 'Paper'], ['grid', 'Grid']], 'dusk')
+  const heading = h('input', { placeholder: 'Heading on the canvas', 'data-studio-heading': '', maxlength: '120' }) as HTMLInputElement
+  const words = h('textarea', { rows: '2', placeholder: 'Text on the canvas (optional)', 'data-studio-words': '', maxlength: '600' }) as HTMLTextAreaElement
+  const place = sel('data-studio-camera-place', [['corner', 'Camera in the corner'], ['side', 'Camera beside'], ['centre', 'Camera in the centre'], ['none', 'No camera in the picture']], 'corner')
+  const slideFiles = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,application/pdf', multiple: true, 'data-studio-slides-file': '' }) as HTMLInputElement
+  const slideCount = h('span', { class: 'studio-mono', 'data-studio-slide-count': '' }, 'No slides')
+  const prevSlide = h('button', { type: 'button', class: 'studio-icon-btn', 'aria-label': 'Previous slide', 'data-studio-slide': 'prev' }, sicon('prev', 14)) as HTMLButtonElement
+  const nextSlide = h('button', { type: 'button', class: 'studio-icon-btn', 'aria-label': 'Next slide', 'data-studio-slide': 'next' }, sicon('next', 14)) as HTMLButtonElement
+  let slides: HTMLImageElement[] = []
+  let slideAt = 0
+  const showSlide = (): void => {
+    slideCount.textContent = slides.length ? `Slide ${slideAt + 1} of ${slides.length}` : 'No slides'
+    compositor?.update({ slide: slides[slideAt] })
+  }
+  prevSlide.addEventListener('click', () => { slideAt = Math.max(0, slideAt - 1); showSlide() })
+  nextSlide.addEventListener('click', () => { slideAt = Math.min(slides.length - 1, slideAt + 1); showSlide() })
+  slideFiles.addEventListener('change', () => {
+    const files = [...(slideFiles.files ?? [])]
+    const pdf = files.find((f) => f.type === 'application/pdf')
+    if (pdf) {
+      // A PDF is shown by the browser in its own tab, then captured as a tab (no PDF code is bundled).
+      window.open(URL.createObjectURL(pdf), '_blank', 'noopener')
+      target.value = 'browser'
+      say('Your PDF opened in a new tab: choose that tab when you get ready.')
+    }
+    slides = files.filter((f) => f.type.startsWith('image/')).map((f) => { const img = new Image(); img.src = URL.createObjectURL(f); return img })
+    slideAt = 0
+    showSlide()
+  })
+  const canvasBits = [field('Backdrop', backdrop), field('Heading', heading), field('Text', words), field('Camera', place)]
+  const slideBits = h('div', { class: 'rv-field', 'data-studio-slides': '' }, h('label', {}, 'Slides (images; a PDF opens in a tab to capture)'), slideFiles,
+    h('div', { class: 'rv-row studio-row' }, prevSlide, slideCount, nextSlide))
+  const sceneChange = (): void => {
+    compositor?.update({ backdrop: backdrop.value as Backdrop, heading: heading.value, text: words.value, place: place.value as CameraPlace, region: target.value === 'region' ? region() : undefined })
+  }
+  for (const c of [backdrop, place]) c.addEventListener('change', sceneChange)
+  for (const c of [heading, words, ...regionInputs]) c.addEventListener('input', sceneChange)
+  /** Controls that do not apply to the layout keep their space, dimmed. */
+  const devicesFor = (): void => {
+    const info = layoutInfo(mode.value())
+    cameraField.classList.toggle('is-off', !info.camera)
+    targetField.classList.toggle('is-off', !info.screen || mode.value() === 'canvas')
+    const options = new Set<string>(info.targets)
+    for (const o of target.options) o.disabled = !options.has(o.value) && !(mode.value() === 'presentation' && o.value === 'current-tab')
+    if (!options.has(target.value as Target) || target.selectedOptions[0]?.disabled) target.value = info.targets.find((t) => t !== 'none') ?? 'monitor'
+    regionField.classList.toggle('is-off', target.value !== 'region' || !info.screen || info.composed)
+    systemField.classList.toggle('is-off', !info.screen || mode.value() === 'canvas')
+    if (info.system) systemAudio.checked = true
+    for (const b of canvasBits) b.classList.toggle('is-off', mode.value() !== 'canvas' && mode.value() !== 'presentation')
+    slideBits.classList.toggle('is-off', mode.value() !== 'presentation')
+    if (mode.value() === 'presentation' && place.value === 'corner') place.value = 'side'
+  }
+  target.addEventListener('change', devicesFor)
+  quality.addEventListener('change', () => saveSettings({ quality: quality.value as Quality }))
   devicesFor()
   // The stage keeps one 16:9 box from first paint: the placeholder, the preview and the audio view all fill it.
   const screenBox = h('div', { class: 'rv-stage-screen', 'data-stage-screen': '' })
   const stateChip = h('span', { class: 'rv-rec-chip', 'data-rec-chip': '' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), h('span', { 'data-rec-chip-text': '' }, STATE_LABEL['idle']!))
   const meterSlot = h('div', { class: 'rv-stage-meter', 'data-stage-meter': '' })
-  const stage = h('div', { class: 'stage rv-stage', 'data-stage': '' }, screenBox, h('div', { class: 'rv-stage-top' }, stateChip), meterSlot)
-  // Studio plugins (features/registry.ts) draw over the stage from its first frame and follow the take.
-  const pluginCtx: StudioContext = { get mode() { return mode.value() }, signal: life.signal }
-  for (const p of studioPlugins.all()) { const el = p.stage?.(pluginCtx, stage); if (el) stage.append(el) }
-  const tell = (state: 'recording' | 'paused' | 'stopped' | 'saved', savedId?: string): void => {
-    for (const p of studioPlugins.all()) { try { p.onState?.(state, pluginCtx, savedId) } catch { /* a plugin never stops a take */ } }
-  }
+  const notes = notesPanel(life.signal)
+  const counter = countdown()
+  const asker = checkIn()
+  const rewinder = rewindSheet()
+  const stage = h('div', { class: 'stage rv-stage', 'data-stage': '' }, screenBox, h('div', { class: 'rv-stage-top' }, stateChip), meterSlot,
+    notes.prompter, counter.el, asker.el, rewinder.el)
   const placeholder = (): void => {
-    const chosen = MODES.find((m) => m.mode === mode.value())!
+    const chosen = MODES.find((m) => m.layout === mode.value())!
     screenBox.replaceChildren(h('div', { class: 'rv-stage-empty' },
-      icon(chosen.icon, 40),
-      h('strong', {}, chosen.label),
+      anyIcon(chosen.icon, 40),
+      h('strong', {}, layoutInfo(chosen.layout).label),
       h('span', {}, 'Choose what to record, then Get ready.'),
     ))
   }
@@ -102,6 +203,17 @@ export function studioView(preset?: Mode): HTMLElement {
   const pause = button('Pause', 'pause', { class: 'rv-pause', disabled: true, 'data-studio-action': 'pause' })
   const stop = button('Stop', 'stop', { disabled: true, 'data-studio-action': 'stop' })
   const save = button('Save', 'save', { class: 'rv-save', disabled: true, 'data-studio-action': 'save' })
+  const iconButton = (label: string, ic: SVGSVGElement, action: string): HTMLButtonElement => {
+    const b = h('button', { type: 'button', class: 'studio-tool', disabled: true, 'data-studio-action': action, title: label }, ic, h('span', { class: 'rv-label' }, label)) as HTMLButtonElement
+    return b
+  }
+  const restart = iconButton('Restart', sicon('restart'), 'restart')
+  const cancel = iconButton('Cancel', sicon('cancel'), 'cancel')
+  const rewind = iconButton('Rewind', sicon('rewind'), 'rewind')
+  const camToggle = iconButton('Camera off', sicon('camoff'), 'camera')
+  const shot = iconButton('Screenshot', sicon('shot'), 'screenshot')
+  const recover = recoverPanel(() => session?.id)
+  const shots = shotsPanel()
   const guests = guestsPanel()
   const takeMs = (): number | undefined => {
     const take = session?.take
@@ -125,19 +237,53 @@ export function studioView(preset?: Mode): HTMLElement {
     pause.querySelector('svg')?.replaceWith(icon(state === 'paused' ? 'play' : 'pause'))
     stop.disabled = state !== 'recording' && state !== 'paused'
     save.disabled = state !== 'stopped' || sending
-    const shown = state ?? 'idle'
+    const live = state === 'recording' || state === 'paused'
+    restart.disabled = !live || counting
+    cancel.disabled = !(live || state === 'ready' || state === 'stopped') || counting || sending
+    rewind.disabled = !live || counting || checking
+    camToggle.disabled = !sources.camera || !(live || state === 'ready')
+    shot.disabled = !session || !(sources.screen || sources.camera)
+    for (const c of [target, quality, systemAudio]) c.disabled = Boolean(session)
+    if (counting) record.disabled = pause.disabled = stop.disabled = true
+    const shown = counting ? 'countdown' : state ?? 'idle'
+    recbar.dataset['hide'] = String(settings.hideControls && (state === 'recording' || counting))
     if (root.dataset['state'] !== shown) {
       root.dataset['state'] = shown
       const chip = stateChip.querySelector('[data-rec-chip-text]')
       if (chip) chip.textContent = STATE_LABEL[shown] ?? shown
+      report()
+      notes.running(state === 'recording')
     }
+  }
+
+  /** The studio's state for agents (formrec_studio_state) and the plugins' lifecycle. */
+  const pluginCtx = (): StudioContext => ({ mode: sessionMode(mode.value()), signal: life.signal })
+  let lastState = ''
+  const report = (): void => {
+    const state = (root?.dataset['state'] ?? 'idle') as string
+    void studioApi('/api/studio/state', 'PUT', {
+      state: state === 'saving' ? 'stopped' : state, layout: mode.value(), target: layoutInfo(mode.value()).composed && slides.length ? 'none' : target.value,
+      quality: quality.value, sessionId: session?.id, elapsedMs: Math.round(takeMs() ?? 0), limitMs: settings.limitMin * 60_000 || undefined,
+      camera: Boolean(sources.camera) && cameraOn, mic: Boolean(sources.mic), systemAudio: Boolean(system),
+    }).catch(() => undefined)
+    if (state !== lastState && (state === 'recording' || state === 'paused' || state === 'stopped')) {
+      for (const p of studioPlugins.all()) { try { p.onState?.(state, pluginCtx()) } catch { /* a plugin must not break the studio */ } }
+    }
+    lastState = state
   }
 
   const fillDevices = async (): Promise<void> => {
     const { cameras, mics } = await listDevices()
+    const keepCam = camera.value || loadSettings().cameraId
+    const keepMic = mic.value || loadSettings().micId
     camera.replaceChildren(...cameras.map((d, i) => h('option', { value: d.deviceId }, d.label || `Camera ${i + 1}`)))
     mic.replaceChildren(...mics.map((d, i) => h('option', { value: d.deviceId }, d.label || `Microphone ${i + 1}`)))
+    // The last devices chosen stay the defaults (R1-26), when they are still connected.
+    if (keepCam && cameras.some((d) => d.deviceId === keepCam)) camera.value = keepCam
+    if (keepMic && mics.some((d) => d.deviceId === keepMic)) mic.value = keepMic
   }
+  camera.addEventListener('change', () => saveSettings({ cameraId: camera.value }))
+  mic.addEventListener('change', () => saveSettings({ micId: mic.value }))
 
   const refresh = async (): Promise<void> => {
     if (!session) return
@@ -180,21 +326,64 @@ export function studioView(preset?: Mode): HTMLElement {
   }
 
   const getReady = async (): Promise<void> => {
-    const chosen = MODES.find((m) => m.mode === mode.value())!
+    const layout = mode.value()
+    const info = layoutInfo(layout)
+    const q = quality.value as Quality
+    const tgt = target.value as Target
+    const fromSlides = layout === 'presentation' && slides.length > 0
+    const capture = info.screen && layout !== 'canvas' && !fromSlides
+    const wantSystem = capture && (info.system || systemAudio.checked)
     say('Opening your devices...')
     try {
-      sources = await openSources({
-        screen: chosen.want.includes('screen'),
-        camera: chosen.want.includes('camera'),
-        mic: chosen.want.includes('mic'),
+      const ctx = pluginCtx()
+      let screen: MediaStream | undefined
+      if (capture) {
+        const shared = await openDisplay(displayOptions(tgt === 'region' ? 'monitor' : tgt, q, wantSystem))
+        rawStreams.push(shared.video)
+        screen = shared.video
+        if (shared.audio) { system = shared.audio; rawStreams.push(shared.audio) }
+        else if (wantSystem) say('The computer\'s sound was not shared (tick "Share audio" in the browser\'s picker to include it).')
+      }
+      const devices = await openSources({
+        camera: info.camera,
+        mic: info.mic,
         cameraId: camera.value || undefined,
         micId: mic.value || undefined,
+        cameraConstraints: cameraConstraints(q, camera.value || undefined),
       })
+      rawStreams.push(...(Object.values(devices) as MediaStream[]))
+      // The plugins see each captured stream before it is previewed or recorded (effects, annotations, noise).
+      for (const p of studioPlugins.all()) {
+        if (devices.camera && p.camera) devices.camera = await p.camera(devices.camera, ctx)
+        if (screen && p.screen) screen = await p.screen(screen, ctx)
+        if (devices.mic && p.mic) devices.mic = await p.mic(devices.mic, ctx)
+      }
+      const composedCamera = info.composed && place.value !== 'none'
+      if (info.composed || tgt === 'region' && capture) {
+        const screenVideo = screen ? hiddenVideo(screen) : undefined
+        if (screenVideo) await new Promise((r) => { screenVideo.onloadedmetadata = r; setTimeout(r, 1500) })
+        const size = info.composed || !screenVideo?.videoWidth
+          ? fitSize(QUALITY[q].width, QUALITY[q].height, q)
+          : (() => { const r = regionPixels(region(), screenVideo.videoWidth, screenVideo.videoHeight); regionSize.textContent = `${r.sw} x ${r.sh} px`; return fitSize(r.sw, r.sh, q) })()
+        compositor = new Compositor(size.width, size.height, {
+          screen: screenVideo, region: !info.composed && tgt === 'region' ? region() : undefined, slide: slides[slideAt],
+          camera: info.composed && devices.camera ? hiddenVideo(devices.camera) : undefined, cameraOn: true,
+          place: place.value as CameraPlace, backdrop: backdrop.value as Backdrop, heading: heading.value, text: words.value,
+        }, readPalette(root))
+        screen = compositor.stream
+      }
+      sources = { ...(screen ? { screen } : {}), ...devices }
       await fillDevices().catch(() => undefined)
-      for (const p of studioPlugins.all()) if (p.screen && sources.screen) sources.screen = await p.screen(sources.screen, pluginCtx)
-      session = await api.createSession(title.value.trim() || 'Recording', chosen.mode)
+      session = await api.createSession(title.value.trim() || 'Recording', sessionMode(layout))
       if (life.signal.aborted) return release()
-      screenBox.replaceChildren(preview(sources))
+      await studioApi(`/api/studio/takes/${encodeURIComponent(session.id)}`, 'PUT', {
+        layout, target: capture ? tgt : 'none', quality: q, systemAudio: Boolean(system), composedCamera,
+        ...(tgt === 'region' && capture ? { region: region() } : {}),
+        ...(layout === 'canvas' || layout === 'presentation' ? { canvas: { background: backdrop.value, heading: heading.value, text: words.value, camera: place.value } } : {}),
+      }).catch(() => undefined)
+      screenBox.replaceChildren(preview(info.composed ? { screen: sources.screen } : sources))
+      cameraOn = true
+      relabel(camToggle, 'Camera off')
       meter = levelMeter(sources.mic, 'Your microphone level')
       meterSlot.replaceChildren(icon('mic', 14), meter.el)
       call = new HostCall(
@@ -217,21 +406,37 @@ export function studioView(preset?: Mode): HTMLElement {
     buttons()
   }
 
+  /** The countdown (R1-30), from the settings; false when the person cancelled it. */
+  const countIn = async (): Promise<boolean> => {
+    counting = true
+    buttons()
+    try {
+      return await counter.run(loadSettings().countdownS)
+    } finally {
+      counting = false
+    }
+  }
+
   const start = async (): Promise<void> => {
-    if (!session) return
+    if (!session || counting) return
+    if (!(await countIn())) { say('Countdown cancelled.'); buttons(); return }
     await call?.resume()
     session = await api.control(session.id, 'start')
     const id = session.id
-    recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => {
+    lastCheckIn = 0
+    const bits = QUALITY[quality.value as Quality].videoBits
+    const recorderFor = (kind: Kind, stream: MediaStream, label: string, source = ''): TrackRecorder => {
       const detail = h('span', { class: 'rv-upload-detail' }, 'starting')
-      const line = h('li', { class: 'rv-upload', 'data-upload': kind }, icon(kind, 14), h('span', { class: 'rv-upload-kind' }, KIND_LABEL[kind]), detail)
+      const line = h('li', { class: 'rv-upload', 'data-upload': source || kind }, icon(kind, 14), h('span', { class: 'rv-upload-kind' }, label), detail)
       uploadsEmpty.hidden = true
       uploads.append(line)
       return new TrackRecorder(
         kind,
         stream,
         async (startedLocal, mime, nonce) => {
-          const track = await api.addTrack(id, kind, mime, startedLocal + offset, nonce)
+          const track = source
+            ? await api.json<{ id: string }>(`/api/sessions/${encodeURIComponent(id)}/tracks?source=${source}`, 'POST', { kind, mime, startedAt: startedLocal + offset, nonce })
+            : await api.addTrack(id, kind, mime, startedLocal + offset, nonce)
           const base = `/api/sessions/${encodeURIComponent(id)}/tracks/${encodeURIComponent(track.id)}`
           return { chunkUrl: (seq) => `${base}/chunks?seq=${seq}`, endUrl: `${base}/end`, headers: authHeaders() }
         },
@@ -239,30 +444,130 @@ export function studioView(preset?: Mode): HTMLElement {
           detail.textContent = `${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (retrying: ${s.error})` : ''}`
           line.classList.toggle('is-retrying', Boolean(s.error))
         },
+        bits,
       )
-    })
+    }
+    recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
+    if (system) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
     recorders.forEach((r) => r.start())
-    tell('recording')
     say('Recording')
     buttons()
   }
 
-  const togglePause = async (): Promise<void> => {
-    if (!session) return
+  /** Pause or resume; a resume after Live Rewind counts in first (withCount). */
+  const togglePause = async (withCount = false): Promise<void> => {
+    if (!session || counting) return
     const resume = session.state === 'paused'
+    if (resume && withCount && !(await countIn())) { buttons(); return }
+    if (session.state !== 'paused' && session.state !== 'recording') return
     session = await api.control(session.id, resume ? 'resume' : 'pause')
     recorders.forEach((r) => (resume ? r.resume() : r.pause()))
-    tell(resume ? 'recording' : 'paused')
+    buttons()
+  }
+
+  /** Live Rewind (R1-34, R2-05): pause, look back, trim from the end, then resume through the countdown. */
+  const rewindTake = async (): Promise<void> => {
+    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    if (session.state === 'recording') await togglePause()
+    // The preview is the take's own lead track as uploaded so far, served by the studio feature (no second encoder here).
+    const preview = sources.screen || sources.camera ? `/api/studio/takes/${encodeURIComponent(session.id)}/preview?token=${encodeURIComponent(token())}&t=${Date.now()}` : undefined
+    const elapsed = takeMs() ?? 0
+    root.dataset['rewind'] = 'true'
+    const trimMs = await rewinder.open(preview, elapsed)
+    delete root.dataset['rewind']
+    if (trimMs && trimMs > 0) {
+      await studioApi(`/api/studio/takes/${encodeURIComponent(session.id)}/trims`, 'POST', { lengthMs: Math.round(trimMs) })
+      marks.keepBefore(elapsed - trimMs)
+      say(`Trimmed the last ${(trimMs / 1000).toFixed(1)} s. The footage is kept and skipped in playback.`)
+    }
+    await togglePause(true)
+  }
+
+  /** Camera on or off mid-take (R1-19): the camera track goes dark and the player hides the bubble for that time. */
+  const switchCamera = async (): Promise<void> => {
+    const cam = sources.camera
+    if (!cam) return
+    cameraOn = !cameraOn
+    cam.getVideoTracks().forEach((t) => { t.enabled = cameraOn })
+    compositor?.update({ cameraOn })
+    relabel(camToggle, cameraOn ? 'Camera off' : 'Camera on')
+    camToggle.setAttribute('aria-pressed', String(!cameraOn))
+    root.dataset['camera'] = cameraOn ? 'on' : 'off'
+    if (session && (session.state === 'recording' || session.state === 'paused')) {
+      await studioApi(`/api/studio/takes/${encodeURIComponent(session.id)}/camera`, 'POST', { on: cameraOn }).catch(() => undefined)
+    }
+    report()
+  }
+
+  /** A still of what the stage shows (R1-53): the composed picture, the screen, or the camera. */
+  const screenshot = async (): Promise<void> => {
+    const video = screenBox.querySelector<HTMLVideoElement>('video.main')
+    const source: HTMLVideoElement | HTMLCanvasElement | null = compositor?.canvas ?? video
+    if (!source) { say('There is nothing on the stage to take a still of yet.'); return }
+    const still = await stillOf(source)
+    const name = `${title.value.trim() || 'Screenshot'} ${new Date().toLocaleTimeString()}`
+    await shots.add(still.blob, name.slice(0, 200), sources.screen ? 'screen' : 'camera')
+    say(`Screenshot saved (${still.width} x ${still.height}).`)
+  }
+
+  /** Throw the take away: stop every recorder and discard the take explicitly. */
+  const dropTake = async (): Promise<void> => {
+    if (!session) return
+    const id = session.id
+    if (session.state === 'recording' || session.state === 'paused') session = await api.control(id, 'stop')
+    await Promise.allSettled(recorders.map((r) => r.stop()))
+    recorders = []
+    await studioApi(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE')
+    uploads.replaceChildren(uploadsEmpty)
+    uploadsEmpty.hidden = false
+    marks.keepBefore(0)
+  }
+
+  /** Restart (R1-32): the same sources and settings, a fresh take. */
+  const restartTake = async (): Promise<void> => {
+    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    say('Restarting...')
+    const keepTitle = session.title
+    await dropTake()
+    session = await api.createSession(keepTitle, sessionMode(mode.value()))
+    await studioApi(`/api/studio/takes/${encodeURIComponent(session.id)}`, 'PUT', {
+      layout: mode.value(), target: compositor && layoutInfo(mode.value()).composed ? 'none' : target.value, quality: quality.value, systemAudio: Boolean(system), composedCamera: layoutInfo(mode.value()).composed && place.value !== 'none',
+    }).catch(() => undefined)
+    buttons()
+    await start()
+  }
+
+  /** Cancel (R1-33): asks once (press again within four seconds), then discards the take and frees the devices. */
+  const cancelTake = async (): Promise<void> => {
+    if (!session) return
+    if (!cancelArmed) {
+      relabel(cancel, 'Discard take?')
+      cancel.dataset['armed'] = 'true'
+      say('Press Cancel again to discard this take.')
+      cancelArmed = setTimeout(() => { cancelArmed = undefined; relabel(cancel, 'Cancel'); delete cancel.dataset['armed'] }, 4000)
+      return
+    }
+    clearTimeout(cancelArmed)
+    cancelArmed = undefined
+    relabel(cancel, 'Cancel')
+    delete cancel.dataset['armed']
+    await dropTake()
+    release()
+    sources = {}
+    session = undefined
+    placeholder()
+    meterSlot.replaceChildren()
+    say('Take discarded.')
     buttons()
   }
 
   const finish = async (): Promise<void> => {
-    if (!session) return
+    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    counter.cancel()
     sending = true
     let results: PromiseSettledResult<number>[]
     try {
       session = await api.control(session.id, 'stop')
-      tell('stopped')
       buttons()
       say('Sending the last of your tracks...')
       results = await Promise.allSettled(recorders.map((r) => r.stop()))
@@ -279,8 +584,9 @@ export function studioView(preset?: Mode): HTMLElement {
     save.disabled = true
     try {
       const saved = await api.save(session.id, { title: title.value.trim() || session.title, summary: '', durationMs: takeMs() ?? 0, marks: marks.marks() })
+      for (const p of studioPlugins.all()) { try { p.onState?.('saved', pluginCtx(), saved.id) } catch { /* a plugin must not break the studio */ } }
+      void studioApi('/api/studio/state', 'PUT', { state: 'saved', layout: mode.value(), target: target.value, quality: quality.value, sessionId: saved.id, elapsedMs: Math.round(takeMs() ?? 0) }).catch(() => undefined)
       release()
-      tell('saved', saved.id)
       location.hash = `#/f/${saved.id}`
     } catch (error) {
       say(`Saving failed: ${(error as Error).message}`)
@@ -295,7 +601,12 @@ export function studioView(preset?: Mode): HTMLElement {
     call = undefined
     meter?.stop()
     meter = undefined
-    stopSources(Object.values(sources))
+    compositor?.stop()
+    compositor = undefined
+    stopSources([...Object.values(sources), ...rawStreams, system])
+    rawStreams = []
+    system = undefined
+    counter.cancel()
   }
 
   const guard = (work: () => Promise<void>) => () => void work().catch((error: Error) => say(error.message))
@@ -304,6 +615,24 @@ export function studioView(preset?: Mode): HTMLElement {
   pause.addEventListener('click', guard(togglePause))
   stop.addEventListener('click', guard(finish))
   save.addEventListener('click', guard(store))
+  restart.addEventListener('click', guard(restartTake))
+  cancel.addEventListener('click', guard(cancelTake))
+  rewind.addEventListener('click', guard(rewindTake))
+  camToggle.addEventListener('click', guard(switchCamera))
+  shot.addEventListener('click', guard(screenshot))
+  // The studio's commands (R1-52), run by shortcut, menu or the desktop app through web/src/features/studio.ts.
+  setActiveStudio({
+    'studio.start': guard(async () => { if (!session) await getReady(); if (session?.state === 'ready') await start() }),
+    'studio.pause': guard(togglePause),
+    'studio.stop': guard(finish),
+    'studio.restart': guard(restartTake),
+    'studio.cancel': guard(cancelTake),
+    'studio.rewind': guard(rewindTake),
+    'studio.camera': guard(switchCamera),
+    'studio.screenshot': guard(screenshot),
+    'studio.notes': () => notes.toggle(),
+  })
+  life.signal.addEventListener('abort', () => setActiveStudio(undefined))
   window.addEventListener(LEAVE, () => {
     life.abort()
     if (session?.state === 'recording' || session?.state === 'paused') void finish()
@@ -312,18 +641,59 @@ export function studioView(preset?: Mode): HTMLElement {
   window.addEventListener('beforeunload', (e) => {
     if (session && session.state !== 'saved' && session.state !== 'ready') e.preventDefault()
   }, { signal: life.signal })
-  const tick = setInterval(() => { timer.textContent = clock(takeMs() ?? 0) }, 250)
+  /** The clock: the timer (counting down to a limit when one is set), the limit (R1-37) and the check-in (R1-38). */
+  const onTick = async (): Promise<void> => {
+    const elapsed = takeMs() ?? 0
+    const { limitMin, checkInMs } = loadSettings()
+    const limit = limitMin * 60_000
+    const text = timerText(elapsed, session?.take ? limit : 0)
+    if (timer.textContent !== text) timer.textContent = text
+    if (session?.state !== 'recording' || checking) return
+    const due = timeCheck(elapsed, limit, checkInMs, lastCheckIn)
+    if (due === 'limit') {
+      say('The time limit is reached; the take has stopped.')
+      await finish()
+    } else if (due === 'check-in') {
+      checking = true
+      lastCheckIn = elapsed
+      try {
+        await togglePause()
+        const answer = await asker.ask(clock(elapsed))
+        if (answer === 'stop') await finish()
+        else await togglePause()
+      } finally {
+        checking = false
+        buttons()
+      }
+    }
+  }
+  const tick = setInterval(() => void onTick().catch((error: Error) => say(error.message)), 250)
   life.signal.addEventListener('abort', () => clearInterval(tick))
   void fillDevices().catch(() => undefined)
+  void recover.refresh().catch(() => undefined)
+  void shots.refresh().catch(() => undefined)
 
+  const hint = h('span', { class: 'rv-hint studio-hidden-hint', 'data-studio-hidden-hint': '' }, 'Controls hidden while recording: Alt+Shift+P pauses, Alt+Shift+S stops.')
   const recbar = h('div', { class: 'rv-recbar', 'data-recbar': '' },
     h('div', { class: 'rv-recbar-row' },
       h('div', { class: 'rv-recbar-group' }, ready, record, pause, stop),
       h('span', { class: 'rv-timer', 'data-studio-clock': '' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), timer),
       h('div', { class: 'rv-recbar-group rv-recbar-end' }, save),
     ),
-    h('div', { class: 'rv-recbar-status', 'aria-live': 'polite' }, status),
+    h('div', { class: 'rv-recbar-row studio-tools', 'data-studio-tools': '' },
+      h('div', { class: 'rv-recbar-group' }, restart, cancel, rewind),
+      h('div', { class: 'rv-recbar-group rv-recbar-end' }, camToggle, shot),
+    ),
+    h('div', { class: 'rv-recbar-status', 'aria-live': 'polite' }, status, hint),
   )
+  // Feature panels (web/src/features/registry.ts studioPlugins) join the side column in the view's first frame.
+  const pluginPanels = studioPlugins.all().flatMap((p) => {
+    try { const el = p.panel?.(pluginCtx()); return el ? [el] : [] } catch { return [] }
+  })
+  const pluginStage = studioPlugins.all().flatMap((p) => {
+    try { const el = p.stage?.(pluginCtx(), stage); return el ? [el] : [] } catch { return [] }
+  })
+  stage.append(...pluginStage)
   const root = h('section', { class: 'studio rv', 'data-view': 'studio' },
     h('header', { class: 'rv-viewhead' },
       h('div', {}, h('h1', {}, 'Studio'), h('p', { class: 'rv-sub' }, 'Every source records to its own track and uploads as it goes.')),
@@ -334,9 +704,19 @@ export function studioView(preset?: Mode): HTMLElement {
         panel('Source', 'film', [
           field('Title', title),
           field('Record', mode.el),
+          h('div', { class: 'rv-field-pair' }, targetField, field('Quality', quality)),
+          regionField,
+          systemField,
           h('div', { class: 'rv-field-pair' }, cameraField, field('Microphone', mic)),
         ], { 'data-studio-source': '' }),
+        h('details', { class: 'rv-panel rv-disclose', 'data-studio-scene': '' },
+          h('summary', { class: 'rv-panel-head' }, sicon('canvas', 14), h('span', { class: 'rv-panel-title' }, 'Canvas and slides'), h('span', { class: 'rv-chev', 'aria-hidden': 'true' }, icon('back', 14))),
+          h('div', { class: 'rv-panel-body' }, slideBits, ...canvasBits)),
+        notes.el,
+        recover.el,
         guests.el,
+        ...pluginPanels,
+        shots.el,
         panel('Tracks', 'wave', [uploads], { 'data-studio-tracks': '' }),
       ),
     ),
@@ -356,7 +736,7 @@ function preview(sources: Sources): HTMLElement {
     return el
   }
   if (sources.screen) {
-    return h('div', { class: 'composed' }, video(sources.screen, 'main'), sources.camera ? video(sources.camera, 'bubble') : null)
+    return h('div', { class: 'composed' }, video(sources.screen, 'main'), sources.camera ? video(sources.camera, 'bubble studio-bubble') : null)
   }
   if (sources.camera) return h('div', { class: 'composed' }, video(sources.camera, 'main'))
   return h('div', { class: 'audio-only rv-stage-empty', 'data-stage-audio': '' },

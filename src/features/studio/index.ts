@@ -8,6 +8,7 @@
  *   PUT    /api/studio/takes/:id              { layout, target, quality, systemAudio, region?, canvas?, composedCamera }
  *   POST   /api/studio/takes/:id/trims        { lengthMs }  Live Rewind: drop the last lengthMs (kept, skipped in playback)
  *   DELETE /api/studio/takes/:id/trims        restore every trimmed range
+ *   GET    /api/studio/takes/:id/preview      the take's lead track as written so far (Live Rewind's look back; ?token=)
  *   POST   /api/studio/takes/:id/camera       { on }  the camera turned on or off now, on the take's timeline
  *   GET    /api/studio/screenshots            the screenshots, newest first
  *   POST   /api/studio/screenshots?title=&source=   body = PNG bytes -> the screenshot
@@ -23,7 +24,7 @@ import { z } from 'zod'
 import type { Feature, FeatureContext } from '../types.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import { sendJson } from '../../server/http.js'
-import { readJsonBody } from '../../server/files.js'
+import { readJsonBody, sendFile } from '../../server/files.js'
 import { SessionError, Sessions, takeTime } from '../../store/sessions.js'
 import { BadId, type Library } from '../../store/library.js'
 import { addTrim, MetaInputSchema, mergeRanges, StudioMetaSchema, LAYOUTS, QUALITIES, TARGETS, type StudioMeta } from '../../studio/meta.js'
@@ -155,6 +156,14 @@ function routes(ctx: FeatureContext) {
         }
         if (sub === 'trims' && method === 'DELETE') {
           sendJson(res, 200, await changeMeta(ctx.library, id, (m) => ({ ...(m ?? DEFAULT_META), trims: [] })))
+          return true
+        }
+        if (sub === 'preview' && method === 'GET') {
+          // Live Rewind's look back: the take's lead track as written so far. The file is chosen here, never by the request.
+          const s = await sessions.get(id)
+          const lead = s.tracks.find((t) => t.host && t.kind === 'screen' && t.bytes > 0) ?? s.tracks.find((t) => t.host && t.kind === 'camera' && t.bytes > 0)
+          if (!lead) throw new SessionError(404, 'nothing recorded to preview yet')
+          await sendFile(req, res, ctx.library.trackFile(id, lead.id), 'video/webm')
           return true
         }
         if (sub === 'camera' && method === 'POST') {
