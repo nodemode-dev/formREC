@@ -1,6 +1,10 @@
 import { api, type Anchor, type Chapter, type Recording, type Track } from './api.js'
+import { DEMOS, demoFile } from './demos.js'
 import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
+
+/** Where a recording's files come from: the library (with the token) or a demo shipped with the app. */
+type Src = (file: string) => string
 
 export async function playerView(id: string): Promise<HTMLElement> {
   const rec = await api.get(id)
@@ -8,37 +12,55 @@ export async function playerView(id: string): Promise<HTMLElement> {
     onclick: async () => {
       if (!confirm(`Delete "${rec.title}"? This cannot be undone.`)) return
       await api.remove(id)
-      location.hash = '#/'
+      location.hash = '#/library'
     },
   }, 'Delete')
-  const { stage, timeline, extra } = rec.tracks && rec.tracks.length > 0 ? tracksStage(rec) : walkthroughStage(rec)
+  return view(rec, (file) => api.media(id, file), false, h('div', { class: 'row' }, h('h1', {}, rec.title), remove))
+}
+
+/** A demo: a finished recording shipped with FormRec, read from /demos/<id>/, never added to the library. */
+export async function demoView(id: string): Promise<HTMLElement> {
+  const response = await fetch(demoFile(id, 'recording.json'))
+  if (!response.ok) throw new Error(`The demo could not be opened (${response.status}).`)
+  const rec = (await response.json()) as Recording
+  const name = DEMOS.find((d) => d.id === id)?.title ?? rec.title
+  const bar = h('div', { class: 'demo-bar', 'data-demo-bar': id },
+    h('span', { class: 'demo-flag' }, 'Demo'),
+    h('span', {}, `${name}. A recording that ships with FormRec; your library is not changed.`),
+    h('a', { href: '#/' }, 'Back to Home'),
+  )
+  return view(rec, (file) => demoFile(id, file), true, h('div', {}, bar, h('h1', {}, rec.title)))
+}
+
+function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement): HTMLElement {
+  const { stage, timeline, extra } = rec.tracks && rec.tracks.length > 0 ? tracksStage(rec, src, demo) : walkthroughStage(rec, src)
   const items = rec.chapters.map((c) => chapterItem(rec, c, (ms) => timeline.seek(ms)))
   timeline.onTime((ms) => rec.chapters.forEach((c, i) => items[i]?.classList.toggle('now', ms >= c.startMs && ms < c.endMs)))
   return h('section', {},
-    h('div', { class: 'row' }, h('h1', {}, rec.title), remove),
+    head,
     rec.summary ? h('p', { class: 'muted' }, rec.summary) : null,
-    codebaseLine(rec),
+    codebaseLine(rec, demo),
     h('div', { class: 'player' }, h('div', {}, stage, extra), h('ol', { class: 'chapters' }, ...items)),
   )
 }
 
-function captions(video: HTMLVideoElement, id: string): void {
-  video.append(h('track', { kind: 'captions', label: 'Captions', srclang: 'en', src: api.media(id, 'captions.vtt'), default: true }))
-  video.append(h('track', { kind: 'chapters', label: 'Chapters', srclang: 'en', src: api.media(id, 'chapters.vtt') }))
+function captions(video: HTMLVideoElement, src: Src): void {
+  video.append(h('track', { kind: 'captions', label: 'Captions', srclang: 'en', src: src('captions.vtt'), default: true }))
+  video.append(h('track', { kind: 'chapters', label: 'Chapters', srclang: 'en', src: src('chapters.vtt') }))
 }
 
-function walkthroughStage(rec: Recording) {
-  const video = h('video', { controls: true, preload: 'metadata', src: api.media(rec.id, rec.video ?? 'video.webm') }) as HTMLVideoElement
-  captions(video, rec.id)
+function walkthroughStage(rec: Recording, src: Src) {
+  const video = h('video', { controls: true, preload: 'metadata', src: src(rec.video ?? 'video.webm') }) as HTMLVideoElement
+  captions(video, src)
   scanDuration(video)
   return { stage: video, timeline: new Timeline([{ el: video, offsetMs: 0 }]), extra: null }
 }
 
 /** The main picture with the host's camera as a bubble, other cameras as tiles, every microphone heard. */
-function tracksStage(rec: Recording) {
+function tracksStage(rec: Recording, src: Src, demo: boolean) {
   const tracks = rec.tracks ?? []
   const media = (t: Track, attrs: Record<string, string | boolean>): HTMLMediaElement => {
-    const el = h(t.kind === 'mic' ? 'audio' : 'video', { preload: 'auto', src: api.media(rec.id, t.file), ...attrs }) as HTMLMediaElement
+    const el = h(t.kind === 'mic' ? 'audio' : 'video', { preload: 'auto', src: src(t.file), ...attrs }) as HTMLMediaElement
     scanDuration(el)
     return el
   }
@@ -49,7 +71,7 @@ function tracksStage(rec: Recording) {
   let stage: HTMLElement
   if (main) {
     const lead = media(main, { controls: true, class: 'main', playsinline: true }) as HTMLVideoElement
-    captions(lead, rec.id)
+    captions(lead, src)
     lanes.push({ el: lead, offsetMs: main.offsetMs })
     const parts: HTMLElement[] = [lead]
     if (bubble) {
@@ -82,19 +104,20 @@ function tracksStage(rec: Recording) {
     handoff.disabled = false
   })
   const list = h('ul', { class: 'tracks' }, ...tracks.map((t) =>
-    h('li', {}, h('a', { href: api.media(rec.id, t.file), download: `${rec.id}-${t.id}.webm` }, `${t.person} ${t.kind}`),
+    h('li', {}, h('a', { href: src(t.file), download: `${rec.id}-${t.id}.webm` }, `${t.person} ${t.kind}`),
       ` ${clock(t.durationMs)}${t.offsetMs > 50 ? `, starts at ${clock(t.offsetMs)}` : ''}${t.complete ? '' : ', incomplete'}`)))
   const extra = h('div', {},
     h('div', { class: 'tiles' }, ...tiles),
-    h('div', { class: 'row gap-top' }, handoff, note),
+    demo ? null : h('div', { class: 'row gap-top' }, handoff, note),
     list,
   )
   return { stage, timeline: new Timeline(lanes), extra }
 }
 
-function codebaseLine(rec: Recording): HTMLElement | null {
+function codebaseLine(rec: Recording, demo: boolean): HTMLElement | null {
   const cb = rec.codebase
   if (!cb) return null
+  if (demo) return h('p', { class: 'muted' }, "Code from FormRec's own repository, as it was when this demo was made")
   return h('p', { class: 'muted' }, `Code at ${cb.commit ? cb.commit.slice(0, 10) : 'an uncommitted tree'}${cb.root ? ` in ${cb.root}` : ''}`)
 }
 

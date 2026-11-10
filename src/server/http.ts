@@ -3,6 +3,8 @@
  * Routes (every /api route needs the run's token as a bearer header, or as
  * ?token= for media the <video> element fetches itself):
  *   GET  /                          the client
+ *   GET  /demos/:demo/:file         a demo shipped with the client (fixed ids and file names, no token)
+ *   GET  /api/info                      { version }
  *   GET  /api/recordings                list
  *   GET  /api/recordings/:id            one recording
  *   GET  /api/recordings/:id/:file      video.webm, captions.vtt, chapters.vtt
@@ -21,12 +23,16 @@ import { PersonRecordingSchema, markSpans, stepIdFor } from '../model/person.js'
 import { newId, type Library } from '../store/library.js'
 import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './files.js'
 import { tokenMatches } from './token.js'
+import { version } from '../version.js'
 
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
 export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
 const CLIENT_FILE = /^[a-z0-9-]+\.(html|js|css)$/
+/** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
+export const DEMO_IDS = new Set(['self-tour', 'studio-guest'])
+const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
 
 /** More routes behind the token; returns false when it does not own the path. */
 export type ApiRoutes = (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL) => Promise<boolean>
@@ -64,6 +70,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
+  if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version() })
   if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
   if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
   if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
@@ -90,10 +97,20 @@ function authorized(req: IncomingMessage, url: URL, token: string): boolean {
 
 async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
   const name = parts.length === 0 ? 'index.html' : parts.join('/')
+  if (parts[0] === 'demos' && req.method === 'GET') return serveDemo(req, res, webDir, parts)
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
   res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
+}
+
+/** The demos shipped with the client: a fixed list of demos and of the files each may have, read only. */
+async function serveDemo(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
+  const [, demo, file] = parts
+  if (parts.length !== 3 || !demo || !file || !DEMO_IDS.has(demo) || !DEMO_FILE.test(file)) return sendJson(res, 404, { error: 'not found' })
+  res.setHeader('Cache-Control', 'no-cache')
+  const type = file.endsWith('.png') ? 'image/png' : TYPES[path.extname(file)] ?? 'application/octet-stream'
+  return sendFile(req, res, path.join(webDir, 'demos', demo, file), type)
 }
 
 async function getRecording(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {

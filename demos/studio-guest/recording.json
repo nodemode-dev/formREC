@@ -1,0 +1,76 @@
+{
+  "formrec": 1,
+  "id": "studio-guest",
+  "title": "A studio take with a guest",
+  "summary": "Mara records from this computer and Ada joins from a phone or laptop on the same Wi-Fi. Each camera and microphone is its own track, recorded where it was captured and sent while the take runs.",
+  "source": "person",
+  "createdAt": "2026-11-10T02:26:29.472Z",
+  "mode": "camera",
+  "video": "track-host-camera.webm",
+  "tracks": [
+    {
+      "id": "host-camera",
+      "kind": "camera",
+      "person": "Host",
+      "host": true,
+      "file": "track-host-camera.webm",
+      "offsetMs": 67,
+      "durationMs": 20678,
+      "bytes": 50507,
+      "complete": true
+    },
+    {
+      "id": "host-mic",
+      "kind": "mic",
+      "person": "Host",
+      "host": true,
+      "file": "track-host-mic.webm",
+      "offsetMs": 68,
+      "durationMs": 20681,
+      "bytes": 185583,
+      "complete": true
+    },
+    {
+      "id": "g172db292c203b29b-mic",
+      "kind": "mic",
+      "person": "Ada",
+      "host": false,
+      "file": "track-g172db292c203b29b-mic.webm",
+      "offsetMs": 198,
+      "durationMs": 20702,
+      "bytes": 210885,
+      "complete": true
+    },
+    {
+      "id": "g172db292c203b29b-camera",
+      "kind": "camera",
+      "person": "Ada",
+      "host": false,
+      "file": "track-g172db292c203b29b-camera.webm",
+      "offsetMs": 216,
+      "durationMs": 20681,
+      "bytes": 57744,
+      "complete": true
+    }
+  ],
+  "pauses": [],
+  "durationMs": 20900,
+  "chapters": [
+    {
+      "stepId": "opening",
+      "title": "Mara opens the show",
+      "say": "",
+      "startMs": 0,
+      "endMs": 8689,
+      "code": []
+    },
+    {
+      "stepId": "mark-1",
+      "title": "Ada answers",
+      "say": "",
+      "startMs": 8689,
+      "endMs": 20900,
+      "code": []
+    }
+  ]
+}

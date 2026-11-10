@@ -1,7 +1,7 @@
 {
   "formrec": 1,
-  "title": "A tour of formrec, made by formrec",
-  "summary": "The library, the studio and the player, each linked to the code that draws it. Record from the repo root with: formrec record examples/formrec-self-tour.json --base-url \"$(formrec url)\"",
+  "title": "A tour of FormRec, made by FormRec",
+  "summary": "Home, the library, the studio and the player, each linked to the code that draws it. Record from the repo root with: formrec record examples/formrec-self-tour.json --base-url \"$(formrec url)\"",
   "viewport": {
     "width": 1280,
     "height": 800
@@ -12,15 +12,40 @@
   },
   "steps": [
     {
-      "id": "library",
-      "title": "The library",
-      "say": "Every recording lands in the library, newest first, whether a person recorded it or an agent made it.",
+      "id": "home",
+      "title": "Home",
+      "say": "Home starts a screen, camera or audio recording, opens the demos that ship with FormRec, and lists the latest recordings.",
       "action": {
         "kind": "goto",
         "url": ""
       },
       "ui": {
         "route": "#/",
+        "label": "Home"
+      },
+      "code": [
+        {
+          "path": "web/src/home.ts",
+          "symbol": "homeView"
+        },
+        {
+          "path": "web/src/demos.ts",
+          "symbol": "DEMOS"
+        }
+      ]
+    },
+    {
+      "id": "library",
+      "title": "The library",
+      "say": "Every recording lands in the library, newest first, whether a person recorded it or an agent made it.",
+      "action": {
+        "kind": "click",
+        "target": {
+          "selector": ".tabs [data-route=\"library\"]"
+        }
+      },
+      "ui": {
+        "route": "#/library",
         "label": "Library"
       },
       "code": [
@@ -42,8 +67,7 @@
       "action": {
         "kind": "click",
         "target": {
-          "role": "link",
-          "name": "Studio"
+          "selector": ".tabs [data-route=\"record\"]"
         }
       },
       "ui": {
@@ -127,8 +151,7 @@
       "action": {
         "kind": "click",
         "target": {
-          "role": "link",
-          "name": "Library"
+          "selector": ".tabs [data-route=\"library\"]"
         }
       },
       "code": [

@@ -12,7 +12,7 @@ import { guestsPanel } from './studio-guests.js'
 
 const LEAVE = 'formrec:leave'
 const POLL_MS = 1000
-type Mode = Session['mode']
+export type Mode = Session['mode']
 
 const MODES: { mode: Mode; label: string; want: Kind[] }[] = [
   { mode: 'screen', label: 'Screen, camera and microphone', want: ['screen', 'camera', 'mic'] },
@@ -20,7 +20,7 @@ const MODES: { mode: Mode; label: string; want: Kind[] }[] = [
   { mode: 'audio', label: 'Audio only (podcast)', want: ['mic'] },
 ]
 
-export function studioView(): HTMLElement {
+export function studioView(preset?: Mode): HTMLElement {
   const life = new AbortController()
   let sources: Sources = {}
   let session: Session | undefined
@@ -33,6 +33,7 @@ export function studioView(): HTMLElement {
 
   const title = h('input', { placeholder: 'What this recording is', value: '' }) as HTMLInputElement
   const mode = h('select', {}, ...MODES.map((m) => h('option', { value: m.mode }, m.label))) as HTMLSelectElement
+  if (preset) mode.value = preset
   const camera = h('select', {}) as HTMLSelectElement
   const mic = h('select', {}) as HTMLSelectElement
   const stage = h('div', { class: 'stage' }, h('p', { class: 'muted' }, 'Choose what to record, then Get ready.'))

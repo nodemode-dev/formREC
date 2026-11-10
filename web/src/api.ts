@@ -52,6 +52,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  info: () => call<{ version: string }>('/api/info'),
   list: () => call<Recording[]>('/api/recordings'),
   get: (id: string) => call<Recording>(`/api/recordings/${encodeURIComponent(id)}`),
   remove: (id: string) => call<unknown>(`/api/recordings/${encodeURIComponent(id)}`, { method: 'DELETE' }),

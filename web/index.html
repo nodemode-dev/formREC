@@ -8,10 +8,46 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header class="bar">
-    <a class="brand" href="#/">FormRec</a>
-    <nav><a href="#/">Library</a><a href="#/record">Studio</a></nav>
-  </header>
-  <main id="view"></main>
+  <div class="shell">
+    <header class="titlebar">
+      <a class="brand" href="#/" aria-label="FormRec home">
+        <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="currentColor" opacity=".16"/><circle cx="12" cy="9.5" r="4" fill="currentColor"/><rect x="5" y="16" width="5.5" height="2.4" rx="1.2" fill="currentColor"/><rect x="11.5" y="16" width="7.5" height="2.4" rx="1.2" fill="currentColor" opacity=".7"/></svg>
+        <span>FormRec</span>
+      </a>
+      <nav class="menubar" aria-label="Menus">
+        <div class="menu" data-menu="file">
+          <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false">File</button>
+          <div class="menu-list" role="menu" hidden>
+            <a class="menu-item" role="menuitem" href="#/record" data-cmd="new">New Recording</a>
+            <a class="menu-item" role="menuitem" href="#/record?mode=screen" data-cmd="new-screen">New Screen Recording</a>
+            <a class="menu-item" role="menuitem" href="#/record?mode=audio" data-cmd="new-audio">New Audio Recording</a>
+            <div class="menu-sep" role="separator"></div>
+            <a class="menu-item" role="menuitem" href="#/" data-cmd="home">Home</a>
+            <a class="menu-item" role="menuitem" href="#/library" data-cmd="library">Library</a>
+          </div>
+        </div>
+        <div class="menu" data-menu="help">
+          <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false">Help</button>
+          <div class="menu-list" role="menu" hidden>
+            <div class="menu-label">Demos</div>
+            <a class="menu-item" role="menuitem" href="#/demo/self-tour" data-demo="self-tour">Demo: A Tour of FormRec</a>
+            <a class="menu-item" role="menuitem" href="#/demo/studio-guest" data-demo="studio-guest">Demo: A Studio Take with a Guest</a>
+            <div class="menu-sep" role="separator"></div>
+            <a class="menu-item" role="menuitem" href="https://github.com/nodemode-dev/formrec#readme" target="_blank" rel="noopener noreferrer" data-cmd="readme">FormRec on GitHub</a>
+          </div>
+        </div>
+      </nav>
+      <nav class="tabs" aria-label="Views">
+        <a href="#/" data-route="home">Home</a>
+        <a href="#/library" data-route="library">Library</a>
+        <a href="#/record" data-route="record">Studio</a>
+      </nav>
+    </header>
+    <main id="view"></main>
+    <footer class="statusbar">
+      <span class="status-item" data-status="where">This computer only</span>
+      <span class="status-item" data-status="version"></span>
+    </footer>
+  </div>
 </body>
 </html>
