@@ -6,10 +6,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
-import { linkPort, publishServer } from './store/server-file.js'
+import { linkPort } from './store/server-file.js'
 import { Library } from './store/library.js'
 import { loadToken } from './server/token.js'
-import { createApp } from './app.js'
+import { startServe, type Serving } from './serve.js'
 import { serveMcp } from './mcp/server.js'
 import { DEFAULT_MCP_PORT, serveMcpHttp } from './mcp/http.js'
 import { rotateMcpToken } from './mcp/token.js'
@@ -80,55 +80,28 @@ async function serve(args: Args): Promise<void> {
   const config = loadConfig()
   // The app opens the active library profile (Settings, Profiles) unless FORMREC_DATA names a folder.
   if (process.env.FORMREC_DATA === undefined) config.dataDir = await activeDataDir(config.dataDir)
-  const token = await loadToken(config.dataDir)
   const root = typeof args.flags.codebase === 'string' ? args.flags.codebase : undefined
   const repoUrl = typeof args.flags['repo-url'] === 'string' ? args.flags['repo-url'] : undefined
   const guestPort = stringFlag(args, 'guest-port')
-  const app = createApp({
-    dataDir: config.dataDir,
-    token,
-    codebase: root ? { root, repoUrl } : undefined,
-    guestPort: guestPort === undefined ? undefined : Number(guestPort),
-  })
-  const { server } = app
-  const listen = (port: number): Promise<void> =>
-    new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(port, config.host, () => {
-        server.off('error', reject)
-        resolve()
-      })
-    })
   const desktop = args.flags.desktop === true
-  try {
-    await listen(config.port)
-  } catch (error) {
-    // The app asks for its usual port so the page keeps its origin (and its saved settings) between launches;
-    // when another program holds it, any free loopback port will do.
-    if (!desktop || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
-    await listen(0)
-  }
-  const address = server.address()
-  const port = typeof address === 'object' && address ? address.port : config.port
-  const url = `http://${config.host}:${port}/?token=${token}`
-  // Say where this server is, so `formrec url` and the MCP tools' links open it; removed again on a clean stop.
-  const unpublish = await publishServer(config.dataDir, {
-    port,
-    pid: process.pid,
+  // The host (src/serve.ts) opens the app, says where this server is (so `formrec url` and the MCP tools' links open
+  // it; removed again on a clean stop) and switches workspaces live: the app closes and the other profile opens on the
+  // same port.
+  const serving = await startServe({
+    dataDir: config.dataDir,
+    host: config.host,
+    port: config.port,
     desktop,
-    version: version(),
-    started: new Date().toISOString(),
+    app: { codebase: root ? { root, repoUrl } : undefined, guestPort: guestPort === undefined ? undefined : Number(guestPort) },
   })
-  process.on('exit', unpublish)
-  if (desktop) return desktopReady(app, url, port, config.dataDir)
-  print(`formrec ready ${url}`)
-  if (args.flags.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => undefined)
+  if (desktop) return desktopReady(serving)
+  print(`formrec ready ${serving.url}`)
+  if (args.flags.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [serving.url], () => undefined)
   let stopping = false
   const stop = (): void => {
     if (stopping) return
     stopping = true
-    unpublish()
-    app.close().finally(() => process.exit(0))
+    serving.close().finally(() => process.exit(0))
   }
   process.on('SIGTERM', stop)
   process.on('SIGINT', stop)
@@ -139,15 +112,15 @@ async function serve(args: Args): Promise<void> {
  * address with its token, the port, and whether the headless recorder's browser is on this computer), no browser
  * opened, and the server stops when standard input closes, so it never outlives the app, even one that crashed.
  */
-function desktopReady(app: ReturnType<typeof createApp>, url: string, port: number, dataDir: string): void {
+function desktopReady(serving: Serving): void {
   process.stdout.write(
-    `${JSON.stringify({ formrec: 'desktop', version: version(), url, port, data: dataDir, recorderBrowser: recorderBrowserReady() })}\n`,
+    `${JSON.stringify({ formrec: 'desktop', version: version(), url: serving.url, port: serving.port, data: serving.dataDir, recorderBrowser: recorderBrowserReady() })}\n`,
   )
   let stopping = false
   const stop = (): void => {
     if (stopping) return
     stopping = true
-    app.close().finally(() => process.exit(0))
+    serving.close().finally(() => process.exit(0))
   }
   process.stdin.on('end', stop)
   process.stdin.on('error', stop)

@@ -233,6 +233,7 @@ async function stop(): Promise<void> {
     n.stopAll()
     await n.idle()
   }
+  notetakers.clear()
 }
 
 // --- MCP ---

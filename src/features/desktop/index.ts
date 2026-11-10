@@ -155,6 +155,9 @@ function routes(ctx: FeatureContext) {
   }
 }
 
+/** The data folder this app started with, so stop() (which takes no context) puts its desktop back. */
+let tidyFolder: string | undefined
+
 export const feature: Feature = {
   id: ID,
   routes,
@@ -198,7 +201,14 @@ export const feature: Feature = {
     })
   },
   async start(ctx) {
+    tidyFolder = ctx.dataDir
     // A take that never ended (a crash, a power cut) left the desktop changed: put it back at the next start.
     await (await distractionsFor(ctx.dataDir)).recover()
+  },
+  /** The app closes (or the workspace switches): the desktop is put back and the helpers that hold it are released. */
+  async stop() {
+    const dir = tidyFolder
+    tidyFolder = undefined
+    if (dir) await (await distractionsFor(dir)).restore()
   },
 }

@@ -106,9 +106,10 @@ export class RelayRuntime {
     this.schedule()
   }
 
-  /** Wait for queued publishes (tests, shutdown). */
+  /** Wait for queued publishes and the sync that is running (tests; shutdown, so a closing app leaves nothing writing to its folder). */
   async idle(): Promise<void> {
     await this.queue
+    await this.running?.catch(() => undefined)
   }
 
   stop(): void {

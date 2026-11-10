@@ -11,6 +11,7 @@ import { h } from '../dom.js'
 import { token } from '../api.js'
 import { settingsSections } from './registry.js'
 import { ws } from '../workspace-api.js'
+import { moveToWorkspace, type SwitchAnswer } from '../workspace-live.js'
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', creator: 'Creator', viewer: 'Viewer' }
 const ACCESS_LABEL: Record<string, string> = { private: 'Private', link: 'Public link', password: 'Password', people: 'People', workspace: 'Workspace' }
@@ -42,9 +43,14 @@ async function drawSwitcher(root: HTMLElement): Promise<void> {
     const b = h('button', { class: 'menu-item', role: 'menuitemradio', type: 'button', 'aria-checked': String(p.current), 'data-ws-switch': p.id }, p.name) as HTMLButtonElement
     b.addEventListener('click', () => void (async () => {
       try {
-        const r = await ws<{ restart: boolean; profile: { name: string } }>(`profiles/${p.id}/switch`, { method: 'POST' })
+        const r = await ws<SwitchAnswer>(`profiles/${p.id}/switch`, { method: 'POST' })
         for (const el of items.querySelectorAll<HTMLElement>('[data-ws-switch]')) el.setAttribute('aria-checked', String(el.dataset.wsSwitch === p.id && !r.restart))
-        setText(note, r.restart ? `${r.profile.name} opens the next time FormRec starts. Its people, policies and relay are its own.` : `${r.profile.name} is open.`)
+        if (r.live && r.url) {
+          setText(note, `Opening ${r.profile.name}...`)
+          await moveToWorkspace(r.url)
+          return
+        }
+        setText(note, r.restart ?`${r.profile.name} opens the next time FormRec starts. Its people, policies and relay are its own.` : `${r.profile.name} is open.`)
       } catch (error) {
         setText(note, (error as Error).message)
       }

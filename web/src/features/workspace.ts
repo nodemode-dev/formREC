@@ -11,6 +11,7 @@ import {
   activityCsv, bytes, imageUrl, lastMonths, list, maybeInt, meter, SPEEDS, verb, VIDEO_DEFAULTS, ws,
   type Account, type Activity, type Branding, type Group, type Insights, type Person, type Policy, type ProfilesView, type VideoDefaultKey,
 } from '../workspace-api.js'
+import { moveToWorkspace, type SwitchAnswer } from '../workspace-live.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
@@ -114,8 +115,13 @@ function profilesSection(): HTMLElement {
     fill(box, view.profiles.map((p) => h('div', { class: 'ws-item', 'data-ws-profile': p.id },
       h('div', { class: 'ws-item-main' }, h('strong', {}, p.name), h('span', { class: 'mono ws-item-sub', title: p.dir }, p.dir)),
       p.current ? h('span', { class: 'ws-badge', 'data-ws-badge': 'current' }, 'Open now') : null,
-      p.active ? h('span', { class: 'ws-badge is-accent', 'data-ws-badge': 'active' }, 'Active') : btn('Make active', { 'data-ws-act': 'switch', onclick: () => void attempt(status, async () => {
-        const r = await ws<{ restart: boolean }>(`profiles/${p.id}/switch`, { method: 'POST' })
+      p.active && p.current ? h('span', { class: 'ws-badge is-accent', 'data-ws-badge': 'active' }, 'Active') : btn(p.active ? 'Open now' : 'Switch to', { 'data-ws-act': 'switch', onclick: () => void attempt(status, async () => {
+        const r = await ws<SwitchAnswer>(`profiles/${p.id}/switch`, { method: 'POST' })
+        if (r.live && r.url) {
+          status.say(`Opening ${p.name}...`)
+          await moveToWorkspace(r.url)
+          return
+        }
         await draw()
         return r.restart ? `${p.name} is active. FormRec opens it the next time it starts.` : `${p.name} is active.`
       }) }),

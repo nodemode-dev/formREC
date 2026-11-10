@@ -8,7 +8,7 @@
  *   POST   /api/workspace/profiles                 { name, dir? } add one (a new or existing folder)
  *   PATCH  /api/workspace/profiles/:id             { name }
  *   DELETE /api/workspace/profiles/:id             take it off the list (its folder stays)
- *   POST   /api/workspace/profiles/:id/switch      remember it as active; { restart } says the app must reopen
+ *   POST   /api/workspace/profiles/:id/switch      make it active; live under formrec serve: { profile, restart: false, live: true, url } (409 while a take records), else { profile, restart }
  *   POST   /api/workspace/transfer                 { ids, to } move recordings to another profile
  *   GET    /api/workspace/people                   people (with roles), groups, seats, invitations, join requests
  *   POST   /api/workspace/people                   { name, email, groups?, role? }
@@ -39,13 +39,15 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import path from 'node:path'
 import { z } from 'zod'
 import { sendJson } from '../../server/http.js'
 import { readJsonBody } from '../../server/files.js'
+import { loadToken } from '../../server/token.js'
 import { BadId, Library } from '../../store/library.js'
 import type { Feature, FeatureContext, FeatureRoutes } from '../types.js'
 import { BrandingPatchSchema, branding, policy, PolicyPatchSchema, setBranding, setPolicy } from './policy.js'
-import { addProfile, forgetProfile, moveRecordings, ProfileError, profilesView, renameProfile, switchProfile } from './profiles.js'
+import { addProfile, findProfile, forgetProfile, moveRecordings, ProfileError, profilesView, renameProfile, switchProfile } from './profiles.js'
 import {
   AccountPatchSchema, addGroup, addPeople, imagePath, NewPersonSchema, parseContacts, PeopleError, PersonPatchSchema,
   readAccount, readPeople, removeGroup, removeImage, saveImage, savePeople, setAccount, setAvatar, updatePerson,
@@ -123,9 +125,24 @@ function routes(ctx: FeatureContext): FeatureRoutes {
         }
         if (id && !sub && method === 'DELETE') { await forgetProfile(data, id); await log('profile-removed', id); return done(res, { ok: true }) }
         if (id && sub === 'switch' && method === 'POST') {
+          const host = ctx.host
+          const target = host ? await findProfile(data, id) : undefined
+          const leaving = host !== undefined && target !== undefined && path.resolve(target.dir) !== path.resolve(data)
+          if (leaving) {
+            const why = await host.blocker?.()
+            if (why) throw new ProfileError(409, why)
+          }
           const result = await switchProfile(data, id)
           await log('profile-switched', id, result.profile.dir)
-          return done(res, result)
+          if (!host) return done(res, result)
+          if (!leaving) return done(res, { profile: result.profile, restart: false, live: false })
+          // Live: the answer carries the new page address; this app closes after the answer is on its way, and the
+          // page moves to the address once the new app answers there (web/src/workspace-live.ts).
+          const url = `http://127.0.0.1:${ctx.port() ?? 0}/?token=${await loadToken(result.profile.dir)}`
+          res.once('finish', () => setImmediate(() => {
+            host.switchTo(result.profile.dir).catch((error: unknown) => process.stderr.write(`formrec: the switch to ${id} failed: ${(error as Error).message}\n`))
+          }))
+          return done(res, { profile: result.profile, restart: false, live: true, url })
         }
       }
       if (kind === 'transfer' && !id && method === 'POST') {

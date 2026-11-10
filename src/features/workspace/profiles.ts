@@ -4,8 +4,9 @@
  * and remembers the active one. Every other profile folder carries a pointer back, <dir>/workspace/home.json, so the
  * list is found whichever folder FormRec was started in.
  *
- * Switching remembers the active profile; `formrec serve` and the desktop app open it the next time they start (when
- * FORMREC_DATA is not set). The CLI and MCP keep reading FORMREC_DATA, so an agent is pointed at a profile by starting
+ * Switching remembers the active profile, and under `formrec serve` (plain and desktop) the running app is closed and
+ * the profile's folder opened on the same port at once (src/serve.ts); a process without that host opens it the next
+ * time it starts (when FORMREC_DATA is not set). The CLI and MCP keep reading FORMREC_DATA, so an agent is pointed at a profile by starting
  * its MCP server with FORMREC_DATA=<that folder>; `mcpLine` builds the line.
  */
 import { cp, mkdir, rename, rm, stat } from 'node:fs/promises'
@@ -112,6 +113,14 @@ export async function forgetProfile(dataDir: string, id: string): Promise<void> 
   if (list.active === id) throw new ProfileError(409, 'switch to another profile first')
   if (path.resolve(found.dir) === path.resolve(dataDir)) throw new ProfileError(409, 'FormRec is reading this profile now')
   await save(home, { ...list, profiles: list.profiles.filter((p) => p.id !== id) })
+}
+
+/** One profile of the list. */
+export async function findProfile(dataDir: string, id: string): Promise<Profile> {
+  const { list } = await readProfiles(dataDir)
+  const profile = list.profiles.find((p) => p.id === id)
+  if (!profile) throw new ProfileError(404, `no profile ${id}`)
+  return profile
 }
 
 /** Remember id as the active profile. Returns it and whether this process must restart to read it. */

@@ -396,6 +396,7 @@ async function stop(): Promise<void> {
   unsubscribers.clear()
   setSink(undefined)
   await Promise.allSettled([...controls.values()].map((c) => c.close()))
+  controls.clear()
 }
 
 // --- MCP ---

@@ -59,6 +59,7 @@ export const feature: Feature = {
   },
   async stop() {
     for (const rt of running) rt.stop()
+    await Promise.all([...running].map((rt) => rt.idle()))
     running.clear()
     await Promise.all([...bridging].map((b) => b.stop()))
     bridging.clear()

@@ -8,7 +8,7 @@ import { Room } from './guests/room.js'
 import { Devices } from './guests/devices.js'
 import { GuestListener } from './guests/server.js'
 import { FEATURES, featureFile } from './features/index.js'
-import type { FeatureContext } from './features/types.js'
+import type { AppHost, FeatureContext } from './features/types.js'
 import { extensionGate } from './features/extension/gate.js'
 import { mailGate } from './features/mail/index.js'
 import { createMcpHttp } from './mcp/http.js'
@@ -25,6 +25,8 @@ export interface AppOptions {
   webDir?: string
   addresses?: () => string[]
   engine?: () => Promise<string>
+  /** Lets the workspace switch be live: `formrec serve` gives it (src/serve.ts); without it a switch only remembers. */
+  host?: AppHost
 }
 
 export interface App {
@@ -49,7 +51,16 @@ export function createApp(opts: AppOptions): App {
     { dataDir: opts.dataDir, port: opts.guestPort, host: opts.guestHost, addresses: opts.addresses },
   )
   let server: http.Server | undefined
+  const host = opts.host
   const ctx: FeatureContext = {
+    // A take that is still recording would be lost by a switch: the switch waits until it is saved or abandoned.
+    host: host && {
+      switchTo: (dir) => host.switchTo(dir),
+      blocker: async () => {
+        const live = (await sessions.list().catch(() => [])).some((t) => t.live)
+        return live ? 'A recording is in progress. Stop it before switching workspaces.' : host.blocker?.()
+      },
+    },
     library,
     dataDir: opts.dataDir,
     token: opts.token,

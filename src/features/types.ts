@@ -30,8 +30,21 @@ export interface FeatureEvents {
 
 export type Events = EventEmitter<{ [K in keyof FeatureEvents]: FeatureEvents[K] }>
 
+/**
+ * What runs the app (`formrec serve`, src/serve.ts) lends it: closing this app completely and opening another data
+ * folder on the same port (the live workspace switch, R4-22). Absent in tests and the MCP process.
+ */
+export interface AppHost {
+  /** Closes the running app, opens the app for `dataDir` on the same port, resolves with its page address. */
+  switchTo(dataDir: string): Promise<{ url: string }>
+  /** A reason the app cannot be switched away from right now (a take in progress), else undefined. */
+  blocker?(): Promise<string | undefined>
+}
+
 export interface FeatureContext {
   library: Library
+  /** Present when `formrec serve` runs this app (the workspace switch is live); see AppHost. */
+  host?: AppHost
   dataDir: string
   token: string
   events: Events
