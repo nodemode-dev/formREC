@@ -1,0 +1,36 @@
+[package]
+name = "formrec-desktop"
+version = "0.2.0"
+description = "FormRec desktop app: a window around formrec serve"
+authors = ["NodeAgentc, Inc."]
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.77.2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "objc2-core-foundation", "NSColor"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = false
+
+# Build scripts and procedural macros are left unstripped, as in formcut and form.md: on macOS 27 with rustc 1.97 a
+# stripped procedural macro cannot be loaded ("can't find crate").
+[profile.release.build-override]
+strip = false
+debug = false

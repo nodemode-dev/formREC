@@ -1,0 +1,2 @@
+# The family writes its Rust at 120 columns, like its TypeScript.
+max_width = 120
