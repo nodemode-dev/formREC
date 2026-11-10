@@ -28,6 +28,7 @@ import { feature as analytics } from './analytics/index.js'
 import { feature as wtdiff } from './wtdiff/index.js'
 import { feature as teamsync } from './teamsync/index.js'
 import { feature as zoom } from './zoom/index.js'
+import { feature as interactive } from './interactive/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -55,6 +56,7 @@ export const FEATURES: readonly Feature[] = [
   wtdiff,
   teamsync,
   zoom,
+  interactive,
 ]
 
 /** The per-recording files features add to the media route, as one test. */
