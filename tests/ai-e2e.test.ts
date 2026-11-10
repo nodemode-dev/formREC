@@ -144,7 +144,7 @@ describe('ai in the browser', () => {
     await page.fill('[data-ai-ask-input]', 'invoice finance team')
     await page.click('[data-ai-ask-go]')
     await page.waitForSelector('[data-ai-citation]:not([hidden])')
-    expect(await page.textContent('[data-ai-answer]')).toContain('[1]')
+    expect(await page.textContent('[data-ai-answer] [data-ai-chip="1"]')).toBe('Billing page, 0:04')
     await shot(page, 'ai-ask')
     const askShift = await shift()
     console.log(`ai layout shift: #/ask ${askShift.toFixed(4)}`)

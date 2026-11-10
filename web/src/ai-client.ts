@@ -9,9 +9,23 @@ export interface Item { atMs?: number; endMs?: number; text: string; url?: strin
 export interface Output { text: string; items?: Item[]; provider: ProviderId | 'person'; model?: string; at: string; tone?: Tone; target?: Target; translations?: Record<string, string> }
 export interface Frame { atMs: number; file: string; title: string }
 export interface AiFile { ai: 1; outputs: Partial<Record<string, Output>>; frames: Frame[]; voice?: { file: string; engine: string; script: string; at: string } }
-export interface AiSettings { provider: ProviderId; model: string; auto: string[]; hasKey: boolean }
-export interface Citation { n: number; recordingId: string; title: string; atMs: number; text: string }
-export interface Answer { answer: string; citations: Citation[]; provider: ProviderId; model?: string }
+export type EmbeddingProviderId = 'builtin' | 'ollama' | 'openai'
+export interface EmbeddingSettings { provider: EmbeddingProviderId; model?: string; url?: string }
+export interface AiSettings { provider: ProviderId; model: string; auto: string[]; embeddings: EmbeddingSettings; hasKey: boolean }
+/** A moment an answer rests on: `label` is "Title, m:ss"; `link` is the formrec:// deep link to the same moment. */
+export interface Citation { n: number; recordingId: string; title: string; atMs: number; endMs: number; text: string; kind: string; speaker?: string; time: string; label: string; link: string }
+export interface Answer { answer: string; markdown: string; citations: Citation[]; provider: ProviderId; model?: string; mode: 'hybrid' | 'keyword'; warning?: string }
+export interface Moment { recordingId: string; title: string; atMs: number; endMs: number; kind: string; speaker?: string; text: string; score: number; time: string; link: string; via: string[] }
+export interface MomentSearch { hits: Moment[]; mode: 'hybrid' | 'keyword'; model: string; indexed: number; pending: number; warning?: string }
+export interface IndexStatus { model: string; recordings: number; chunks: number; embedded: number; pending: number; errors: { id: string; error: string }[]; warning?: string }
+/** The filters of search inside recordings: tag, person and dates as YYYY-MM-DD. */
+export interface MomentFilters { space?: string; tag?: string; person?: string; from?: string; to?: string }
+
+function query(q: string, filters: MomentFilters): string {
+  const p = new URLSearchParams({ q })
+  for (const [k, v] of Object.entries(filters)) if (v) p.set(k, v)
+  return p.toString()
+}
 
 const rec = (id: string): string => `/api/ai/recordings/${encodeURIComponent(id)}`
 
@@ -25,7 +39,10 @@ export const ai = {
   frames: (id: string) => api.json<AiFile>(`${rec(id)}/frames`, 'POST', {}),
   voice: (id: string, script: string) => api.json<AiFile>(`${rec(id)}/voice`, 'POST', script ? { script } : {}),
   apply: (id: string, kind: 'title' | 'summary') => api.json<unknown>(`${rec(id)}/apply`, 'POST', { kind }),
-  ask: (question: string, id?: string) => api.json<Answer>('/api/ai/ask', 'POST', id ? { question, id } : { question }),
+  ask: (question: string, filters: MomentFilters & { id?: string } = {}) => api.json<Answer>('/api/ai/ask', 'POST', { question, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) }),
+  semantic: (q: string, filters: MomentFilters = {}, limit = 20) => api.json<MomentSearch>(`/api/ai/semantic?${query(q, filters)}&limit=${limit}`, 'GET'),
+  indexStatus: () => api.json<IndexStatus>('/api/ai/index', 'GET'),
+  reindex: (rebuild = false) => api.json<IndexStatus>('/api/ai/index', 'POST', { rebuild }),
 }
 
 export const PROVIDER_LABEL: Record<Output['provider'], string> = {

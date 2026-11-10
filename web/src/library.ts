@@ -10,6 +10,7 @@
 import { api, type Recording } from './api.js'
 import { h } from './dom.js'
 import { icon, when } from './view-kit.js'
+import { ai, askSeek } from './ai-client.js'
 import { thumb } from './library-poster.js'
 import { recordingActions, type RecordingAction } from './features/registry.js'
 import { libraryDialog, type AskField } from './library-dialog.js'
@@ -148,6 +149,8 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   let sort = savedSort()
   let hits: Map<string, number> | null = null
   const snippets = new Map<string, string>()
+  /** Search inside recordings: the moment (ms) of the best hit in each recording; opening the card seeks the player there. */
+  const moments = new Map<string, number>()
   let shown: string[] = []
   const selected = new Set<string>()
   let anchor: string | undefined
@@ -263,11 +266,13 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   const sourceFilter = select('source', 'Made by', [['', 'Anyone'], ['person', 'Recorded'], ['agent', 'Made by an agent']])
   const kindFilter = select('kind', 'Kind', [['', 'Every kind'], ['screen', 'Screen'], ['camera', 'Camera'], ['audio', 'Audio'], ['walkthrough', 'Walkthrough']])
   const importedBox = h('input', { type: 'checkbox', 'data-library-filter': 'imported' }) as HTMLInputElement
+  const insideBox = h('input', { type: 'checkbox', 'data-library-inside': '', 'aria-label': 'Search inside recordings' }) as HTMLInputElement
   const sortButtons = SORTS.map((s) => h('button', { type: 'button', class: 'rv-seg-item', 'data-sort': s.id, 'aria-pressed': String(s.id === sort) }, s.label))
   const toolbar = h('div', { class: 'lib-toolbar', 'data-library-toolbar': '' },
     h('label', { class: 'lib-search' }, libIcon('search', 15), search),
     sourceFilter, kindFilter,
     h('label', { class: 'lib-check-filter' }, importedBox, h('span', {}, 'Imported')),
+    h('label', { class: 'lib-check-filter lib-inside', title: 'Also find what was said or shown, by words and by meaning, and open the video at that moment' }, insideBox, h('span', {}, 'Search inside recordings')),
     h('div', { class: 'rv-seg rv-seg-sm lib-sort', role: 'group', 'aria-label': 'Sort', 'data-library-sort': '' }, icon('sort', 14), ...sortButtons))
 
   const SCOPE_ACTIONS: [string, string, string][] = [
@@ -803,6 +808,8 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     const c = t.closest<HTMLElement>('[data-recording]')
     if (!c) return
     const id = c.dataset['recording']!
+    const at = moments.get(id)
+    if (at !== undefined && t.closest('[data-library-open]')) askSeek(id, at)
     const box = t.closest<HTMLInputElement>('[data-library-select]')
     if (box) {
       const range = e instanceof MouseEvent && e.shiftKey && anchor ? rangeBetween(shown, anchor, id) : [id]
@@ -853,6 +860,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   const runSearch = async (): Promise<void> => {
     const q = search.value.trim()
     const mine = ++searchGen
+    moments.clear()
     if (!q) { hits = null; snippets.clear(); return apply() }
     // What the client already knows matches at once (titles, chapters, summaries, tags); the server's answer, which
     // also reads transcripts and comments, then only adds to it.
@@ -871,6 +879,17 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
       snippets.clear()
       for (const hit of own.hits) { merged.set(hit.id, hit.score); if (hit.snippet) snippets.set(hit.id, hit.snippet) }
       for (const [id, s] of transcripts) if (entries.has(id)) merged.set(id, (merged.get(id) ?? 0) + s)
+      if (insideBox.checked) {
+        // The best moment of each recording ranks it first and is what its card shows and opens at.
+        const inside = await ai.semantic(q, {}, 40).catch(() => undefined)
+        if (mine !== searchGen) return
+        for (const m of inside?.hits ?? []) {
+          if (!entries.has(m.recordingId) || moments.has(m.recordingId)) continue
+          moments.set(m.recordingId, m.atMs)
+          merged.set(m.recordingId, 100 + m.score)
+          snippets.set(m.recordingId, `${m.time}  ${m.speaker ? `${m.speaker}: ` : ''}${m.text}`)
+        }
+      }
       hits = merged
       apply()
     } catch (error) {
@@ -878,6 +897,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
     }
   }
   search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => void runSearch(), 120) })
+  insideBox.addEventListener('change', () => { if (search.value.trim()) void runSearch() })
   sourceFilter.addEventListener('change', () => { filters.source = sourceFilter.value as Filters['source']; apply() })
   kindFilter.addEventListener('change', () => { filters.kind = kindFilter.value as Filters['kind']; apply() })
   importedBox.addEventListener('change', () => { filters.imported = importedBox.checked; apply() })
