@@ -104,4 +104,28 @@ describe('Zoom in the browser', () => {
     await page.screenshot({ path: path.join(SHOTS, 'zoom-library.png') })
     await page.context().close()
   }, 120_000)
+
+  it('the Zoom filter follows a meeting imported while the Library is open', async () => {
+    const count = 'n => [...document.querySelectorAll("[data-library-cards] [data-recording]")].filter((c) => c.offsetParent !== null).length === n'
+    const page = await open('#/library')
+    await page.locator('[data-library-cards] .card').first().waitFor()
+    await page.locator('[data-library-filter="zoom"]').check()
+    await page.waitForFunction(count, 2)
+    // Another meeting arrives (as auto-import would bring it) while the page stays open. Archiving the plain recording
+    // reloads the cards in place (the new meeting's card appears); turning the filter on again must list it too, so the
+    // filter cannot keep the list it read when the view was built.
+    expect((await t.owner('/api/zoom/import', 'POST', { uuids: ['u-2'] })).status).toBe(200)
+    await page.locator('[data-library-filter="zoom"]').uncheck()
+    await page.waitForFunction(count, 3)
+    const plain = page.locator('[data-recording="plain-one-2026-11-10-aaaaaa"]')
+    await plain.hover()
+    await plain.locator('[data-library-select]').check()
+    await page.locator('[data-library-bulk="archive"]').click()
+    await page.waitForFunction(count, 3)
+    await page.locator('[data-library-filter="zoom"]').check()
+    await page.waitForFunction(count, 3)
+    await page.waitForTimeout(500)
+    expect(await page.locator('[data-library-cards] [data-recording]:visible').count()).toBe(3)
+    await page.context().close()
+  }, 120_000)
 })

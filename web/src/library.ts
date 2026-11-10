@@ -270,6 +270,9 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   const kindFilter = select('kind', 'Kind', [['', 'Every kind'], ['screen', 'Screen'], ['camera', 'Camera'], ['audio', 'Audio'], ['walkthrough', 'Walkthrough']])
   const importedBox = h('input', { type: 'checkbox', 'data-library-filter': 'imported' }) as HTMLInputElement
   const zoomBox = h('input', { type: 'checkbox', 'data-library-filter': 'zoom' }) as HTMLInputElement
+  /** The Zoom filter's ids: read again with every reload and whenever the filter is turned on, so it follows imports. */
+  let zoomSet = zoomIds
+  const refreshZoom = (ids: Set<string>): void => { zoomSet = ids; if (filters.zoom) filters.zoom = zoomSet }
   const insideBox = h('input', { type: 'checkbox', 'data-library-inside': '', 'aria-label': 'Search inside recordings' }) as HTMLInputElement
   const sortButtons = SORTS.map((s) => h('button', { type: 'button', class: 'rv-seg-item', 'data-sort': s.id, 'aria-pressed': String(s.id === sort) }, s.label))
   const toolbar = h('div', { class: 'lib-toolbar', 'data-library-toolbar': '' },
@@ -413,8 +416,9 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
 
   /** Read the library again after a change: existing cards are kept and updated, new ones appended, gone ones removed. */
   const reload = async (): Promise<void> => {
-    const [fresh, next] = await Promise.all([api.list(), libraryApi.overview()])
+    const [fresh, next, zoomNow] = await Promise.all([api.list(), libraryApi.overview(), libraryApi.zoomIds()])
     ov = next
+    refreshZoom(zoomNow)
     const seen = new Set<string>()
     const take = (rec: Recording, trashed: boolean): void => {
       if (seen.has(rec.id)) return
@@ -912,7 +916,11 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
   sourceFilter.addEventListener('change', () => { filters.source = sourceFilter.value as Filters['source']; apply() })
   kindFilter.addEventListener('change', () => { filters.kind = kindFilter.value as Filters['kind']; apply() })
   importedBox.addEventListener('change', () => { filters.imported = importedBox.checked; apply() })
-  zoomBox.addEventListener('change', () => { filters.zoom = zoomBox.checked ? zoomIds : undefined; apply() })
+  zoomBox.addEventListener('change', () => {
+    filters.zoom = zoomBox.checked ? zoomSet : undefined
+    apply()
+    if (zoomBox.checked) void libraryApi.zoomIds().then((ids) => { refreshZoom(ids); if (zoomBox.checked) apply() })
+  })
   for (const b of sortButtons) b.addEventListener('click', () => {
     const next = b.dataset['sort'] as SortKey
     if (next === sort) return
