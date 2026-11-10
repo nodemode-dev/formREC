@@ -83,7 +83,7 @@ export interface Head {
 
 /**
  * Open Graph video tags (https://ogp.me/: og:video, og:video:secure_url, og:video:type, og:video:width and height; the
- * spec says og:video:url is og:video's own alias) and the twitter:player card, so Slack, Discord, Notion and Iframely
+ * spec says og:video:url is og:video's own alias) and the twitter:player card, so Slack, Discord and Iframely
  * can play the embed. The player is an HTML page, so the type is text/html.
  */
 function playerTags(p: Head['player']): string[] {

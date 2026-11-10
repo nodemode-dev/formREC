@@ -30,6 +30,8 @@ export interface Subject {
   durationMs: number
   createdAt: string
   chapters: { title: string; startMs: number }[]
+  /** The ai feature's tasks (outputs.tasks), when it made some: a line each, with the moment in the recording when it has one. */
+  tasks?: { text: string; atMs?: number; done?: boolean }[]
   /** From the ai feature, when present. `bugReport` is the first issue text there is; `issues` has each target's own. */
   ai: { summary?: string; bugReport?: string; issues: Partial<Record<IssueTarget, string>> }
 }
@@ -44,6 +46,24 @@ function aiText(ai: Record<string, unknown>, kind: string, max: number): string 
   const out = (outputs as Record<string, unknown>)[kind]
   if (!out || typeof out !== 'object') return undefined
   return text(out as Record<string, unknown>, ['text'], max)
+}
+
+/** The tasks the ai feature wrote: its timed items, else the lines of its text (bullets and numbers stripped). */
+function aiTasks(ai: Record<string, unknown>): { text: string; atMs?: number; done?: boolean }[] {
+  const outputs = ai.outputs
+  const out = outputs && typeof outputs === 'object' && !Array.isArray(outputs) ? (outputs as Record<string, unknown>)['tasks'] : undefined
+  if (!out || typeof out !== 'object') return []
+  const { items, text: whole } = out as { items?: unknown; text?: unknown }
+  if (Array.isArray(items) && items.length > 0) {
+    return items.flatMap((item): { text: string; atMs?: number; done?: boolean }[] => {
+      if (!item || typeof item !== 'object') return []
+      const { text: line, atMs, done } = item as Record<string, unknown>
+      if (typeof line !== 'string' || !line.trim()) return []
+      return [{ text: line.trim().slice(0, 500), ...(typeof atMs === 'number' && atMs >= 0 ? { atMs } : {}), ...(done === true ? { done: true } : {}) }]
+    }).slice(0, 100)
+  }
+  if (typeof whole !== 'string') return []
+  return whole.split('\n').map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s*(?:\[[ xX]\]\s*)?/, '').trim()).filter(Boolean).slice(0, 100).map((l) => ({ text: l.slice(0, 500) }))
 }
 
 /** The issue body for a target: that target's issue output, else any other issue output, else none. */
@@ -126,6 +146,7 @@ export async function subjectOf(library: Library, rec: Recording, opts: SubjectO
     durationMs: rec.durationMs,
     createdAt: rec.createdAt,
     chapters: rec.chapters.map((c) => ({ title: c.title, startMs: c.startMs })),
+    tasks: aiTasks(ai),
     ai: { summary: aiSummary, bugReport: ISSUE_TARGETS.map((t) => issues[t]).find(Boolean), issues },
   }
 }

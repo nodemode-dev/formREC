@@ -6,8 +6,9 @@ share server answers `GET /oembed?url=<link>&format=json|xml&maxwidth=&maxheight
 `<link rel="alternate" type="application/json+oembed">` and `type="text/xml+oembed"`, and carries Open Graph video tags
 (`og:video`, `og:video:url`, `og:video:secure_url`, `og:video:type` text/html, `og:video:width`, `og:video:height`)
 and `twitter:player` (https://ogp.me/). Nothing needs installing for a link to embed where a service discovers
-providers by the page's tags (Notion, Slack, Discord, Iframely, Embedly, WordPress, Ghost, Medium and others do): paste
-the link.
+providers by the page's tags (Slack, Discord, Iframely, Embedly, WordPress, Ghost, Medium and others do): paste
+the link. form.md reads only the Open Graph text and picture tags (see `apps/formmd/README.md`): a link on its own line
+in a form.md page is a bookmark card, not a player.
 
 Which links embed depends on the share:
 

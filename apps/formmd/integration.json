@@ -1,0 +1,18 @@
+{
+  "name": "FormRec",
+  "kind": "api-token-connection",
+  "target": "form.md",
+  "defaultAddress": "http://127.0.0.1:8750",
+  "auth": { "scheme": "bearer", "token": "personal API token (fmd_...), scope write", "madeIn": "form.md, Account settings, API tokens" },
+  "calls": [
+    "GET /api/me",
+    "POST /api/pages",
+    "PATCH /api/pages/{id}",
+    "PUT /api/pages/{id}/markdown"
+  ],
+  "formrecEndpoints": {
+    "card": "https://share.example.com/apps/formmd/card?url={url}",
+    "markdown": "https://share.example.com/apps/formmd/markdown?url={url}"
+  },
+  "notes": "Replace share.example.com with your relay's hostname. Publishing needs no approval from anyone: it uses the person's own token. form.md's unfurler reads the share page's Open Graph tags and reaches public addresses only (FORMMD_FETCH_PRIVATE=1 lifts that)."
+}

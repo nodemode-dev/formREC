@@ -1,5 +1,5 @@
 /**
- * Small helpers the Notion and Figma apps share for checking secrets that arrive from the internet: a timing-safe
+ * Small helpers the Figma app (and any app that checks a bearer secret) shares for checking secrets that arrive from the internet: a timing-safe
  * comparison (both sides hashed to the same length first, so neither the value nor its length leaks through timing),
  * a bearer-token reader, and a capped body reader.
  */

@@ -22,11 +22,43 @@ export function outgoingUrl(value: string): boolean {
   }
 }
 
+/**
+ * Where a self-hosted service the person runs may be: https anywhere, plain http on this computer or inside the local
+ * network (a loopback, private, link-local or carrier-grade NAT address, an IPv6 unique-local address, a name with no
+ * dot or ending in .local, .lan, .home.arpa or .internal). Never credentials in the address.
+ */
+export function lanUrl(value: string): boolean {
+  if (outgoingUrl(value)) return true
+  try {
+    const url = new URL(value)
+    if (url.username || url.password || url.protocol !== 'http:') return false
+    return localHost(url.hostname)
+  } catch {
+    return false
+  }
+}
+
+function localHost(host: string): boolean {
+  const name = host.replace(/^\[|\]$/g, '').toLowerCase()
+  if (name.includes(':')) return name === '::1' || /^f[cd][0-9a-f]{2}:/.test(name) || /^fe[89ab][0-9a-f]:/.test(name)
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(name)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127)
+  }
+  return !name.includes('.') || /\.(local|lan|internal)$/.test(name) || name.endsWith('.home.arpa')
+}
+
 const Url = z.string().max(2000).refine(outgoingUrl, 'must be an https link (http only to this computer)')
+/** form.md's address: https, or http on this computer or the local network; kept as scheme, host and port. */
+const FormmdAddress = z.string().trim().max(2000).refine(lanUrl, 'must be https, or http on this computer or the local network')
+  .transform((v) => new URL(v).origin)
+/** A form.md id (workspace or page): the lower case letters and digits form.md's ids are made of. */
+const FormmdId = z.string().regex(/^[a-z0-9]{10,40}$/, 'is not a form.md id')
 const Secret = z.string().min(1).max(4000)
 const Short = z.string().max(200)
 
-export const SERVICE_IDS = ['slack', 'teams', 'jira', 'linear', 'github', 'gitlab', 'notion', 'confluence', 'calendar'] as const
+export const SERVICE_IDS = ['slack', 'teams', 'jira', 'linear', 'github', 'gitlab', 'formmd', 'confluence', 'calendar'] as const
 export type ServiceId = (typeof SERVICE_IDS)[number]
 
 /** Each service's fields. Field names ending in a secret key (`secretFields`) are never returned in full. */
@@ -37,7 +69,7 @@ export const ServiceSchemas = {
   linear: z.object({ token: Secret, teamId: z.string().min(1).max(80), teamKey: z.string().max(20).optional(), apiBase: Url.optional() }),
   github: z.object({ token: Secret.optional(), repo: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/), apiBase: Url.optional(), labels: z.array(Short).max(10).optional() }),
   gitlab: z.object({ project: z.string().regex(/^[A-Za-z0-9_.\/-]{1,200}$/), site: Url.default('https://gitlab.com') }),
-  notion: z.object({ token: Secret, parentPageId: z.string().regex(/^[a-f0-9-]{32,36}$/i), apiBase: Url.optional() }),
+  formmd: z.object({ address: FormmdAddress, token: Secret, workspaceId: FormmdId, parentPageId: FormmdId.optional(), transcript: z.boolean().default(false) }),
   confluence: z.object({ site: Url, email: z.string().max(320), token: Secret, spaceKey: z.string().regex(/^[A-Za-z0-9~_]{1,40}$/), parentId: z.string().regex(/^\d{1,20}$/).optional() }),
   calendar: z.object({ url: Url.optional(), file: z.string().max(1000).regex(/\.ics$/i, 'must be an .ics file').optional(), remindMinutes: z.number().int().min(0).max(120).default(2) })
     .refine((c) => Boolean(c.url) !== Boolean(c.file), 'give either a calendar link or an .ics file'),

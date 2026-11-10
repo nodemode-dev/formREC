@@ -3,18 +3,20 @@
  * a deadline, a capped response, no redirects followed (a webhook must not bounce a signed body somewhere else), and
  * an error message that never repeats the token or the webhook link.
  */
-import { outgoingUrl } from './connections.js'
+import { lanUrl, outgoingUrl } from './connections.js'
 
 export const OUTGOING_TIMEOUT_MS = 15_000
 const MAX_RESPONSE = 256 * 1024
 
 export interface Outgoing {
   url: string
-  method?: 'GET' | 'POST' | 'PUT'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
   headers?: Record<string, string>
   json?: unknown
   body?: string
   timeoutMs?: number
+  /** A self-hosted service the person runs (form.md): plain http is allowed to this computer and the local network too. */
+  lan?: boolean
 }
 
 export interface Reply {
@@ -31,7 +33,7 @@ export class OutgoingError extends Error {
 }
 
 export async function send(call: Outgoing): Promise<Reply> {
-  if (!outgoingUrl(call.url)) throw new OutgoingError('refused: the link must be https (http only to this computer)')
+  if (call.lan ? !lanUrl(call.url) : !outgoingUrl(call.url)) throw new OutgoingError(call.lan ? 'refused: the address must be https, or http on this computer or the local network' : 'refused: the link must be https (http only to this computer)')
   const headers: Record<string, string> = { 'User-Agent': 'FormRec', ...call.headers }
   let body = call.body
   if (call.json !== undefined) {
@@ -68,7 +70,8 @@ export async function sendOk(what: string, call: Outgoing): Promise<Reply> {
 
 function reason_(reply: Reply): string {
   const j = reply.json as Record<string, unknown> | undefined
-  const pick = j && (j['message'] ?? j['error'] ?? (Array.isArray(j['errorMessages']) ? (j['errorMessages'] as unknown[])[0] : undefined) ?? (Array.isArray(j['errors']) ? JSON.stringify(j['errors']) : undefined))
+  const nested = j && typeof j['error'] === 'object' && j['error'] !== null ? (j['error'] as Record<string, unknown>)['message'] : undefined
+  const pick = j && (j['message'] ?? nested ?? j['error'] ?? (Array.isArray(j['errorMessages']) ? (j['errorMessages'] as unknown[])[0] : undefined) ?? (Array.isArray(j['errors']) ? JSON.stringify(j['errors']) : undefined))
   const text = typeof pick === 'string' ? pick : reply.text
   return text.replace(/\s+/g, ' ').slice(0, 200)
 }

@@ -14,7 +14,10 @@
  *   GET    /api/integrations/targets/:recording    email, Gmail, social, new-issue and rich-link links for one recording
  *                                                   (`links`: the share buttons, links.ts outgoingLinks, the one place they are built;
  *                                                   ?link= builds them around the link the Share dialog shows)
- *   POST   /api/integrations/send/:recording       { to: slack|teams|jira|linear|github|notion|confluence, note, title }
+ *   POST   /api/integrations/formmd/workspaces     { address?, token? } the workspaces that token may write to in form.md (blank
+ *                                                   fields use the saved ones, so the token is never sent back to the client)
+ *   POST   /api/integrations/send/:recording       { to: slack|teams|jira|linear|github|formmd|confluence, note, title, transcript }
+ *                                                   (formmd: the page link comes back; a second send replaces the same page)
  *   GET    /api/integrations/page/:recording       ?format=md|html, the recording as a page (a download)
  *   GET    /api/integrations/meetings              upcoming meetings from the connected calendar
  *   GET    /api/integrations/cta-presets           scheduling-link CTA presets (cta-presets.ts)
@@ -35,7 +38,7 @@ import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { readJsonBody } from '../../server/files.js'
 import {
-  addWebhook, outgoingUrl, readConnections, recordTest, redact, removeService, removeWebhook, saveService, service, SERVICE_IDS,
+  addWebhook, lanUrl, outgoingUrl, readConnections, recordTest, redact, removeService, removeWebhook, saveService, service, SERVICE_IDS,
   updateConnections, WEBHOOK_EVENTS, type Connections, type ServiceId, type WebhookEvent,
 } from './connections.js'
 import { APP_IDS, type AppId } from '../../apps/types.js'
@@ -46,7 +49,8 @@ import { subjectOf, type Subject } from './subject.js'
 import { slackMessage, teamsMessage } from './messages.js'
 import { gmail, mailto, newIssueLinks, outgoingLinks, richLinkHtml, richLinkMarkdown, social } from './links.js'
 import { createIssue, type IssueService } from './issues.js'
-import { pageHtml, pageMarkdown, publishPage } from './pages.js'
+import { pageHtml, pageMarkdown, publishConfluence } from './pages.js'
+import { formmdMe, pageIdFrom, publishToFormmd, testFormmd } from './formmd.js'
 import { dispatch, readDeliveries, setSink, testWebhook } from './webhooks.js'
 import { meetingsFrom, readCalendar, type Meeting } from './calendar.js'
 import { CTA_PRESETS } from './cta-presets.js'
@@ -54,12 +58,12 @@ import { createSdkServer, SdkPairing } from './sdk.js'
 import { recSdkReport, recsdkRoute } from './recsdk.js'
 import { OutgoingError, sendOk } from './outgoing.js'
 
-export const SEND_TARGETS = ['slack', 'teams', 'jira', 'linear', 'github', 'notion', 'confluence'] as const
+export const SEND_TARGETS = ['slack', 'teams', 'jira', 'linear', 'github', 'formmd', 'confluence'] as const
 export type SendTarget = (typeof SEND_TARGETS)[number]
 
 // --- what sends ---
 
-export async function sendTo(library: Library, c: Connections, to: SendTarget, s: Subject, opts: { note?: string; title?: string } = {}) {
+export async function sendTo(library: Library, c: Connections, to: SendTarget, s: Subject, opts: { note?: string; title?: string; transcript?: boolean } = {}) {
   if (to === 'slack' || to === 'teams') {
     const svc = service(c, to)
     if (!svc) throw new OutgoingError(`${to === 'slack' ? 'Slack' : 'Teams'} is not connected: add an incoming webhook link in Settings, Integrations`)
@@ -68,7 +72,8 @@ export async function sendTo(library: Library, c: Connections, to: SendTarget, s
     await sendOk(to === 'slack' ? 'Slack' : 'Teams', { url: svc.webhookUrl, json: message })
     return { to, posted: true, link: s.link, local: s.local }
   }
-  if (to === 'notion' || to === 'confluence') return { to, ...(await publishPage(c, to, s)) }
+  if (to === 'formmd') return { to, ...(await publishToFormmd(library, c, s, { transcript: opts.transcript })) }
+  if (to === 'confluence') return { to, ...(await publishConfluence(c, s)) }
   return { to, ...(await createIssue(c, to as IssueService, s, opts.title)) }
 }
 
@@ -115,11 +120,8 @@ export async function testService(c: Connections, id: ServiceId, now = new Date(
     }
     case 'gitlab':
       return 'GitLab uses prefilled new issue links only (no token is kept)'
-    case 'notion': {
-      const n = service(c, 'notion')!
-      await sendOk('Notion', { url: `${(n.apiBase ?? 'https://api.notion.com').replace(/\/+$/, '')}/v1/pages/${n.parentPageId}`, headers: { Authorization: `Bearer ${n.token}`, 'Notion-Version': '2022-06-28' } })
-      return 'the parent page is shared with the integration'
-    }
+    case 'formmd':
+      return testFormmd(service(c, 'formmd')!)
     case 'confluence': {
       const f = service(c, 'confluence')!
       await sendOk('Confluence', { url: `${f.site.replace(/\/+$/, '')}/wiki/rest/api/space/${encodeURIComponent(f.spaceKey)}`, headers: { Authorization: `Basic ${Buffer.from(`${f.email}:${f.token}`).toString('base64')}`, Accept: 'application/json' } })
@@ -254,6 +256,20 @@ function routes(ctx: FeatureContext) {
           }
         }
       }
+      if (kind === 'formmd' && arg === 'workspaces' && method === 'POST') {
+        const input = await body(req, z.object({ address: z.string().max(2000).optional(), token: z.string().max(4000).optional() }))
+        const saved = service(await readConnections(ctx.dataDir), 'formmd')
+        const address = input.address?.trim() || saved?.address
+        const token = input.token || saved?.token
+        if (!address || !token) return json(res, 400, { error: 'enter form.md\'s address and a personal API token first' })
+        if (!lanUrl(address)) return json(res, 400, { error: 'the address must be https, or http on this computer or the local network' })
+        try {
+          const me = await formmdMe({ address: new URL(address).origin, token })
+          return json(res, 200, { user: me.user, workspaces: me.workspaces })
+        } catch (error) {
+          return json(res, error instanceof OutgoingError && !error.status ? 400 : 502, { error: (error as Error).message })
+        }
+      }
       if (kind === 'services' && arg && (SERVICE_IDS as readonly string[]).includes(arg)) {
         const id = arg as ServiceId
         if (!extra && method === 'PUT') {
@@ -261,6 +277,11 @@ function routes(ctx: FeatureContext) {
           if (id === 'calendar' && typeof input['url'] === 'string') input['url'] = input['url'].replace(/^webcal:/i, 'https:')
           if (id === 'calendar' && typeof input['remindMinutes'] === 'string') input['remindMinutes'] = Number(input['remindMinutes'])
           meetingCache = undefined
+          if (id === 'formmd' && typeof input['parentPageId'] === 'string' && input['parentPageId'].trim()) {
+            const page = pageIdFrom(input['parentPageId'])
+            if (!page) return json(res, 400, { error: 'the parent page is a form.md page link (.../p/<id>) or its id' })
+            input['parentPageId'] = page
+          }
           return json(res, 200, redact(await saveService(ctx.dataDir, id, input)))
         }
         if (!extra && method === 'DELETE') return json(res, 200, redact(await removeService(ctx.dataDir, id)))
@@ -312,7 +333,7 @@ function routes(ctx: FeatureContext) {
           return json(res, 200, targets(c, shown === null ? s : { ...s, link: shown }))
         }
         if (kind === 'send' && method === 'POST') {
-          const input = await body(req, z.object({ to: z.enum(SEND_TARGETS), note: z.string().max(2000).optional(), title: z.string().max(250).optional() }))
+          const input = await body(req, z.object({ to: z.enum(SEND_TARGETS), note: z.string().max(2000).optional(), title: z.string().max(250).optional(), transcript: z.boolean().optional() }))
           try {
             return json(res, 200, await sendTo(ctx.library, c, input.to, s, input))
           } catch (error) {
@@ -419,7 +440,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
   const recording = z.string().describe('recording id from formrec_list')
   server.registerTool('formrec_integrations', {
     title: 'List integrations',
-    description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, Notion, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers, and the recorder SDK apps (id, mode, allowed origins, key ids, guest limits, and the relay script address). Secrets are never shown. Read this before posting or creating issues.',
+    description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, form.md, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers, and the recorder SDK apps (id, mode, allowed origins, key ids, guest limits, and the relay script address). Secrets are never shown. Read this before posting or creating issues.',
     inputSchema: {},
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, () => reply(async () => ({ ...redact(await readConnections(deps.dataDir)), apps: await appsState({ dataDir: deps.dataDir, now: () => new Date() }, true), recorderSdk: await recSdkReport(deps.dataDir) })))
@@ -446,12 +467,13 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
   }))
   server.registerTool('formrec_export_page', {
     title: 'Export a recording as a page',
-    description: 'The recording as a page with its link (paste it on its own line in Notion, Confluence, Trello or Medium to embed the player), poster, summary and chapters: Markdown or HTML returned as text, or published to Notion or Confluence with the token the person saved (publish creates a new page).',
-    inputSchema: { recording, format: z.enum(['markdown', 'html']).default('markdown'), publish: z.enum(['notion', 'confluence']).optional() },
+    description: 'The recording as a page with its link (paste it on its own line in form.md, Confluence, Trello or Medium: form.md makes a bookmark card, Trello and Medium a player), poster, summary and chapters: Markdown or HTML returned as text, or published to form.md or Confluence with the token the person saved. Publishing to form.md writes the share link, summary, chapters as timestamped links and tasks (and the transcript when transcript is true or the person turned it on) to a page in the workspace they chose; calling it again for the same recording replaces that page body instead of making a second page, and the reply has the page link. Confluence creates a new page each time.',
+    inputSchema: { recording, format: z.enum(['markdown', 'html']).default('markdown'), publish: z.enum(['formmd', 'confluence']).optional(), transcript: z.boolean().optional().describe('form.md only: include the transcript (default: the person\'s setting)') },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, (input) => reply(async () => {
     const { c, s } = await mcpSubject(deps, input.recording)
-    if (input.publish) return publishPage(c, input.publish, s)
+    if (input.publish === 'formmd') return publishToFormmd(deps.library, c, s, { transcript: input.transcript })
+    if (input.publish) return publishConfluence(c, s)
     return input.format === 'html' ? pageHtml(s) : pageMarkdown(s)
   }))
   server.registerTool('formrec_share_links', {

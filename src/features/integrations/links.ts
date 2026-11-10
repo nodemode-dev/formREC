@@ -2,7 +2,7 @@
  * The no-token paths: links that open another app with the recording already filled in. Email (mailto and Gmail's
  * compose page), social share intents (LinkedIn, X, Facebook), prefilled "new issue" pages (GitHub, GitLab, Jira,
  * Linear), and "copy as rich link" (HTML with the poster, and Markdown) for apps FormRec has no full integration
- * with: Salesforce, HubSpot, Zendesk, Intercom, Google Docs, Notion, Trello, Medium. Sending mail from FormRec itself
+ * with: Salesforce, HubSpot, Zendesk, Intercom, Google Docs, Trello, Medium. Sending mail from FormRec itself
  * (SMTP) is out of scope: the person's mail app sends it.
  */
 import type { Connections } from './connections.js'

@@ -39,7 +39,7 @@ export interface AppView {
   title: string
   description: string
   folder: string
-  /** The install guide's path in the repository (INSTALL.md; README.md for Notion and Figma) and its link. */
+  /** The install guide's path in the repository (INSTALL.md; README.md for form.md and Figma) and its link. */
   doc: { path: string; url: string }
   fields: AppFieldView[]
   /** Every required field is set. */
@@ -68,8 +68,8 @@ export async function appsBase(env: Pick<AppsEnv, 'dataDir'>): Promise<AppsBase>
   return { kind: 'none', note: 'Connect a relay or turn on the public link (Settings, Sharing) so the other products have an address to call.' }
 }
 
-/** The install guide's file name in the app's folder: INSTALL.md, except for the two whose guide is their README. */
-const DOC_FILE: Partial<Record<AppId, string>> = { figma: 'README.md', notion: 'README.md' }
+/** The install guide's file name in the app's folder: INSTALL.md, except for the two whose guide is their README (form.md and Figma). */
+const DOC_FILE: Partial<Record<AppId, string>> = { figma: 'README.md', formmd: 'README.md' }
 
 function view(app: IntegrationApp, saved: Record<string, string>): AppView {
   const doc = `${app.folder}/${DOC_FILE[app.id] ?? 'INSTALL.md'}`

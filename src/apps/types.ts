@@ -1,6 +1,6 @@
 /**
  * The contract the integration apps implement (Slack, Google Workspace, Salesforce, HubSpot, Zendesk, Intercom,
- * GitHub, GitLab, Jira, Linear, Notion, Figma). Each app has two halves:
+ * GitHub, GitLab, Jira, Linear, form.md, Figma). Each app has two halves:
  * - apps/<id>/: what runs inside the other product (a Slack app manifest, an Apps Script add-on, a Lightning web
  *   component, a Figma plugin...), installed by the owner from that folder;
  * - src/apps/<id>.ts: the server half, an IntegrationApp listed in src/apps/index.ts. The public server (the relay,
@@ -12,7 +12,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { z } from 'zod'
 
-export const APP_IDS = ['slack', 'google', 'salesforce', 'hubspot', 'zendesk', 'intercom', 'github', 'gitlab', 'jira', 'linear', 'notion', 'figma'] as const
+export const APP_IDS = ['slack', 'google', 'salesforce', 'hubspot', 'zendesk', 'intercom', 'github', 'gitlab', 'jira', 'linear', 'formmd', 'figma'] as const
 export type AppId = (typeof APP_IDS)[number]
 
 /** What an app may show about one shared recording. */

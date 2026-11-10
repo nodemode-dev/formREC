@@ -3,7 +3,7 @@
  * GET /oembed?url=&format=json|xml&maxwidth=&maxheight=, the provider answers a "video" with html, width and height
  * (section 2.3.4.2), thumbnail_url, thumbnail_width and thumbnail_height all or none (section 2.3.4), and honours
  * maxwidth and maxheight. XML is a root element "oembed" with one child per field, escaped PCDATA (section 2.3.2).
- * The same numbers feed the Open Graph video tags (https://ogp.me/), so Slack, Discord, Notion and Iframely read the
+ * The same numbers feed the Open Graph video tags (https://ogp.me/), so Slack, Discord and Iframely read the
  * same player size from either route. No file here reads a recording: the listener passes the facts in.
  */
 import { esc } from './page.js'
