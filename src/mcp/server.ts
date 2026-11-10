@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { GUIDE } from './guide.js'
+import { demosTool } from './demos.js'
 import { getTool, listTool, recordTool, validateTool, type ToolDeps } from './tools.js'
 
 const walkInput = {
@@ -60,6 +61,16 @@ export function buildServer(deps: ToolDeps, version: string): McpServer {
       inputSchema: { id: z.string().describe('recording id from formrec_list or formrec_record') },
     },
     (input) => reply(() => getTool(deps, input)),
+  )
+  server.registerTool(
+    'formrec_demos',
+    {
+      description:
+        'The demos that ship with FormRec: id, title, what each shows, its chapters, and the player link (#/demo/<id> on the running server) to point a person at.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => reply(() => demosTool(deps)),
   )
   return server
 }

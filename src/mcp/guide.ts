@@ -1,3 +1,5 @@
+import { demosGuide } from './demos.js'
+
 /** What formrec_guide returns: enough for an agent to write a walkthrough first time. */
 export const GUIDE = `formrec makes walkthrough videos of a web UI. You write a walkthrough (JSON), formrec drives a
 headless browser through it, records the page with a cursor, a highlight ring and captions,
@@ -37,4 +39,10 @@ Actions: goto {url, empty = baseUrl} | click {target} | hover {target} | fill {t
 | scroll {target} | wait {ms}. A target is {selector} or {role, name?} or {text}. "highlight"
 (a target) rings an element without acting on it. "holdMs" holds a step longer.
 Code anchors: {path (relative to codebase.root), line?, endLine?, symbol?, note?}. With a symbol
-and no line, formrec finds the definition. Anchors outside the root are refused.`
+and no line, formrec finds the definition. Anchors outside the root are refused.
+
+Studio takes and guests are made by a person in the FormRec window (Record), not over MCP: each
+camera, screen and microphone is its own track, guests on the same network join with a six-digit
+code and record themselves. formrec_list and formrec_get return those recordings too (source "person", with a track per source).
+
+${demosGuide()}`

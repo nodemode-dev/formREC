@@ -19,6 +19,8 @@ export interface ToolDeps {
   /** The player's base URL when the server is running, for links. */
   playerBase?: string
   record?: typeof recordWalkthrough
+  /** Where the shipped demos are (dist/web/demos or demos/ by default; see demos.ts). */
+  demosDir?: string
 }
 
 export const WALKTHROUGH_MAX_BYTES = 1024 * 1024
