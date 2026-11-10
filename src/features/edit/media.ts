@@ -12,6 +12,7 @@ import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
 import { avatarForExport, bubbleBox, DEFAULT_BUBBLE, type AnnotateRender, type Bubble } from './adapters.js'
 import type { Span } from '../../studio/meta.js'
+import { frameLayer } from './bubble-frame.js'
 import type { EditState, Segment } from './schema.js'
 
 export class FfmpegMissing extends Error {
@@ -323,10 +324,20 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
           ? `,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lte(hypot(max(abs(X-W/2)-(W/2-${R}),0),max(abs(Y-H/2)-(H/2-${R}),0)),${R}),255,0)'`
           : ''
         const fill = b.shape.fill.length > 0
+        // The frame (ring, thick, glow, double) as the player draws it, around the box: one transparent layer laid over the
+        // padded camera, so it lasts as long as the camera does and is hidden with it.
+        const frame = frameLayer({ width: bw, height: bh, radius: R }, b.shape.layout.frame.style, b.shape.layout.frame.color, CH)
         f.push(`[${i}:v]${lead}setsar=1,fps=30${late}${fill ? `,split=2[${id}bs][${id}fs]` : `[${id}bs]`}`)
-        f.push(`[${id}bs]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},setsar=1${mask}[${id}b]`)
+        const cam = `scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},setsar=1${mask}`
+        if (frame) {
+          const m = frame.margin
+          f.push(`[${id}bs]${cam}${R > 0 ? '' : ',format=yuva420p'},pad=${bw + 2 * m}:${bh + 2 * m}:${m}:${m}:color=black@0[${id}bp]`)
+          f.push(`${frame.source}[${id}fr]`)
+          f.push(`[${id}bp][${id}fr]overlay=0:0:format=auto[${id}b]`)
+        } else f.push(`[${id}bs]${cam}[${id}b]`)
+        const m = frame?.margin ?? 0
         const off = b.shape.off.length > 0 ? `:enable='not(${anyOf(b.shape.off)})'` : ''
-        f.push(`[${base}][${id}b]overlay=${box.x}:${box.y}:eof_action=pass${off},format=yuv420p[${id}o]`)
+        f.push(`[${base}][${id}b]overlay=${box.x - m}:${box.y - m}:eof_action=pass${off},format=yuv420p[${id}o]`)
         base = `${id}o`
         if (fill) {
           f.push(`[${id}fs]scale=${CW}:${CH}:force_original_aspect_ratio=increase,crop=${CW}:${CH},setsar=1[${id}f]`)
