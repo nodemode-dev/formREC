@@ -1,5 +1,6 @@
 /**
- * Figma (Loom R4-70), honestly: FormRec has no Figma plugin and no Figma account link. What it does:
+ * Figma (Loom R4-70). The Figma plugin (apps/figma, served by src/apps/figma.ts) takes single frames from framePng
+ * below; without it, FormRec has no Figma account link, and does this:
  *
  * - Frames for Figma: a zip of PNGs, one per step (chapters, or the steps found in the transcript), at the picture's
  *   own size up to 1920 px wide, named "01 Step title.png" in order, plus README.txt with the link, the steps and their
@@ -92,24 +93,34 @@ function ffmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => execFile('ffmpeg', args, { timeout: 60_000 }, (e) => (e ? reject(e) : resolve())))
 }
 
-/** The PNG frames and README.txt as one zip. Needs ffmpeg; a step whose frame fails is left out (README still lists it). */
-export async function figmaZip(video: string, title: string, link: string, steps: readonly FigmaStep[]): Promise<{ zip: Buffer; frames: number }> {
+/**
+ * One step's picture as a PNG, at the picture's own size up to 1920 px wide (Figma's images are 4096 px at most). The
+ * time is nudged 400 ms in so the step has drawn. `video` is a file path or an http(s) URL ffmpeg can seek in (the
+ * Figma plugin's server half reads a share's video from the share server that way). Rejects when there is no picture.
+ */
+export async function framePng(video: string, atMs: number): Promise<Buffer> {
   if (!(await has('ffmpeg'))) throw new ToolMissing('Frames for Figma need ffmpeg, which is not installed on this computer.')
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'formrec-figma-'))
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'formrec-frame-'))
   try {
-    const entries: [string, Buffer][] = []
-    for (const [i, s] of steps.slice(0, 100).entries()) {
-      const file = path.join(dir, `${i}.png`)
-      try {
-        await ffmpeg(['-v', 'error', '-y', '-ss', (Math.max(0, s.atMs + 400) / 1000).toFixed(2), '-i', video, '-frames:v', '1', '-vf', "scale='min(1920,iw)':-2", file])
-        entries.push([frameName(i + 1, s.title), await readFile(file)])
-      } catch {
-        // no picture at that time (past the end, or a broken track): skipped
-      }
-    }
-    entries.push(['README.txt', Buffer.from(readme(title, link, steps), 'utf8')])
-    return { zip: zip(entries), frames: entries.length - 1 }
+    const file = path.join(dir, 'frame.png')
+    await ffmpeg(['-v', 'error', '-y', '-ss', (Math.max(0, atMs + 400) / 1000).toFixed(2), '-i', video, '-frames:v', '1', '-vf', "scale='min(1920,iw)':-2", file])
+    return await readFile(file)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+/** The PNG frames and README.txt as one zip. Needs ffmpeg; a step whose frame fails is left out (README still lists it). */
+export async function figmaZip(video: string, title: string, link: string, steps: readonly FigmaStep[]): Promise<{ zip: Buffer; frames: number }> {
+  if (!(await has('ffmpeg'))) throw new ToolMissing('Frames for Figma need ffmpeg, which is not installed on this computer.')
+  const entries: [string, Buffer][] = []
+  for (const [i, s] of steps.slice(0, 100).entries()) {
+    try {
+      entries.push([frameName(i + 1, s.title), await framePng(video, s.atMs)])
+    } catch {
+      // no picture at that time (past the end, or a broken track): skipped
+    }
+  }
+  entries.push(['README.txt', Buffer.from(readme(title, link, steps), 'utf8')])
+  return { zip: zip(entries), frames: entries.length - 1 }
 }

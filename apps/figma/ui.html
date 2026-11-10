@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FormRec</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 12px; font: 12px/1.4 Inter, system-ui, sans-serif; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
+  h1 { font-size: 13px; margin: 0 0 8px; }
+  label { display: block; margin: 8px 0 2px; color: var(--figma-color-text-secondary, #666); }
+  input { box-sizing: border-box; width: 100%; padding: 6px 8px; font: inherit; color: inherit; background: var(--figma-color-bg-secondary, #f5f5f5); border: 1px solid var(--figma-color-border, #ddd); border-radius: 4px; }
+  button { font: inherit; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--figma-color-border, #ddd); color: inherit; background: var(--figma-color-bg, #fff); cursor: pointer; }
+  button[data-primary] { background: var(--figma-color-bg-brand, #0d99ff); color: var(--figma-color-text-onbrand, #fff); border-color: transparent; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 8px 0; }
+  ul { list-style: none; margin: 8px 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--figma-color-border, #ddd); border-radius: 4px; min-height: 60px; }
+  li button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 8px; }
+  li button[aria-pressed="true"] { background: var(--figma-color-bg-selected, #e5f4ff); }
+  small { color: var(--figma-color-text-secondary, #666); }
+  #status { min-height: 32px; margin-top: 8px; }
+  #status[data-error] { color: var(--figma-color-text-danger, #f24822); }
+</style>
+</head>
+<body>
+<h1>FormRec</h1>
+<label for="base">FormRec address</label>
+<input id="base" data-field="base" placeholder="https://your-relay.example.com" autocomplete="off" spellcheck="false">
+<label for="token">Plugin token</label>
+<input id="token" data-field="token" type="password" placeholder="From Settings, Apps, Figma" autocomplete="off">
+<div class="row"><button data-action="load" data-primary>Load recordings</button></div>
+<ul data-list="recordings" aria-label="Recordings"></ul>
+<small data-slot="steps"></small>
+<div class="row">
+  <button data-action="place" disabled>Place steps as frames</button>
+  <button data-action="link" disabled>Insert player link</button>
+</div>
+<div id="status" data-slot="status" role="status"></div>
+<script>
+(function () {
+  var state = { chosen: null, detail: null, busy: false };
+  var $ = function (sel) { return document.querySelector(sel); };
+  var base = $('[data-field="base"]');
+  var token = $('[data-field="token"]');
+  var list = $('[data-list="recordings"]');
+  var stepsLine = $('[data-slot="steps"]');
+  var status = $('[data-slot="status"]');
+  var placeBtn = $('[data-action="place"]');
+  var linkBtn = $('[data-action="link"]');
+  var loadBtn = $('[data-action="load"]');
+
+  function say(text, isError) {
+    status.textContent = text;
+    if (isError) status.setAttribute('data-error', ''); else status.removeAttribute('data-error');
+  }
+  function root() { return base.value.trim().replace(/\/+$/, ''); }
+  function api(path) {
+    return fetch(root() + '/apps/figma/' + path, { headers: { Authorization: 'Bearer ' + token.value.trim() } });
+  }
+  function json(path) {
+    return api(path).then(function (r) {
+      if (r.status === 401) throw new Error('The token is not right. Copy it again from FormRec Settings, Apps, Figma.');
+      if (r.status === 403) throw new Error('That recording is protected, so its pictures stay hidden.');
+      if (!r.ok) throw new Error('FormRec answered ' + r.status + '.');
+      return r.json();
+    });
+  }
+  function enable() {
+    placeBtn.disabled = state.busy || !state.detail;
+    linkBtn.disabled = state.busy || !state.detail;
+    loadBtn.disabled = state.busy;
+  }
+  function busy(on) { state.busy = on; enable(); }
+  function save() { parent.postMessage({ pluginMessage: { type: 'save', base: root(), token: token.value.trim() } }, '*'); }
+  function minutes(ms) { var s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+  function choose(item, button) {
+    state.chosen = item; state.detail = null; enable();
+    Array.prototype.forEach.call(list.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b === button ? 'true' : 'false'); });
+    stepsLine.textContent = 'Loading steps';
+    json('frames/' + encodeURIComponent(item.shareId)).then(function (detail) {
+      state.detail = detail;
+      stepsLine.textContent = detail.steps.length + (detail.steps.length === 1 ? ' step' : ' steps');
+      say('');
+    }, function (e) { stepsLine.textContent = ''; say(e.message, true); }).then(enable);
+  }
+
+  function render(recordings) {
+    list.textContent = '';
+    if (recordings.length === 0) { var none = document.createElement('li'); none.textContent = 'No shared recordings yet. Share one in FormRec first.'; list.appendChild(none); return; }
+    recordings.forEach(function (item) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-share', item.shareId);
+      b.setAttribute('aria-pressed', 'false');
+      var title = document.createElement('div'); title.textContent = item.title;
+      var meta = document.createElement('small'); meta.textContent = minutes(item.durationMs);
+      b.appendChild(title); b.appendChild(meta);
+      b.addEventListener('click', function () { choose(item, b); });
+      li.appendChild(b); list.appendChild(li);
+    });
+  }
+
+  loadBtn.addEventListener('click', function () {
+    if (!root() || !token.value.trim()) { say('Enter the FormRec address and the plugin token.', true); return; }
+    save(); busy(true); say('Loading');
+    json('recent').then(function (r) { render(r.recordings); say(''); }, function (e) { say(e.message, true); }).then(function () { busy(false); });
+  });
+
+  placeBtn.addEventListener('click', function () {
+    var detail = state.detail; if (!detail) return;
+    busy(true); say('Loading pictures');
+    Promise.all(detail.steps.map(function (step) {
+      return api('frames/' + encodeURIComponent(detail.shareId) + '/' + step.index + '.png')
+        .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+        .then(function (buf) { return buf ? { index: step.index, title: step.title, atMs: step.atMs, link: step.link, bytes: new Uint8Array(buf) } : null; });
+    })).then(function (all) {
+      var steps = all.filter(Boolean);
+      if (steps.length === 0) throw new Error('No step has a picture.');
+      parent.postMessage({ pluginMessage: { type: 'place', title: detail.title, url: detail.url, steps: steps } }, '*');
+    }).catch(function (e) { say(e.message, true); busy(false); });
+  });
+
+  linkBtn.addEventListener('click', function () {
+    if (!state.detail) return;
+    busy(true);
+    parent.postMessage({ pluginMessage: { type: 'link', title: state.detail.title, url: state.detail.url } }, '*');
+  });
+
+  window.onmessage = function (event) {
+    var m = event.data && event.data.pluginMessage; if (!m) return;
+    if (m.type === 'init') { base.value = m.base; token.value = m.token; if (m.base && m.token) loadBtn.click(); }
+    else if (m.type === 'done' && m.of !== 'save') { say('Done.'); busy(false); }
+    else if (m.type === 'error') { say(m.text, true); busy(false); }
+  };
+  enable();
+})();
+</script>
+</body>
+</html>
