@@ -178,6 +178,13 @@ A verified domain has one connection, OpenID Connect or SAML 2.0, and both end i
 
 With FORMREC_RELAY_SEAL_KEY set, every file a relay keeps is sealed through one seam, not only media: `atomicWrite`, `readText`, `readBytes` and `appendText` ask the sealer registered for that data folder (per folder, so a computer and a relay in one test process never mix). Small files are FRSEALJ1 records with seal.ts's key derivation and their own magic, a log gains one record per append, a staged upload chunk is one record; media keep the 0.5.0 format. Plain files from before the key are sealed in place at start, and the relay refuses to start when the key does not open its files rather than serve half of them. A static test refuses any relay module that touches the file system around the seam. The journal compacts at its cap instead of failing: entries every enrolled, unrevoked install has acknowledged (a `since=cN` acknowledges N) are dropped, and past half the cap the oldest go so a sleeping install cannot pin it; the dropped count is kept, so sequence numbers never repeat, and a cursor that fell behind gets `resync: true` and a full pull rebuilt from the relay's own records. Call-to-action clicks are only in the journal, so a computer that fell that far behind loses those.
 
+## v0.6.0 · the Android app builds and uploads {#android-build}
+
+- refers-to: ../apps/android (the Gradle 8.10.2 wrapper, AGP 8.7.3), features/phone/native.ts, handler.ts; ../tests/phone-android-e2e.test.ts
+- logged: v0.6.0 · 2026-11-10
+
+`apps/android` now builds here (`assembleDebug`, lint with no errors) and its JVM and Robolectric tests run; `tests/phone-android-e2e.test.ts` starts the real phone server and has the Kotlin client and its WorkManager worker pair with the pinned certificate and upload a two-slice MP4 into the library, and skips with a warning where the Android SDK, a JDK or FFmpeg is missing. Lint found what the sources had never been compiled against: `maximumWindowMetrics` is API 30 on a minSdk of 29 (Android 10 would crash; `getRealMetrics` below 30), the microphone service type and the notification permission are guarded by API level, and backups are excluded. The JDK's HttpURLConnection drops the Origin header, so the test JVMs allow restricted headers; Android's sends it. The capture itself (MediaProjection, the consent screen) needs a device or an emulator with KVM, neither of which is here.
+
 ## v0.6.0 · exports draw what the player draws {#export-parity}
 
 - refers-to: features/edit/bubble-frame.ts `frameLayer`, media.ts `buildGraph`; ../shared/effects-layout.ts `LANDSCAPE_SIZE_STEPS` `sizeStep` `bubbleRect`; features/effects/schema.ts `SHAPES` `bubbleRadius`; ../shared/annotate-math.ts `alpha`; features/annotate/render.ts
