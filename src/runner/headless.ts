@@ -30,6 +30,10 @@ export interface RecordOptions {
   /** The whole recording must finish within this; default RUN_DEADLINE_MS. */
   deadlineMs?: number
   now?: () => Date
+  /** Called as each step starts (index from 0), for MCP progress notifications. Must not throw. */
+  onStep?: (index: number, total: number, step: Step) => void
+  /** Aborting stops the recording before the next step and fails it the usual way (the folder is removed). */
+  signal?: AbortSignal
 }
 
 export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions): Promise<Recording> {
@@ -49,8 +53,8 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
       bypassCSP: true,
       recordVideo: { dir: path.join(dir, 'raw'), size: walk.viewport },
     })
-    const play = playAll(context, walk, ctx)
-    const played = await withDeadline(play, opts.deadlineMs ?? RUN_DEADLINE_MS, 'the recording ran past its deadline')
+    const play = playAll(context, walk, ctx, opts)
+    const played = await withDeadline(withAbort(play, opts.signal), opts.deadlineMs ?? RUN_DEADLINE_MS, 'the recording ran past its deadline')
     await context.close()
     context = undefined
     if (!played.video) throw new Error('the browser did not record a video')
@@ -80,7 +84,8 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
   }
 }
 
-async function playAll(context: BrowserContext, walk: Walkthrough, ctx: CodebaseContext) {
+async function playAll(context: BrowserContext, walk: Walkthrough, ctx: CodebaseContext, opts: Pick<RecordOptions, 'onStep' | 'signal'> = {}) {
+  opts.signal?.throwIfAborted()
   await context.addInitScript(OVERLAY_SCRIPT)
   const page = await context.newPage()
   const t0 = Date.now()
@@ -88,11 +93,29 @@ async function playAll(context: BrowserContext, walk: Walkthrough, ctx: Codebase
     await page.goto(resolveUrl(walk.baseUrl), { waitUntil: 'load' })
   }
   const chapters: Chapter[] = []
-  for (const step of walk.steps) {
+  for (const [index, step] of walk.steps.entries()) {
+    opts.signal?.throwIfAborted()
+    try {
+      opts.onStep?.(index, walk.steps.length, step)
+    } catch {
+      // progress is cosmetic
+    }
     chapters.push(await playStep(page, step, walk, ctx, t0))
   }
   await overlay(page, 'caption', '')
   return { chapters, durationMs: Date.now() - t0, video: page.video() }
+}
+
+/** Reject as soon as signal aborts (the work itself stops at its next check). */
+export function withAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  let onAbort: (() => void) | undefined
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error('it was cancelled'))
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+  })
+  return Promise.race([work, aborted]).finally(() => signal.removeEventListener('abort', onAbort!))
 }
 
 /** Reject when work has not settled within ms. */
