@@ -1,13 +1,14 @@
 /**
  * SSO and provisioning for teams (R4-42, R4-35, R4-24 Domain Capture): what a relay keeps in <data>/sso/config.json
  * (0600, in a 0700 folder). Domains the owner claimed and proved (DNS TXT or an email to an address at the domain),
- * per verified domain one OpenID Connect connection (oidc.ts: Okta, Microsoft Entra, Google Workspace or any issuer
- * with discovery) with its role claim, default role, Domain Capture and Enforce SSO, and the SCIM settings (the bearer
- * token only as a SHA-256 hash). The SCIM users and groups are in scim.json (src/relay/scim). SAML is not implemented:
- * FormRec's SSO is OpenID Connect (docs/relay.md says so).
+ * per verified domain one connection, either OpenID Connect (`sso`, oidc.ts: Okta, Microsoft Entra, Google Workspace or
+ * any issuer with discovery) or SAML 2.0 (`saml`, saml.ts: the identity provider's entity id, sign-in address and
+ * signing certificates), each with its role claim or attribute, default role, Domain Capture and Enforce SSO, and the
+ * SCIM settings (the bearer token only as a SHA-256 hash). The SCIM users and groups are in scim.json (src/relay/scim).
+ * What happens after the identity is known is the same for both kinds (login.ts).
  * `publicState` is what the owner's screens and the MCP tools may see: never a client secret, never the token.
  */
-import { createHash } from 'node:crypto'
+import { createHash, X509Certificate } from 'node:crypto'
 import { z } from 'zod'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { PersonRoleSchema } from '../workspace/roles.js'
@@ -63,6 +64,38 @@ export const DomainSsoSchema = z.object({
 })
 export type DomainSso = z.infer<typeof DomainSsoSchema>
 
+/** One X509 certificate as base64 DER (what node-saml's idpCert takes): PEM armour and whitespace are removed on the way in. */
+const CertSchema = z.string().max(8000).transform((value, ctx) => {
+  const body = value.replace(/-----(?:BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '')
+  try {
+    new X509Certificate(Buffer.from(body, 'base64'))
+    return body
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'not an X509 certificate (PEM or base64)' })
+    return z.NEVER
+  }
+})
+
+/** A verified domain's SAML 2.0 connection (the other kind of connection; a domain has one). */
+export const DomainSamlSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  /** The identity provider's entity id: the Issuer every response and assertion must carry. */
+  idpEntityId: z.string().trim().min(1).max(500),
+  /** Where the browser is sent to sign in (the HTTP-Redirect single sign-on address); https. */
+  ssoUrl: z.string().url().max(1000).refine(allowedUrl, 'the sign-in address must be https'),
+  /** The signing certificates, more than one while the provider rotates its key. */
+  certificates: z.array(CertSchema).min(1).max(6),
+  /** The attribute that carries the email address; empty means the NameID (email address format). */
+  emailAttribute: ClaimRole.default(''),
+  /** The attribute that carries the role: default, creator, viewer or admin. Empty: none. */
+  roleAttribute: ClaimRole.default(''),
+  defaultRole: PersonRoleSchema.default('viewer'),
+  capture: z.boolean().default(true),
+  enforce: z.boolean().default(false),
+  lastSignInAt: z.string().optional(),
+})
+export type DomainSaml = z.infer<typeof DomainSamlSchema>
+
 export const DomainSchema = z.object({
   domain: z.string().max(253),
   /** The challenge token: public by design (it sits in a DNS record). */
@@ -74,7 +107,8 @@ export const DomainSchema = z.object({
   /** For an email proof: the address that confirmed. */
   verifiedBy: z.string().max(254).optional(),
   sso: DomainSsoSchema.optional(),
-})
+  saml: DomainSamlSchema.optional(),
+}).refine((d) => !(d.sso && d.saml), 'a domain has one connection: OpenID Connect or SAML')
 export type DomainEntry = z.infer<typeof DomainSchema>
 
 export const ScimSettingsSchema = z.object({
@@ -118,6 +152,10 @@ export const domainOf = (email: string): string => (email.split('@')[1] ?? '').t
 
 export const DomainSsoSummary = z.object({
   configured: z.boolean(),
+  protocol: z.enum(['oidc', 'saml']).optional(),
+  /** SAML: the sign-in address and how many signing certificates are trusted. */
+  ssoUrl: z.string().optional(),
+  certificates: z.number().optional(),
   name: z.string().optional(),
   kind: z.string().optional(),
   issuer: z.string().optional(),
@@ -162,8 +200,10 @@ export function summarize(config: SsoConfig, counts: { users: number; groups: nu
       status: d.status,
       ...(d.method ? { method: d.method } : {}),
       ...(d.verifiedAt ? { verifiedAt: d.verifiedAt } : {}),
-      sso: d.sso
-        ? { configured: true, name: d.sso.name, kind: d.sso.kind, issuer: d.sso.issuer, clientId: d.sso.clientId, hasSecret: d.sso.clientSecret.length > 0, roleClaim: d.sso.roleClaim, defaultRole: d.sso.defaultRole, capture: d.sso.capture, enforce: d.sso.enforce, ...(d.sso.lastSignInAt ? { lastSignInAt: d.sso.lastSignInAt } : {}), providerId: providerIdFor(d.domain) }
+      sso: d.saml
+        ? { configured: true, protocol: 'saml' as const, name: d.saml.name, kind: 'saml', issuer: d.saml.idpEntityId, ssoUrl: d.saml.ssoUrl, certificates: d.saml.certificates.length, hasSecret: false, roleClaim: d.saml.roleAttribute, defaultRole: d.saml.defaultRole, capture: d.saml.capture, enforce: d.saml.enforce, ...(d.saml.lastSignInAt ? { lastSignInAt: d.saml.lastSignInAt } : {}), providerId: providerIdFor(d.domain) }
+        : d.sso
+        ? { configured: true, protocol: 'oidc' as const, name: d.sso.name, kind: d.sso.kind, issuer: d.sso.issuer, clientId: d.sso.clientId, hasSecret: d.sso.clientSecret.length > 0, roleClaim: d.sso.roleClaim, defaultRole: d.sso.defaultRole, capture: d.sso.capture, enforce: d.sso.enforce, ...(d.sso.lastSignInAt ? { lastSignInAt: d.sso.lastSignInAt } : {}), providerId: providerIdFor(d.domain) }
         : { configured: false, hasSecret: false, roleClaim: '', defaultRole: 'viewer', capture: false, enforce: false },
     })),
     scim: {

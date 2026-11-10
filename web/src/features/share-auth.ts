@@ -13,7 +13,7 @@ import { settingsSections } from './registry.js'
 type Kind = 'google' | 'microsoft' | 'okta' | 'oidc'
 interface ProviderRow { id: string; kind: Kind; name: string; issuer: string; clientId: string; hasSecret: boolean }
 interface AuthState { email: { enabled: boolean }; providers: ProviderRow[]; mailReady: boolean }
-interface ViewerRow { ref: string; email: string; name: string; via: 'email' | 'oidc'; provider?: string; createdAt: string; lastSeen: string }
+interface ViewerRow { ref: string; email: string; name: string; via: 'email' | 'oidc' | 'saml'; provider?: string; createdAt: string; lastSeen: string }
 
 const KINDS: [Kind, string, string][] = [
   ['google', 'Google', 'https://accounts.google.com'],
@@ -76,7 +76,7 @@ function settingsPage(): HTMLElement {
   const paintViewers = (rows: ViewerRow[]): void => {
     viewers.replaceChildren(...rows.map((v) => h('tr', { 'data-viewer-row': v.ref },
       h('td', {}, v.email), h('td', {}, v.name),
-      h('td', {}, v.via === 'oidc' ? (v.provider ?? 'OpenID Connect') : 'Email link'),
+      h('td', {}, v.via === 'oidc' ? (v.provider ?? 'OpenID Connect') : v.via === 'saml' ? 'SAML' : 'Email link'),
       h('td', {}, new Date(v.lastSeen).toLocaleString()),
       h('td', {}, h('button', { type: 'button', class: 'sh-btn is-small', 'data-viewer-signout': v.ref }, 'Sign out')))))
   }

@@ -91,7 +91,7 @@ async function readJson<T>(file: string): Promise<T | undefined> {
 export interface SessionRecord {
   email: string
   name: string
-  via: 'email' | 'oidc'
+  via: 'email' | 'oidc' | 'saml'
   provider?: string
   verifiedAt: string
   createdAt: string
@@ -100,7 +100,7 @@ export interface SessionRecord {
 }
 
 /** Start a session; returns the cookie value (the only copy of the id). */
-export async function createSession(dataDir: string, who: { email: string; name: string; via: 'email' | 'oidc'; provider?: string }, now: Date): Promise<string> {
+export async function createSession(dataDir: string, who: { email: string; name: string; via: 'email' | 'oidc' | 'saml'; provider?: string }, now: Date): Promise<string> {
   const id = newSecret()
   const at = now.toISOString()
   const record: SessionRecord = { ...who, verifiedAt: at, createdAt: at, lastSeen: at, expires: new Date(now.getTime() + SESSION_DAYS * DAY).toISOString() }

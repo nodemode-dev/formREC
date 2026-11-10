@@ -1,9 +1,11 @@
 /**
  * The "SSO and provisioning" Settings section (R4-42, R4-35, R4-24): for a team that runs a relay (docs/relay.md).
  *  - Domains: claim a domain, prove it with a DNS TXT record or an email to admin@ (and the like), see the method and date.
- *  - Single sign-on per verified domain: an OpenID Connect connection (Okta, Microsoft Entra, Google Workspace or any
- *    issuer with discovery), the ID token claim that names the role, the default role, Domain Capture and Enforce SSO.
- *    SAML is not offered: say so plainly in the section.
+ *  - Single sign-on per verified domain, one connection of either kind: OpenID Connect (Okta, Microsoft Entra, Google
+ *    Workspace or any issuer with discovery; the ID token claim that names the role) or SAML 2.0 (the relay's entity id,
+ *    Assertion Consumer Service and metadata address to copy, the identity provider's metadata from an https address or
+ *    pasted XML, the attributes for email and role); the default role, Domain Capture and Enforce SSO are the same for both.
+ *    Both blocks are always on screen, the one not chosen disabled, so choosing a kind moves nothing.
  *  - SCIM: the base URL, the bearer token (shown once, on create or rotate), the default role and the group to role map.
  * Everything is built once, with every row present and a box of fixed height for the list, and then filled in place, so
  * nothing moves when the relay answers (zero layout shift). It talks to /api/relay/sso/..., which passes to the relay.
@@ -21,7 +23,9 @@ interface DomainRow {
   verifiedBy?: string
   challenge?: { dnsName: string; dnsValue: string; emailAddresses: string[] }
   redirectUri?: string
-  sso: { configured: boolean; kind?: string; name?: string; issuer?: string; clientId?: string; hasSecret: boolean; roleClaim: string; defaultRole: string; capture: boolean; enforce: boolean; lastSignInAt?: string }
+  sso: { configured: boolean; protocol?: 'oidc' | 'saml'; kind?: string; name?: string; issuer?: string; ssoUrl?: string; certificates?: number; clientId?: string; hasSecret: boolean; roleClaim: string; defaultRole: string; capture: boolean; enforce: boolean; lastSignInAt?: string }
+  /** What the identity provider is given for a SAML connection (known for every verified domain). */
+  saml?: { entityId: string; acsUrl: string; metadataUrl: string; loginUrl: string; emailAttribute?: string; certificates?: { subject: string; notAfter: string; fingerprint: string }[] }
 }
 interface ScimView { enabled: boolean; baseUrl: string; createdAt?: string; rotatedAt?: string; lastUsedAt?: string; defaultRole: string; groupRoles: Record<string, string>; users: number; groups: number }
 interface SsoState { relay: string; domains: DomainRow[]; scim: ScimView }
@@ -78,6 +82,7 @@ function settingsPage(): HTMLElement {
   const dnsBtn = button('data-sso-verify-dns', 'Check DNS record')
   const mailBtn = button('data-sso-verify-email', 'Send email')
 
+  const protocol = select('data-sso-protocol', 'Connection type', [['oidc', 'OpenID Connect'], ['saml', 'SAML 2.0']])
   const kind = select('data-sso-kind', 'Provider', KINDS)
   const name = input('data-sso-name', 'Button label', { placeholder: 'Acme Okta', maxlength: '60' })
   const issuer = input('data-sso-issuer', 'Issuer', { placeholder: 'https://acme.okta.com', maxlength: '300' })
@@ -88,6 +93,15 @@ function settingsPage(): HTMLElement {
   const capture = check('data-sso-capture', 'Domain Capture')
   const enforce = check('data-sso-enforce', 'Enforce SSO')
   const redirect = input('data-sso-redirect', 'Redirect URI', { readonly: '' })
+  const samlEntity = input('data-saml-entity', 'Entity ID', { readonly: '' })
+  const samlAcs = input('data-saml-acs', 'Assertion Consumer Service URL', { readonly: '' })
+  const samlMeta = input('data-saml-metadata', 'Metadata address of this relay', { readonly: '' })
+  const samlIdp = input('data-saml-idp', 'Identity provider', { readonly: '' })
+  const samlMetaUrl = input('data-saml-metadata-url', 'Identity provider metadata address', { placeholder: 'https://acme.okta.com/app/.../sso/saml/metadata', maxlength: '1000' })
+  const samlMetaXml = h('textarea', { class: 'so-input so-area', 'data-saml-metadata-xml': '', 'aria-label': 'Identity provider metadata XML', rows: '3', spellcheck: 'false', maxlength: '48000', placeholder: 'Or paste the metadata XML' }) as HTMLTextAreaElement
+  const samlEmailAttr = input('data-saml-email-attribute', 'Email attribute', { placeholder: 'Empty: the NameID', maxlength: '80' })
+  const samlRoleAttr = input('data-saml-role-attribute', 'Role attribute', { placeholder: 'formrecRole', maxlength: '80' })
+  const samlCopy = (which: string, label: string): HTMLButtonElement => h('button', { type: 'button', class: 'btn', 'data-saml-copy': which }, label) as HTMLButtonElement
   const saveBtn = button('data-sso-save', 'Save connection', true)
   const dropBtn = button('data-sso-drop', 'Remove connection')
 
@@ -102,21 +116,33 @@ function settingsPage(): HTMLElement {
   const scimSave = button('data-scim-save', 'Save role mapping')
 
   const page = h('div', { class: 'so-settings', 'data-sso-settings': '' },
-    h('p', { class: 'settings-note' }, 'For teams that run a relay. Single sign-on uses OpenID Connect, which Okta, Microsoft Entra and Google Workspace all offer; SAML is not supported. SCIM 2.0 provisions and deprovisions people from your identity provider; deactivating someone ends their sessions on the relay at once, and the change reaches this computer on the next sync.'),
+    h('p', { class: 'settings-note' }, 'For teams that run a relay. Single sign-on is SAML 2.0 or OpenID Connect, one per verified domain; Okta, Microsoft Entra and Google Workspace offer both. SCIM 2.0 provisions and deprovisions people from your identity provider; deactivating someone ends their sessions on the relay at once, and the change reaches this computer on the next sync.'),
     h('h4', { class: 'so-subhead' }, 'Domains'),
     row('Claim a domain', 'Prove you own it with a DNS TXT record, or an email to a role address at the domain.', newDomain, addBtn),
     list,
     challenge,
     row('Verify', 'The selected domain. DNS is checked by the relay now; email sends a one-time link.', dnsBtn, emailLocal, mailBtn),
     h('h4', { class: 'so-subhead' }, 'Single sign-on for the selected domain'),
-    row('Provider', 'Okta, Microsoft Entra, Google Workspace or any issuer with discovery.', kind),
+    row('Connection type', 'A domain has one: SAML 2.0 or OpenID Connect. Saving one replaces the other.', protocol),
     row('Button label', 'Shown to people signing in.', name),
+    h('h5', { class: 'so-subhead so-sub' }, 'OpenID Connect'),
+    row('Provider', 'Okta, Microsoft Entra, Google Workspace or any issuer with discovery.', kind),
     row('Issuer', 'https address; the relay reads its discovery document.', issuer),
     row('Client ID', 'From the application you created at the provider.', clientId),
     row('Client secret', 'Write-only: leave empty to keep the stored one.', clientSecret),
     row('Redirect URI', 'Give this to the provider.', redirect),
     row('Role claim', 'The ID token claim naming the role: default, creator, viewer or admin.', roleClaim),
-    row('Default role', 'For people whose token carries no role.', defaultRole),
+    h('h5', { class: 'so-subhead so-sub' }, 'SAML 2.0'),
+    row('Entity ID', 'Give this to the provider as the SP entity id and audience.', samlEntity, samlCopy('entity', 'Copy')),
+    row('Assertion Consumer Service', 'Give this to the provider as the ACS URL (HTTP-POST). The assertion must be signed.', samlAcs, samlCopy('acs', 'Copy')),
+    row('Metadata of this relay', 'Some providers read the settings above from here.', samlMeta, samlCopy('metadata', 'Copy')),
+    row('Provider metadata address', 'https address of the provider\'s metadata; read when you save.', samlMetaUrl),
+    row('Provider metadata XML', 'Or paste it. Entity id, sign-in address and signing certificates come from it.', samlMetaXml),
+    row('Saved provider', 'What the relay trusts now.', samlIdp),
+    row('Email attribute', 'Empty: the NameID, which must be an email address.', samlEmailAttr),
+    row('Role attribute', 'The attribute naming the role: default, creator, viewer or admin.', samlRoleAttr),
+    h('h5', { class: 'so-subhead so-sub' }, 'Both'),
+    row('Default role', 'For people whose sign-in carries no role.', defaultRole),
     row('Domain Capture', 'People who sign in through this domain join the workspace automatically.', capture),
     row('Enforce SSO', 'Refuse email-link sign-in for this domain. Needs one successful SSO sign-in first.', enforce),
     h('div', { class: 'so-actions' }, saveBtn, dropBtn),
@@ -149,7 +175,7 @@ function settingsPage(): HTMLElement {
   const paintForm = (): void => {
     const d = current()
     const ok = d?.status === 'verified'
-    for (const el of [kind, name, issuer, clientId, clientSecret, roleClaim, defaultRole, capture, enforce, saveBtn]) el.disabled = !ok
+    paintProtocol(ok)
     dropBtn.disabled = !d?.sso.configured
     dnsBtn.disabled = !d || ok
     mailBtn.disabled = !d || ok
@@ -157,17 +183,38 @@ function settingsPage(): HTMLElement {
     set(challenge, d?.challenge ? `TXT record  ${d.challenge.dnsName}  =  ${d.challenge.dnsValue}` : d ? `${d.domain} is verified.` : 'Add a domain and select it.')
     if (!d) return
     const s = d.sso
-    kind.value = s.kind ?? 'okta'
+    const isSaml = s.configured && s.protocol === 'saml'
+    if (s.configured) protocol.value = isSaml ? 'saml' : 'oidc'
+    kind.value = isSaml ? 'okta' : (s.kind ?? 'okta')
     name.value = s.name ?? ''
-    issuer.value = s.issuer ?? ''
+    issuer.value = isSaml ? '' : (s.issuer ?? '')
     clientId.value = s.clientId ?? ''
     clientSecret.value = ''
     clientSecret.placeholder = s.hasSecret ? 'Stored; leave empty to keep' : 'Not set'
-    roleClaim.value = s.roleClaim
+    roleClaim.value = isSaml ? '' : s.roleClaim
     defaultRole.value = s.configured ? s.defaultRole : 'viewer'
     capture.checked = s.configured ? s.capture : true
     enforce.checked = s.enforce
     redirect.value = d.redirectUri ?? 'Saved after the first save'
+    samlEntity.value = d.saml?.entityId ?? 'Verify the domain first'
+    samlAcs.value = d.saml?.acsUrl ?? 'Verify the domain first'
+    samlMeta.value = d.saml?.metadataUrl ?? 'Verify the domain first'
+    samlMetaUrl.value = ''
+    samlMetaXml.value = ''
+    samlEmailAttr.value = d.saml?.emailAttribute ?? ''
+    samlRoleAttr.value = isSaml ? s.roleClaim : ''
+    const first = d.saml?.certificates?.[0]
+    samlIdp.value = isSaml ? `${s.issuer ?? ''}, ${s.certificates ?? 0} certificate${s.certificates === 1 ? '' : 's'}${first ? `, first ends ${dateOf(first.notAfter)}` : ''}` : 'Not set'
+    samlIdp.title = isSaml ? `${s.ssoUrl ?? ''}` : ''
+    paintProtocol(ok)
+  }
+
+  /** Both blocks stay on screen; the one not chosen is disabled, so choosing a kind moves nothing. */
+  const paintProtocol = (verified: boolean): void => {
+    const saml = protocol.value === 'saml'
+    for (const el of [protocol, name, defaultRole, capture, enforce, saveBtn]) el.disabled = !verified
+    for (const el of [kind, issuer, clientId, clientSecret, roleClaim]) el.disabled = !verified || saml
+    for (const el of [samlMetaUrl, samlMetaXml, samlEmailAttr, samlRoleAttr]) el.disabled = !verified || !saml
   }
 
   const paintScim = (): void => {
@@ -214,11 +261,22 @@ function settingsPage(): HTMLElement {
       run('Checking DNS...', () => call<{ verified: boolean; note?: string }>(`/domains/${encodeURIComponent(picked)}/verify`, 'POST', { method: 'dns' }), (o) => (o.verified ? 'Verified.' : o.note ?? 'Not found yet.'))
     } else if (t.closest('[data-sso-verify-email]') && picked) {
       run('Sending...', () => call<{ sentTo: string }>(`/domains/${encodeURIComponent(picked)}/verify`, 'POST', { method: 'email', address: emailLocal.value }), (o) => `Sent to ${o.sentTo}. Open the link in it, then reload this section.`)
+    } else if (t.closest('[data-sso-save]') && picked && protocol.value === 'saml') {
+      const metadataUrl = samlMetaUrl.value.trim()
+      const metadataXml = samlMetaXml.value.trim()
+      run('Saving...', () => call(`/domains/${encodeURIComponent(picked)}/saml`, 'PUT', {
+        name: name.value, ...(metadataUrl ? { metadataUrl } : metadataXml ? { metadataXml } : {}),
+        emailAttribute: samlEmailAttr.value.trim(), roleAttribute: samlRoleAttr.value.trim(), defaultRole: defaultRole.value, capture: capture.checked, enforce: enforce.checked,
+      }), 'Saved. Give the entity id and the Assertion Consumer Service address to your identity provider, then sign in once with SSO before turning Enforce SSO on.')
     } else if (t.closest('[data-sso-save]') && picked) {
       run('Saving...', () => call(`/domains/${encodeURIComponent(picked)}/sso`, 'PUT', {
         kind: kind.value, name: name.value, issuer: issuer.value, clientId: clientId.value, clientSecret: clientSecret.value,
         roleClaim: roleClaim.value, defaultRole: defaultRole.value, capture: capture.checked, enforce: enforce.checked,
       }), 'Saved.')
+    } else if (t.closest('[data-saml-copy]')) {
+      const which = t.closest<HTMLElement>('[data-saml-copy]')!.dataset['samlCopy']
+      const field = which === 'entity' ? samlEntity : which === 'acs' ? samlAcs : samlMeta
+      void navigator.clipboard.writeText(field.value).then(() => set(note, 'Copied.'), () => set(note, 'Select the address and copy it.'))
     } else if (t.closest('[data-sso-drop]') && picked) {
       run('Removing...', () => call(`/domains/${encodeURIComponent(picked)}/sso`, 'DELETE'), 'Connection removed.')
     } else if (t.closest('[data-scim-rotate]')) {
@@ -232,6 +290,7 @@ function settingsPage(): HTMLElement {
       run('Saving...', () => call('/scim', 'PUT', { defaultRole: scimRole.value, groupRoles: parseGroupRoles(groupMap.value) }), 'Saved.')
     }
   })
+  protocol.addEventListener('change', () => paintProtocol(current()?.status === 'verified'))
   load()
   return page
 }

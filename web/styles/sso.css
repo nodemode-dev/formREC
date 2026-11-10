@@ -16,6 +16,7 @@
 .so-settings .so-check { width: var(--ctl); height: var(--ctl); accent-color: var(--accent); }
 .so-settings .so-mono { font-family: var(--mono); }
 .so-settings .so-subhead { margin: var(--space-3) 0 0; font-size: var(--fs-14); font-weight: 600; }
+.so-settings .so-subhead.so-sub { margin: var(--space-2) 0 0; font-size: var(--fs-13); font-weight: 500; color: var(--text-muted); }
 .so-settings .so-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .so-settings .so-note { min-height: var(--so-line-h); margin: 0; font-size: var(--fs-12); line-height: var(--so-line-h); overflow-wrap: anywhere; }
 .so-settings .so-challenge { height: calc(var(--so-line-h) * 3); margin: 0; font-size: var(--fs-12); line-height: var(--so-line-h); overflow: hidden; overflow-wrap: anywhere; }

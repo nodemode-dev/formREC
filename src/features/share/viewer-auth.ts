@@ -6,6 +6,10 @@
  *   GET  /s-api/auth/oidc/:provider/start?return=       authorization code flow with PKCE, state and nonce
  *   GET  /s-api/auth/oidc/:provider/callback            the provider comes back here (oidc.ts checks the ID token)
  *   GET  /s-api/auth/sso?email=&return=    { sso, start?, enforced? } the domain's SSO connection for an address (src/features/sso)
+ *   GET  /s-api/auth/saml/sso-<id>/metadata   the SP metadata of a verified domain (entity id, Assertion Consumer Service)
+ *   GET  /s-api/auth/saml/sso-<id>/login?return=   SAML 2.0 SP-initiated sign-in: an AuthnRequest over the HTTP-Redirect binding
+ *   POST /s-api/auth/saml/sso-<id>/acs        the Assertion Consumer Service (HTTP-POST binding, form SAMLResponse and RelayState);
+ *                                             the one POST that is not same-origin by nature (listener.ts lets only it through)
  *   POST /s-api/auth/signout               ends this browser's session
  *   GET  /s-api/auth/me                    { viewer, signin } for the page
  * A session is an HttpOnly, Secure, SameSite=Lax cookie (frs_sess) holding a random id; the server keeps only its hash
@@ -15,9 +19,10 @@
  * owner's settings, the relay from the mail settings the owner pushed to it. Not set up, email sign-in answers "email
  * sign-in is not set up" and people shares fall back to the owner-read one-time code.
  * viewerFrom(deps, req) is the one question other features ask: who is signed in on this request.
- * Single sign-on for a team (src/features/sso): a verified domain's OpenID Connect connection answers at
- * /s-api/auth/oidc/sso-<id>/..., a person who comes back is provisioned just in time with the role from the owner's
- * claim, and with Enforce SSO on, an address at that domain is refused an email link and every other provider.
+ * Single sign-on for a team (src/features/sso): a verified domain's connection, OpenID Connect or SAML 2.0, answers at
+ * /s-api/auth/oidc/sso-<id>/... or /s-api/auth/saml/sso-<id>/...; a person who comes back is provisioned just in time
+ * with the role from the owner's claim or attribute (finishSso, the one function both kinds end in), and with Enforce SSO
+ * on, an address at that domain is refused an email link and every other provider.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
@@ -34,6 +39,9 @@ import { listShares, readSettings } from './store.js'
 import { pageHeaders, sendHtml } from './listener.js'
 import { mayJoin } from './invite.js'
 import { completeSso, enforcedFor, ssoForEmail, ssoProviderFor, type SsoConnection } from '../sso/login.js'
+import { providerIdFor, readSso } from '../sso/model.js'
+import { beginLogin, contextFor, readResponse, SamlError, spMetadata, type SamlContext } from '../sso/saml.js'
+import { takeLogin } from '../sso/saml-state.js'
 
 export type { MailMessage }
 /** What email sign-in needs from src/mail: whether it is set up, and to send one message. */
@@ -57,13 +65,16 @@ export interface AuthDeps {
 export interface SignedInViewer {
   email: string
   name: string
-  via: 'email' | 'oidc'
+  via: 'email' | 'oidc' | 'saml'
   provider?: string
   verifiedAt: string
 }
 
 export const SESSION_COOKIE = 'frs_sess'
 const STATE_COOKIE = 'frs_oidc'
+/** The RelayState of a SAML sign-in in progress. SameSite=None because the identity provider posts back from another site. */
+const SAML_COOKIE = 'frs_saml'
+const SAML_FORM_LIMIT = 600 * 1024
 /** The cookie outlives the server's 30-day sliding expiry (400 days is what browsers allow); the server decides. */
 const COOKIE_DAYS = 400
 const EmailBody = z.object({
@@ -152,8 +163,8 @@ async function notice(deps: AuthDeps, res: ServerResponse, status: number, title
   sendHtml(res, status, fill(await loadTemplate(deps.webDir), { title, description: text }, noticeBody(title, text), '/s/'))
 }
 
-function redirect(res: ServerResponse, to: string): void {
-  res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }).end()
+function redirect(res: ServerResponse, to: string, status = 302): void {
+  res.writeHead(status, { Location: to, 'Cache-Control': 'no-store' }).end()
 }
 
 /** Whether this address could open anything on this server, so a link is only mailed to people who matter here. */
@@ -172,6 +183,9 @@ export async function handleAuth(deps: AuthDeps, origin: string, ip: string, req
   if (action === 'magic' && parts.length === 4 && method === 'GET') return magic(deps, res, a!)
   if (action === 'oidc' && parts.length === 5 && method === 'GET' && b === 'start') return oidcStart(deps, origin, ip, res, a!, url)
   if (action === 'oidc' && parts.length === 5 && method === 'GET' && b === 'callback') return oidcCallback(deps, origin, req, res, a!, url)
+  if (action === 'saml' && parts.length === 5 && a && method === 'GET' && b === 'metadata') return samlMetadata(deps, origin, res, a)
+  if (action === 'saml' && parts.length === 5 && a && method === 'GET' && b === 'login') return samlLogin(deps, origin, ip, res, a, url)
+  if (action === 'saml' && parts.length === 5 && a && method === 'POST' && b === 'acs') return samlAcs(deps, origin, ip, req, res, a)
   if (action === 'sso' && parts.length === 3 && method === 'GET') return ssoLookup(deps, origin, ip, res, url)
   if (action === 'signout' && parts.length === 3 && method === 'POST') return signOut(deps, req, res)
   if (action === 'me' && parts.length === 3 && method === 'GET') {
@@ -189,10 +203,12 @@ async function ssoLookup(deps: AuthDeps, origin: string, ip: string, res: Server
   const conn = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) ? await ssoForEmail(deps.dataDir, email) : undefined
   res.setHeader('Cache-Control', 'no-store')
   if (!conn) return sendJson(res, 200, { sso: false })
-  return sendJson(res, 200, { sso: true, name: conn.provider.name, start: ssoStart(origin, conn, url.searchParams.get('return')), enforced: conn.domain.sso.enforce })
+  return sendJson(res, 200, { sso: true, name: conn.name, kind: conn.kind, start: ssoStart(origin, conn, url.searchParams.get('return')), enforced: conn.enforce })
 }
 
-const ssoStart = (origin: string, conn: SsoConnection, ret: string | null | undefined): string => `${origin}/s-api/auth/oidc/${conn.provider.id}/start?return=${encodeURIComponent(safeReturn(ret))}`
+/** Where a sign-in through the connection begins: OpenID Connect's start or SAML's login. */
+const ssoStart = (origin: string, conn: SsoConnection, ret: string | null | undefined): string =>
+  `${origin}/s-api/auth/${conn.kind === 'saml' ? 'saml' : 'oidc'}/${conn.id}/${conn.kind === 'saml' ? 'login' : 'start'}?return=${encodeURIComponent(safeReturn(ret))}`
 
 async function emailStart(deps: AuthDeps, origin: string, ip: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = EmailBody.parse(await readJsonBody(req, 4096))
@@ -207,7 +223,7 @@ async function emailStart(deps: AuthDeps, origin: string, ip: string, req: Incom
 export async function sendSignInLink(deps: AuthDeps, origin: string, ip: string, email: string, ret: string, also?: (email: string) => Promise<boolean>): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!deps.access.allow(`mail:${ip}`, 10) || !deps.access.allow(`mail-to:${email}`, 3)) return { status: 429, body: { error: 'too many tries; wait a minute' } }
   const enforced = await enforcedFor(deps.dataDir, email)
-  if (enforced) return { status: 403, body: { error: 'Your organization requires single sign-on for this address.', sso: { name: enforced.provider.name, start: ssoStart(origin, enforced, ret) } } }
+  if (enforced) return { status: 403, body: { error: 'Your organization requires single sign-on for this address.', sso: { name: enforced.name, start: ssoStart(origin, enforced, ret) } } }
   const settings = await readAuthSettings(deps.dataDir)
   const mail = await mailer(deps)
   if (!settings.email.enabled || !mail || !(await mail.ready(deps.dataDir).catch(() => false))) {
@@ -242,7 +258,7 @@ async function magic(deps: AuthDeps, res: ServerResponse, token: string): Promis
 async function providerOf(deps: AuthDeps, id: string): Promise<{ p: Provider; sso?: SsoConnection } | undefined> {
   if (!PROVIDER.test(id)) return undefined
   const sso = await ssoProviderFor(deps.dataDir, id)
-  if (sso) return { p: sso.provider, sso }
+  if (sso) return sso.provider ? { p: sso.provider, sso } : undefined
   const p = (await readAuthSettings(deps.dataDir)).providers.find((q) => q.id === id)
   return p ? { p } : undefined
 }
@@ -294,22 +310,99 @@ async function oidcCallback(deps: AuthDeps, origin: string, req: IncomingMessage
     const d = await discovery(deps, p)
     const token = await exchangeCode(fetcher, d, p, `${origin}/s-api/auth/oidc/${p.id}/callback`, code, pending.verifier)
     const who = await verifyIdToken(token, { fetcher, keys: st.keys, discovery: d, provider: p, nonce: pending.nonce, now: deps.now().getTime() })
-    let name = who.name
+    let sid: string
     if (found?.sso) {
-      // The domain's own IdP: provision just in time (people the workspace deactivated stay out).
-      const out = await completeSso(deps.dataDir, found.sso, who, deps.now())
-      if (!out.ok) return notice(deps, res, 403, 'Single sign-on could not let you in', out.reason === 'wrong-domain' ? 'This sign-in is for another email domain.' : out.reason === 'deactivated' ? 'Your account was deactivated. Ask a workspace admin.' : 'Your account is not part of this workspace. Ask a workspace admin.')
-      name = out.person.name
+      const done = await finishSso(deps, found.sso, { email: who.email, name: who.name, claims: who.claims }, 'oidc')
+      if (!done.ok) return notice(deps, res, 403, 'Single sign-on could not let you in', done.text)
+      sid = done.sid
     } else if (await enforcedFor(deps.dataDir, who.email)) {
       return notice(deps, res, 403, 'Single sign-on is required', 'Your organization requires single sign-on for this address. Sign in through your company account.')
+    } else {
+      sid = await createSession(deps.dataDir, { email: who.email, name: who.name, via: 'oidc', provider: p.id }, deps.now())
     }
-    const sid = await createSession(deps.dataDir, { email: who.email, name, via: 'oidc', provider: p.id }, deps.now())
     res.setHeader('Set-Cookie', [clearCookie(STATE_COOKIE), sessionCookie(sid)])
     return redirect(res, pending.ret)
   } catch (error) {
     return notice(deps, res, 403, 'The provider did not sign you in', error instanceof OidcError ? error.message : 'Try again in a moment.')
   }
 }
+
+/**
+ * Where both kinds of SSO sign-in end, once the identity is known and verified (the ID token by oidc.ts, the assertion by
+ * sso/saml.ts): the domain's own IdP provisions just in time (people the workspace deactivated stay out), Domain Capture
+ * and the role come from sso/login.ts, then the session is made. The same code for OpenID Connect and SAML.
+ */
+async function finishSso(deps: AuthDeps, conn: SsoConnection, who: { email: string; name: string; claims?: Record<string, unknown> }, via: 'oidc' | 'saml'): Promise<{ ok: true; sid: string } | { ok: false; text: string }> {
+  const out = await completeSso(deps.dataDir, conn, who, deps.now())
+  if (!out.ok) return { ok: false, text: out.reason === 'wrong-domain' ? 'This sign-in is for another email domain.' : out.reason === 'deactivated' ? 'Your account was deactivated. Ask a workspace admin.' : 'Your account is not part of this workspace. Ask a workspace admin.' }
+  return { ok: true, sid: await createSession(deps.dataDir, { email: who.email, name: out.person.name, via, provider: conn.id }, deps.now()) }
+}
+
+const samlContext = (deps: AuthDeps, origin: string, conn: SsoConnection): SamlContext => contextFor(deps.dataDir, conn.domain.domain, conn.saml!, origin)
+
+/** The SP metadata of a verified domain, for the identity provider's setup; it holds nothing secret. */
+async function samlMetadata(deps: AuthDeps, origin: string, res: ServerResponse, id: string): Promise<void> {
+  const domain = (await readSso(deps.dataDir)).domains.find((d) => d.status === 'verified' && providerIdFor(d.domain) === id)
+  if (!domain) return sendJson(res, 404, { error: 'not found' })
+  res.writeHead(200, { 'Content-Type': 'application/samlmetadata+xml; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(spMetadata(origin, domain.domain))
+}
+
+/** SP-initiated sign-in: the browser goes to the identity provider with an AuthnRequest (HTTP-Redirect binding). */
+async function samlLogin(deps: AuthDeps, origin: string, ip: string, res: ServerResponse, id: string, url: URL): Promise<void> {
+  const conn = await ssoProviderFor(deps.dataDir, id)
+  if (!conn?.saml) return notice(deps, res, 404, 'Sign-in is not available', 'This sign-in method is not set up on this server.')
+  if (!deps.access.allow(`saml:${ip}`, 60)) return notice(deps, res, 429, 'Too many tries', 'Wait a minute and try again.')
+  const login = await beginLogin(samlContext(deps, origin, conn), safeReturn(url.searchParams.get('return')), () => deps.now().getTime())
+  // The RelayState is also in a cookie, so only the browser that began the sign-in can finish it.
+  res.setHeader('Set-Cookie', `${SAML_COOKIE}=${login.relayState}; Path=/s-api/auth/saml; Max-Age=300; HttpOnly; Secure; SameSite=None`)
+  return redirect(res, login.url)
+}
+
+async function readForm(req: IncomingMessage): Promise<URLSearchParams | undefined> {
+  if (!/^application\/x-www-form-urlencoded\b/i.test(req.headers['content-type'] ?? '')) {
+    req.resume()
+    return undefined
+  }
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length
+    if (size > SAML_FORM_LIMIT) {
+      req.resume()
+      return undefined
+    }
+    chunks.push(chunk as Buffer)
+  }
+  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'))
+}
+
+/** The Assertion Consumer Service: the identity provider's POST. Any failure is a clear page and no session. */
+async function samlAcs(deps: AuthDeps, origin: string, ip: string, req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
+  res.setHeader('Set-Cookie', clearSamlCookie)
+  const conn = await ssoProviderFor(deps.dataDir, id)
+  if (!conn?.saml) return notice(deps, res, 404, 'Sign-in is not available', 'This sign-in method is not set up on this server.')
+  if (!deps.access.allow(`saml-acs:${ip}`, 120)) return notice(deps, res, 429, 'Too many tries', 'Wait a minute and try again.')
+  const form = await readForm(req)
+  const relayState = form?.get('RelayState') ?? ''
+  const response = form?.get('SAMLResponse') ?? ''
+  if (!response) return notice(deps, res, 400, 'That sign-in did not match', 'No SAML response arrived. Start again from the page you were opening.')
+  if (!relayState || parseCookies(req.headers.cookie)[SAML_COOKIE] !== relayState) return notice(deps, res, 400, 'That sign-in did not match', 'Start again from the page you were opening, in the same browser. Sign-in that starts at the identity provider is not accepted.')
+  const login = await takeLogin(deps.dataDir, () => deps.now().getTime(), relayState, conn.domain.domain)
+  if (!login) return notice(deps, res, 400, 'That sign-in did not match', 'The sign-in expired or was already used. Start again from the page you were opening.')
+  try {
+    const who = await readResponse(samlContext(deps, origin, conn), response)
+    if (who.requestId !== login.requestId) throw new SamlError('the response answers another sign-in than the one this browser started')
+    const done = await finishSso(deps, conn, { email: who.email, name: who.name, claims: who.attributes }, 'saml')
+    if (!done.ok) return notice(deps, res, 403, 'Single sign-on could not let you in', done.text)
+    res.setHeader('Set-Cookie', [clearSamlCookie, sessionCookie(done.sid)])
+    return redirect(res, login.ret, 303)
+  } catch (error) {
+    if (!(error instanceof SamlError)) throw error
+    return notice(deps, res, 403, 'The identity provider did not sign you in', `The response was refused: ${error.message}.`)
+  }
+}
+
+const clearSamlCookie = `${SAML_COOKIE}=; Path=/s-api/auth/saml; Max-Age=0; HttpOnly; Secure; SameSite=None`
 
 async function signOut(deps: AuthDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   await endSession(deps.dataDir, parseCookies(req.headers.cookie)[SESSION_COOKIE])

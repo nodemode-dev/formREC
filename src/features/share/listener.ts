@@ -277,7 +277,10 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   const engagePath = parts.length >= 3 && parts[0] === 's-api' && parts[2] === 'engage'
   const adminPath = parts[0] === 's-api' && parts[1] === 'admin'
   if (method !== 'GET' && method !== 'HEAD' && method !== 'POST' && !((engagePath || adminPath) && ENGAGE_METHODS.has(method))) return sendJson(res, 405, { error: 'method not allowed' })
-  if (method !== 'GET' && method !== 'HEAD' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
+  // The identity provider's POST to a SAML Assertion Consumer Service comes from another site by design; it is bound to the
+  // browser that began the sign-in by a cookie and a RelayState, and to a request this server made (sso/saml.ts).
+  const samlAcs = method === 'POST' && parts.length === 5 && parts[0] === 's-api' && parts[1] === 'auth' && parts[2] === 'saml' && parts[4] === 'acs'
+  if (method !== 'GET' && method !== 'HEAD' && !samlAcs && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
   if (parts.length >= 3 && parts[0] === 's-api' && parts[1] === 'auth') return handleAuth(deps, originFor(info, req.headers.host), ipOf(deps, req), req, res, parts, url, method)
   if (parts[0] === 's-api' && ((parts[1] === 'invite' && parts.length === 3) || (parts[1] === 'join' && parts.length === 2))) return handleInvite(deps, req, res, parts, method)
   if (parts[0] === 's-api' && parts[1] === 'admin') return handleAdmin(deps, req, res, parts, url, method)

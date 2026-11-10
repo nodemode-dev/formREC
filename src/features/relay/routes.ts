@@ -14,7 +14,7 @@
  *   PUT    /api/relay/remote/bridge            { bridge, ownerEmail? } the owner's bridge switch (owner key)
  *   DELETE /api/relay/remote/clients/:grantId  revoke a connected agent (owner key)
  *   GET|POST|PUT|DELETE /api/relay/sso/...     SSO and provisioning on the relay, passed to /relay-api/sso/... (owner key; sso-api.ts lists them):
- *                                              domains (claim, verify by DNS or email, remove), a domain's OpenID Connect connection,
+ *                                              domains (claim, verify by DNS or email, remove), a domain's OpenID Connect or SAML connection,
  *                                              the SCIM settings and its token (the token is answered once, on creation or rotation)
  */
 import { z } from 'zod'
@@ -44,7 +44,7 @@ export function ssoPath(rest: string[], method: string): string | undefined {
   if (a === 'domains' && b && DOMAIN.test(b)) {
     if (rest.length === 2 && method === 'DELETE') return `${base}/domains/${b}`
     if (rest.length === 3 && c === 'verify' && method === 'POST') return `${base}/domains/${b}/verify`
-    if (rest.length === 3 && c === 'sso' && (method === 'PUT' || method === 'DELETE')) return `${base}/domains/${b}/sso`
+    if (rest.length === 3 && (c === 'sso' || c === 'saml') && (method === 'PUT' || method === 'DELETE')) return `${base}/domains/${b}/${c}`
   }
   if (a === 'scim' && rest.length === 1 && method === 'PUT') return `${base}/scim`
   if (a === 'scim' && b === 'token' && rest.length === 2 && (method === 'POST' || method === 'DELETE')) return `${base}/scim/token`
@@ -88,7 +88,8 @@ export function relayRoutes(rt: RelayRuntime, bridge: BridgeRuntime): FeatureRou
         const path = ssoPath(parts.slice(3), method)
         if (!path) return sendJson(res, 404, { error: 'no such SSO route' }), true
         const { client } = await clientFor(env)
-        const body = method === 'GET' || method === 'DELETE' ? undefined : await readJsonBody(req, 16 * 1024)
+        // Pasted identity provider metadata (SAML) can be tens of kilobytes; the relay's own limit is 64 KiB.
+        const body = method === 'GET' || method === 'DELETE' ? undefined : await readJsonBody(req, 60 * 1024)
         return sendJson(res, 200, await client.json(method, path, body)), true
       }
       if (kind === 'apps' && id && method === 'PUT') {
