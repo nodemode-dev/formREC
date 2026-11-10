@@ -65,12 +65,14 @@ The tunnel runs cloudflared (quick or named), Tailscale Funnel, ngrok or a custo
 
 ## v0.5.0 · viewer accounts, roles and seats {#accounts}
 
-- refers-to: features/share/viewer-auth.ts `viewerFrom` `handleAuth`, oidc.ts, auth-store.ts, access.ts `mayOpen` `mayOpenWorkspace`, invite.ts, admin.ts; features/workspace/roles.ts, invitations.ts, visibility.ts `maySeeRecording`, ownership.ts, leaving.ts, admin.ts, activity.ts; relay/api.ts (workspace push and pull, enrollments)
+- refers-to: features/share/viewer-auth.ts `viewerFrom` `handleAuth`, oidc.ts, auth-store.ts, access.ts `mayOpen` `mayOpenWorkspace`, invite.ts, admin.ts; features/workspace/roles.ts, invitations.ts, visibility.ts `maySeeRecording`, ownership.ts, leaving.ts, admin.ts, activity.ts; relay/api.ts (workspace push and pull, enrollments); features/sso/*, relay/sso-api.ts, relay/scim/*
 - logged: v0.5.0 · 2026-11-10
 
 Viewers sign in on every share server by an emailed link (single use, 15 minutes, hashed at rest, claimed by rename) or OpenID Connect with providers the owner adds (discovery, PKCE, state and nonce, RS256 and ES256 against the JWKS with node:crypto, verified emails only; Entra's `xms_edov` counts as verified). Sessions are files (hashed ids, 30-day sliding expiry), so `viewerFrom` is async and the relay keeps its own. Privacy follows Loom: Public, Open to workspace, Restricted, plus Password; one-time codes remain only when no sign-in method is set up. `commentsNeedEmail` (default on) now means comments need a signed-in viewer, as Loom's share page does.
 
 People have roles (owner, admin, creator, viewer; pre-roles contacts become viewers, the least access). Invitations are hashed, single use, seven days, accepted only by a POST from the invited email signed in; GET never accepts. One function, `maySeeRecording`, decides closed-space visibility for every share server. Deleting a person transfers their recordings (an owner field, links unchanged) or sends them to the Trash; deleting a workspace asks for its name. The relay holds a snapshot of people and spaces replaced on each owner push; people who accepted invitations there are pulled home first and acknowledged, so a person the owner deleted is not brought back. Switching workspaces takes effect when the library reopens.
+
+SSO on a relay is OpenID Connect per verified domain (DNS TXT, or a link to a role mailbox; public mail providers cannot be claimed). SAML is not built: a safe one needs XML canonicalization and signature checks tested against an IdP's real signed samples, which were not available. Enforce SSO needs one successful SSO sign-in first, so nobody is locked out, and ends the domain's other sessions. The SCIM 2.0 server keeps a revision per user and group; the computer pulls what is newer and acknowledges it in its push, and the relay keeps anything newer than the acknowledgement, so the owner's push cannot undo a deprovision. Deprovisioning ends sessions and the person's relay keys before it answers.
 
 ## v0.5.0 · per-video settings and renditions, one owner each {#per-video}
 
