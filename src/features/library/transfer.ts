@@ -4,14 +4,14 @@
  * keeping a synced space's team folder up to date in both directions. Only regular files are copied; symlinks are
  * never followed; recordings read from outside are validated with the recording schema before they join.
  */
-import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, lstat, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { RecordingSchema, type Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { importFile, importType } from './media.js'
 import { FEATURE_ID, OrgSchema, REC_ID, emptyOrg, emptyPlacement, type Space } from './model.js'
 import { checkDirectory, LibraryError, type LibraryStore } from './store.js'
+import { syncFolder, type FolderSync } from './sync-folder.js'
 import type { ZipEntry } from './zip.js'
 
 /** The regular files of one recording folder (one level: recordings keep no subfolders). */
@@ -145,42 +145,11 @@ export async function importFolder(store: LibraryStore, folder: string, opts: { 
   return result
 }
 
-/** A recording folder found in a team folder, checked before it joins: a valid id and a valid recording.json. */
-async function readOutside(dir: string, name: string): Promise<Recording | undefined> {
-  if (!REC_ID.test(name)) return undefined
-  const info = await lstat(path.join(dir, name)).catch(() => undefined)
-  if (!info?.isDirectory()) return undefined
-  try {
-    const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(dir, name, 'recording.json'), 'utf8')))
-    return rec.id === name ? rec : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
- * Sync a team space with its folder: every recording shared to the space is copied there (when missing), and every
- * recording a teammate put there that this library lacks is copied in and shared to the space.
+ * Sync a team space with its folder in both directions, keeping every version (sync-folder.ts): this computer's
+ * changes are published as new versions, newer versions from other computers are taken, and versions made at the same
+ * time on two computers are kept side by side as conflicted copies for the person to pick from.
  */
-export async function syncSpace(store: LibraryStore, space: Space): Promise<{ pushed: string[]; pulled: string[] }> {
-  if (space.kind !== 'synced' || !space.syncPath) throw new LibraryError(409, `${space.name} is not a synced space`)
-  const root = await checkDirectory(space.syncPath)
-  const org = await store.org()
-  const pushed: string[] = []
-  const pulled: string[] = []
-  for (const [id, p] of Object.entries(org.placements)) {
-    if (!p.spaces.includes(space.id) || p.trashedAt || !(await store.library.exists(id))) continue
-    if (await stat(path.join(root, id, 'recording.json')).then(() => true, () => false)) continue
-    await copyFolder(store.library.folder(id), path.join(root, id))
-    pushed.push(id)
-  }
-  for (const name of await readdir(root).catch(() => [] as string[])) {
-    const rec = await readOutside(root, name)
-    if (!rec || (await store.library.exists(rec.id)) || org.placements[rec.id]?.trashedAt) continue
-    await copyFolder(path.join(root, name), store.library.folder(rec.id))
-    await store.library.save(rec)
-    pulled.push(rec.id)
-  }
-  if (pulled.length > 0) await store.place(pulled, { spaceId: space.id, mode: 'add' })
-  return { pushed, pulled }
+export function syncSpace(store: LibraryStore, space: Space): Promise<FolderSync> {
+  return syncFolder(store, space)
 }

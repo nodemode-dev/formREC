@@ -243,6 +243,15 @@ export class RelayStore {
     return true
   }
 
+  /** Hand a published recording to another key (the link, the share id and the files stay as they are). */
+  async reassign(id: string, keyId: string): Promise<void> {
+    await this.locked(id, async () => {
+      const m = await this.manifest(id)
+      if (!m) return
+      await atomicWrite(path.join(this.library.folder(id), 'relay-manifest.json'), `${JSON.stringify({ ...m, publishedBy: keyId }, null, 2)}\n`)
+    })
+  }
+
   async remove(id: string, publisher: Publisher): Promise<boolean> {
     return this.locked(id, async () => {
       const m = await this.manifest(id)

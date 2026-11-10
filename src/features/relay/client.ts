@@ -3,7 +3,10 @@
  * chunks (the relay takes ?offset=N so a host with a request size limit, Cloud Run's 32 MiB over HTTP/1, still works).
  */
 import { createHash } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
 import { open } from 'node:fs/promises'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { EMPTY_SHA, sha256Hex, signedHeaders, type KeyPair } from '../../relay/sign.js'
 
 export const CHUNK_BYTES = 16 * 1024 * 1024
@@ -65,6 +68,16 @@ export class RelayClient {
     const res = await this.send('GET', pathWithQuery, undefined, EMPTY_SHA)
     if (!res.ok) throw new RelayHttpError(res.status, `the relay answered ${res.status}`)
     return Buffer.from(await res.arrayBuffer())
+  }
+
+  /** A signed GET streamed into a file (a recording's video can be gigabytes); returns the SHA-256 of what arrived. */
+  async downloadTo(pathWithQuery: string, dest: string): Promise<string> {
+    const res = await this.send('GET', pathWithQuery, undefined, EMPTY_SHA)
+    if (!res.ok || !res.body) throw new RelayHttpError(res.status, `the relay answered ${res.status}`)
+    const hash = createHash('sha256')
+    const meter = new Transform({ transform(part: Buffer, _enc, done) { hash.update(part); done(null, part) } })
+    await pipeline(Readable.fromWeb(res.body as never), meter, createWriteStream(dest, { mode: 0o600 }))
+    return hash.digest('hex')
   }
 
   /** Send a file from disk (or memory) as chunks; the relay checks each against X-FormRec-Sha256. */

@@ -26,6 +26,7 @@ import { feature as relay } from './relay/index.js'
 import { feature as meetings } from './meetings/index.js'
 import { feature as analytics } from './analytics/index.js'
 import { feature as wtdiff } from './wtdiff/index.js'
+import { feature as teamsync } from './teamsync/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -51,6 +52,7 @@ export const FEATURES: readonly Feature[] = [
   meetings,
   analytics,
   wtdiff,
+  teamsync,
 ]
 
 /** The per-recording files features add to the media route, as one test. */

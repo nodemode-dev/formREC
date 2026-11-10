@@ -18,6 +18,8 @@
  *   GET    /relay-api/workspace[?scimSince=N]          { people, requests, invitations, scim, sso } what the relay's people did since the push, the SCIM changes after revision N and the SSO state without secrets (owner or an admin key)
  *   *      /relay-api/sso/...                          (owner) domains, SSO connections and the SCIM token (sso-api.ts); the SCIM server itself is /scim/v2 (scim/server.ts)
  *   POST   /relay-api/enrollments                      { role?, email? } (owner) a code that enrolls a key with that role
+ *   /relay-api/team/...                                team spaces: the space directory, the index a member pulls, placing a recording in
+ *                                                      a space (add or move), copying files, and the transfer when someone leaves (team.ts)
  * Keys have roles (auth.ts keyRole, workspace/roles.ts): a viewer key only reads, a creator key publishes and
  * unpublishes, an admin key also pushes the workspace, the owner key does everything. What a key does is logged in the
  * relay's activity log under its person's email, else "relay:<key name>".
@@ -65,6 +67,7 @@ import type { Tombstone } from './merge.js'
 import type { Remote } from './remote.js'
 import { RelayError, type RelayStore } from './store.js'
 import { H_SHA } from './sign.js'
+import { handleTeam } from './team.js'
 import { AppsFileSchema } from './recsdk/model.js'
 import type { RecSdk } from './recsdk/server.js'
 
@@ -321,6 +324,7 @@ async function route(ctx: ApiContext, req: IncomingMessage, res: ServerResponse,
       return sendJson(res, 200, { apps: apps.length })
     }
   }
+  if (a === 'team' && (await handleTeam(ctx, req, res, key, parts))) return
   if (a === 'recordings') return recordings(ctx, req, res, key, method, b, c, d, url)
   return sendJson(res, 404, { error: 'not found' })
 }

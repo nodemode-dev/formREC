@@ -546,6 +546,14 @@ export class LibraryStore {
     })
   }
 
+  /** Record when a synced space last finished a pass with its folder. */
+  async noteSynced(spaceId: string, at: string): Promise<void> {
+    await this.changeOrg((org) => {
+      const space = org.spaces.find((s) => s.id === spaceId)
+      if (space) space.syncedAt = at
+    })
+  }
+
   /** Forget a recording deleted outside the library view (the core DELETE route). */
   async forget(id: string): Promise<void> {
     const org = await this.org()

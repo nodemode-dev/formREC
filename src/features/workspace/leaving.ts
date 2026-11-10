@@ -33,13 +33,30 @@ export interface LeaveResult {
   trashed: string[]
   to?: string
   spacesLeft: string[]
+  /** What the relay did for this person's published recordings and key (the team library's hook), when one answered. */
+  relay?: unknown
+}
+
+/** What a feature that keeps things elsewhere (the team library on a relay) is told when a person is deleted. */
+export interface Leaving {
+  email: string
+  action: 'transfer' | 'delete'
+  /** The receiver of a transfer: 'owner' or an active person's email. */
+  to?: string
+}
+export type LeaveHook = (env: { library: Library; dataDir: string; now?: () => Date; fetch?: typeof fetch }, leaving: Leaving) => Promise<unknown>
+const hooks: LeaveHook[] = []
+
+/** Register what runs after a person is deleted, once the local hand-over is done (the relay recordings and key). */
+export function onPersonLeaving(hook: LeaveHook): void {
+  if (!hooks.includes(hook)) hooks.push(hook)
 }
 
 /**
  * Delete a deactivated person. `content` says what happens to their recordings: transfer them to `to` (the owner, as
  * 'owner', or another active person's email) or delete them. The caller types the person's email to confirm.
  */
-export async function removePerson(env: { library: Library; dataDir: string; now?: () => Date }, id: string, confirmEmail: string, content: ContentChoice, by = 'owner'): Promise<LeaveResult> {
+export async function removePerson(env: { library: Library; dataDir: string; now?: () => Date; fetch?: typeof fetch }, id: string, confirmEmail: string, content: ContentChoice, by = 'owner'): Promise<LeaveResult> {
   const now = env.now ?? (() => new Date())
   const choice = ContentChoiceSchema.parse(content)
   const { people } = await readPeople(env.dataDir)
@@ -64,11 +81,16 @@ export async function removePerson(env: { library: Library; dataDir: string; now
   }
   const spacesLeft = await new LibraryStore(env.library, env.dataDir).removeMember(found.email).catch(() => [] as string[])
   await deletePerson(env.dataDir, id, confirmEmail)
+  // The relay holds recordings published with this person's key: they change hands too and the key is revoked.
+  let relay: unknown
+  for (const hook of hooks) {
+    relay = await hook(env, { email: found.email, action: choice.action, ...(to ? { to } : {}) }).catch((error: Error) => ({ error: error.message }))
+  }
   await logActivity(env.dataDir, {
     actor: by, action: 'person-deleted', target: found.email,
     detail: choice.action === 'transfer' ? `${transferred.length} recordings handed to ${to}` : `${trashed.length} recordings moved to the Trash`,
   }, now())
-  return { email: found.email, transferred, trashed, ...(to ? { to } : {}), spacesLeft }
+  return { email: found.email, transferred, trashed, ...(to ? { to } : {}), spacesLeft, ...(relay === undefined ? {} : { relay }) }
 }
 
 /** The name the person types to delete this workspace: its profile's name, else "Personal". */

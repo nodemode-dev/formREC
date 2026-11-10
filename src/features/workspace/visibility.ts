@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { OrgSchema, ALL_SPACE } from '../library/model.js'
 import { readAccount, readPeople } from './people.js'
+import { readTeamOverlay } from '../teamsync/overlay.js'
 import { FEATURE_ID } from './policy.js'
 
 export { ALL_SPACE }
@@ -62,7 +63,12 @@ export async function buildVisibility(dataDir: string): Promise<Visibility> {
 /** What a share server reads: the pushed copy when there is one (a relay), else what this computer's files say. */
 export async function readVisibility(dataDir: string): Promise<Visibility> {
   const pushed = await readFeatureJson(dataDir, FEATURE_ID, 'visibility', VisibilitySchema).catch(() => undefined)
-  return pushed ?? buildVisibility(dataDir)
+  const base = pushed ?? (await buildVisibility(dataDir))
+  // A relay also knows the closed team spaces creators placed recordings in (teamsync/overlay.ts).
+  const team = await readTeamOverlay(dataDir)
+  const placed = { ...base.placed }
+  for (const [id, spaces] of Object.entries(team.placed)) placed[id] = [...new Set([...(placed[id] ?? []), ...spaces])]
+  return { ...base, closed: { ...base.closed, ...team.closed }, placed }
 }
 
 /** The copy the relay sync sends (limited to what the relay needs to decide). */

@@ -35,6 +35,7 @@ import { adoptSdkRecording } from './sdk-adopt.js'
 import { syncSdkApps } from '../integrations/recsdk.js'
 import { SsoSummarySchema, writeSsoSummary } from '../sso/model.js'
 import { applyScim } from './scim-pull.js'
+import { pushDirectory, refreshTeam, retryHandOvers } from '../teamsync/service.js'
 
 export interface SyncResult {
   at: string
@@ -308,6 +309,13 @@ export async function syncOnce(env: RelayEnv): Promise<SyncResult> {
     result.workspace = conn.workspaceHash !== before
     await writeConnection(env.dataDir, conn)
   }
+  // The team library never fails the pass (an older relay has no team routes): the space directory and the hand-overs
+  // still owed (owner key), then the Team index this key may see.
+  if (conn.owner) {
+    await retryHandOvers(env).catch(() => undefined)
+    await pushDirectory(env).catch(() => undefined)
+  }
+  await refreshTeam(env).catch(() => undefined)
   const pulled = await pull(env, client, (await readConnection(env.dataDir)) ?? conn)
   result.pulled = pulled.count
   result.pushed = await pushEngage(env, client)
