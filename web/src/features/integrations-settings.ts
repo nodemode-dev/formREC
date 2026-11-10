@@ -49,7 +49,8 @@ export const SERVICES: readonly ServiceDef[] = [
     { key: 'remindMinutes', label: 'Remind me this many minutes before', placeholder: '2', type: 'number' }] },
 ]
 
-const EVENTS = ['saved', 'shared', 'viewed', 'commented'] as const
+/** notification, digest and code carry { to, subject, text } for a mail step (src/features/integrations/notices.ts). */
+const EVENTS = ['saved', 'shared', 'viewed', 'commented', 'notification', 'digest', 'code'] as const
 
 function row(label: string, note: string, ...right: (Node | null)[]): HTMLElement {
   return h('div', { class: 'settings-row' }, h('div', { class: 'settings-label' }, h('strong', {}, label), h('span', {}, note)), ...right)

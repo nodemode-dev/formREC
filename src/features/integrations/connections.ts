@@ -47,7 +47,8 @@ export type ServiceConfig<S extends ServiceId> = z.infer<(typeof ServiceSchemas)
 
 const SECRET_KEYS = new Set(['token', 'webhookUrl', 'secret'])
 
-export const WEBHOOK_EVENTS = ['saved', 'shared', 'viewed', 'commented', 'test'] as const
+/** notification, digest and code are email-style notices ({ to, subject, text }, notices.ts) for a mail step. */
+export const WEBHOOK_EVENTS = ['saved', 'shared', 'viewed', 'commented', 'notification', 'digest', 'code', 'test'] as const
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
 
 export const WebhookSchema = z.object({

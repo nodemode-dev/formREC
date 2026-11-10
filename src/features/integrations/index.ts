@@ -20,6 +20,8 @@
  *   DELETE /api/integrations/sdk/paired            ?origin= forget a paired page
  * MCP: formrec_integrations, formrec_post_message, formrec_create_issue, formrec_export_page, formrec_share_links,
  * formrec_webhook_test, formrec_meetings.
+ * Webhooks fire on the library's saved, and (notices.ts) on share's new shares, views and one-time codes and engage's
+ * comments, notifications and digest.
  */
 import type http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -30,8 +32,9 @@ import type { Recording } from '../../model/recording.js'
 import { readJsonBody } from '../../server/files.js'
 import {
   addWebhook, outgoingUrl, readConnections, recordTest, redact, removeService, removeWebhook, saveService, service, SERVICE_IDS,
-  updateConnections, WEBHOOK_EVENTS, type Connections, type ServiceId,
+  updateConnections, WEBHOOK_EVENTS, type Connections, type ServiceId, type WebhookEvent,
 } from './connections.js'
+import { subscribe } from './notices.js'
 import { subjectOf, type Subject } from './subject.js'
 import { slackMessage, teamsMessage } from './messages.js'
 import { gmail, mailto, newIssueLinks, richLinkHtml, richLinkMarkdown, social } from './links.js'
@@ -327,12 +330,20 @@ function routes(ctx: FeatureContext) {
 }
 
 const listeners = new Map<FeatureContext, (rec: Recording) => void>()
+const unsubscribers = new Map<FeatureContext, () => void>()
 
 async function start(ctx: FeatureContext): Promise<void> {
   const playerBase = () => (ctx.port() ? `http://127.0.0.1:${ctx.port()}/` : undefined)
-  const fire = (event: 'saved' | 'shared' | 'viewed' | 'commented' | 'test', data: Record<string, unknown>) => {
+  const fire = (event: WebhookEvent, data: Record<string, unknown>) => {
     void dispatch(ctx.dataDir, event, data).catch(() => undefined)
   }
+  // Share's new shares, views and one-time codes, and engage's notifications and digest (notices.ts).
+  unsubscribers.get(ctx)?.()
+  unsubscribers.set(ctx, subscribe(ctx, fire, async (rec) => {
+    const c = await readConnections(ctx.dataDir)
+    const s = await subjectOf(ctx.library, rec, { publicBase: c.publicBase, playerBase: playerBase() })
+    return { id: rec.id, title: s.title, link: s.link }
+  }))
   const onSaved = (rec: Recording) => {
     void (async () => {
       const c = await readConnections(ctx.dataDir)
@@ -353,6 +364,8 @@ async function start(ctx: FeatureContext): Promise<void> {
 async function stop(): Promise<void> {
   for (const [ctx, onSaved] of listeners) ctx.events.off('saved', onSaved)
   listeners.clear()
+  for (const off of unsubscribers.values()) off()
+  unsubscribers.clear()
   setSink(undefined)
   await Promise.allSettled([...controls.values()].map((c) => c.close()))
 }
