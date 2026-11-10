@@ -191,28 +191,58 @@
         </section>
         <section class="settings-page" data-settings-page="agents" aria-labelledby="set-agents">
           <h3 class="settings-sechead" id="set-agents">Agents</h3>
-          <p class="settings-note">An agent connected over MCP writes a walkthrough and FormRec records it headless, with chapters linked to the UI and the code. Code is read only inside the codebase you name.</p>
-          <div class="settings-code">
-            <div class="settings-code-head"><strong>Claude Code</strong><button class="btn btn-copy" type="button" data-copy="mcp-claude"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
-            <pre data-settings-value="mcp-claude">claude mcp add formrec -- node /path/to/formrec/dist/src/cli.js mcp --codebase /path/to/your/repo</pre>
+          <p class="settings-note">Connect an agent over MCP and it can record walkthroughs of any website or web app, list, read, rename and hand off your recordings, and use every feature's tools. Connect writes the client's settings for this user account and keeps a backup; Copy gives you the same text to paste. A codebase is optional: add <code>--codebase DIR</code> only for chapters linked to code.</p>
+          <div class="settings-group" data-agents>
+            <div class="settings-row"><div class="settings-label"><strong>Runs</strong><span data-agents-via>The FormRec app when it is installed, else this Node.</span></div><span class="settings-value mono" data-settings-value="agents-server" data-titled>formrec mcp</span><button class="btn btn-copy" type="button" data-copy="agents-server"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
           </div>
-          <div class="settings-code">
-            <div class="settings-code-head"><strong>Any MCP client (JSON)</strong><button class="btn btn-copy" type="button" data-copy="mcp-json"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
-            <pre data-settings-value="mcp-json">{
+          <div class="settings-code" data-agents-client="claude">
+            <div class="settings-code-head"><strong>Claude Code</strong><span class="agents-actions"><span class="agents-state" data-agents-state="claude">Checking</span><button class="btn btn-copy" type="button" data-copy="agents-claude"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect="claude">Connect</button></span></div>
+            <pre data-settings-value="agents-claude">claude mcp add --scope user formrec -- formrec mcp</pre>
+          </div>
+          <div class="settings-code" data-agents-client="codex">
+            <div class="settings-code-head"><strong>Codex</strong><span class="agents-actions"><span class="agents-state" data-agents-state="codex">Checking</span><button class="btn btn-copy" type="button" data-copy="agents-codex"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect="codex">Connect</button></span></div>
+            <pre data-settings-value="agents-codex">[mcp_servers.formrec]
+command = "formrec"
+args = ["mcp"]
+startup_timeout_sec = 60
+tool_timeout_sec = 1200</pre>
+          </div>
+          <div class="settings-code" data-agents-client="cursor">
+            <div class="settings-code-head"><strong>Cursor</strong><span class="agents-actions"><span class="agents-state" data-agents-state="cursor">Checking</span><button class="btn btn-copy" type="button" data-copy="agents-cursor"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect="cursor">Connect</button></span></div>
+            <pre data-settings-value="agents-cursor">{
   "mcpServers": {
     "formrec": {
-      "command": "node",
-      "args": [
-        "/path/to/formrec/dist/src/cli.js",
-        "mcp",
-        "--codebase",
-        "/path/to/your/repo"
-      ]
+      "command": "formrec",
+      "args": ["mcp"]
     }
   }
 }</pre>
           </div>
-          <p class="settings-note">Tools: <code>formrec_guide</code> (read it first), <code>formrec_validate</code>, <code>formrec_record</code>, <code>formrec_list</code>, <code>formrec_get</code>.</p>
+          <div class="settings-code" data-agents-client="desktop">
+            <div class="settings-code-head"><strong>Claude Desktop</strong><span class="agents-actions"><span class="agents-state" data-agents-state="desktop">Checking</span><button class="btn btn-copy" type="button" data-copy="agents-desktop"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect="desktop">Connect</button></span></div>
+            <pre data-settings-value="agents-desktop">{
+  "mcpServers": {
+    "formrec": {
+      "command": "formrec",
+      "args": ["mcp"]
+    }
+  }
+}</pre>
+          </div>
+          <div class="settings-code" data-agents-client="vscode">
+            <div class="settings-code-head"><strong>VS Code</strong><span class="agents-actions"><span class="agents-state" data-agents-state="vscode">Checking</span><button class="btn btn-copy" type="button" data-copy="agents-vscode"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect="vscode">Connect</button></span></div>
+            <pre data-settings-value="agents-vscode">{
+  "servers": {
+    "formrec": {
+      "type": "stdio",
+      "command": "formrec",
+      "args": ["mcp"]
+    }
+  }
+}</pre>
+          </div>
+          <p class="agents-result" data-agents-result role="status" aria-live="polite"></p>
+          <div class="agents-tools"><strong class="settings-note">Tools</strong><p class="agents-tool-list mono" data-settings-value="agents-tools">formrec_guide, formrec_validate, formrec_record, formrec_list, formrec_get, formrec_rename, formrec_delete, formrec_open_in_formcut, formrec_demos</p></div>
         </section>
         <section class="settings-page" data-settings-page="about" aria-labelledby="set-about">
           <h3 class="settings-sechead" id="set-about">About</h3>

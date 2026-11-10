@@ -1,1 +1,25 @@
-/* The agents feature's styles. Tokens only (app.css :root, views.css .rv). */
+/* The agents feature's styles. Tokens only (app.css :root, views.css .rv). Settings > Agents: every block has its final
+   size before the server answers (fixed state width, fixed result and tool list heights), so filling it moves nothing. */
+[data-settings-page="agents"] {
+  --agents-state-w: 112px;
+  --agents-result-h: calc(var(--fs-12) * 1.5 * 3);
+  --agents-tools-h: calc(var(--fs-12) * 1.5 * 3);
+}
+[data-settings-page="agents"] .agents-actions { display: flex; align-items: center; gap: var(--space-2); }
+[data-settings-page="agents"] .agents-state {
+  display: inline-block; width: var(--agents-state-w); text-align: right; font-size: var(--fs-12); color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-settings-page="agents"] .agents-state[data-state="connected"] { color: var(--ok); }
+[data-settings-page="agents"] .agents-state[data-state="different"] { color: var(--warn); }
+[data-settings-page="agents"] .agents-connect { width: 104px; }
+[data-settings-page="agents"] .agents-connect[aria-busy="true"] { opacity: 0.6; }
+[data-settings-page="agents"] .agents-result {
+  margin: 0; height: var(--agents-result-h); overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere;
+  font: var(--fs-12)/1.5 var(--mono); color: var(--text-secondary);
+}
+[data-settings-page="agents"] .agents-result[data-error] { color: var(--bad); }
+[data-settings-page="agents"] .agents-tools { display: grid; gap: var(--space-1); }
+[data-settings-page="agents"] .agents-tool-list {
+  margin: 0; height: var(--agents-tools-h); overflow-y: auto; font: var(--fs-12)/1.5 var(--mono); color: var(--text-secondary); overflow-wrap: anywhere;
+}

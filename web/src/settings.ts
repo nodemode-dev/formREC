@@ -8,6 +8,7 @@ import { api } from './api.js'
 import { defaultMode, setDefaultMode, type StudioMode } from './prefs.js'
 import { h } from './dom.js'
 import { settingsSections } from './features/registry.js'
+import { refreshAgents, wireAgents } from './features/agents.js'
 
 /** The built-in sections, then each feature's (web/src/features/registry.ts settingsSections), before About. */
 export type Section = string
@@ -90,6 +91,7 @@ export function openSettings(section: Section = 'appearance'): void {
   if (!dialog.open) dialog.showModal()
   go(section)
   void refreshGuests()
+  void refreshAgents()
 }
 
 /** The values that come from the server: read once at start, so the dialog is filled before anyone opens it. */
@@ -97,11 +99,8 @@ function fillInfo(): void {
   void api.info().then((info) => {
     if (info.dataDir) setText('[data-settings-value="data-dir"]', info.dataDir)
     setText('[data-settings-value="version"]', info.version)
-    if (info.cli) {
-      setText('[data-settings-value="mcp-json"]', JSON.stringify({ mcpServers: { formrec: { command: 'node', args: [info.cli, 'mcp', '--codebase', '/path/to/your/repo'] } } }, null, 2))
-      setText('[data-settings-value="mcp-claude"]', `claude mcp add formrec -- node ${info.cli} mcp --codebase /path/to/your/repo`)
-    }
   }, () => undefined)
+  void refreshAgents()
   void api.list().then((all) => setText('[data-settings-value="recordings"]', String(all.length)), () => undefined)
 }
 
@@ -134,6 +133,7 @@ export function wireSettings(): void {
     if (target.closest('a[href^="#"]')) dialog?.close()
   })
   pages.addEventListener('scroll', spy, { passive: true })
+  wireAgents()
   const mode = dialog.querySelector<HTMLSelectElement>('[data-pref="defaultMode"]')
   if (mode) {
     mode.value = defaultMode()
