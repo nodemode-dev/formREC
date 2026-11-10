@@ -67,6 +67,7 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-summary[hidden], .sv-ctas[hidden] { display: none; }
 .sv-ctas { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
 .sv-cta { display: inline-flex; align-items: center; height: var(--ctl-lg); padding: 0 var(--space-4); border-radius: var(--radius-md); background: var(--accent); color: var(--text-on-accent); font-weight: 600; text-decoration: none; }
+.sv-cta[data-sv-cta-off] { visibility: hidden; pointer-events: none; }
 .sv-mount { min-height: var(--sv-mount-h); margin-top: var(--space-4); }
 .sv-mount-tall { min-height: var(--sv-mount-tall-h); }
 .sv-side { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; aspect-ratio: 9 / 10; display: flex; flex-direction: column; }

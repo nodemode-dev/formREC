@@ -90,8 +90,8 @@ export async function exportPage(
   if (!encrypted) {
     await copyFile(path.join(dir, media.video), path.join(folder, 'media', videoName))
     files.push(`media/${videoName}`)
-    if (shown.hasCaptions) {
-      await copyFile(path.join(dir, 'captions.vtt'), path.join(folder, 'media/captions.vtt'))
+    if (shown.hasCaptions && media.captions) {
+      await copyFile(path.join(dir, media.captions), path.join(folder, 'media/captions.vtt'))
       files.push('media/captions.vtt')
     }
     await copyFile(path.join(dir, 'chapters.vtt'), path.join(folder, 'media/chapters.vtt')).then(() => files.push('media/chapters.vtt'), () => undefined)
@@ -100,7 +100,7 @@ export async function exportPage(
       files.push(`media/${posterName}`)
     }
     await put('data.json', JSON.stringify(shown))
-    const body = viewerBody({ ...shown, hasProxy: false }, {
+    const body = viewerBody(shown, {
       mode: 'static', assets: 's/', media: 'media/', videoFile: videoName, posterFile: posterName, logo: 's/logo.png',
       downloadHref: `media/${videoName}`,
       boot: { mode: 'static', shareId: share.shareId, speed: shown.speed, startMs: 0, chapters: shown.chapters, title: shown.title, url: hostedUrl ?? null },
@@ -117,12 +117,12 @@ export async function exportPage(
     const seal = async (rel: string, plain: Uint8Array): Promise<void> => put(rel, await encrypt(key, plain))
     await seal('data.enc', new TextEncoder().encode(JSON.stringify(shown)))
     await seal('media/video.enc', await readFile(path.join(dir, media.video)))
-    if (shown.hasCaptions) await seal('media/captions.enc', await readFile(path.join(dir, 'captions.vtt')))
+    if (shown.hasCaptions && media.captions) await seal('media/captions.enc', await readFile(path.join(dir, media.captions)))
     const boot = {
       mode: 'static', shareId: share.shareId, encrypted: { salt: salt.toString('base64'), iterations: PBKDF2_ITERATIONS, video: media.mime, captions: shown.hasCaptions },
       speed: shown.speed, startMs: 0, url: hostedUrl ?? null,
     }
-    const skeleton: ViewData = { ...shown, title: '', summary: '', message: '', chapters: [], transcript: [], ctas: [], hasProxy: false, hasPoster: false, hasCaptions: shown.hasCaptions, views: null }
+    const skeleton: ViewData = { ...shown, title: '', summary: '', message: '', chapters: [], transcript: [], ctas: [], hasPoster: false, hasCaptions: shown.hasCaptions, views: null }
     const body = `${gateBody('encrypted', { shareId: share.shareId, mode: 'static' })}\n${viewerBody(skeleton, {
       mode: 'static', assets: 's/', media: 'media/', encrypted: true, logo: 's/logo.png', downloadHref: '#', boot,
     })}`
