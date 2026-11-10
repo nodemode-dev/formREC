@@ -66,8 +66,8 @@
       <br><sub>The Studio: the stage, the record bar, guests and a track per source.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-settings.png" alt="Settings: Appearance, Recording, Guests, Library, Agents and About" width="100%">
-      <br><sub>Settings: theme, recording defaults, guests, the library folder, connecting an agent.</sub>
+      <img src="docs/images/formrec-settings.png" alt="Settings open on Relay: the relay's address, the enrollment code and Connect, beside the list of sections (Appearance, Recording, Guests, Library, Agents, Effects, Transcripts, Sharing, Viewer sign-in, Relay, Public link, SSO and provisioning, Editing, AI, Notifications and more)" width="100%">
+      <br><sub>Settings: every feature's section, here the relay that makes share links public.</sub>
     </td>
   </tr>
 </table>
