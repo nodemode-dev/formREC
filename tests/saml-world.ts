@@ -5,6 +5,7 @@
  * made, and helpers that play the browser: start a sign-in, read the AuthnRequest, post a response to the Assertion
  * Consumer Service the way an identity provider's page does (another origin, form encoded, with the RelayState).
  */
+import type { RelayOptions } from '../src/relay/server.js'
 import { listSessions } from '../src/features/share/auth-store.js'
 import { readPeople } from '../src/features/workspace/people.js'
 import { connect, request, startTestApp, startTestRelay, stopTestApp, type Reply, type TestApp, type TestRelay } from './relay-kit.js'
@@ -46,10 +47,11 @@ export interface SamlWorld {
   close(): Promise<void>
 }
 
-export async function startSamlWorld(domain = 'acme.test'): Promise<SamlWorld> {
+export async function startSamlWorld(domain = 'acme.test', relayOptions: Partial<RelayOptions> = {}): Promise<SamlWorld> {
   const sent: SamlWorld['sent'] = []
   const txt = new Map<string, string[][]>()
   const r = await startTestRelay({
+    ...relayOptions,
     viewerAuth: { mail: { ready: async () => true, send: async (_d, m) => { sent.push({ to: m.to as string[], text: m.text ?? '' }); return { id: 'x', via: 'smtp' } } } },
     resolveTxt: async (name) => {
       const found = txt.get(name)
