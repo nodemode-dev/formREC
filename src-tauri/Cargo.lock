@@ -1071,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "formrec-desktop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",

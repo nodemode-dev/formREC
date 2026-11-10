@@ -2,6 +2,18 @@
 
 FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.6.0 · 2026-11-10
+
+- Three more Loom rows done the way Loom does them, so the parity table has 269 done, 12 local equivalents (each needing hardware or a vendor's approval this project cannot test with, or not applying to a plan-free app), 8 not applicable and none partial or missing. An independent audit checked every row 0.6.0 moved.
+- SAML 2.0 single sign-on per verified domain on the relay, beside OpenID Connect: IdP metadata from a URL or pasted, SP metadata to copy, up to six signing certificates, signed assertions required, and audience, destination, recipient, InResponseTo and replays checked. Tested against real signed samples and every attack in the contract, also across restarts of a sealed relay.
+- Everything the relay keeps is sealed at rest with the seal key, not only media: settings, people, sign-in, OAuth, SSO and SAML state, SCIM, team spaces, apps, mail, the journal and staged uploads. Plain files are sealed in place at start, and a wrong key is refused. The changes journal compacts instead of failing at 64 MiB, and a computer that fell behind gets a full pull that brings back what it missed, call-to-action clicks included.
+- Switching workspaces is live: the title-bar switcher and Settings, Profiles close the running app completely and open the other workspace on the same port, and the page moves to it in the same window. A recording in progress blocks the switch.
+- Slides: each slide change while recording or paused becomes a chapter named after the image, and PageDown, ArrowRight and Space or PageUp and ArrowLeft step the slides; a Live Rewind that trims off a slide change keeps the right chapter.
+- Exports draw what the player draws: the camera bubble's frame (ring, thick ring, glow, double) and text callouts that fade in and out. A landscape (16:9) camera bubble joins the shapes in the studio, the player, the desktop and extension bubbles and exports.
+- The desktop app was built and run on Linux for the first time, which fixed a staged app that could not start (it was missing `dist/shared`), floating windows that opened at 800 by 600, and AppImage paths leaking into the system programs that hide icons and silence notifications. The Android app was built, linted and its upload client tested against a real FormRec.
+- Fixed: the Library's Zoom meetings filter follows meetings imported while the Library is open; the meetings auto-joiner keeps its list per workspace.
+- New dependency: @node-saml/node-saml 5.2.0 (MIT) with the packages it brings in (NOTICE.md).
+
 ## v0.5.0 · 2026-11-10
 
 - The Loom parity table has no Partial or Missing row left: of 289 rows (264 Loom features and 25 Form family gaps), 266 work the way Loom's do, 15 reach Loom's outcome another way or need real hardware or a vendor's approval to prove (each row says which), and 8 do not apply. An independent audit, by agents that had not built the features, read every row against the code and ran its tests; `docs/LOOM_PARITY.md` and `docs/parity/` are remade from it.

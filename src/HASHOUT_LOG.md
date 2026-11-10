@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.5.0
-Last updated: 2026-11-10 · v0.5.0 the independent audit (#audit-050)
+Current build version: v0.6.0
+Last updated: 2026-11-10 · v0.6.0 what the 0.6.0 audit changed (#audit-060)
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
