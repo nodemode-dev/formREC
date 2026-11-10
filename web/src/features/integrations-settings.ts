@@ -8,6 +8,7 @@ import { h } from '../dom.js'
 import { toggle } from '../view-kit.js'
 import { integrations, setText, type FieldValue, type State } from './integrations-api.js'
 import { appsSection } from './integrations-apps.js'
+import { fillFormmd, formmdBlock } from './integrations-formmd.js'
 import { recsdkSettings } from './integrations-recsdk.js'
 import { zoomSettings } from './zoom.js'
 
@@ -37,9 +38,7 @@ export const SERVICES: readonly ServiceDef[] = [
   { id: 'gitlab', name: 'GitLab', what: 'A prefilled new issue page for the project you name (the GitLab app below previews links inside GitLab).', fields: [
     { key: 'project', label: 'Project path', placeholder: 'group/project' },
     { key: 'site', label: 'Site', placeholder: 'https://gitlab.com' }] },
-  { id: 'notion', name: 'Notion', what: 'Publish the recording as a page under a page shared with your integration.', fields: [
-    { key: 'token', label: 'Integration token', secret: true },
-    { key: 'parentPageId', label: 'Parent page id', placeholder: '32 hex characters from the page link' }] },
+  { id: 'formmd', name: 'form.md', what: 'Publish the recording as a page in form.md, the Form family workspace (built by integrations-formmd.ts).', fields: [] },
   { id: 'confluence', name: 'Confluence Cloud', what: 'Publish the recording as a page in a space.', fields: [
     { key: 'site', label: 'Site', placeholder: 'https://your-team.atlassian.net' },
     { key: 'email', label: 'Account email' },
@@ -125,8 +124,9 @@ export function fill(state: State): void {
     for (const input of block?.querySelectorAll<HTMLInputElement>('[data-ig-field]') ?? []) {
       const v = svc.fields[input.dataset['igField'] ?? '']
       if (v && typeof v === 'object' && 'set' in v) setPlaceholder(input, `saved ${(v as FieldValue).hint}`)
-      else if (v !== undefined && document.activeElement !== input) input.value = Array.isArray(v) ? v.join(', ') : String(v)
+      else if (v !== undefined && document.activeElement !== input && input.tagName !== 'SELECT') input.value = Array.isArray(v) ? v.join(', ') : String(v)
     }
+    if (svc.id === 'formmd') fillFormmd(root, svc)
   }
   const base = root.querySelector<HTMLInputElement>('[data-ig-public-base]')
   if (base && document.activeElement !== base) base.value = state.publicBase ?? ''
@@ -208,7 +208,7 @@ export function integrationsSettings(): HTMLElement {
     h('div', { class: 'settings-group' },
       row('Public link base', 'Where you host share pages; links become <base>/<recording>/ when no share link exists.', base)),
     optionsResult,
-    ...SERVICES.map(serviceBlock),
+    ...SERVICES.map((def) => (def.id === 'formmd' ? formmdBlock(def.name, { act }) : serviceBlock(def))),
     appsSection(),
     zoomSettings(),
     h('h4', { class: 'ig-subhead' }, 'Webhooks'),

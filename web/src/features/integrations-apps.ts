@@ -47,7 +47,8 @@ function body(app: AppState): HTMLElement[] {
       h('span', {}, f.label, f.required ? ' (required)' : ''),
       inputs[i]!,
       h('span', { class: 'ig-field-note', 'data-ig-app-field-note': f.key }, '')))),
-    h('div', { class: 'ig-buttons' }, save),
+    // An app with no fields (form.md: publishing is set up in the service block above) has nothing to save.
+    h('div', { class: 'ig-buttons' }, ...(app.fields.length > 0 ? [save] : [])),
     result,
   ]
 }
@@ -107,7 +108,7 @@ async function load(check: boolean): Promise<void> {
 export function appsSection(): HTMLElement {
   section = h('div', { class: 'ig-apps', 'data-ig-apps': '' },
     h('h4', { class: 'ig-subhead' }, 'Apps'),
-    h('p', { class: 'settings-note' }, 'The apps that run inside Slack, Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma. Each needs the fields below and an address the other product can reach: your relay, or the public link while it runs.'),
+    h('p', { class: 'settings-note' }, 'The apps that run inside Slack, Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md and Figma. Each needs the fields below and an address the other product can reach: your relay, or the public link while it runs.'),
     h('p', { class: 'ig-apps-base', 'data-ig-apps-base': '' }, 'Address the apps use: checking'),
     h('p', { class: 'ig-apps-note', 'data-ig-apps-note': '' }, ''),
     ...APP_ROWS.map((row) => h('details', { class: 'ig-service ig-app settings-group', 'data-ig-app': row.id },

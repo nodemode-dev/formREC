@@ -13,16 +13,18 @@ interface Item { id: string; label: string; needs?: string }
 const GROUPS: { title: string; items: Item[] }[] = [
   { title: 'Post', items: [{ id: 'slack', label: 'Slack', needs: 'slack' }, { id: 'teams', label: 'Microsoft Teams', needs: 'teams' }] },
   { title: 'Create an issue', items: [{ id: 'jira', label: 'Jira' }, { id: 'linear', label: 'Linear' }, { id: 'github', label: 'GitHub' }, { id: 'gitlab', label: 'GitLab', needs: 'gitlab' }] },
-  { title: 'Page', items: [{ id: 'notion', label: 'Publish to Notion', needs: 'notion' }, { id: 'confluence', label: 'Publish to Confluence', needs: 'confluence' }, { id: 'page-md', label: 'Download Markdown' }, { id: 'page-html', label: 'Download HTML' }] },
+  { title: 'Page', items: [{ id: 'formmd', label: 'Publish to form.md', needs: 'formmd' }, { id: 'formmd-transcript', label: 'Publish to form.md with the transcript', needs: 'formmd' }, { id: 'confluence', label: 'Publish to Confluence', needs: 'confluence' }, { id: 'page-md', label: 'Download Markdown' }, { id: 'page-html', label: 'Download HTML' }] },
   { title: 'Share', items: [{ id: 'email', label: 'Email' }, { id: 'gmail', label: 'Gmail' }, { id: 'linkedin', label: 'LinkedIn' }, { id: 'x', label: 'X' }, { id: 'facebook', label: 'Facebook' }] },
   { title: 'Copy', items: [{ id: 'copy-link', label: 'Copy link' }, { id: 'copy-rich', label: 'Copy as rich link' }, { id: 'copy-md', label: 'Copy as Markdown' }] },
 ]
 
 /** Where an item goes, given the links and what is connected. Pure, so tests can check it. */
-export function plan(id: string, t: Targets): { kind: 'open'; url: string } | { kind: 'api'; to: string } | { kind: 'copy'; text: string; html?: string } | { kind: 'download'; format: 'md' | 'html' } | { kind: 'missing'; why: string } {
+export function plan(id: string, t: Targets): { kind: 'open'; url: string } | { kind: 'api'; to: string; transcript?: boolean } | { kind: 'copy'; text: string; html?: string } | { kind: 'download'; format: 'md' | 'html' } | { kind: 'missing'; why: string } {
   switch (id) {
-    case 'slack': case 'teams': case 'notion': case 'confluence':
+    case 'slack': case 'teams': case 'formmd': case 'confluence':
       return t.connected[id] ? { kind: 'api', to: id } : { kind: 'missing', why: 'Connect it in Settings, Integrations.' }
+    case 'formmd-transcript':
+      return t.connected['formmd'] ? { kind: 'api', to: 'formmd', transcript: true } : { kind: 'missing', why: 'Connect form.md in Settings, Integrations.' }
     case 'jira': case 'linear': case 'github': {
       if (t.connected[id] && (id !== 'github' || t.connected['github-token'] === true)) return { kind: 'api', to: id }
       const url = t.newIssue[id]
@@ -93,8 +95,8 @@ export function sendMenu(ctx: PlayerContext): HTMLElement {
           return
         }
         setText(status, 'Sending...')
-        const done = await integrations.send(ctx.rec.id, p.to)
-        if (done.url) { setText(status, `Created: ${done.url}`); window.open(done.url, '_blank', 'noopener') }
+        const done = await integrations.send(ctx.rec.id, p.to, p.transcript)
+        if (done.url) { setText(status, `${done.updated ? 'Updated' : 'Created'}: ${done.url}${done.local ? ' (the recording link opens on this computer only)' : ''}`); window.open(done.url, '_blank', 'noopener') }
         else setText(status, done.local ? 'Posted (the link opens on this computer only).' : 'Posted.')
       } catch (error) {
         setText(status, (error as Error).message)

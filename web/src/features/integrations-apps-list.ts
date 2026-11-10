@@ -14,6 +14,6 @@ export const APP_ROWS: readonly { id: string; title: string }[] = [
   { id: 'gitlab', title: 'GitLab' },
   { id: 'jira', title: 'Jira' },
   { id: 'linear', title: 'Linear' },
-  { id: 'notion', title: 'Notion' },
+  { id: 'formmd', title: 'form.md' },
   { id: 'figma', title: 'Figma' },
 ]
