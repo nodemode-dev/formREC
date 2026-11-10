@@ -67,7 +67,8 @@ export async function exportPage(
   const views = await viewCount(library, rec.id, share.shareId)
   const data = await viewData(library, rec, share, settings.branding, { downloadsAllowed: settings.policy.downloads, views })
   // Views are counted by the listener; a static page has no server to count them, so it shows none.
-  const shown: ViewData = { ...data, views: null }
+  // A static page serves the one file it carries: no quality choices (the renditions stay with the recording).
+  const shown: ViewData = { ...data, views: null, qualities: [] }
   const media = await mediaFiles(library, rec)
   if (!media.video) throw new ShareError(409, 'this recording has no picture or sound to export')
   const dir = library.folder(rec.id)

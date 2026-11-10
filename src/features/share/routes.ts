@@ -21,7 +21,9 @@ import { sendJson } from '../../server/http.js'
 import { readJsonBody, sendFile } from '../../server/files.js'
 import { BadId } from '../../store/library.js'
 import type { FeatureContext, FeatureRoutes } from '../types.js'
-import { GIF, MP4, POSTER, mediaFiles, mimeOf } from './content.js'
+import { serviceFor } from '../edit/index.js'
+import { GIF, MP4, POSTER, mediaFiles, mimeOf, renditionsOf } from './content.js'
+import { queueFor, type RenditionStatus } from './renditions.js'
 import { exportPage } from './export.js'
 import { hasFfmpeg, makeGif, makeMp4, makePoster } from './media.js'
 import { SettingsSchema, ShareInputSchema, type Settings, type Share } from './model.js'
@@ -54,6 +56,10 @@ export interface ShareView {
   embed?: { responsive: string; fixed: string; src: string }
   views: number
   expired: boolean
+  /** The qualities the share page offers besides the original, smallest first (R3-33). */
+  qualities: { height: number; width: number; kbps: number }[]
+  /** The background job that makes them: idle, queued, running (height 0 while the main export renders), failed. */
+  preparing: RenditionStatus
 }
 
 /** Embed code for a link (R3-19, R3-20, R4-77). Parameters: autoplay, t, muted, hide_title, speed, hide_speed. */
@@ -80,6 +86,8 @@ export async function describe(rt: Runtime, ctx: Pick<FeatureContext, 'library' 
     embed: l[0] ? embedCode(l[0], title ?? 'FormRec recording') : undefined,
     views: await viewCount(ctx.library, recordingId, share.shareId),
     expired: expired(share, ctx.now()),
+    qualities: (await renditionsOf(ctx.library, recordingId)).map(({ height, width, kbps }) => ({ height, width, kbps })),
+    preparing: queueFor(ctx.library).statusOf(recordingId),
   }
 }
 
@@ -146,16 +154,22 @@ async function route(ctx: FeatureContext, rt: Runtime, req: IncomingMessage, res
   if (!sub) {
     if (method === 'GET') {
       const share = await getShare(ctx.library, id)
-      return sendJson(res, 200, share ? await describe(rt, ctx, id, share, rec.title) : { recordingId: id, title: rec.title, share: null, links: [], views: 0, expired: false })
+      return sendJson(res, 200, share ? await describe(rt, ctx, id, share, rec.title) : { recordingId: id, title: rec.title, share: null, links: [], views: 0, expired: false, qualities: [], preparing: { state: 'idle' } })
     }
     if (method === 'PUT') {
       const input = ShareInputSchema.parse(await readJsonBody(req, 64 * 1024))
       const share = await saveShare(ctx.library, id, input, 'person', ctx.now())
       // A poster for link previews, made once when FFmpeg is present; sharing never waits on it failing.
       if (!(await mediaFiles(ctx.library, rec)).poster) await makePoster(ctx.library, rec).catch(() => undefined)
+      // The smaller qualities the share page switches between, made in the background (R3-33).
+      queueFor(ctx.library).enqueue(id)
       return sendJson(res, 200, await describe(rt, ctx, id, share, rec.title))
     }
-    if (method === 'DELETE') return sendJson(res, 200, { stopped: await stopShare(ctx.library, id) })
+    if (method === 'DELETE') {
+      const stopped = await stopShare(ctx.library, id)
+      if (stopped) await serviceFor(ctx.library).dropRenditions(id).catch(() => undefined)
+      return sendJson(res, 200, { stopped })
+    }
   }
   if (sub === 'codes' && method === 'GET') {
     const share = await getShare(ctx.library, id)

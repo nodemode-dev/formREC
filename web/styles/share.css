@@ -10,6 +10,7 @@
   --sv-mount-h: 56px;
   --sv-mount-tall-h: 160px;
   --sv-clock-w: 104px;
+  --sv-quality-w: 112px;
   --sh-modal-w: 760px;
   --sh-code-h: 72px;
   --sh-port-w: 110px;
@@ -63,6 +64,10 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-clock { flex: none; width: var(--sv-clock-w); font: var(--fs-12) var(--mono); color: var(--muted); text-align: center; }
 .sv-seek { flex: 1; min-width: 0; width: auto; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
 .sv-select { flex: none; height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); }
+/* The quality control sits at the bottom right with a fixed width, so "Auto (720p)" becoming "Auto (360p)" moves nothing. */
+.sv-quality { width: var(--sv-quality-w); }
+/* The last frame, held over the picture while a new quality loads; placed absolutely, so it never moves anything. */
+.sv-hold { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sv-summary { margin: var(--space-4) 0 0; color: var(--muted); white-space: pre-wrap; }
 .sv-summary[hidden], .sv-ctas[hidden] { display: none; }
 .sv-ctas { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
@@ -141,6 +146,8 @@ textarea.sh-input { height: auto; padding: var(--space-2) var(--space-3); resize
 .sh-note { margin: 0; padding: var(--space-2) var(--space-4); min-height: calc(var(--fs-12) * 1.5 + var(--space-4)); color: var(--muted); font-size: var(--fs-12); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .sh-section .sh-note { border-top: 0; padding: var(--space-1) 0; }
 .sh-hint { margin: 0; color: var(--muted); font-size: var(--fs-12); }
+/* One line is always reserved for the qualities, so "Preparing qualities: 720p 40%" arrives without moving the dialog. */
+.sh-quality { min-height: calc(var(--fs-12) * 1.5); margin-top: var(--space-2); }
 .sh-codes { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 .sh-code-row { display: flex; justify-content: space-between; padding: var(--space-1) var(--space-2); border-radius: var(--radius); background: var(--bg-tertiary); }
 .sh-shared .rv-viewhead { display: flex; align-items: center; gap: var(--space-4); }

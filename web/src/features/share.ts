@@ -20,7 +20,23 @@ interface Share {
   expiresAt: string | null; requireEmail: 'off' | 'ask' | 'require'; download: boolean; showViews: boolean; speed: number; listed: boolean
   branding: { accent?: string; hideBranding?: boolean }; by: 'person' | 'agent'; updatedAt: string
 }
-interface ShareView { recordingId: string; title?: string; share: Share | null; links: string[]; embed?: { responsive: string; fixed: string; src: string }; views: number; expired: boolean }
+/** The background job that makes the smaller qualities (R3-33): height 0 is the main export being rendered. */
+interface Preparing { state: 'idle' | 'queued' | 'running' | 'failed'; height?: number; percent?: number; error?: string }
+interface ShareView {
+  recordingId: string; title?: string; share: Share | null; links: string[]; embed?: { responsive: string; fixed: string; src: string }; views: number; expired: boolean
+  qualities?: { height: number; width: number; kbps: number }[]; preparing?: Preparing
+}
+
+/** The one line the share dialog shows about the qualities; fixed text patterns, so the line only changes in place. */
+export function qualityLine(v: Pick<ShareView, 'share' | 'qualities' | 'preparing'>): string {
+  if (!v.share) return ''
+  const p = v.preparing
+  if (p?.state === 'running') return `Preparing qualities: ${p.height ? `${p.height}p` : 'main export'} ${Math.max(0, Math.min(100, Math.round(p.percent ?? 0)))}%`
+  if (p?.state === 'queued') return 'Preparing qualities: waiting'
+  if (p?.state === 'failed') return `Qualities not made: ${p.error ?? 'the encoder failed'}`
+  const heights = (v.qualities ?? []).map((q) => `${q.height}p`)
+  return heights.length > 0 ? `Qualities on the share page: Auto, ${heights.join(', ')}` : 'Qualities: the original only'
+}
 interface Settings {
   defaults: { privacy: Privacy; requireEmail: 'off' | 'ask' | 'require'; download: boolean; showViews: boolean; speed: number; expiryDays: number; listed: boolean }
   branding: { accent: string; name: string; hideBranding: boolean; logo: boolean }
@@ -135,6 +151,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
   const state = h('span', { class: 'sh-pill', 'data-share-state': '' }, 'Not shared')
   const social = h('div', { class: 'sh-row sh-social', 'data-share-social': '' },
     ...SOCIAL_BUTTONS.map((s) => h('a', { class: 'sh-btn', 'data-share-social-link': s.id, target: '_blank', rel: 'noopener noreferrer', href: '#', 'aria-disabled': 'true' }, s.label)))
+  const qualityNote = h('p', { class: 'sh-hint sh-quality', 'data-share-qualities': '', role: 'status' })
   const codes = h('ul', { class: 'sh-codes', 'data-share-codes': '' })
   const exportOut = h('p', { class: 'sh-note sh-mono', 'data-share-export-out': '' })
   const zipLink = h('a', { class: 'sh-btn', 'data-share-zip': '', href: shareApi.zip(rec.id), download: `${rec.id}-share-page.zip`, hidden: true }, icon('download', 14), 'Download zip')
@@ -152,6 +169,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
           h('div', { class: 'sh-row' }, linkBox, h('button', { type: 'button', class: 'sh-btn is-primary', 'data-share-copy': 'link' }, icon('link', 14), 'Copy link')),
           h('label', { class: 'sh-check' }, h('input', { type: 'checkbox', 'data-share-at-time': '' }), h('span', { 'data-share-at-label': '' }, 'Start at the current time')),
           social,
+          qualityNote,
         ),
         h('section', { class: 'sh-section sh-grid', 'data-share-section': 'access' },
           field('Who can watch', h('select', { class: 'sh-input', 'data-share-field': 'privacy' },
@@ -242,8 +260,22 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     paintSocial(link)
     q('[data-share-at-label]').textContent = `Start at ${clockOf(ctx.now())}`
   }
+  // While the qualities are being made the dialog asks again every 1.5 s, in place, until they are ready.
+  let polling: ReturnType<typeof setTimeout> | undefined
+  const watchQualities = (v: ShareView): void => {
+    const line = qualityLine(v)
+    if (qualityNote.textContent !== line) qualityNote.textContent = line
+    clearTimeout(polling)
+    if (v.share && (v.preparing?.state === 'running' || v.preparing?.state === 'queued')) {
+      polling = setTimeout(() => {
+        if (dialog.open) void shareApi.get(rec.id).then(watchQualities, () => undefined)
+      }, 1500)
+    }
+  }
+  dialog.addEventListener('close', () => clearTimeout(polling))
   const paint = (v: ShareView): void => {
     view = v
+    watchQualities(v)
     const s = v.share
     state.textContent = !s ? 'Not shared' : v.expired ? 'Expired' : s.privacy === 'link' ? 'Anyone with the link' : s.privacy === 'password' ? 'Password' : 'Specific people'
     views.textContent = `${v.views} ${v.views === 1 ? 'view' : 'views'}`

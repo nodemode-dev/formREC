@@ -9,6 +9,7 @@
  *   GET  /s-api/brand/logo               the uploaded logo
  *   GET  /s-api/:shareId/brand.css       the share's accent colour
  *   GET  /s-api/:shareId/media/:kind     video | poster | gif | captions.vtt | chapters.vtt | download
+ *                                        (video?q=<height> or q=original: a rendition, R3-33)
  *   POST /s-api/:shareId/unlock          { password }
  *   POST /s-api/:shareId/identify        { email } | { skip: true }   (the email gate)
  *   POST /s-api/:shareId/events          a view event, appended to the recording's share-events.jsonl
@@ -43,7 +44,7 @@ import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
 import { videoSettings } from '../workspace/video-settings.js'
 import { Access, cookie, gateFor, mayPreview, mayWatch, parseCookies } from './access.js'
-import { mediaFiles, mimeOf, MP4, viewData } from './content.js'
+import { mediaFiles, mimeOf, MP4, pickRendition, qualityParam, renditionsOf, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
 import { esc, fill, gateBody, loadTemplate, requestBody, viewerBody, type Head, type Mode } from './page.js'
 import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
@@ -395,6 +396,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
       title: data.title,
       url: pageUrl,
       chapters: data.chapters,
+      qualities: data.qualities,
       viewer: deps.access.identity(cookies)?.email ?? null,
     },
   })
@@ -447,6 +449,16 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
     const slug = rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'recording'
     res.setHeader('Content-Disposition', `attachment; filename="${slug}${path.extname(name)}"`)
     return sendFile(req, res, path.join(dir, name), mimeOf(name))
+  }
+  if (kind === 'video') {
+    // video?q=<height> (R3-33): that rendition, else the nearest below; no q: the highest at or below 720; else the original.
+    const q = qualityParam(new URL(req.url ?? '/', 'http://x').searchParams.get('q'))
+    const r = pickRendition(await renditionsOf(deps.library, rec.id), q)
+    if (r) {
+      res.setHeader('X-FormRec-Quality', String(r.height))
+      return sendFile(req, res, path.join(dir, r.name), 'video/mp4')
+    }
+    res.setHeader('X-FormRec-Quality', 'original')
   }
   const pick: Record<string, string | undefined> = {
     video: files.video,

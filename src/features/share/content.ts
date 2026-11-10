@@ -9,6 +9,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
+import { readRenditions } from '../edit/renditions.js'
 import { readTranscript, transcriptHidden } from '../transcripts/store.js'
 import { videoSettings } from '../workspace/video-settings.js'
 import type { Branding, Share } from './model.js'
@@ -39,7 +40,16 @@ export interface ViewData {
   views: number | null
   hasPoster: boolean
   hasCaptions: boolean
+  /** The qualities the page can switch to, smallest first (none: the original only). */
+  qualities: Quality[]
   brand: { accent: string; name: string; logo: boolean; hideBranding: boolean }
+}
+
+/** One quality a viewer can pick (the share renditions edit makes: share-<height>.mp4). */
+export interface Quality {
+  height: number
+  width: number
+  kbps: number
 }
 
 export const POSTER = 'share-poster.jpg'
@@ -47,7 +57,7 @@ export const GIF = 'share-preview.gif'
 export const MP4 = 'share-download.mp4'
 /**
  * The poster, first found wins (R3-27): edit's custom thumbnail, documents' poster (made on every save), then the one
- * share makes with FFmpeg. There is no smaller proxy anywhere in FormRec, so share pages have no quality switch (R3-33).
+ * share makes with FFmpeg.
  */
 export const POSTERS = ['edit-thumb.png', 'documents-poster.png', POSTER] as const
 /** Captions, first found wins: the transcripts feature's transcript.vtt, then the recording's own captions.vtt. */
@@ -73,6 +83,29 @@ export async function mediaFiles(library: Library, rec: Recording): Promise<Medi
     gif: names.includes(GIF) ? GIF : undefined,
     captions: CAPTIONS.find((n) => names.includes(n)),
   }
+}
+
+/** The renditions edit made for this recording, smallest first, each with its file name (R3-33). */
+export async function renditionsOf(library: Library, id: string): Promise<(Quality & { name: string })[]> {
+  const found = await readRenditions(library.folder(id))
+  return (found?.renditions ?? []).map((r) => ({ name: r.name, height: r.height, width: r.width, kbps: r.kbps })).sort((a, b) => a.height - b.height)
+}
+
+/**
+ * Which rendition answers video?q=<height>. No q: the highest at or below 720, else none (the original export).
+ * A q: that exact height, else the highest below it, else the lowest there is. `original` (or no renditions) is none.
+ */
+export function pickRendition<T extends { height: number }>(list: readonly T[], q: number | 'original' | undefined): T | undefined {
+  if (list.length === 0 || q === 'original') return undefined
+  const sorted = [...list].sort((a, b) => a.height - b.height)
+  if (q === undefined) return sorted.filter((r) => r.height <= 720).at(-1)
+  return sorted.find((r) => r.height === q) ?? sorted.filter((r) => r.height <= q).at(-1) ?? sorted[0]
+}
+
+/** The q of a media request: a height, `original`, or undefined when absent or not understood. */
+export function qualityParam(value: string | null): number | 'original' | undefined {
+  if (value === 'original') return 'original'
+  return value !== null && /^\d{3,4}$/.test(value) ? Number(value) : undefined
 }
 
 /** Whether a CTA is on screen at ms, by the owner player's rule (web/src/features/engage.ts). */
@@ -168,6 +201,7 @@ export async function viewData(library: Library, rec: Recording, share: Share, b
     views: own.viewCounts ? opts.views : null,
     hasPoster: Boolean(media.poster),
     hasCaptions: captions.includes('-->'),
+    qualities: (await renditionsOf(library, rec.id)).map(({ height, width, kbps }) => ({ height, width, kbps })),
     brand: own.brandedPlayer
       ? {
         accent: share.branding.accent || branding.accent,

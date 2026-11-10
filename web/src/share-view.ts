@@ -25,8 +25,12 @@ interface Boot {
   url?: string | null
   viewer?: string | null
   chapters?: { title: string; startMs: number }[]
+  /** The renditions the listener has (R3-33), smallest first; none: only the original. */
+  qualities?: Quality[]
   encrypted?: { salt: string; iterations: number; video: string; captions: boolean }
 }
+
+export interface Quality { height: number; width: number; kbps: number }
 
 interface ViewData {
   title: string; summary: string; message: string; createdAt: string; durationMs: number
@@ -311,6 +315,159 @@ export function nextSpeed(current: number, dir: 1 | -1): number {
   return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, at + dir))]!
 }
 
+// ---- quality (R3-33): Auto and each height, like Loom's control at the bottom right of the player ----
+
+const QUALITY_KEY = 'formrec.share.quality'
+
+/**
+ * The height Auto picks: the highest rendition that fits the player's rendered height times the device pixel ratio
+ * (with 5% to spare, so a 700 px player on a plain screen still gets 720p) and that the connection carries (its
+ * bit rate within 80% of the downlink, when one is known); else the smallest. `list` is any order.
+ */
+export function autoQuality(list: readonly Quality[], o: { boxHeight: number; dpr: number; kbps?: number }): number {
+  const sorted = [...list].sort((a, b) => a.height - b.height)
+  if (sorted.length === 0) return 0
+  const want = Math.max(1, o.boxHeight) * Math.max(1, o.dpr) * 1.05
+  const limit = o.kbps !== undefined && o.kbps > 0 ? o.kbps * 0.8 : Infinity
+  const fits = sorted.filter((q) => q.height <= want && q.kbps <= limit)
+  return (fits.at(-1) ?? sorted[0]!).height
+}
+
+/** The saved choice: 'auto' or a height; anything else is 'auto'. Storage that refuses is not an error. */
+export function readQuality(): string {
+  try {
+    const v = localStorage.getItem(QUALITY_KEY)
+    return v === 'auto' || (v !== null && /^\d{3,4}$/.test(v)) ? v : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+function writeQuality(value: string): void {
+  try {
+    localStorage.setItem(QUALITY_KEY, value)
+  } catch {
+    // storage refused: the choice holds for this visit only
+  }
+}
+
+/** The connection in kbit/s: the browser's own estimate when it gives one, else undefined (measured later). */
+function downlinkKbps(): number | undefined {
+  const d = (navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink
+  return typeof d === 'number' && d > 0 ? d * 1000 : undefined
+}
+
+/**
+ * Wires the quality control. The video's source changes only here: the time, the play state and the speed carry over,
+ * the last frame stays on a canvas over the picture until the new source shows its frame (the poster stays when none
+ * was shown yet), and nothing in the layout moves (the control has a fixed width, the canvas is absolutely placed).
+ * `swapping` is read by the player's own painters and event reports so a swap looks like nothing happened.
+ */
+function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, swapping: { on: boolean }, applyRate: (r: number) => void): void {
+  const select = $<HTMLSelectElement>('[data-sv-quality]')
+  const hold = $<HTMLCanvasElement>('[data-sv-hold]')
+  const list = [...(boot.qualities ?? [])].sort((a, b) => a.height - b.height)
+  if (!select) return
+  if (list.length === 0 || !boot.api || (boot.mode !== 'network' && boot.mode !== 'embed')) { select.hidden = true; return }
+  const src = (h: number): string => `${boot.api}media/video?q=${h}`
+  const heights = list.map((q) => q.height)
+  // The listener sends the highest rendition at or below 720 when no q is asked for; that is what is loaded now.
+  let current = [...heights].filter((h) => h <= 720).at(-1) ?? 0
+  const saved = readQuality()
+  let choice = saved === 'auto' || heights.includes(Number(saved)) ? saved : 'auto'
+  select.value = choice
+  video.dataset['svHeight'] = String(current)
+  let measured: number | undefined
+  let token = 0
+  const autoOption = select.querySelector<HTMLOptionElement>('option[value="auto"]')
+  const paintLabel = (): void => {
+    const text = choice === 'auto' && current > 0 ? `Auto (${current}p)` : 'Auto'
+    if (autoOption && autoOption.textContent !== text) autoOption.textContent = text
+    if (select.value !== choice) select.value = choice
+  }
+  const wanted = (): number => choice === 'auto'
+    ? autoQuality(list, { boxHeight: stage.clientHeight, dpr: window.devicePixelRatio || 1, kbps: downlinkKbps() ?? measured })
+    : Number(choice)
+  const release = (): void => {
+    if (hold) hold.hidden = true
+    swapping.on = false
+    // The painters sat still during the swap; one pass brings the clock, the seek bar and the chapter up to date.
+    video.dispatchEvent(new Event('timeupdate'))
+  }
+  const swap = (height: number): void => {
+    const at = video.currentTime
+    const playing = !video.paused && !video.ended
+    const mine = ++token
+    if (hold && video.readyState >= 2 && video.videoWidth > 0) {
+      hold.width = video.videoWidth
+      hold.height = video.videoHeight
+      hold.getContext('2d')?.drawImage(video, 0, 0)
+      hold.hidden = false
+    }
+    swapping.on = true
+    current = height
+    video.dataset['svHeight'] = String(height)
+    const cleanup = (): void => {
+      video.removeEventListener('seeked', done)
+      video.removeEventListener('loadeddata', done)
+    }
+    const done = (): void => {
+      if (mine !== token) return cleanup()
+      if (video.readyState < 2 || Math.abs(video.currentTime - at) > 1) return
+      cleanup()
+      release()
+      if (playing) void video.play().catch(() => undefined)
+    }
+    video.addEventListener('loadedmetadata', () => {
+      if (mine !== token) return
+      applyRate(video.defaultPlaybackRate)
+      if (at > 0) video.currentTime = at
+      video.addEventListener('seeked', done)
+      video.addEventListener('loadeddata', done)
+    }, { once: true })
+    // A source that never loads must not leave the old frame up for ever.
+    setTimeout(() => { if (mine === token && swapping.on) release() }, 15_000)
+    video.src = src(height)
+    video.load()
+    paintLabel()
+  }
+  const apply = (): void => {
+    const h = wanted()
+    if (h > 0 && h !== current) swap(h)
+    else paintLabel()
+  }
+  select.addEventListener('change', () => {
+    choice = select.value
+    writeQuality(choice)
+    apply()
+  })
+  // The player changed size (fullscreen, theatre mode, a resized window): Auto looks again, after the layout settles.
+  let settle: ReturnType<typeof setTimeout> | undefined
+  const relook = (): void => {
+    if (choice !== 'auto') return
+    clearTimeout(settle)
+    settle = setTimeout(apply, 250)
+  }
+  document.addEventListener('fullscreenchange', relook)
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(relook).observe(stage)
+  // Without the browser's estimate, the first seconds are measured: the start of the smallest file, timed.
+  const measure = async (): Promise<void> => {
+    if (downlinkKbps() !== undefined || choice !== 'auto') return
+    try {
+      const began = performance.now()
+      const res = await fetch(src(heights[0]!), { headers: { Range: 'bytes=0-262143' }, credentials: 'same-origin' })
+      const bytes = (await res.arrayBuffer()).byteLength
+      const ms = Math.max(1, performance.now() - began)
+      measured = (bytes * 8) / ms
+    } catch {
+      measured = undefined
+    }
+  }
+  void measure().then(apply)
+  if (choice !== 'auto') apply()
+  paintLabel()
+}
+
 function wireViewer(boot: Boot): void {
   const root = $('[data-share-view]')
   const video = $<HTMLVideoElement>('[data-sv-video]')
@@ -325,8 +482,10 @@ function wireViewer(boot: Boot): void {
   const mute = $<HTMLButtonElement>('[data-sv-mute]')
   const network = boot.mode === 'network' || boot.mode === 'embed'
   const visit = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20)
+  // True while the quality control swaps the source: the player's painters and event reports sit still meanwhile.
+  const swapping = { on: false }
   const send = (type: string, extra: Record<string, unknown> = {}): void => {
-    if (!network || !boot.api) return
+    if (!network || !boot.api || swapping.on) return
     void fetch(`${boot.api}events`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, visit, atMs: Math.round(video.currentTime * 1000), ...extra }) }).catch(() => undefined)
   }
   const rate = SPEEDS.includes(boot.speed ?? 1) ? boot.speed ?? 1 : 1
@@ -346,6 +505,7 @@ function wireViewer(boot: Boot): void {
   if (boot.muted) video.muted = true
   const total = (): number => (Number.isFinite(video.duration) ? video.duration * 1000 : 0)
   const paint = (): void => {
+    if (swapping.on) return
     const ms = video.currentTime * 1000
     const all = total()
     const next = `${clock(ms)} / ${clock(all || 0)}`
@@ -499,6 +659,7 @@ function wireViewer(boot: Boot): void {
     })
   }
   wireLater(boot)
+  wireQuality(boot, video, stage, swapping, applyRate)
   if (boot.mode === 'embed') wireEmbed(video, toggle)
   if (boot.engage && boot.mode === 'network') void mountEngage(boot, video)
 }

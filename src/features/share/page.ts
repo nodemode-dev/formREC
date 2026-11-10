@@ -144,7 +144,7 @@ ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : 
 <div class="sv-stage" data-sv-stage>
 <video class="sv-video" data-sv-video playsinline preload="metadata"${blank ? '' : ` src="${esc(mediaBase)}${video}"`}${d.hasPoster && !blank ? ` poster="${esc(mediaBase)}${o.posterFile ?? 'poster'}"` : ''}>${d.hasCaptions && !blank ? `<track kind="captions" label="Captions" srclang="en" src="${esc(mediaBase)}captions.vtt" data-sv-track>` : ''}</video>
 <div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
-<button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
+${d.qualities.length > 0 && !blank ? '<canvas class="sv-hold" data-sv-hold aria-hidden="true" hidden></canvas>\n' : ''}<button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
 </div>
 <div class="sv-bar" data-sv-bar role="group" aria-label="Player controls">
 <button type="button" class="sv-ctl" data-sv-play aria-label="Play (K)">${svg('play')}</button>
@@ -154,7 +154,7 @@ ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : 
 ${o.hideSpeed ? '' : `<select class="sv-select" data-sv-speed aria-label="Playback speed">${speeds.map((s) => `<option value="${s}"${s === d.speed ? ' selected' : ''}>${s}x</option>`).join('')}</select>`}<button type="button" class="sv-ctl" data-sv-cc aria-label="Captions (C)" aria-pressed="true"${d.hasCaptions || blank ? '' : ' hidden'}>${svg('cc')}</button>
 <button type="button" class="sv-ctl" data-sv-theatre aria-label="Theatre mode (T)" aria-pressed="false">${svg('theatre')}</button>
 <button type="button" class="sv-ctl" data-sv-pip aria-label="Picture in picture (P)">${svg('pip')}</button>
-<button type="button" class="sv-ctl" data-sv-full aria-label="Fullscreen (F)">${svg('full')}</button>
+${d.qualities.length > 0 && !blank ? `<select class="sv-select sv-quality" data-sv-quality aria-label="Quality"><option value="auto" selected>Auto</option>${d.qualities.map((q) => `<option value="${q.height}">${q.height}p</option>`).join('')}</select>` : ''}<button type="button" class="sv-ctl" data-sv-full aria-label="Fullscreen (F)">${svg('full')}</button>
 </div>
 <p class="sv-summary" data-sv-summary${d.summary || blank ? '' : ' hidden'}>${t(d.summary)}</p>
 <div class="sv-ctas" data-sv-ctas${d.ctas.length || blank ? '' : ' hidden'}>${ctas}</div>

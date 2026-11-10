@@ -10,6 +10,7 @@ import type { FeatureMcpDeps } from '../types.js'
 import { exportPage } from './export.js'
 import { EMAIL_GATE, PRIVACY, ShareInputSchema } from './model.js'
 import { describe } from './routes.js'
+import { queueFor } from './renditions.js'
 import { runtimeFor, type Runtime } from './runtime.js'
 import { draftShare, getShare, listShares, readSettings, saveShare, ShareError, stopShare } from './store.js'
 
@@ -57,6 +58,8 @@ export async function shareTool(t: ShareToolDeps, input: { id: string } & Record
   const rec = await t.deps.library.get(id)
   if (!rec) throw new ShareError(404, `no recording ${id}`)
   const share = await saveShare(t.deps.library, id, ShareInputSchema.parse(rest), 'agent', context(t).now())
+  // The smaller qualities are made in the background; `qualities` lists the ones ready and `preparing` the progress.
+  queueFor(t.deps.library).enqueue(id)
   return { ...(await describe(t.rt, context(t), id, share, rec.title)), note: await note(t) }
 }
 
@@ -94,7 +97,7 @@ export function registerShareTools(server: McpServer, deps: FeatureMcpDeps): voi
   const id = z.string().describe('recording id from formrec_list')
   server.registerTool('formrec_share', {
     title: 'Share a recording',
-    description: 'Share a recording on this network and get its links (https://<address>:<port>/v/<shareId>), its embed code and view count. Makes the share if there is none, otherwise changes it. Settings left out keep their value (new shares start from the person\'s defaults). The sharing policy may refuse link-only shares made by agents; then use a password or people.',
+    description: 'Share a recording on this network and get its links (https://<address>:<port>/v/<shareId>), its embed code, view count and the qualities the share page offers (`qualities`: heights from 360p up to the recording\'s own, made in the background; `preparing` says how far they are). Makes the share if there is none, otherwise changes it. Settings left out keep their value (new shares start from the person\'s defaults). The sharing policy may refuse link-only shares made by agents; then use a password or people.',
     inputSchema: { id, ...settingsShape },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(() => shareTool(t, input)))
@@ -106,7 +109,7 @@ export function registerShareTools(server: McpServer, deps: FeatureMcpDeps): voi
   }, (input) => reply(() => shareSettingsTool(t, input)))
   server.registerTool('formrec_shares', {
     title: 'List shared recordings',
-    description: 'Every shared recording with its privacy, links, expiry and views. Give query to filter by title.',
+    description: 'Every shared recording with its privacy, links, expiry, views and available qualities (`qualities`). Give query to filter by title.',
     inputSchema: { query: z.string().max(200).optional() },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, (input) => reply(() => sharesTool(t, input)))
