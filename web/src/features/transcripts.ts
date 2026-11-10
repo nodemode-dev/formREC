@@ -122,11 +122,14 @@ function captionsLayer(ctx: PlayerContext): HTMLElement {
   let segs: Segment[] = []
   let wordEls: HTMLElement[] = []
   let words: Word[] = []
+  // A walkthrough's picture already carries its captions (the recorder's caption bar, src/runner/overlay.ts), so over
+  // it this layer shows only a translation, never the same words a second time on top of them.
+  const burned = burnedIn(ctx)
   const place = (): void => {
     box.style.setProperty('--tx-x', `${state.prefs.x * 100}%`)
     box.style.setProperty('--tx-y', `${state.prefs.y * 100}%`)
     box.dataset['style'] = state.prefs.style
-    box.hidden = !state.prefs.captions || !state.t
+    box.hidden = !state.prefs.captions || !state.t || (burned && !state.translated())
   }
   const draw = (ms: number): void => {
     const i = activeAt(segs, ms, 400)
@@ -164,7 +167,7 @@ function captionsLayer(ctx: PlayerContext): HTMLElement {
     segs = state.segments()
     shown = -2
     place()
-    native(!state.t && state.prefs.captions)
+    native(!burned && !state.t && state.prefs.captions)
     draw(ctx.now())
   }
   state.onData(reset)
@@ -196,10 +199,21 @@ function captionsLayer(ctx: PlayerContext): HTMLElement {
   return box
 }
 
+/**
+ * Whether the recording's picture has its captions drawn into it: a walkthrough the headless recorder made (source
+ * agent), which draws each step's words in its caption bar. Mode alone is not enough: it defaults to walkthrough.
+ */
+function burnedIn(ctx: PlayerContext): boolean {
+  return ctx.rec.source === 'agent' && ctx.rec.mode === 'walkthrough'
+}
+
 /* The CC control: captions on and off, in the player's control bar (also in demos). */
 function ccAction(ctx: PlayerContext): HTMLElement {
   const state = stateOf(ctx)
-  const btn = h('button', { type: 'button', class: 'rv-pc-btn tx-cc', 'data-transcripts-cc': '', 'aria-pressed': String(state.prefs.captions), 'aria-label': 'Captions (C)' },
+  const btn = h('button', {
+    type: 'button', class: 'rv-pc-btn tx-cc', 'data-transcripts-cc': '', 'aria-pressed': String(state.prefs.captions), 'aria-label': 'Captions (C)',
+    title: burnedIn(ctx) ? 'Captions. This walkthrough shows its own in the picture; these add a translation chosen in the Transcript panel' : 'Captions (C)',
+  },
     h('span', { class: 'tx-cc-mark', 'aria-hidden': 'true' }, 'CC')) as HTMLButtonElement
   btn.addEventListener('click', () => state.setPrefs({ captions: !state.prefs.captions }))
   state.onPrefs(() => btn.setAttribute('aria-pressed', String(state.prefs.captions)))
