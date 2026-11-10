@@ -110,13 +110,13 @@ From `src/features/documents/index.ts`:
 |---|---|---|
 | GET | `/api/documents/info` | { ffmpeg, extension, mime, schemes } |
 | GET | `/api/documents/package/:id` | the recording as a .frec download |
-| POST | `/api/documents/import?name=<file>` | body = a .frec or a WebM/MP4 video; a NEW recording { recording, kind } |
+| POST | `/api/documents/import?name=<file>` | body = a .frec or a video (videos through the library importer) { recording, kind } |
 | POST | `/api/documents/open` | { path } a .frec or video on this computer (File > Open, the file association) |
 | GET | `/api/documents/recent` | the recent list, newest first |
 | POST | `/api/documents/recent` | { id } mark a recording opened |
 | DELETE | `/api/documents/recent[?id=]` | clear the list, or drop one |
 | POST | `/api/documents/reveal/:id` | show the recording's folder in Finder, Explorer or Files (loopback peers only) |
-| PATCH | `/api/documents/recordings/:id` | { title } rename; the id stays |
+| PATCH | `/api/documents/recordings/:id` | { title } rename through the one rename (src/mcp/tools.ts); the id stays |
 | GET | `/api/documents/deeplink?url=` | a formrec:// link parsed (deeplink.ts) |
 | POST | `/api/documents/export/:id` | { format, layout, captions } start an export job |
 | GET | `/api/documents/jobs/:job` | the job: state, progress, file |
@@ -205,8 +205,9 @@ From `src/features/library/routes.ts`:
 | POST | `/api/library/archive` | { ids, archived } |
 | POST | `/api/library/trash` | \| restore     { ids } |
 | POST | `/api/library/purge` | { ids? } (all of the Trash without ids) |
-| POST | `/api/library/duplicate/:id` |  |
-| PUT | `/api/library/title/:id` | { title } |
+| POST | `/api/library/placement/:id` | { from } a duplicate (made by POST /api/edit/:id/duplicate) gets from's place |
+| PUT | `/api/library/title/:id` | { title } through the one rename (src/mcp/tools.ts renameRecording) |
+| GET | `/api/library/posters?ids=` | { posters: { id: mtimeMs } } which recordings have edit's edit-thumb.png |
 | POST | `/api/library/playlists` | { name, description?, items? } |
 | PATCH | `/api/library/playlists/:id` | { name?, description?, items?, add? } |
 | DELETE | `/api/library/playlists/:id` |  |
