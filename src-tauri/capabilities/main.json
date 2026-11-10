@@ -13,6 +13,7 @@
     "allow-desktop-take-clicks",
     "allow-desktop-notify",
     "allow-desktop-displays",
+    "allow-desktop-quiet-setup",
     "allow-desktop-install-cli"
   ]
 }

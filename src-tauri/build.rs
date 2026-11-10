@@ -7,6 +7,7 @@ const APP_COMMANDS: &[&str] = &[
     "desktop_take_clicks",
     "desktop_notify",
     "desktop_displays",
+    "desktop_quiet_setup",
     "desktop_bubble_fill",
     "desktop_install_cli",
 ];

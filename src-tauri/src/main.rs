@@ -411,6 +411,7 @@ fn main() {
             desktop::desktop_take_clicks,
             desktop::desktop_notify,
             desktop::desktop_displays,
+            desktop::desktop_quiet_setup,
             desktop::desktop_bubble_fill,
             desktop::desktop_install_cli,
         ])
@@ -424,6 +425,7 @@ fn main() {
             if let Err(err) = desktop::tray(app.handle()) {
                 eprintln!("formrec-desktop: no tray icon: {err}");
             }
+            desktop::recover(app.handle());
             deep_links(app.handle());
             start(app.handle().clone());
             Ok(())
@@ -432,7 +434,10 @@ fn main() {
         .expect("the FormRec desktop app failed to build");
 
     app.run(|handle, event| match event {
-        RunEvent::Exit => stop_server(handle),
+        RunEvent::Exit => {
+            desktop::restore_all(handle);
+            stop_server(handle);
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
             for url in urls.iter().filter(|u| u.scheme() == "file") {

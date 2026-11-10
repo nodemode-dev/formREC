@@ -86,9 +86,13 @@ pub struct Take {
     pub elapsed_ms: u64,
 }
 
-#[derive(Serialize)]
+/// A display as the picker shows it. `id` is stable for as long as the arrangement is (position and size), which a
+/// name is not (two identical monitors can report the same name, and some systems report none).
+#[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Display {
+    pub id: String,
+    pub index: usize,
     pub name: String,
     pub x: i32,
     pub y: i32,
@@ -108,6 +112,10 @@ pub struct Ready {
     pub quiet_guidance: &'static str,
     pub hide_steps: Vec<&'static str>,
     pub quiet_steps: Vec<&'static str>,
+    /// The button that opens the one-time set up for Do not disturb (Shortcuts on macOS, Settings on Windows).
+    pub quiet_setup: Option<&'static str>,
+    /// Changes a take that never ended had left, put back at this start.
+    pub recovered: Vec<String>,
 }
 
 #[derive(Default)]
@@ -122,8 +130,10 @@ struct Inner {
     tracker: Option<Arc<Mutex<Tracker>>>,
     hook_stop: Option<Arc<AtomicBool>>,
     log: Option<serde_json::Value>,
-    hidden: Vec<system::Step>,
-    quieted: Vec<system::Step>,
+    hidden: system::Session,
+    quieted: system::Session,
+    /// What `recover` put back at start (a take that never ended), told to the page once.
+    recovered: Vec<String>,
     bubble_restore: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
     drawing: bool,
     shortcuts: HashMap<u32, String>,
@@ -188,7 +198,12 @@ pub fn deliver<R: Runtime>(app: &AppHandle<R>, link: String) {
 
 fn monitor<R: Runtime>(app: &AppHandle<R>, name: Option<&str>) -> Option<Monitor> {
     let all = app.available_monitors().ok().unwrap_or_default();
-    name.and_then(|n| all.iter().find(|m| m.name().map(String::as_str) == Some(n)).cloned())
+    // The picker stores a display's id (position and size); settings saved before it hold a name.
+    let same = |m: &Monitor, n: &str| {
+        let (p, s) = (m.position(), m.size());
+        m.name().map(String::as_str) == Some(n) || format!("{},{},{}x{}", p.x, p.y, s.width, s.height) == n
+    };
+    name.and_then(|n| all.iter().find(|m| same(m, n)).cloned())
         .or_else(|| app.primary_monitor().ok().flatten())
         .or_else(|| all.into_iter().next())
 }
@@ -422,12 +437,12 @@ pub fn desktop_ready<R: Runtime>(app: AppHandle<R>) -> Ready {
     let state = app.state::<Desktop<R>>();
     let mut inner = state.inner.lock().unwrap();
     inner.ready = true;
-    let os = system::this_os();
-    let hide = system::hide_plan(os);
-    let quiet = system::quiet_plan(os);
+    let env = system::this_env();
+    let hide = system::hide_plan(env);
+    let quiet = system::quiet_plan(env);
     Ready {
         links: std::mem::take(&mut inner.pending),
-        os: match os {
+        os: match env.os {
             system::Os::Mac => "macos",
             system::Os::Windows => "windows",
             system::Os::Linux => "linux",
@@ -437,7 +452,48 @@ pub fn desktop_ready<R: Runtime>(app: AppHandle<R>) -> Ready {
         quiet_guidance: quiet.guidance,
         hide_steps: hide.steps.iter().map(|s| s.what).collect(),
         quiet_steps: quiet.steps.iter().map(|s| s.what).collect(),
+        quiet_setup: quiet.setup.as_ref().map(|(label, _)| *label),
+        recovered: std::mem::take(&mut inner.recovered),
     }
+}
+
+/// Where the tidy state files live: the app's own data folder (never a place another program writes).
+fn tidy_dir<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("formrec-desktop"))
+}
+
+/// At start: undo what a take that never ended (a crash, a power cut) left changed, and remember what it was so the
+/// page can say so.
+pub fn recover<R: Runtime>(app: &AppHandle<R>) {
+    let dir = tidy_dir(app);
+    let mut put_back = system::recover(&system::state_path(&dir, "hide"));
+    put_back.extend(system::recover(&system::state_path(&dir, "quiet")));
+    if !put_back.is_empty() {
+        app.state::<Desktop<R>>().inner.lock().unwrap().recovered = put_back;
+    }
+}
+
+/// At exit: a take that is still running puts the desktop back before the app goes.
+pub fn restore_all<R: Runtime>(app: &AppHandle<R>) {
+    let dir = tidy_dir(app);
+    let state = app.state::<Desktop<R>>();
+    let mut inner = state.inner.lock().unwrap();
+    system::undo(std::mem::take(&mut inner.hidden), &system::state_path(&dir, "hide"));
+    system::undo(std::mem::take(&mut inner.quieted), &system::state_path(&dir, "quiet"));
+}
+
+/// Opens the place to set up Do not disturb once (macOS: Shortcuts' new shortcut; Windows: Settings, Notifications).
+#[tauri::command(async)]
+pub fn desktop_quiet_setup() -> bool {
+    let Some((_, argv)) = system::quiet_plan(system::this_env()).setup else {
+        return false;
+    };
+    let Some((program, args)) = argv.split_first() else {
+        return false;
+    };
+    std::process::Command::new(program).args(args).spawn().is_ok()
 }
 
 /// Settings changed (or the page started): keep them, and bind the shortcuts. Returns the ones that could not be bound.
@@ -495,11 +551,12 @@ pub fn desktop_state<R: Runtime>(app: AppHandle<R>, take: Take) {
     if live(now) && !live(&was) {
         inner.started = Some(Instant::now() - std::time::Duration::from_millis(take.elapsed_ms));
         inner.log = None;
+        let (env, dir) = (system::this_env(), tidy_dir(&app));
         if inner.config.hide_system_ui {
-            inner.hidden = system::apply(&system::hide_plan(system::this_os())).0;
+            inner.hidden = system::apply(&system::hide_plan(env), &system::state_path(&dir, "hide"));
         }
         if inner.config.quiet {
-            inner.quieted = system::apply(&system::quiet_plan(system::this_os())).0;
+            inner.quieted = system::apply(&system::quiet_plan(env), &system::state_path(&dir, "quiet"));
         }
         open = Some(inner.config.clone());
         start_hook(&app, &mut inner);
@@ -516,12 +573,20 @@ pub fn desktop_state<R: Runtime>(app: AppHandle<R>, take: Take) {
         stop_hook(&mut inner);
         inner.started = None;
         inner.drawing = false;
-        system::undo(&std::mem::take(&mut inner.hidden));
-        system::undo(&std::mem::take(&mut inner.quieted));
+        let dir = tidy_dir(&app);
+        system::undo(std::mem::take(&mut inner.hidden), &system::state_path(&dir, "hide"));
+        system::undo(std::mem::take(&mut inner.quieted), &system::state_path(&dir, "quiet"));
         close = true;
     }
     inner.take = Some(take.clone());
+    // What the desktop is changed by right now, for the studio's Distractions panel.
+    let tidy = serde_json::json!({ "hide": inner.hidden.names(), "quiet": inner.quieted.names() });
     drop(inner);
+    eval_in(
+        &app,
+        "main",
+        &format!("window.formrecDesktop && window.formrecDesktop.tidy && window.formrecDesktop.tidy({tidy})"),
+    );
     let value = serde_json::to_value(&take).unwrap_or_default();
     if let Some(config) = open {
         open_windows(&app, &config, &take.mode, &value);
@@ -578,18 +643,42 @@ pub fn desktop_displays<R: Runtime>(app: AppHandle<R>) -> Vec<Display> {
         .iter()
         .enumerate()
         .map(|(i, m)| {
-            let name = m.name().cloned().unwrap_or_else(|| format!("Display {}", i + 1));
-            Display {
-                primary: primary.as_deref() == Some(name.as_str()),
-                name,
-                x: m.position().x,
-                y: m.position().y,
-                width: m.size().width,
-                height: m.size().height,
-                scale: m.scale_factor(),
-            }
+            let (p, s) = (m.position(), m.size());
+            describe(
+                i,
+                m.name().map(String::as_str),
+                primary.as_deref(),
+                (p.x, p.y),
+                (s.width, s.height),
+                m.scale_factor(),
+            )
         })
         .collect()
+}
+
+/// A monitor as the picker lists it (pure, so the naming and the ids are tested without a display server).
+pub fn describe(
+    index: usize,
+    name: Option<&str>,
+    primary: Option<&str>,
+    at: (i32, i32),
+    size: (u32, u32),
+    scale: f64,
+) -> Display {
+    let name = name
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Display {}", index + 1));
+    Display {
+        id: format!("{},{},{}x{}", at.0, at.1, size.0, size.1),
+        index,
+        primary: primary == Some(name.as_str()),
+        name,
+        x: at.0,
+        y: at.1,
+        width: size.0,
+        height: size.1,
+        scale,
+    }
 }
 
 /// The bubble fills the recorded display, or goes back to where it was (a double-click on the bubble).
@@ -723,6 +812,17 @@ mod tests {
         ] {
             assert!(Shortcut::from_str(keys).is_ok(), "{keys}");
         }
+    }
+
+    #[test]
+    fn a_display_is_listed_with_a_stable_id_and_a_name_when_the_system_gives_none() {
+        let d = describe(1, None, Some("DP-1"), (-1920, 0), (1920, 1080), 1.0);
+        assert_eq!(d.name, "Display 2");
+        assert_eq!(d.id, "-1920,0,1920x1080");
+        assert!(!d.primary);
+        let main = describe(0, Some("DP-1"), Some("DP-1"), (0, 0), (3840, 2160), 2.0);
+        assert!(main.primary && main.index == 0 && main.scale == 2.0);
+        assert_ne!(d.id, main.id);
     }
 
     #[test]
