@@ -93,7 +93,7 @@ export function aiSettings(): HTMLElement {
       row('State', 'What the last change did.', state),
     ),
     h('div', { class: 'settings-group' },
-      row('Search by meaning', 'Search inside recordings uses vectors. Built in: hashed word and character vectors, no model. Ollama (localhost only) or an OpenAI-compatible server such as llama.cpp\'s llama-server started with --embedding, or LM Studio: real embeddings from a model on this computer. Changing it rebuilds the index.', embProvider),
+      row('Search by meaning', 'Search inside recordings uses vectors. Built in: hashed word and character vectors, no model. Ollama (on this computer only) or an OpenAI-compatible server you run, such as llama.cpp\'s llama-server started with --embedding, or LM Studio: real embeddings from a model. That server receives the transcript text, so give the address of one on this computer or your own network. Changing it rebuilds the index.', embProvider),
       row('Embedding model', 'Ollama: the model you pulled (nomic-embed-text, all-minilm). Server: the model name it expects.', h('div', { class: 'ai-embed-row' }, embModel, embUrl, embSave)),
       row('Index', 'Passages with vectors, in ai/index/ in the data folder. Updated when a recording or its transcript changes.', h('div', { class: 'ai-embed-row' }, embRebuild, indexState)),
     ),
