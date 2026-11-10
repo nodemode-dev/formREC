@@ -98,11 +98,12 @@ export async function subjectOf(library: Library, rec: Recording, opts: SubjectO
   // The share feature keeps a shareId; its links exist only while its listener runs (src/features/share/store.ts links).
   let shared = firstLink(share, ['url', 'link', 'publicUrl', 'shareUrl'])
   if (!shared && share && typeof (share as { shareId?: unknown }).shareId === 'string') {
-    const { links, readListener } = await import('../share/store.js')
+    const { readListener } = await import('../share/store.js')
+    const { shareLinks } = await import('../share/origin.js')
     const { ShareSchema } = await import('../share/model.js')
     const parsed = ShareSchema.safeParse(share)
     const listener = await readListener(library.dataDir).catch(() => undefined)
-    if (parsed.success) shared = links(parsed.data, listener)[0]
+    if (parsed.success) shared = (await shareLinks(library, rec.id, parsed.data, listener))[0]
   }
   const base = opts.publicBase && outgoingUrl(opts.publicBase) ? opts.publicBase.replace(/\/+$/, '') : undefined
   const link = shared ?? (base ? `${base}/${rec.id}/` : `${(opts.playerBase ?? 'http://127.0.0.1:8770/').replace(/\/?$/, '/')}#/f/${rec.id}`)

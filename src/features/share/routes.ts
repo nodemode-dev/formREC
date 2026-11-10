@@ -26,9 +26,10 @@ import { exportPage } from './export.js'
 import { hasFfmpeg, makeGif, makeMp4, makePoster } from './media.js'
 import { SettingsSchema, ShareInputSchema, type Settings, type Share } from './model.js'
 import {
-  draftShare, getShare, links, listShares, logoFile, publicShare, readSettings, saveLogo, saveShare, ShareError, stopShare,
+  draftShare, getShare, listShares, logoFile, publicShare, readSettings, saveLogo, saveShare, ShareError, stopShare,
   viewCount, writeSettings, expired,
 } from './store.js'
+import { shareLinks } from './origin.js'
 import type { Runtime } from './runtime.js'
 
 const MakeBody = z.object({ what: z.enum(['poster', 'gif', 'mp4']) })
@@ -70,7 +71,7 @@ export function embedCode(link: string, title: string, params: Record<string, st
 
 export async function describe(rt: Runtime, ctx: Pick<FeatureContext, 'library' | 'now'>, recordingId: string, share: Share, title?: string): Promise<ShareView> {
   const status = await rt.listenerInfo()
-  const l = links(share, status)
+  const l = await shareLinks(ctx.library, recordingId, share, status)
   return {
     recordingId,
     title,
