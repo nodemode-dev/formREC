@@ -57,6 +57,8 @@ export interface Suggestion {
   /** The merged box the zoom is about, for the preview. */
   box: Box
   targets: number
+  /** The walkthrough steps the zoom is about (empty for clicks). */
+  steps: string[]
   source: Target['source']
   label: string
 }
@@ -169,7 +171,7 @@ export function plan(targets: readonly Target[], input: Partial<PlanOptions> & {
     if (hold < o.minHoldMs || last > o.durationMs) continue
     out.push({
       id: suggestionId(startMs, c.x, c.y), startMs: Math.round(startMs), endMs: Math.round(endMs), x: c.x, y: c.y, scale, easeMs: o.easeMs,
-      box: { x: round(g.box.x), y: round(g.box.y), w: round(g.box.w), h: round(g.box.h) }, targets: g.items.length, source: g.items[0]!.source, label: nameOf(g),
+      box: { x: round(g.box.x), y: round(g.box.y), w: round(g.box.w), h: round(g.box.h) }, targets: g.items.length, steps: g.items.flatMap((t) => (t.stepId ? [t.stepId] : [])), source: g.items[0]!.source, label: nameOf(g),
     })
   }
   return out
