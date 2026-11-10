@@ -32,7 +32,7 @@ The tools FormRec's feature modules add next to the core tools in tools.md: edit
 | `formrec_discard_take` | Discard an unsaved take | yes, removes or overwrites | Permanently delete an unsaved take and all its tracks. This cannot be undone: confirm with the person first. Saved recordings are never touched by this tool. |
 | `formrec_edit_cut` | Cut a range out of a recording | yes | Delete startMs to endMs of the edited timeline; what follows moves up. Non-destructive: the recorded files are never changed and every edit is a new version that formrec_edit_revert can go back from. |
 | `formrec_edit_duplicate` | Duplicate a recording | yes | Make a new recording titled "Copy of" and the original title, with its own id, holding the media, transcript and edit; comments and views are not copied. The original is unchanged. |
-| `formrec_edit_export` | Export the edited recording | yes | Render the current version with FFmpeg into a new file in the recording's folder (`edit-v<version>-<height>p.mp4,` .webm, .gif, or audio .m4a/.wav): the studio screen and camera bubble composed, cuts and clips, frame, music, noise reduction and, with captions, burnt-in captions. Waits until done and reports progress. Returns the file and its player URL. Writes only a new file; the recording is unchanged. |
+| `formrec_edit_export` | Export the edited recording | yes | Render the current version with FFmpeg into a new file in the recording's folder (`edit-v<version>-<height>p[-<layout>].mp4,` .webm, .gif, or audio .m4a/.wav): the studio screen and camera bubble composed as effects lays it out (or layout screen, camera, side), cuts and clips, footage trimmed with Live Rewind left out, the annotate track (drawings, text, blur, zoom, confetti) drawn in, frame, music, noise reduction and, with captions, burnt-in captions. Waits until done and reports progress. Returns the file and its player URL. Writes only a new file; the recording is unchanged. |
 | `formrec_edit_get` | Get a recording's edit | no | The edit of one recording: kept spans (segments, ms), edited length, versions, exports already made, and whether it has a transcript. Times you pass to trim and cut are on the edited timeline shown here. |
 | `formrec_edit_remove_fillers` | Remove filler words | yes | Cut filler words (um, uh, er...) found in the recording's transcript, and with repeats a word said twice in a row. Needs a transcript (transcripts.json); says so when there is none. dryRun lists them without cutting. Non-destructive: the recorded files are never changed and every edit is a new version that formrec_edit_revert can go back from. |
 | `formrec_edit_remove_silences` | Remove long pauses | yes | Find pauses longer than minMs (default 1200) quieter than noiseDb (default -35) with FFmpeg silencedetect, and cut them leaving a quarter second either side. Needs FFmpeg. dryRun lists them without cutting. Non-destructive: the recorded files are never changed and every edit is a new version that formrec_edit_revert can go back from. |
@@ -230,6 +230,7 @@ The tools FormRec's feature modules add next to the core tools in tools.md: edit
 - `format` (optional): mp4|webm|gif|m4a|wav.
 - `height` (optional): any.
 - `captions` (optional): boolean.
+- `layout` (optional): bubble|screen|camera|side.
 
 ### formrec_edit_get
 

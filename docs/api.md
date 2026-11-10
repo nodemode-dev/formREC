@@ -119,7 +119,7 @@ From `src/features/documents/index.ts`:
 | POST | `/api/documents/export/:id` | { format, layout, captions } start an export job |
 | GET | `/api/documents/jobs/:job` | the job: state, progress, file |
 | GET | `/api/documents/exports/:id` | the exports a recording has |
-| POST | `/api/documents/poster/:id` | make documents-poster.png now |
+| POST | `/api/documents/poster/:id` | the poster (edit-thumb.png), made by edit now when there is none |
 
 From `src/features/effects/index.ts`:
 
