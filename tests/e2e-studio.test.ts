@@ -73,7 +73,7 @@ async function takeUntilSaved(page: Page, title: string, recordMs: number, guest
 describe('studio in a browser', () => {
   it('records the host camera and microphone to their own tracks and plays them back', async () => {
     const page = await hostPage()
-    await page.locator('select').first().selectOption('camera')
+    await page.locator('[data-mode="camera"]').click()
     await page.getByRole('button', { name: 'Get ready' }).click()
     await page.getByText('Ready. Guests can join now.').waitFor()
     const rec = await takeUntilSaved(page, 'Solo camera', 5000)
@@ -89,7 +89,7 @@ describe('studio in a browser', () => {
 
   it('records an audio-only take with a guest who pairs over HTTPS and joins the call', async () => {
     const host = await hostPage()
-    await host.locator('select').first().selectOption('audio')
+    await host.locator('[data-mode="audio"]').click()
     await host.getByRole('button', { name: 'Get ready' }).click()
     await host.getByText('Ready. Guests can join now.').waitFor()
     await host.getByText('Let guests join on this network').click()
@@ -130,7 +130,7 @@ describe('studio in a browser', () => {
 
   it('records screen, camera and a guest camera, with the camera as a bubble in the player', async () => {
     const host = await hostPage()
-    await host.locator('select').first().selectOption('screen')
+    await host.locator('[data-mode="screen"]').click()
     await host.getByRole('button', { name: 'Get ready' }).click()
     await host.getByText('Ready. Guests can join now.').waitFor({ timeout: 15_000 })
     await host.locator('.composed video.bubble').waitFor()
