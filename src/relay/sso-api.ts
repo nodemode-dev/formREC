@@ -7,7 +7,9 @@
  *   DELETE /relay-api/sso/domains/:domain                   forget the domain and its SSO connection
  *   PUT    /relay-api/sso/domains/:domain/sso               the OpenID Connect connection of a verified domain (an empty clientSecret keeps the stored one)
  *   PUT    /relay-api/sso/domains/:domain/saml              the SAML 2.0 connection instead (a domain has one): the provider by metadataUrl or metadataXml,
- *                                                           or idpEntityId, ssoUrl and certificates; emailAttribute, roleAttribute, defaultRole, capture, enforce
+ *                                                           or idpEntityId, ssoUrl, sloUrl and certificates; emailAttribute, roleAttribute, defaultRole, capture, enforce,
+ *                                                           idpInitiated (sign-in started at the identity provider; off unless true). Saving makes the key pair the
+ *                                                           connection signs its logout messages with (kept sealed; its certificate is in the SP metadata)
  *   DELETE /relay-api/sso/domains/:domain/sso (or /saml)    remove the connection, whichever kind
  *   PUT    /relay-api/sso/scim                              { defaultRole, groupRoles } how SCIM-provisioned people get their role
  *   POST   /relay-api/sso/scim/token                        make or rotate the SCIM bearer token; answered once, kept only as a hash
@@ -26,6 +28,7 @@ import { PersonRoleSchema } from '../features/workspace/roles.js'
 import { serial } from '../features/sso/lock.js'
 import { endOtherSessions } from '../features/sso/login.js'
 import { ClaimRole, DomainSamlSchema, DomainSsoSchema, normalizeDomain, providerIdFor, readSso, sha, SsoError, summarize, writeSso, type DomainEntry, type DomainSaml, type SsoConfig } from '../features/sso/model.js'
+import { dropSpKey, ensureSpKey } from '../features/sso/saml-keys.js'
 import { certificateInfo, fetchIdpMetadata, parseIdpMetadata, SamlError, spUrls, type IdpMetadata } from '../features/sso/saml.js'
 import { challengeFor, claimDomain, confirmDomainEmail, sendDomainEmail, verifyByDns, type VerifyDeps } from '../features/sso/verify.js'
 import { scimCounts } from './scim/store.js'
@@ -49,6 +52,8 @@ const SamlBody = z.object({
   metadataXml: z.string().max(48_000).optional(),
   idpEntityId: z.string().trim().min(1).max(500).optional(),
   ssoUrl: z.string().max(1000).optional(),
+  /** The provider's single logout address, when the provider is typed in rather than read from metadata. */
+  sloUrl: z.string().max(1000).optional(),
   certificates: z.array(z.string().max(8000)).max(6).optional(),
   name: z.string().trim().min(1).max(60),
   emailAttribute: ClaimRole.default(''),
@@ -56,6 +61,8 @@ const SamlBody = z.object({
   defaultRole: PersonRoleSchema.default('viewer'),
   capture: z.boolean().default(true),
   enforce: z.boolean().default(false),
+  /** Accept sign-in started at the identity provider (an app tile). Off unless the owner turns it on. */
+  idpInitiated: z.boolean().default(false),
 })
 const ScimBody = z.object({ defaultRole: PersonRoleSchema.default('viewer'), groupRoles: z.record(z.string().trim().min(1).max(120), PersonRoleSchema).default({}) })
 
@@ -120,6 +127,7 @@ export async function handleSso(deps: SsoApiDeps, read: ReadBody, req: IncomingM
         entryOf(config, domain)
         await writeSso(deps.dataDir, { ...config, domains: config.domains.filter((d) => d.domain !== domain), challenges: config.challenges.filter((c) => c.domain !== domain) })
       })
+      await dropSpKey(deps.dataDir, domain)
       await logActivity(deps.dataDir, { actor: 'owner', action: 'domain-removed', target: domain }, deps.now())
       return sendJson(res, 200, { removed: domain }), true
     }
@@ -138,6 +146,7 @@ export async function handleSso(deps: SsoApiDeps, read: ReadBody, req: IncomingM
         entryOf(config, domain)
         await writeSso(deps.dataDir, { ...config, domains: config.domains.map((d) => (d.domain === domain ? { ...d, sso: undefined, saml: undefined } : d)) })
       })
+      await dropSpKey(deps.dataDir, domain)
       return sendJson(res, 200, await viewOf(deps, await readSso(deps.dataDir))), true
     }
   }
@@ -193,6 +202,7 @@ async function saveConnection(deps: SsoApiDeps, domain: string, body: z.infer<ty
     turnedOn = body.enforce && !old?.enforce
     await writeSso(deps.dataDir, { ...config, domains: config.domains.map((d) => (d.domain === domain ? { ...d, sso, saml: undefined } : d)) })
   })
+  await dropSpKey(deps.dataDir, domain)
   await logActivity(deps.dataDir, { actor: 'owner', action: 'sso-configured', target: domain, detail: `${body.kind}, ${body.issuer}${body.enforce ? ', enforced' : ''}` }, deps.now())
   if (turnedOn) await endOtherSessions(deps.dataDir, domain, deps.now())
 }
@@ -206,8 +216,8 @@ async function idpOf(deps: SsoApiDeps, body: z.infer<typeof SamlBody>, old: Doma
     if (error instanceof SamlError) throw new SsoApiError(400, `the identity provider's metadata was not accepted: ${error.message}`)
     throw error
   }
-  if (body.idpEntityId && body.ssoUrl && body.certificates?.length) return { entityId: body.idpEntityId, ssoUrl: body.ssoUrl, certificates: body.certificates }
-  if (old) return { entityId: old.idpEntityId, ssoUrl: old.ssoUrl, certificates: old.certificates }
+  if (body.idpEntityId && body.ssoUrl && body.certificates?.length) return { entityId: body.idpEntityId, ssoUrl: body.ssoUrl, ...(body.sloUrl ? { sloUrl: body.sloUrl } : {}), certificates: body.certificates }
+  if (old) return { entityId: old.idpEntityId, ssoUrl: old.ssoUrl, ...(old.sloUrl ? { sloUrl: old.sloUrl } : {}), certificates: old.certificates }
   throw new SsoApiError(400, 'give the identity provider\'s metadata (an https address or the XML), or its entity id, sign-in address and signing certificate')
 }
 
@@ -221,15 +231,17 @@ async function saveSaml(deps: SsoApiDeps, domain: string, body: z.infer<typeof S
     const entry = entryOf(config, domain)
     if (entry.status !== 'verified') throw new SsoApiError(409, 'verify the domain before setting up single sign-on for it')
     const old = entry.saml
-    const parsed = DomainSamlSchema.omit({ lastSignInAt: true }).safeParse({ ...body, idpEntityId: idp.entityId, ssoUrl: idp.ssoUrl, certificates: idp.certificates })
+    const parsed = DomainSamlSchema.omit({ lastSignInAt: true }).safeParse({ ...body, idpEntityId: idp.entityId, ssoUrl: idp.ssoUrl, sloUrl: idp.sloUrl, certificates: idp.certificates })
     if (!parsed.success) throw new SsoApiError(400, parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
     const sameIdp = old !== undefined && old.idpEntityId === parsed.data.idpEntityId
     const saml: DomainSaml = { ...parsed.data, ...(sameIdp && old.lastSignInAt ? { lastSignInAt: old.lastSignInAt } : {}) }
     if (saml.enforce && !saml.lastSignInAt) throw new SsoApiError(409, 'Enforce SSO needs one successful sign-in through this connection first. Turn it off, sign in with SSO from a share page, then turn it on.')
     turnedOn = saml.enforce && !old?.enforce
-    detail = `saml, ${saml.idpEntityId}${saml.enforce ? ', enforced' : ''}`
+    detail = `saml, ${saml.idpEntityId}${saml.enforce ? ', enforced' : ''}${saml.idpInitiated ? ', idp-initiated' : ''}`
     await writeSso(deps.dataDir, { ...config, domains: config.domains.map((d) => (d.domain === domain ? { ...d, saml, sso: undefined } : d)) })
   })
+  // The key the connection signs its logout messages with is made now, so the metadata the provider reads has its certificate.
+  await ensureSpKey(deps.dataDir, domain, deps.now())
   await logActivity(deps.dataDir, { actor: 'owner', action: 'sso-configured', target: domain, detail }, deps.now())
   if (turnedOn) await endOtherSessions(deps.dataDir, domain, deps.now())
 }

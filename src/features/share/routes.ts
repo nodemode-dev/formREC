@@ -126,7 +126,7 @@ async function route(ctx: FeatureContext, rt: Runtime, req: IncomingMessage, res
     if (method === 'PUT') await writeAuthSettings(ctx.dataDir, mergeAuth(await readAuthSettings(ctx.dataDir), await readJsonBody(req, 64 * 1024)))
     if (method === 'GET' || method === 'PUT') return sendJson(res, 200, { ...publicAuth(await readAuthSettings(ctx.dataDir)), mailReady: await mailIsSetUp(ctx.dataDir) })
   }
-  if (kind === 'viewers' && method === 'GET' && parts.length === 3) return sendJson(res, 200, { viewers: await listSessions(ctx.dataDir, ctx.now()) })
+  if (kind === 'viewers' && method === 'GET' && parts.length === 3) return sendJson(res, 200, { viewers: (await listSessions(ctx.dataDir, ctx.now())).map(({ saml: _names, ...shown }) => shown) })
   if (kind === 'viewers' && method === 'DELETE') {
     const email = url.searchParams.get('email')
     if (!id && !email) return sendJson(res, 400, { error: 'name a viewer: /api/share/viewers/<ref> or ?email=' })

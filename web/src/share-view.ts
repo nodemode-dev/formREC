@@ -77,10 +77,10 @@ function readBoot(root: ParentNode = document): Boot {
   }
 }
 
-async function post(url: string, body: unknown): Promise<{ ok: boolean; error?: string; note?: string }> {
+async function post(url: string, body: unknown): Promise<{ ok: boolean; error?: string; note?: string; logout?: string }> {
   try {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' })
-    const data = (await res.json().catch(() => ({}))) as { error?: string; note?: string }
+    const data = (await res.json().catch(() => ({}))) as { error?: string; note?: string; logout?: string }
     return { ok: res.ok, ...data }
   } catch {
     return { ok: false, error: 'The host could not be reached.' }
@@ -856,7 +856,12 @@ function wireAccount(): void {
   })
   document.addEventListener('click', (e) => {
     if (!(e.target as Element).closest('[data-sv-signout]')) return
-    void post('/s-api/auth/signout', {}).then((r) => (r.ok ? location.reload() : say(r.error ?? 'That did not work.')))
+    // A SAML session also signs out at the identity provider: the answer carries the signed LogoutRequest's https address.
+    void post('/s-api/auth/signout', {}).then((r) => {
+      if (!r.ok) return say(r.error ?? 'That did not work.')
+      if (r.logout && /^https:\/\//.test(r.logout)) location.assign(r.logout)
+      else location.reload()
+    })
   })
 }
 

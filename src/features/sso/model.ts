@@ -92,6 +92,13 @@ export const DomainSamlSchema = z.object({
   defaultRole: PersonRoleSchema.default('viewer'),
   capture: z.boolean().default(true),
   enforce: z.boolean().default(false),
+  /**
+   * Accept a response the identity provider sends without being asked (an app tile in Okta or Entra). Off by default: such
+   * a response cannot be tied to the browser that began a sign-in, so the login-CSRF guard of SP-initiated sign-in does not apply.
+   */
+  idpInitiated: z.boolean().default(false),
+  /** The identity provider's single logout address (HTTP-Redirect binding, https), when its metadata has one. */
+  sloUrl: z.string().url().max(1000).refine(allowedUrl, 'the logout address must be https').optional(),
   lastSignInAt: z.string().optional(),
 })
 export type DomainSaml = z.infer<typeof DomainSamlSchema>
@@ -156,6 +163,9 @@ export const DomainSsoSummary = z.object({
   /** SAML: the sign-in address and how many signing certificates are trusted. */
   ssoUrl: z.string().optional(),
   certificates: z.number().optional(),
+  /** SAML: whether sign-in started at the identity provider is accepted, and the provider's logout address. */
+  idpInitiated: z.boolean().optional(),
+  sloUrl: z.string().optional(),
   name: z.string().optional(),
   kind: z.string().optional(),
   issuer: z.string().optional(),
@@ -201,7 +211,7 @@ export function summarize(config: SsoConfig, counts: { users: number; groups: nu
       ...(d.method ? { method: d.method } : {}),
       ...(d.verifiedAt ? { verifiedAt: d.verifiedAt } : {}),
       sso: d.saml
-        ? { configured: true, protocol: 'saml' as const, name: d.saml.name, kind: 'saml', issuer: d.saml.idpEntityId, ssoUrl: d.saml.ssoUrl, certificates: d.saml.certificates.length, hasSecret: false, roleClaim: d.saml.roleAttribute, defaultRole: d.saml.defaultRole, capture: d.saml.capture, enforce: d.saml.enforce, ...(d.saml.lastSignInAt ? { lastSignInAt: d.saml.lastSignInAt } : {}), providerId: providerIdFor(d.domain) }
+        ? { configured: true, protocol: 'saml' as const, name: d.saml.name, kind: 'saml', issuer: d.saml.idpEntityId, ssoUrl: d.saml.ssoUrl, certificates: d.saml.certificates.length, idpInitiated: d.saml.idpInitiated, ...(d.saml.sloUrl ? { sloUrl: d.saml.sloUrl } : {}), hasSecret: false, roleClaim: d.saml.roleAttribute, defaultRole: d.saml.defaultRole, capture: d.saml.capture, enforce: d.saml.enforce, ...(d.saml.lastSignInAt ? { lastSignInAt: d.saml.lastSignInAt } : {}), providerId: providerIdFor(d.domain) }
         : d.sso
         ? { configured: true, protocol: 'oidc' as const, name: d.sso.name, kind: d.sso.kind, issuer: d.sso.issuer, clientId: d.sso.clientId, hasSecret: d.sso.clientSecret.length > 0, roleClaim: d.sso.roleClaim, defaultRole: d.sso.defaultRole, capture: d.sso.capture, enforce: d.sso.enforce, ...(d.sso.lastSignInAt ? { lastSignInAt: d.sso.lastSignInAt } : {}), providerId: providerIdFor(d.domain) }
         : { configured: false, hasSecret: false, roleClaim: '', defaultRole: 'viewer', capture: false, enforce: false },

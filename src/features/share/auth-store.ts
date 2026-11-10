@@ -17,6 +17,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../../store/library.js'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
+import type { SamlSessionInfo } from '../sso/saml.js'
 import { allowedUrl } from './oidc.js'
 
 export const SESSION_DAYS = 30
@@ -94,6 +95,8 @@ export interface SessionRecord {
   name: string
   via: 'email' | 'oidc' | 'saml'
   provider?: string
+  /** A SAML session: the identity provider's names for it, which single logout looks it up by (never shown to the owner). */
+  saml?: SamlSessionInfo
   verifiedAt: string
   createdAt: string
   lastSeen: string
@@ -101,7 +104,7 @@ export interface SessionRecord {
 }
 
 /** Start a session; returns the cookie value (the only copy of the id). */
-export async function createSession(dataDir: string, who: { email: string; name: string; via: 'email' | 'oidc' | 'saml'; provider?: string }, now: Date): Promise<string> {
+export async function createSession(dataDir: string, who: { email: string; name: string; via: 'email' | 'oidc' | 'saml'; provider?: string; saml?: SamlSessionInfo }, now: Date): Promise<string> {
   const id = newSecret()
   const at = now.toISOString()
   const record: SessionRecord = { ...who, verifiedAt: at, createdAt: at, lastSeen: at, expires: new Date(now.getTime() + SESSION_DAYS * DAY).toISOString() }
