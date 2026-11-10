@@ -54,7 +54,7 @@ export async function tunnelTool(dataDir: string, input: { action: 'status' | 's
 export function registerTunnelTool(server: McpServer, deps: FeatureMcpDeps): void {
   server.registerTool('formrec_tunnel', {
     title: 'Public link through a tunnel',
-    description: 'Turn the public-link tunnel on or off, or ask where it stands. While it runs, shared recordings also have a public link (https://<tunnel host>/v/<shareId>, listed first by formrec_share) that works from anywhere without a server; the recordings stay on this computer and the link works only while FormRec and the tunnel run. The provider (Cloudflare quick or named tunnel, Tailscale Funnel, ngrok, a custom command) is the person\'s choice in Settings, Public link. start waits for the address. A quick tunnel\'s address changes on every start.',
+    description: 'Turn the public-link tunnel on or off, or ask where it stands. While it runs, shared recordings also have a public link (https://[tunnel host]/v/[shareId], listed first by formrec_share) that works from anywhere without a server; the recordings stay on this computer and the link works only while FormRec and the tunnel run. The provider (Cloudflare quick or named tunnel, Tailscale Funnel, ngrok, a custom command) is the person\'s choice in Settings, Public link. start waits for the address. A quick tunnel\'s address changes on every start.',
     inputSchema: { action: z.enum(['status', 'start', 'stop']).describe('status: where it stands; start: turn it on and wait for the address; stop: turn it off (public links stop working)') },
     outputSchema: OutputShape,
     annotations: { ...UPDATES, openWorldHint: true },

@@ -55,19 +55,63 @@ From `src/server/studio-routes.ts`:
 | DELETE | `/api/guests/devices/:id` | forget a paired device |
 | POST | `/api/recordings/:id/formcut` | open the recording in FormCut |
 
+From `src/apps/figma.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/apps/figma/recent` | {"recordings":[{shareId,title,url,embedUrl,durationMs,createdAt,posterUrl?}]} |
+| GET | `/apps/figma/frames/<shareId>` | {"shareId","title","url","embedUrl","steps":[{index,atMs,title,link,png}]} |
+| GET | `/apps/figma/frames/<shareId>/<n>.png` | step n's picture, a PNG (src/features/ai/figma.ts framePng) |
+
+From `src/apps/google.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/apps/google/preview?url=<share` | link>    smart chip data for the /v/ link (title, summary, duration, poster) |
+| GET | `/apps/google/recent` | recent shares for the Gmail compose picker |
+| GET | `/apps/google/insert?shareId=<id>` | the email snippet: the GIF, sized, linked to the share page (R3-26) |
+| GET | `/apps/google/event?eventId=&start=&title=` | the deep link that starts the Meeting layout for a calendar event |
+| GET | `/apps/google/open?link=formrec://...` | a page that hands a FormRec deep link to the desktop app (Card links must be https) |
+
+From `src/apps/notion.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/apps/notion/unfurl?url=<share` | link>        the unfurl attributes {"attributes":[...]} (POST {"url"} too) |
+| GET | `/apps/notion/oauth/authorize?response_type=code&client_id=&redirect_uri=&state=` | redirects with a code |
+| POST | `/apps/notion/oauth/token` | grant_type=authorization_code (form body; client in Basic or body) |
+| POST | `/apps/notion/preview-deleted` | acknowledges a deleted preview (nothing is subscribed per preview) |
+
+From `src/apps/slack.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/apps/slack/events` | Events API: url_verification, link_shared (chat.unfurl with a video block), app_home_opened (views.publish) |
+| POST | `/apps/slack/command` | the /formrec slash command: no text lists recent shares, a link posts it, "record" links the recorder |
+| POST | `/apps/slack/interactive` | block_actions from the buttons in the share list (post that share to the channel) |
+| GET | `/apps/slack/install` | redirects to Slack's OAuth v2 authorize page |
+| GET | `/apps/slack/oauth` | the redirect URL: oauth.v2.access, then the bot token is kept per team |
+| GET | `/apps/slack/record` | redirects to formrec://record?mode=screen (Slack only links http(s) reliably) |
+
 From `src/features/agents/index.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| GET | `/api/agents` | { server, clients: [{ id, name, config, found, state, snippet }], tools: [names] } |
-| POST | `/api/agents/install` | { client } -> { said: [lines], clients }   writes that client's config, with a backup |
+| GET | `/api/agents` | { server, clients: [{ id, name, config, found, state, snippet, http? }], tools: [names], |
+| POST | `/api/agents/install` | { client, transport?: "stdio" \| "http" } -> { said: [lines], clients }   writes that |
+| POST | `/api/agents/mcp-token/rotate` | -> { http, clients }   a new MCP token; the old one stops working at once |
 
 From `src/features/ai/index.ts`:
 
 | method | path | what it does |
 |---|---|---|
 | GET | `/api/ai/settings` | provider, model, auto outputs, hasKey (never the key) |
-| PUT | `/api/ai/settings` | { provider?, model?, auto?, key?: string \| null } |
+| PUT | `/api/ai/settings` | { provider?, model?, auto?, key?: string \| null, tts?, ttsKey?: string \| null, avatar?: { look } } |
+| PUT | `/api/ai/avatar/photo[?landmarks=json]` | body = a PNG, JPEG or WebP (at most 8 MB): the photo avatar's picture (avatar-photo.ts) |
+| GET | `/api/ai/avatar/photo` | the kept photo |
+| PUT | `/api/ai/avatar/landmarks` | { eyeL, eyeR, mouth } where the photo's eyes and mouth are, 0 to 1 |
+| GET | `/api/ai/recordings/:id/avatar` | { avatar } what a page needs to draw the avatar (avatar-view.ts), or null when off |
+| POST | `/api/ai/recordings/:id/avatar-track` | { on } the studio recorded the avatar as the camera track |
 | GET | `/api/ai/recordings/:id` | ai.json (empty when nothing was made) |
 | POST | `/api/ai/recordings/:id/generate` | { kinds, tone?, target?, provider? } |
 | PUT | `/api/ai/recordings/:id/outputs/:kind` | { text, items? } an edit by the person |
@@ -80,8 +124,11 @@ From `src/features/ai/index.ts`:
 | POST | `/api/ai/recordings/:id/avatar` | { on } the synthetic avatar that speaks the voice-over (avatar.ts) |
 | GET | `/api/ai/recordings/:id/figma` | a zip: a PNG at each step and README.txt, for Figma (figma.ts) |
 | GET | `/api/ai/material/:id?kind=` | the material and instruction (what the agent provider hands out) |
-| GET | `/api/ai/search?q=&id=` | moments that match |
-| POST | `/api/ai/ask` | { question, id? } an answer with citations |
+| GET | `/api/ai/search?q=&id=&space=&tag=&from=&to=&person=` | moments that match (a list; the hybrid index, semantic.ts) |
+| GET | `/api/ai/semantic?q=&...same` | filters&limit=  { hits, mode, model, indexed, pending, warning? }: search inside recordings |
+| GET | `/api/ai/index` | { model, recordings, chunks, embedded, pending, errors }: the search index |
+| POST | `/api/ai/index` | { rebuild? } bring the index up to date (or make every vector again) |
+| POST | `/api/ai/ask` | { question, id?, space?, tag?, from?, to?, person? } an answer with citations |
 
 From `src/features/annotate/index.ts`:
 
@@ -103,6 +150,13 @@ From `src/features/desktop/index.ts`:
 | PUT | `/api/desktop/settings` | save them (validated; the page then hands them to the shell) |
 | PUT | `/api/desktop/recordings/:id/clicks` | the take's system-wide click log (desktop-clicks.json), then imported |
 | GET | `/api/desktop/recordings/:id/clicks` | read it back |
+| GET | `/api/desktop/distractions` | what FormRec can hide and quiet on this computer, and what is changed now |
+| POST | `/api/desktop/distractions/apply` | { hide?, quiet? } tidy the desktop for a take (undo commands saved first) |
+| POST | `/api/desktop/distractions/restore` | put everything back (also what a take that never ended left) |
+| POST | `/api/desktop/distractions/setup` | open the one-time set up for Do not disturb (Shortcuts, Settings) |
+| GET | `/api/desktop/displays` | the displays the picker lists, with the picked one (settings.display) |
+| PUT | `/api/desktop/displays` | { source, displays } the list the shell or the browser read |
+| PUT | `/api/desktop/display` | { id \| null } pick the display to capture (also where the overlay goes) |
 
 From `src/features/documents/index.ts`:
 
@@ -131,8 +185,21 @@ From `src/features/effects/index.ts`:
 | PUT | `/api/effects/:id` | EffectsPatch JSON -> the stored effects (merged over what is there) |
 | DELETE | `/api/effects/:id` | forget the layout (the player falls back to the default bubble) |
 | PUT | `/api/effects/:id/avatar` | body = PNG, at most 512 KB -> saved as effects-avatar.png beside the recording |
+| GET | `/api/effects/:id/noise-filter` | { recordingId, enabled, setting, default }: the player's Noise filter (noise.ts) |
+| PUT | `/api/effects/:id/noise-filter` | { enabled: boolean \| null } (null follows the workspace default) |
+| GET | `/api/effects/-/noise` | { stored, settings: { playerNoiseFilterDefault } } the workspace default (noise.ts) |
+| PUT | `/api/effects/-/noise` | { playerNoiseFilterDefault: boolean } |
 | GET | `/api/effects/-/prefs` | { stored, prefs: { bubble, mirror } } the viewer's current bubble choices |
 | PUT | `/api/effects/-/prefs` | { bubble?, mirror? } -> saved by the studio's effects panel; read by the desktop |
+
+From `src/features/effects/noise.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/effects/-/noise` | { stored, settings: { playerNoiseFilterDefault } } |
+| PUT | `/api/effects/-/noise` | { playerNoiseFilterDefault: boolean } -> the same |
+| GET | `/api/effects/:id/noise-filter` | { recordingId, enabled, setting: boolean \| null, default } |
+| PUT | `/api/effects/:id/noise-filter` | { enabled: boolean \| null } (null follows the default) -> the same |
 
 From `src/features/engage/routes.ts`:
 
@@ -220,6 +287,38 @@ From `src/features/library/routes.ts`:
 | POST | `/api/library/export` | { dest, ids? } a folder copy |
 | POST | `/api/library/transfer` | { ids, dataDir } move to another library |
 
+From `src/features/mail/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/mail` | status: configured, via, from, redacted settings, recent sends, redirect URIs |
+| PUT | `/api/mail/settings` | { provider?, from?, smtp?, gmail?, outlook? } secrets are write-only |
+| POST | `/api/mail/test` | { to } sends a test email now; { ok, id, via } or 502 { ok:false, error } |
+| POST | `/api/mail/oauth/start` | { provider: gmail \| outlook } -> { url, redirectUri } to open in the browser |
+| DELETE | `/api/mail/oauth/:provider` | forget the connection (refresh token) |
+| GET | `/api/mail/oauth/callback` | the browser's return from Google or Microsoft; answered before the token |
+
+From `src/features/meetings/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/meetings` | the Meetings view: the last 30 days and the next 7 from every connected calendar |
+| PUT | `/api/meetings/settings` | { rule, internalDomains, consent, notetaker, recap } |
+| PUT | `/api/meetings/meeting/:id` | { record: true \| false \| null } the per-meeting toggle (null: follow the rule) |
+| GET | `/api/meetings/now` | the meeting in progress and the meeting app open on this computer, and whether to offer recording |
+| GET | `/api/meetings/consent` | the consent notice and the ready-to-paste chat message |
+| PUT | `/api/meetings/accounts/:provider` | { clientId, clientSecret?, tenant? } the owner's own OAuth client (google \| microsoft) |
+| DELETE | `/api/meetings/accounts/:provider` | forget the client and its tokens |
+| POST | `/api/meetings/accounts/:provider/connect` | start the PKCE sign-in through a loopback redirect -> { authUrl } |
+| GET | `/api/meetings/accounts/:provider/status` | { state: waiting \| done \| failed \| none } |
+| GET | `/api/meetings/notetaker` | the notetaker's runs |
+| POST | `/api/meetings/notetaker` | { url, title?, meeting? } send FormRec Notetaker to a link |
+| POST | `/api/meetings/notetaker/:run/stop` | leave now and save |
+| GET | `/api/meetings/recordings/:id` | the meeting a recording is (meetings.json) |
+| PUT | `/api/meetings/recordings/:id` | { title, link?, attendees?, meetingId?, noticeShown? } mark a studio recording as a meeting |
+| POST | `/api/meetings/recordings/:id/recap` | make the recap document (meeting-recap.md) |
+| POST | `/api/meetings/recordings/:id/email` | { to? } email the recap through src/mail |
+
 From `src/features/phone/handler.ts`:
 
 | method | path | what it does |
@@ -235,12 +334,38 @@ From `src/features/phone/handler.ts`:
 | POST | `/phone/api/takes/:id/tracks/:t/end` | { durationMs } |
 | POST | `/phone/api/takes/:id/save` | { title, summary? } -> { id, title, durationMs } |
 | POST | `/phone/api/takes/:id/discard` | remove the unsaved take |
+| GET | `/phone/sw.js` | the service worker (shell cache, queued uploads replayed), scope /phone/ |
 
 From `src/features/phone/index.ts`:
 
 | method | path | what it does |
 |---|---|---|
 | GET | `/api/phone` | { enabled, links, codeLive, devices, fingerprint }  (behind the run's token) |
+
+From `src/features/phone/native.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/uploads` | { mode, title?, source? } -> { id, next: 0, chunkLimit } |
+| GET | `/uploads/:id` | { id, state, next, bytes }   (to resume after a drop) |
+| POST | `/uploads/:id/chunks?seq=n` | body = the next bytes of the MP4 -> { accepted, next, bytes } |
+| POST | `/uploads/:id/complete` | { title?, durationMs? } -> { id, title, durationMs } (repeating it answers the same) |
+| POST | `/uploads/:id/discard` | remove the unfinished upload |
+
+From `src/features/relay/routes.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/relay` | status: the connection, last sync, errors and the published list |
+| POST | `/api/relay/connect` | { url, code, name? } enroll this install at a relay |
+| DELETE | `/api/relay` | { unpublish? } forget the relay here |
+| POST | `/api/relay/sync` | sync now |
+| GET | `/api/relay/keys` | the relay's enrolled keys (owner key) |
+| DELETE | `/api/relay/keys/:keyId` | revoke one (owner key) |
+| GET | `/api/relay/recordings/:id` | { published, link, codes } for the Share dialog |
+| PUT | `/api/relay/recordings/:id` | publish (or republish) now |
+| DELETE | `/api/relay/recordings/:id` | unpublish |
+| PUT | `/api/relay/apps/:appId` | { config } push an integration app's fields to the relay (owner key) |
 
 From `src/features/share/listener.ts`:
 
@@ -249,7 +374,7 @@ From `src/features/share/listener.ts`:
 | GET | `/` | the shares listed on this network, and those shared with a verified viewer |
 | GET | `/v/:shareId[?t=&speed=&anon_email=]` | the share page (or its gate) |
 | GET | `/e/:shareId[?autoplay=1&t=&muted=1&hide_title=1&speed=&hide_speed=1]` | the embeddable player |
-| GET | `/oembed?url=&format=json&maxwidth=&maxheight=` | oEmbed for /v/ and /e/ links |
+| GET | `/oembed?url=&format=json\|xml&maxwidth=&maxheight=` | oEmbed for /v/ and /e/ links (oembed.ts); share pages |
 | GET | `/s/:file` | the page's script and styles (a fixed list) |
 | GET | `/s-api/brand/logo` | the uploaded logo |
 | GET | `/s-api/:shareId/brand.css` | the share's accent colour |
@@ -257,11 +382,17 @@ From `src/features/share/listener.ts`:
 | POST | `/s-api/:shareId/unlock` | { password } |
 | POST | `/s-api/:shareId/identify` | { email } \| { skip: true }   (the email gate) |
 | POST | `/s-api/:shareId/events` | a view event, appended to the recording's share-events.jsonl |
-| POST | `/s-api/verify/start` | { shareId, email }   a one-time code the owner sees |
+| POST | `/s-api/verify/start` | { shareId, email }   a one-time code the owner sees (only when no sign-in is set up) |
 | POST | `/s-api/verify/finish` | { email, code } |
 | GET | `/r/:secret` | engage's video request page (requestInfo; JSON when asked for JSON) |
 | POST | `/r/:secret?durationMs=&note=&name=` | the requested recording, WebM (fulfilRequest) |
 | GET | `/robots.txt` |  |
+
+From `src/features/share/oembed.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/oembed?url=&format=json\|xml&maxwidth=&maxheight=` | the provider answers a "video" with html, width and height |
 
 From `src/features/share/routes.ts`:
 
@@ -269,6 +400,8 @@ From `src/features/share/routes.ts`:
 |---|---|---|
 | GET | `/api/share/settings` | { settings, listener, ffmpeg } |
 | PUT | `/api/share/settings` | a partial settings object; turns the listener on or off |
+| GET | `/api/share/viewers` | signed-in viewers (email, name, how, since, last seen) |
+| DELETE | `/api/share/viewers/:ref` | \| ?email=   sign a viewer out everywhere |
 | GET | `/api/share/shares[?q=]` | every share in the library, with links and views (the Shared list) |
 | GET | `/api/share/recordings/:id` | this recording's share (or null), links, embed code, views |
 | PUT | `/api/share/recordings/:id` | make or change the share (ShareInputSchema) |
@@ -278,6 +411,17 @@ From `src/features/share/routes.ts`:
 | GET | `/api/share/recordings/:id/file/:what` | poster \| gif \| mp4 for the owner (download) |
 | POST | `/api/share/recordings/:id/export` | { password? } the static page; returns its folder and zip |
 | GET | `/api/share/recordings/:id/export.zip` |  |
+
+From `src/features/share/viewer-auth.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/s-api/auth/email` | { email, return }  an email link (single use, 15 minutes, hashed at rest) |
+| GET | `/s-api/auth/magic/:token` | starts the session and goes back to the page |
+| GET | `/s-api/auth/oidc/:provider/start?return=` | authorization code flow with PKCE, state and nonce |
+| GET | `/s-api/auth/oidc/:provider/callback` | the provider comes back here (oidc.ts checks the ID token) |
+| POST | `/s-api/auth/signout` | ends this browser's session |
+| GET | `/s-api/auth/me` | { viewer, signin } for the page |
 
 From `src/features/studio/index.ts`:
 
@@ -303,9 +447,16 @@ From `src/features/transcripts/index.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| GET | `/api/transcripts/status` | engine, FFmpeg, models, settings, languages, translator, jobs |
-| PUT | `/api/transcripts/settings` | { auto?, model?, language? } |
-| POST | `/api/transcripts/models/:name` | download a model (opt-in, checksum-verified) -> job |
+| GET | `/api/transcripts/status` | engine, build capabilities (Metal, CUDA, Vulkan, Core ML, OpenVINO), FFmpeg, models, settings, languages, translator, live captions, jobs |
+| PUT | `/api/transcripts/settings` | { auto?, model?, language?, device? (auto\|cpu\|gpu), threads?, translate?, mixedSpeakers?, liveModel? } |
+| POST | `/api/transcripts/models/:name` | download a model (opt-in, resumable, SHA-1 and SHA-256 checked) -> job |
+| DELETE | `/api/transcripts/models/:name` | delete a downloaded model |
+| GET | `/api/transcripts/live/status` | how live captions would run here (stream, chunked, none) and why |
+| POST | `/api/transcripts/live/chunk` | raw 16 kHz mono PCM (about 8 s) -> { words, text }; ?language= |
+| POST | `/api/transcripts/live/stream` | start whisper-stream when installed -> { id }; GET/DELETE live/stream/:id |
+| PUT | `/api/transcripts/:id/draft` | { words, language? } the live captions as a draft; queues the full pass |
+| GET | `/api/transcripts/:id/speakers` | the speakers and their word counts |
+| PUT | `/api/transcripts/:id/speakers` | { from, to } rename a speaker everywhere in this recording |
 | GET | `/api/transcripts/search?q=` | [{ id, title, hits: [{ startMs, text }] }] |
 | GET | `/api/transcripts/:id` | { transcript, job, hidden } (transcript null when there is none) |
 | PUT | `/api/transcripts/:id` | { words, language? } a corrected transcript |
@@ -315,6 +466,24 @@ From `src/features/transcripts/index.ts`:
 | POST | `/api/transcripts/:id/import` | { text, format? } a VTT, SRT or TXT file, or pasted text |
 | POST | `/api/transcripts/:id/translate` | { to } captions in another language |
 | PUT | `/api/transcripts/:id/visibility` | { hidden } hide the transcript from viewers |
+
+From `src/features/tunnel/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/tunnel` | PUT /api/tunnel/settings\|token, DELETE /api/tunnel/token, POST /api/tunnel/start\|stop\|download |
+
+From `src/features/tunnel/routes.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/tunnel` | { status, settings, presets }   (the token is never returned: status.hasToken only) |
+| PUT | `/api/tunnel/settings` | a partial settings object (provider, named.hostname, custom.*) |
+| PUT | `/api/tunnel/token` | { token }   the named tunnel's connector token, stored 0600, write-only |
+| DELETE | `/api/tunnel/token` |  |
+| POST | `/api/tunnel/start` | starts and waits (up to 25 s) for the public URL; returns { status } |
+| POST | `/api/tunnel/stop` |  |
+| POST | `/api/tunnel/download` | fetches cloudflared into <data>/bin after the person's click |
 
 From `src/features/workspace/index.ts`:
 
@@ -338,6 +507,28 @@ From `src/features/workspace/index.ts`:
 | GET | `/api/workspace/trash` | POST /api/workspace/trash/:id/restore |
 | POST | `/api/workspace/archive/:id` | { archived } |
 | GET | `/api/workspace/privacy` | the data folder's mode and any loose file |
+
+From `src/relay/api.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/relay-api/health` | { ok } |
+| POST | `/relay-api/enroll` | { code, publicKey, name } -> { keyId, relayId } |
+| GET | `/relay-api/info` | relay id, whether media is sealed, size caps |
+| GET | `/relay-api/keys` | (owner) the enrolled keys |
+| DELETE | `/relay-api/keys/:keyId` | (owner) revoke |
+| GET | `/relay-api/recordings` | what this key published |
+| GET | `/relay-api/recordings/:id` | the relay's hashes, so unchanged files are skipped |
+| PUT | `/relay-api/recordings/:id/files/:name[?offset=N]` | a file (or its next chunk) into staging |
+| POST | `/relay-api/recordings/:id/publish` | { files: [{ name, sha256 }] } -> committed |
+| DELETE | `/relay-api/recordings/:id` | unpublish |
+| GET | `/relay-api/recordings/:id/files/:name` | a recorded reply, or a request's answer (video.webm) |
+| GET | `/relay-api/recordings/:id/codes` | one-time codes viewers are waiting for |
+| POST | `/relay-api/recordings/:id/engage` | { comments, reactions, follows, deleted } merged by id |
+| PUT | `/relay-api/workspace` | { policy, branding, people, logo } (owner) |
+| PUT | `/relay-api/requests` | { items } the owner's video requests (owner) |
+| PUT | `/relay-api/apps/:id` | { config } an integration app's fields (owner) |
+| GET | `/relay-api/changes?since=<cursor>` | what happened on the relay, in order |
 
 ## The guest listener
 
