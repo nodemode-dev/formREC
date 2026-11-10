@@ -11,11 +11,20 @@ rust-version = "1.77.2"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api"] }
+# tray-icon: the menu bar / system tray icon with Quick Record (R1-54); it is Tauri's own feature, not a plugin.
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-single-instance = "2"
+# deep-link: a second launch with a formrec:// link (or a file to open) hands it to the running app.
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# The formrec:// scheme: registration at install (macOS, Windows, Linux .desktop) and the links the OS sends.
+tauri-plugin-deep-link = "2"
+# Native notifications for the page's formrec:notify events (Notification Center, Windows toasts, libnotify).
+tauri-plugin-notification = "2"
+# System-wide shortcuts (start/stop, pause, cancel, restart, draw, confetti) that work while another app has focus.
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]

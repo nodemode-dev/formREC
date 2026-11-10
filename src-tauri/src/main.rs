@@ -6,8 +6,13 @@
 //! person's browser). The guest listener is the server's own business: it binds the local network on its own port
 //! when guests are turned on, as it does under the CLI.
 
+mod clicks;
+mod desktop;
+mod links;
 mod menu;
+mod packaged;
 mod reveal;
+mod system;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -111,6 +116,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
             )
         })
         .unwrap_or(FALLBACK_LOGICAL);
+    desktop::set_base(handle, url.clone(), port);
     let nav = handle.clone();
     let popup = handle.clone();
     let downloads = handle
@@ -245,14 +251,15 @@ fn start(handle: AppHandle) {
     });
 }
 
-/// Help > Install the Recorder Browser: Playwright's headless Chromium, which `formrec record` (and the MCP
+/// Help > Install the Recorder Browser: Playwright's Chromium (the headless shell, and the full browser that headed
+/// recordings and `formrec login` need), which `formrec record` (and the MCP
 /// `formrec_record` tool) drive. It is not in the app, to keep the download small; this fetches it into Playwright's
 /// usual cache folder with the bundled Playwright, after asking.
 pub fn install_browser<R: Runtime>(handle: &AppHandle<R>) {
     let handle = handle.clone();
     let ask = handle.clone();
     ask.dialog()
-        .message("Agent-made walkthroughs are recorded in a headless Chromium, which FormRec downloads once from Playwright's servers (about 110 MB, with the FFmpeg it records video with). Recording yourself in the studio does not need it.")
+        .message("Agent-made walkthroughs are recorded in Chromium, which FormRec downloads once from Playwright's servers: the headless shell and the FFmpeg it records video with (about 110 MB), and the full Chromium for headed recordings and formrec login (about 170 MB more). Recording yourself in the studio does not need it.")
         .title("Install the Recorder Browser")
         .buttons(MessageDialogButtons::OkCancelCustom("Download".into(), "Cancel".into()))
         .show(move |yes| {
@@ -267,7 +274,13 @@ pub fn install_browser<R: Runtime>(handle: &AppHandle<R>) {
                 }
             };
             let spawned = handle.shell().sidecar("formrec-node").map(|cmd| {
-                cmd.args([script.as_os_str(), "install".as_ref(), "chromium-headless-shell".as_ref(), "ffmpeg".as_ref()])
+                cmd.args([
+                    script.as_os_str(),
+                    "install".as_ref(),
+                    "chromium".as_ref(),
+                    "chromium-headless-shell".as_ref(),
+                    "ffmpeg".as_ref(),
+                ])
                     .spawn()
             });
             let (mut rx, _child) = match spawned {
@@ -329,36 +342,106 @@ fn stop_server(handle: &AppHandle) {
     }
 }
 
+/// Files a second launch was given (Windows and Linux "Open With"); its formrec:// links reach the deep-link plugin.
+fn second_launch(app: &AppHandle, argv: Vec<String>, cwd: String) {
+    focus_main(app);
+    let files: Vec<String> = argv.into_iter().filter(|a| !a.starts_with("formrec:")).collect();
+    for link in links::from_args(&files, Path::new(&cwd)) {
+        desktop::deliver(app, link);
+    }
+}
+
+fn deep_links(app: &AppHandle) {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    // An AppImage or a portable copy is not registered by an installer; registering at start is the plugin's way.
+    #[cfg(any(target_os = "linux", windows))]
+    let _ = app.deep_link().register_all();
+    let first = app.deep_link().get_current().ok().flatten().unwrap_or_default();
+    for url in first {
+        if let Some(link) = links::accept_link(url.as_str()) {
+            desktop::deliver(app, link);
+        }
+    }
+    let handle = app.clone();
+    app.deep_link().on_open_url(move |event| {
+        for url in event.urls() {
+            if let Some(link) = links::accept_link(url.as_str()) {
+                desktop::deliver(&handle, link);
+            }
+        }
+    });
+    // Files the app was launched with (Windows and Linux; macOS sends RunEvent::Opened).
+    let args: Vec<String> = std::env::args().filter(|a| !a.starts_with("formrec:")).collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    for link in links::from_args(&args, &cwd) {
+        desktop::deliver(app, link);
+    }
+}
+
 fn main() {
+    if let Some(code) = packaged::command_line() {
+        std::process::exit(code);
+    }
     reveal::mark_launch();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| focus_main(app)))
+        .plugin(tauri_plugin_single_instance::init(second_launch))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| desktop::on_shortcut(app, shortcut, event.state))
+                .build(),
+        )
         .manage(Server {
             child: Mutex::new(None),
             stopped: Arc::new(AtomicBool::new(false)),
             quitting: AtomicBool::new(false),
         })
+        .manage(desktop::Desktop::<tauri::Wry>::default())
         .on_menu_event(menu::handle)
-        .invoke_handler(tauri::generate_handler![reveal::app_ready])
+        .invoke_handler(tauri::generate_handler![
+            reveal::app_ready,
+            desktop::desktop_ready,
+            desktop::desktop_configure,
+            desktop::desktop_state,
+            desktop::desktop_control,
+            desktop::desktop_take_clicks,
+            desktop::desktop_notify,
+            desktop::desktop_displays,
+            desktop::desktop_bubble_fill,
+            desktop::desktop_install_cli,
+        ])
         .setup(|app| {
             reveal::round_splash(app.handle());
             if cfg!(target_os = "macos") {
                 let bar = menu::build(app.handle())?;
                 app.set_menu(bar)?;
             }
+            // A missing tray (a Linux desktop without the AppIndicator library) leaves the app working without it.
+            if let Err(err) = desktop::tray(app.handle()) {
+                eprintln!("formrec-desktop: no tray icon: {err}");
+            }
+            deep_links(app.handle());
             start(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the FormRec desktop app failed to build");
 
-    app.run(|handle, event| {
-        if let RunEvent::Exit = event {
-            stop_server(handle);
+    app.run(|handle, event| match event {
+        RunEvent::Exit => stop_server(handle),
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            for url in urls.iter().filter(|u| u.scheme() == "file") {
+                if let Some(link) = url.to_file_path().ok().and_then(|p| links::file_link(&p)) {
+                    desktop::deliver(handle, link);
+                }
+            }
         }
+        _ => {}
     });
 }
 

@@ -1,8 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-ready",
-  "description": "The main window shows the page the bundled formrec server serves on 127.0.0.1, a remote origin to Tauri. It may call one command, app_ready, which the shell's start-up script sends once the page has drawn its first content.",
+  "description": "The main window shows the page the bundled formrec server serves on 127.0.0.1, a remote origin to Tauri. It may call app_ready, which the shell's start-up script sends once the page has drawn its first content, and the desktop commands web/src/features/desktop.ts uses (take state, settings, displays, notifications, the click log, the formrec command).",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
-  "permissions": ["allow-app-ready"]
+  "permissions": [
+    "allow-app-ready",
+    "allow-desktop-ready",
+    "allow-desktop-configure",
+    "allow-desktop-state",
+    "allow-desktop-control",
+    "allow-desktop-take-clicks",
+    "allow-desktop-notify",
+    "allow-desktop-displays",
+    "allow-desktop-install-cli"
+  ]
 }

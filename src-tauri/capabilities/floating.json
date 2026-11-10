@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "floating",
+  "description": "The windows that float over every app while a take records (web/desktop-bubble.html, desktop-controls.html, desktop-overlay.html), served by the same 127.0.0.1 server. They may send a control, fill the screen with the bubble, and drag their own window; nothing else.",
+  "windows": ["bubble", "controls", "overlay"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["allow-desktop-control", "allow-desktop-bubble-fill", "core:window:allow-start-dragging"]
+}
