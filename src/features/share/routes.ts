@@ -3,6 +3,10 @@
  *   GET    /api/share/settings                 { settings, listener, ffmpeg }
  *   PUT    /api/share/settings                 a partial settings object; turns the listener on or off
  *   GET|PUT|DELETE /api/share/logo             the branding logo (PNG, at most 512 KB)
+ *   GET|PUT /api/share/auth                    viewer sign-in: the email link switch and the OpenID Connect providers (client
+ *                                              secrets are write-only: never returned, kept when a change omits them)
+ *   GET    /api/share/viewers                  signed-in viewers (email, name, how, since, last seen)
+ *   DELETE /api/share/viewers/:ref | ?email=   sign a viewer out everywhere
  *   GET    /api/share/shares[?q=]              every share in the library, with links and views (the Shared list)
  *   GET    /api/share/recordings/:id           this recording's share (or null), links, embed code, views
  *   PUT    /api/share/recordings/:id           make or change the share (ShareInputSchema)
@@ -33,6 +37,8 @@ import {
 } from './store.js'
 import { shareLinks } from './origin.js'
 import type { Runtime } from './runtime.js'
+import { listSessions, mergeAuth, publicAuth, readAuthSettings, revokeSessions, writeAuthSettings } from './auth-store.js'
+import { mailIsSetUp } from './viewer-auth.js'
 
 const MakeBody = z.object({ what: z.enum(['poster', 'gif', 'mp4']) })
 const ExportBody = z.object({ password: z.string().min(4).max(200).optional() })
@@ -115,6 +121,16 @@ async function route(ctx: FeatureContext, rt: Runtime, req: IncomingMessage, res
       await rt.apply(next)
       return sendJson(res, 200, { settings: next, listener: rt.listener.status() })
     }
+  }
+  if (kind === 'auth' && parts.length === 3) {
+    if (method === 'PUT') await writeAuthSettings(ctx.dataDir, mergeAuth(await readAuthSettings(ctx.dataDir), await readJsonBody(req, 64 * 1024)))
+    if (method === 'GET' || method === 'PUT') return sendJson(res, 200, { ...publicAuth(await readAuthSettings(ctx.dataDir)), mailReady: await mailIsSetUp(ctx.dataDir) })
+  }
+  if (kind === 'viewers' && method === 'GET' && parts.length === 3) return sendJson(res, 200, { viewers: await listSessions(ctx.dataDir, ctx.now()) })
+  if (kind === 'viewers' && method === 'DELETE') {
+    const email = url.searchParams.get('email')
+    if (!id && !email) return sendJson(res, 400, { error: 'name a viewer: /api/share/viewers/<ref> or ?email=' })
+    return sendJson(res, 200, { signedOut: await revokeSessions(ctx.dataDir, id ? { ref: id } : { email: email! }) })
   }
   if (kind === 'logo' && parts.length === 3) {
     if (method === 'GET') return sendFile(req, res, await logoFile(ctx.dataDir), 'image/png')

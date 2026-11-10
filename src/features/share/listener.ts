@@ -16,8 +16,9 @@
  *   *    /s-api/:shareId/engage/...      engage's comments, reactions, replies, follow and mentions (handleEngage),
  *                                        as the viewer the page identified (an email from the gate, else this browser's
  *                                        anonymous visitor id), after the share and gate checks
- *   POST /s-api/verify/start             { shareId, email }   a one-time code the owner sees
+ *   POST /s-api/verify/start             { shareId, email }   a one-time code the owner sees (only when no sign-in is set up)
  *   POST /s-api/verify/finish            { email, code }
+ *   *    /s-api/auth/...                 viewer accounts: email link, OpenID Connect, sign out, me (viewer-auth.ts)
  *   GET  /r/:secret                      engage's video request page (requestInfo; JSON when asked for JSON)
  *   POST /r/:secret?durationMs=&note=&name=   the requested recording, WebM (fulfilRequest)
  *   GET  /robots.txt
@@ -44,11 +45,12 @@ import { fulfilRequest, handleEngage, requestInfo } from '../engage/handlers.js'
 import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
 import { videoSettings } from '../workspace/video-settings.js'
-import { Access, cookie, gateFor, mayPreview, mayWatch, parseCookies } from './access.js'
+import { Access, cookie, gateFor, mayOpen, mayPreview, parseCookies } from './access.js'
 import { mediaFiles, mimeOf, MP4, pickRendition, qualityParam, renditionsOf, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
-import { esc, fill, gateBody, loadTemplate, requestBody, viewerBody, type Head, type Mode } from './page.js'
+import { esc, fill, frontBody, gateBody, loadTemplate, requestBody, viewerBody, type FrontRow, type Head, type Mode } from './page.js'
 import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettings, ShareError, viewCount } from './store.js'
+import { handleAuth, safeReturn, signInOptions, viewerFrom, whoOf, type AuthDeps, type SignedInViewer } from './viewer-auth.js'
 
 /**
  * The page's scripts and styles. formrec-embed.js is the one embed helper (integrations' SDK script): it speaks the
@@ -100,6 +102,8 @@ export interface ListenerDeps {
    * capped lower, events also per address, and the front page lists nothing. The LAN listener leaves it off.
    */
   hardened?: boolean
+  /** Viewer sign-in hooks (viewer-auth.ts): the fetch toward OpenID providers and the mail sender; defaults: real ones. */
+  viewerAuth?: AuthDeps['viewerAuth']
 }
 
 /** A rate limit for this server: a third of the LAN's (at least 2) when hardened. */
@@ -244,10 +248,11 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   const engagePath = parts.length >= 3 && parts[0] === 's-api' && parts[2] === 'engage'
   if (method !== 'GET' && method !== 'HEAD' && method !== 'POST' && !(engagePath && ENGAGE_METHODS.has(method))) return sendJson(res, 405, { error: 'method not allowed' })
   if (method !== 'GET' && method !== 'HEAD' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
+  if (parts.length >= 3 && parts[0] === 's-api' && parts[1] === 'auth') return handleAuth(deps, originFor(info, req.headers.host), ipOf(deps, req), req, res, parts, url, method)
   if (engagePath) return engage(deps, req, res, parts[1]!, parts.slice(3), url, method)
   if (parts.length === 2 && parts[0] === 'r') return request(deps, req, res, parts[1]!, url, method)
   if (method !== 'POST') {
-    if (parts.length === 0) return frontPage(deps, info, req, res)
+    if (parts.length === 0) return frontPage(deps, info, req, res, url)
     if (parts.length === 1 && parts[0] === 'robots.txt') {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('User-agent: *\nDisallow: /\n')
       return
@@ -274,7 +279,10 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
  * anonymous visitor id, kept in an HttpOnly cookie made on first use. Names shown to other viewers never carry the
  * whole email.
  */
-function viewerOf(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, fallbackName?: string): Viewer {
+async function viewerOf(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, fallbackName?: string): Promise<Viewer> {
+  // A signed-in viewer (viewer-auth.ts) carries their verified email and name into every comment, reaction and reply.
+  const signed = await viewerFrom(deps, req)
+  if (signed) return { id: viewerIdFor({ email: signed.email }), name: signed.name, email: signed.email, owner: false }
   const cookies = parseCookies(req.headers.cookie)
   const who = deps.access.identity(cookies)
   if (who) return { id: viewerIdFor({ email: who.email }), name: (fallbackName || who.email.split('@')[0] || 'Viewer').slice(0, 80), email: who.email, owner: false }
@@ -286,18 +294,39 @@ function viewerOf(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse,
   return { id: viewerIdFor({ id: visitor }), name: (fallbackName || 'Guest').slice(0, 80), owner: false }
 }
 
+/**
+ * The workspace's comment rules made real (Settings, Policies): with "viewers sign in to comment" (commentsNeedEmail)
+ * or a required passcode (requirePasscode) on, comments, reactions and replies need a viewer who signed in. While no
+ * sign-in method is set up, an email the viewer gave at the page's email gate stands in for it (unless a passcode is
+ * required). True when the viewer must still sign in.
+ */
+async function commentSignIn(deps: ListenerDeps, settings: Settings, signed: SignedInViewer | undefined, cookies: Record<string, string>): Promise<boolean> {
+  const rules = settings.policy.rules
+  if (signed || (!rules.commentsNeedEmail && !rules.requirePasscode)) return false
+  const known = deps.access.identity(cookies)
+  const options = await signInOptions(deps)
+  const available = options.email || options.providers.length > 0
+  return rules.requirePasscode || available ? !known?.verified : !known
+}
+
 /** /s-api/<shareId>/engage/<rest>: the share must exist and its gate be passed; then engage answers as the viewer. */
 async function engage(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, rest: string[], url: URL, method: string): Promise<void> {
   if (!deps.engage) return sendJson(res, 404, { error: 'not found' })
   const found = SHARE_ID.test(shareId) ? await load(deps, shareId) : undefined
   if (!found) return sendJson(res, 404, { error: 'not found' })
-  if (gateFor(deps.access, found.share, found.settings, parseCookies(req.headers.cookie), deps.now())) return sendJson(res, 403, { error: 'this recording is protected' })
+  const signed = await viewerFrom(deps, req)
+  const cookies = parseCookies(req.headers.cookie)
+  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed))) return sendJson(res, 403, { error: 'this recording is protected' })
   if (rest.some((p) => !/^[A-Za-z0-9_-]{1,64}$/.test(p))) return sendJson(res, 404, { error: 'not found' })
   const writes = method !== 'GET' && method !== 'HEAD'
+  if (writes && (rest[0] === 'comments' || rest[0] === 'reactions' || rest[0] === 'replies')) {
+    const needs = await commentSignIn(deps, found.settings, signed, cookies)
+    if (needs) return sendJson(res, 401, { error: 'Sign in to comment or react.', signIn: true })
+  }
   if (writes && !deps.access.allow(`eg:${ipOf(deps, req)}`, 60)) return sendJson(res, 429, { error: 'too many changes; wait a minute' })
   const upload = rest[0] === 'replies' && method === 'POST'
   const body = writes && !upload ? await readJsonBody(req, 64 * 1024).catch(() => undefined) : undefined
-  const viewer = viewerOf(deps, req, res)
+  const viewer = await viewerOf(deps, req, res)
   const result = await handleEngage(deps.engage, viewer, found.recordingId, {
     method: method === 'HEAD' ? 'GET' : method, path: rest, query: url.searchParams, body, stream: upload ? req : undefined,
   })
@@ -310,7 +339,7 @@ async function request(deps: ListenerDeps, req: IncomingMessage, res: ServerResp
   if (method === 'POST') {
     if (!deps.access.allow(`rq:${ipOf(deps, req)}`, 6)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
     const name = (url.searchParams.get('name') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
-    return sendResult(req, res, await fulfilRequest(deps.engage, secret, viewerOf(deps, req, res, name || undefined), req, url.searchParams))
+    return sendResult(req, res, await fulfilRequest(deps.engage, secret, await viewerOf(deps, req, res, name || undefined), req, url.searchParams))
   }
   const info = await requestInfo(deps.engage, secret)
   if (String(req.headers.accept ?? '').includes('application/json')) return sendResult(req, res, info)
@@ -334,13 +363,13 @@ async function load(deps: ListenerDeps, shareId: string): Promise<Found | undefi
   return { ...found, rec, settings: await readSettings(deps.dataDir) }
 }
 
-function pageHeaders(res: ServerResponse, mode: Mode): void {
+export function pageHeaders(res: ServerResponse, mode: Mode): void {
   res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors ${mode === 'embed' ? '*' : "'self'"}`)
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), display-capture=(), geolocation=()')
   res.setHeader('Cache-Control', 'no-store')
 }
 
-function sendHtml(res: ServerResponse, status: number, html: string): void {
+export function sendHtml(res: ServerResponse, status: number, html: string): void {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' }).end(html)
 }
 
@@ -374,9 +403,11 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
     image: preview && (await mediaFiles(deps.library, rec)).poster ? `${origin}/s-api/${share.shareId}/media/poster` : undefined,
     oembed: `${origin}/oembed?format=json&url=${encodeURIComponent(pageUrl)}`,
   })
-  const gate = gateFor(deps.access, share, settings, cookies, now)
+  const signed = await viewerFrom(deps, req)
+  const gate = gateFor(deps.access, share, settings, cookies, now, whoOf(signed))
   if (gate) {
-    const body = gateBody(gate, { shareId: share.shareId, mode, title: preview ? rec.title : undefined, ask: share.requireEmail === 'ask', message: gate === 'people' ? share.message : undefined })
+    const signin = gate === 'people' || gate === 'workspace' ? await signInOptions(deps, `/${mode === 'embed' ? 'e' : 'v'}/${share.shareId}`) : undefined
+    const body = gateBody(gate, { shareId: share.shareId, mode, title: preview ? rec.title : undefined, ask: share.requireEmail === 'ask', message: gate === 'people' || gate === 'workspace' ? share.message : undefined, signin, as: signed?.email })
     return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, ogHead, body, '/s/'))
   }
   const views = await viewCount(deps.library, rec.id, share.shareId)
@@ -385,6 +416,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   const t = parseTime(url.searchParams.get('t'))
   const speedParam = Number(url.searchParams.get('speed'))
   const engageOn = Boolean(deps.engage) && (await engageShipped(deps.webDir))
+  const signInToComment = engageOn && (await commentSignIn(deps, settings, signed, cookies)) ? `/?return=${encodeURIComponent(`/${mode === 'embed' ? 'e' : 'v'}/${share.shareId}`)}` : undefined
   const body = viewerBody(data, {
     mode,
     assets: '/s/',
@@ -392,6 +424,8 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
     hideTitle: mode === 'embed' && url.searchParams.get('hide_title') === '1',
     hideSpeed: url.searchParams.get('hide_speed') === '1',
     engage: engageOn,
+    signInToComment,
+    signedAs: signed?.email,
     logo: '/s-api/brand/logo',
     boot: {
       mode,
@@ -408,7 +442,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
       url: pageUrl,
       chapters: data.chapters,
       qualities: data.qualities,
-      viewer: deps.access.identity(cookies)?.email ?? null,
+      viewer: signed?.email ?? deps.access.identity(cookies)?.email ?? null,
     },
   })
   const links = [engageOn ? '<link rel="stylesheet" href="/s/engage.css">' : '', data.brand.accent ? `<link rel="stylesheet" href="/s-api/${share.shareId}/brand.css">` : ''].filter(Boolean)
@@ -446,7 +480,7 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
   if (!found) return sendJson(res, 404, { error: 'not found' })
   const { share, rec, settings } = found
   const now = deps.now()
-  const open = !gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), now)
+  const open = !gateFor(deps.access, share, settings, parseCookies(req.headers.cookie), now, whoOf(await viewerFrom(deps, req)))
   const previewable = (kind === 'poster' || kind === 'gif') && mayPreview(share, settings, now)
   if (!open && !previewable) return sendJson(res, 403, { error: 'this recording is protected' })
   const own = await videoSettings(deps.library, rec.id)
@@ -512,7 +546,9 @@ async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: Server
   const { shareId, email } = StartBody.parse(await readJsonBody(req, 4096))
   if (!deps.access.allow(`code:${ipOf(deps, req)}`, cap(deps, 10))) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   const found = await load(deps, shareId)
-  if (found?.share.privacy === 'people') deps.access.startCode(found.share, found.settings, email)
+  // One-time codes the owner reads out are the fallback for when neither an email link nor a provider is set up.
+  const options = await signInOptions(deps)
+  if (found?.share.privacy === 'people' && !options.email && options.providers.length === 0) deps.access.startCode(found.share, found.settings, email)
   // The same answer whether or not the email may watch: the page never tells who is on the list.
   // With email set up the code is mailed to the viewer (mail/send.ts emailNotice, from the 'code' notice).
   const mailed = (await mailStatus(deps.dataDir)).configured
@@ -532,9 +568,10 @@ async function events(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   const found = await load(deps, shareId)
   if (!found) return sendJson(res, 404, { error: 'not found' })
   const cookies = parseCookies(req.headers.cookie)
-  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now())) return sendJson(res, 403, { error: 'this recording is protected' })
+  const signed = await viewerFrom(deps, req)
+  if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed))) return sendJson(res, 403, { error: 'this recording is protected' })
   if (!deps.access.allow(`ev:${input.visit}`, cap(deps, 120)) || (deps.hardened && !deps.access.allow(`evip:${ipOf(deps, req)}`, 240))) return sendJson(res, 429, { error: 'too many events' })
-  const email = deps.access.identity(cookies)?.email
+  const email = signed?.email ?? deps.access.identity(cookies)?.email
   const ok = await appendEvent(deps.library, found.recordingId, { ...input, ts: deps.now().toISOString(), shareId, ...(email ? { email } : {}) })
   return sendJson(res, ok ? 201 : 507, { ok })
 }
@@ -574,7 +611,7 @@ async function oembed(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
 }
 
 /** The network's front page: listed shares (the local "all-company space", R3-05) and those shared with the viewer (R3-06). */
-async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   pageHeaders(res, 'network')
   const tpl = await loadTemplate(deps.webDir)
   if (deps.hardened) {
@@ -583,24 +620,19 @@ async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: Incomin
     return sendHtml(res, 200, fill(tpl, { title: 'FormRec', description: 'Recordings shared with FormRec' }, plain, '/s/'))
   }
   const now = deps.now()
-  const who = deps.access.identity(parseCookies(req.headers.cookie))
+  const signed = await viewerFrom(deps, req)
+  const legacy = deps.access.identity(parseCookies(req.headers.cookie))
+  const email = signed?.email ?? (legacy?.verified ? legacy.email : undefined)
   const settings = await readSettings(deps.dataDir)
-  const all = await listShares(deps.library)
-  const rows: { title: string; shareId: string; group: 'listed' | 'mine' }[] = []
-  for (const { recordingId, share } of all) {
+  const rows: FrontRow[] = []
+  for (const { recordingId, share } of await listShares(deps.library)) {
     if (share.expiresAt !== null && Date.parse(share.expiresAt) <= now.getTime()) continue
-    const forMe = Boolean(who?.verified && share.privacy === 'people' && mayWatch(share, settings, who.email))
+    const forMe = Boolean(email && mayOpen(share, settings, email))
     if (!forMe && !(share.listed && share.privacy === 'link')) continue
     const rec = await deps.library.get(recordingId).catch(() => undefined)
     if (rec) rows.push({ title: rec.title, shareId: share.shareId, group: forMe ? 'mine' : 'listed' })
   }
-  const list = (group: 'listed' | 'mine'): string => rows.filter((r) => r.group === group).map((r) => `<li><a class="sv-row" href="/v/${r.shareId}" data-sv-listed="${r.shareId}"><span class="sv-row-text">${esc(r.title)}</span></a></li>`).join('')
-  const body = `<main class="sv sv-index" data-share-view data-mode="index">
-<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">Recordings on this network</h1><p class="sv-meta">Shared from FormRec on this computer.</p></div></header>
-<section class="sv-section"><h2 class="sv-h2">Shared with everyone here</h2><ol class="sv-list sv-box" data-sv-index="listed">${list('listed')}</ol></section>
-<section class="sv-section"><h2 class="sv-h2">Shared with you</h2>${who?.verified ? `<p class="sv-meta">As ${esc(who.email)}</p>` : '<p class="sv-meta">Open a link shared with your email and verify it once to see them all here.</p>'}<ol class="sv-list sv-box" data-sv-index="mine">${list('mine')}</ol></section>
-<section class="sv-section"><h2 class="sv-h2">Watch later</h2><ol class="sv-list sv-box" data-sv-later-list></ol></section>
-<script type="application/json" data-sv-boot>{"mode":"index"}</script>
-</main>`
+  const signin = await signInOptions(deps, safeReturn(url.searchParams.get('return')))
+  const body = frontBody({ rows, as: email, name: signed?.name, signin })
   return sendHtml(res, 200, fill(tpl, { title: 'FormRec recordings', description: 'Recordings shared on this network' }, body, '/s/'))
 }

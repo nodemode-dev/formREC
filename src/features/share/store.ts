@@ -80,7 +80,7 @@ export function brandingView(_rules: Policy, b: WorkspaceBranding): Branding {
 export async function readSettings(dataDir: string): Promise<Settings> {
   const stored = (await readFeatureJson(dataDir, FEATURE, 'settings', StoredSettingsSchema)) ?? StoredSettingsSchema.parse({})
   const [rules, brand, people] = await Promise.all([policy(dataDir), branding(dataDir), readPeople(dataDir).catch(() => ({ people: [], groups: [] }))])
-  const privacy = rules.defaultPrivacy === 'network' ? 'link' : rules.defaultPrivacy === 'people' ? 'people' : stored.defaults.privacy
+  const privacy = rules.defaultPrivacy === 'network' ? 'link' : rules.defaultPrivacy === 'people' ? 'people' : rules.defaultPrivacy === 'workspace' ? 'workspace' : stored.defaults.privacy
   return SettingsSchema.parse({
     ...stored,
     defaults: {
@@ -116,7 +116,7 @@ export async function writeSettings(dataDir: string, value: Settings): Promise<S
   if (value.defaults.download !== now.defaults.download) changedDefaults.download = value.defaults.download
   if (Object.keys(changedDefaults).length > 0) patch.recordingDefaults = changedDefaults
   if (value.defaults.privacy !== now.defaults.privacy && c.rules.defaultPrivacy !== 'private') {
-    patch.defaultPrivacy = value.defaults.privacy === 'link' ? 'network' : value.defaults.privacy === 'people' ? 'people' : 'private'
+    patch.defaultPrivacy = value.defaults.privacy === 'link' ? 'network' : value.defaults.privacy === 'people' ? 'people' : value.defaults.privacy === 'workspace' ? 'workspace' : 'private'
   }
   if (Object.keys(patch).length > 0) {
     const { changed } = await setPolicy(dataDir, patch)

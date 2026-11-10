@@ -10,7 +10,24 @@ import { timeParam } from './model.js'
 import { ctaVisible, type ViewCta, type ViewData } from './content.js'
 
 export type Mode = 'network' | 'embed' | 'static'
-export type Gate = 'password' | 'people' | 'email' | 'expired' | 'encrypted'
+export type Gate = 'password' | 'people' | 'workspace' | 'denied' | 'email' | 'expired' | 'encrypted'
+
+/** The ways this server lets a viewer sign in (viewer-auth.ts), and where to land afterwards. */
+export interface SignInOptions {
+  /** Email links are available (mail is set up). */
+  email: boolean
+  providers: { id: string; name: string }[]
+  returnTo: string
+}
+
+/** The sign-in controls: an email field with its button, and one link button per configured provider. Always drawn whole. */
+export function signInForms(s: SignInOptions): string {
+  const email = s.email
+    ? `<form class="sv-form" data-sv-form="signin-email" data-return="${esc(s.returnTo)}"><label class="sv-label">Email<input class="sv-input" data-sv-input="email" type="email" autocomplete="email" required maxlength="254"></label><button class="sv-btn is-primary" type="submit">Email me a link</button></form>`
+    : ''
+  const providers = s.providers.map((p) => `<a class="sv-btn sv-provider" data-sv-provider="${esc(p.id)}" href="/s-api/auth/oidc/${esc(p.id)}/start?return=${encodeURIComponent(s.returnTo)}">Continue with ${esc(p.name)}</a>`).join('')
+  return `${email}${providers ? `<div class="sv-providers" data-sv-providers>${providers}</div>` : ''}`
+}
 
 export function esc(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -87,6 +104,10 @@ export interface PageOptions {
   hideSpeed?: boolean
   /** Comments and reactions mount points (only when engage's widgets ship with this client). */
   engage?: boolean
+  /** Where "Sign in to comment" goes, when the workspace's comment rules need a signed-in viewer who is not. */
+  signInToComment?: string
+  /** The signed-in viewer's email, shown with Sign out under the comments. */
+  signedAs?: string
   logo?: string
   /** An encrypted export: the skeleton is rendered empty and hidden until the page decrypts it. */
   encrypted?: boolean
@@ -158,6 +179,7 @@ ${d.qualities.length > 0 && !blank ? `<select class="sv-select sv-quality" data-
 </div>
 <p class="sv-summary" data-sv-summary${d.summary || blank ? '' : ' hidden'}>${t(d.summary)}</p>
 <div class="sv-ctas" data-sv-ctas${d.ctas.length || blank ? '' : ' hidden'}>${ctas}</div>
+${o.engage && o.signInToComment ? `<p class="sv-signin-note" data-sv-signin-note><a href="${esc(o.signInToComment)}">Sign in</a> to comment or react.</p>` : ''}${o.engage && o.signedAs ? `<p class="sv-signin-note" data-sv-signin-note>Signed in as ${esc(o.signedAs)}. <button type="button" class="sv-link" data-sv-signout>Sign out</button></p>` : ''}
 ${o.engage ? '<div class="sv-mount" data-sv-reactions></div><div class="sv-mount sv-mount-tall" data-sv-comments></div>' : ''}
 </div>
 <aside class="sv-side" data-sv-side>
@@ -207,12 +229,17 @@ ${head}
 }
 
 /** A gate: the page someone sees before they may watch. Nothing about the recording is shown but what previews may. */
-export function gateBody(gate: Gate, o: { shareId: string; mode: Mode; title?: string; ask?: boolean; message?: string; boot?: Record<string, unknown> }): string {
+export function gateBody(gate: Gate, o: { shareId: string; mode: Mode; title?: string; ask?: boolean; message?: string; boot?: Record<string, unknown>; signin?: SignInOptions; as?: string }): string {
   const heading = o.title ? esc(o.title) : 'A FormRec recording'
+  const methods = o.signin && (o.signin.email || o.signin.providers.length > 0) ? signInForms(o.signin) : ''
+  const unset = '<p class="sv-gate-text">Signing in is not set up on this server yet. The person who shared this can set it up in FormRec, Settings, Viewer sign-in.</p>'
   const forms: Record<Gate, string> = {
+    workspace: `<p class="sv-gate-text">This recording is open to people in a workspace. Sign in with your work email to watch.</p>${methods || unset}`,
+    denied: `<p class="sv-gate-text">You are signed in as ${esc(o.as ?? 'someone')}, and this account may not watch this recording. Sign in with another account or ask the person who shared it.</p>
+<div class="sv-form"><button class="sv-btn is-primary" type="button" data-sv-signout>Sign out</button></div>`,
     password: `<p class="sv-gate-text">This recording is protected with a password.</p>
 <form class="sv-form" data-sv-form="password"><label class="sv-label">Password<input class="sv-input" data-sv-input="password" type="password" autocomplete="current-password" required maxlength="200"></label><button class="sv-btn is-primary" type="submit">Watch</button></form>`,
-    people: `<p class="sv-gate-text">This recording is shared with specific people. Enter your email; the person who shared it gives you a one-time code.</p>
+    people: methods ? `<p class="sv-gate-text">This recording is shared with specific people. Sign in with your email to watch.</p>${methods}` : `<p class="sv-gate-text">This recording is shared with specific people. Enter your email; the person who shared it gives you a one-time code.</p>
 <form class="sv-form" data-sv-form="people-start"><label class="sv-label">Email<input class="sv-input" data-sv-input="email" type="email" autocomplete="email" required maxlength="254"></label><button class="sv-btn is-primary" type="submit">Get a code</button></form>
 <form class="sv-form" data-sv-form="people-finish"><label class="sv-label">Code<input class="sv-input" data-sv-input="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label><button class="sv-btn" type="submit">Verify</button></form>`,
     email: `<p class="sv-gate-text">${o.ask ? 'The person who shared this would like to know who is watching.' : 'Enter your email to watch this recording.'}</p>
@@ -231,6 +258,40 @@ ${forms[gate]}
 </div>
 ${o.boot ? `<script type="application/json" data-sv-boot>${jsonScript(o.boot)}</script>` : ''}
 </div>`
+}
+
+/** A sign-in that did not work (an used link, a refused provider): a card with the reason and the way back. */
+export function noticeBody(title: string, text: string): string {
+  return `<div class="sv-gate" data-sv-gate="notice">
+<div class="sv-gate-card">
+<span class="sv-gate-icon">${svg('lock', 22)}</span>
+<h1 class="sv-gate-title">${esc(title)}</h1>
+<p class="sv-gate-text" data-sv-notice>${esc(text)}</p>
+<div class="sv-form"><a class="sv-btn is-primary" href="/">Back</a></div>
+</div>
+</div>`
+}
+
+export interface FrontRow { title: string; shareId: string; group: 'listed' | 'mine' }
+
+/**
+ * A server's front page (R3-05, R3-06): "Shared with me" for a signed-in viewer (the shares open to them here, with
+ * Sign out), or the sign-in controls for a viewer who is not; the shares listed for everyone; watch later. Every
+ * block is drawn in the first frame, so signing in or out replaces the page and nothing moves while it loads.
+ */
+export function frontBody(o: { rows: FrontRow[]; as?: string; name?: string; signin: SignInOptions }): string {
+  const list = (group: FrontRow['group']): string => o.rows.filter((r) => r.group === group).map((r) => `<li><a class="sv-row" href="/v/${r.shareId}" data-sv-listed="${r.shareId}"><span class="sv-row-text">${esc(r.title)}</span></a></li>`).join('')
+  const methods = o.signin.email || o.signin.providers.length > 0
+  const mine = o.as
+    ? `<div class="sv-account" data-sv-account="in"><p class="sv-meta">Signed in as <strong data-sv-as>${esc(o.name ? `${o.name} (${o.as})` : o.as)}</strong></p><button type="button" class="sv-btn" data-sv-signout>Sign out</button></div>`
+    : `<div class="sv-account" data-sv-account="out">${methods ? `<p class="sv-meta">Sign in to see the recordings shared with you here.</p>${signInForms(o.signin)}<p class="sv-gate-note" data-sv-note role="status"></p>` : '<p class="sv-meta">Open a link shared with your email and verify it once to see them all here.</p>'}</div>`
+  return `<main class="sv sv-index" data-share-view data-mode="index">
+<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">Recordings on this network</h1><p class="sv-meta">Shared from FormRec.</p></div></header>
+<section class="sv-section" data-sv-gate-zone><h2 class="sv-h2">Shared with me</h2>${mine}<ol class="sv-list sv-box" data-sv-index="mine">${list('mine')}</ol></section>
+<section class="sv-section"><h2 class="sv-h2">Shared with everyone here</h2><ol class="sv-list sv-box" data-sv-index="listed">${list('listed')}</ol></section>
+<section class="sv-section"><h2 class="sv-h2">Watch later</h2><ol class="sv-list sv-box" data-sv-later-list></ol></section>
+<script type="application/json" data-sv-boot>{"mode":"index"}</script>
+</main>`
 }
 
 export { clock, timeParam }

@@ -155,12 +155,37 @@ export function cookie(name: string, value: string, days: number): string {
   return `${name}=${value}; Path=/; Max-Age=${days * 86_400}; HttpOnly; Secure; SameSite=Lax`
 }
 
-/** What stands between this viewer and the recording, or undefined when they may watch. */
-export function gateFor(access: Access, share: Share, settings: Settings, cookies: Record<string, string>, now: Date): Gate | undefined {
+/**
+ * Whether a verified email belongs to the workspace (Open to workspace, R3-07, R4-32): an active person of the
+ * workspace (Settings, People) or an address on its allowed domains. A deactivated person is never let in.
+ */
+export function mayOpenWorkspace(settings: Settings, email: string): boolean {
+  const e = email.trim().toLowerCase()
+  const p = settings.policy
+  if (p.inactive.includes(e)) return false
+  return p.known.includes(e) || p.rules.allowedDomains.includes(e.split('@')[1] ?? '')
+}
+
+/** Whether this email may open the share at all, whatever its audience (the listings use it). */
+export function mayOpen(share: Share, settings: Settings, email: string): boolean {
+  if (share.privacy === 'people') return mayWatch(share, settings, email)
+  if (share.privacy === 'workspace') return mayOpenWorkspace(settings, email)
+  return false
+}
+
+/** A viewer as the gate sees them: from a sign-in session (always verified) or the older cookies. */
+export interface Who { email: string; verified: boolean; session?: boolean }
+
+/**
+ * What stands between this viewer and the recording, or undefined when they may watch. `session` is the viewer's
+ * sign-in (viewerFrom in viewer-auth.ts); it takes the place of the older one-time-code identity.
+ */
+export function gateFor(access: Access, share: Share, settings: Settings, cookies: Record<string, string>, now: Date, session?: Who): Gate | undefined {
   if (expired(share, now) || policyCloses(share, settings, now)) return 'expired'
-  const who = access.identity(cookies)
+  const who: Who | undefined = session ?? access.identity(cookies)
   if (share.privacy === 'password' && !access.hasPassword(cookies, share.shareId)) return 'password'
-  if (share.privacy === 'people' && !(who?.verified && mayWatch(share, settings, who.email))) return 'people'
+  if (share.privacy === 'people' && !(who?.verified && mayWatch(share, settings, who.email))) return who?.session ? 'denied' : 'people'
+  if (share.privacy === 'workspace' && !(who?.verified && mayOpenWorkspace(settings, who.email))) return who?.session ? 'denied' : 'workspace'
   if (share.requireEmail === 'require' && !who) return 'email'
   if (share.requireEmail === 'ask' && !who && !access.skipped(cookies, share.shareId)) return 'email'
   return undefined

@@ -69,6 +69,8 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   const on = await owner('/api/share/settings', 'PUT', { listener: { enabled: true, port: 0 } })
   shareBase = `https://127.0.0.1:${on.body.listener.port}`
+  // These tests are about guests: the workspace's "viewers sign in to comment" rule is off (viewer-auth-*.test.ts covers it on).
+  expect((await owner('/api/workspace/policy', 'PATCH', { commentsNeedEmail: false })).status).toBe(200)
 })
 afterAll(async () => {
   await runtimeFor(app.features).stop()

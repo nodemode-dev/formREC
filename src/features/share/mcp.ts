@@ -26,7 +26,7 @@ async function reply(work: () => Promise<unknown>): Promise<Result> {
 }
 
 const settingsShape = {
-  privacy: z.enum(PRIVACY).optional().describe('link: anyone with the link on this network; password: people with the password; people: only the emails or domains listed, who verify with a one-time code'),
+  privacy: z.enum(PRIVACY).optional().describe('link: anyone with the link on this network; password: people with the password; people: only the emails, domains or groups listed, who sign in (an email link or OpenID Connect; a one-time code only when neither is set up); workspace: any signed-in person whose verified email is an active person of the workspace or on its allowed domains'),
   password: z.string().min(4).max(200).optional().describe('required for privacy "password"; stored only as a hash'),
   people: z.array(z.string().email()).max(200).optional().describe('emails allowed for privacy "people"'),
   domains: z.array(z.string()).max(20).optional().describe('email domains allowed for privacy "people", for example example.com'),

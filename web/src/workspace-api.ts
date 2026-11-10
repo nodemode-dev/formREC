@@ -12,7 +12,7 @@ export interface Account { name: string; email: string; avatar: 'png' | 'jpg' | 
 export interface Rule { action: 'keep' | 'archive' | 'trash'; days: number }
 export interface Policy {
   networkLinks: 'anyone' | 'owner' | 'groups' | 'nobody'; networkLinkGroups: string[]
-  defaultPrivacy: 'private' | 'people' | 'network'; gatedAccess: 'people' | 'domains'; allowedDomains: string[]
+  defaultPrivacy: 'private' | 'people' | 'workspace' | 'network'; gatedAccess: 'people' | 'domains'; allowedDomains: string[]
   linkExpiryDefaultDays: number | null; linkExpiryMaxDays: number | null
   downloads: boolean; requirePasscode: boolean; passcodeMinLength: number; commentsNeedEmail: boolean
   previews: 'off' | 'public' | 'all'

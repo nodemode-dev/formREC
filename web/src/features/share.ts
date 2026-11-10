@@ -15,7 +15,7 @@ import { ws } from '../workspace-api.js'
 import { commands, playerActions, recordingActions, settingsSections, studioPlugins, viewRoutes, type PlayerContext } from './registry.js'
 import { relayShareSection } from './relay.js'
 
-type Privacy = 'link' | 'password' | 'people'
+type Privacy = 'link' | 'password' | 'people' | 'workspace'
 interface Share {
   shareId: string; privacy: Privacy; hasPassword: boolean; people: string[]; domains: string[]; message: string
   expiresAt: string | null; requireEmail: 'off' | 'ask' | 'require'; download: boolean; showViews: boolean; speed: number; listed: boolean
@@ -186,7 +186,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
         ),
         h('section', { class: 'sh-section sh-grid', 'data-share-section': 'access' },
           field('Who can watch', h('select', { class: 'sh-input', 'data-share-field': 'privacy' },
-            opt('link', 'Anyone with the link on this network'), opt('password', 'People with the password'), opt('people', 'Specific people (by email)'))),
+            opt('link', 'Public: anyone with the link'), opt('workspace', 'Open to workspace: any signed-in person of it'), opt('people', 'Restricted: specific people, signed in'), opt('password', 'People with the password'))),
           field('Password', h('input', { class: 'sh-input', type: 'password', autocomplete: 'new-password', maxlength: '200', 'data-share-field': 'password', placeholder: 'Unchanged' })),
           field('People (emails)', h('textarea', { class: 'sh-input', rows: '2', 'data-share-field': 'people', placeholder: 'ana@example.com, sam@example.org' })),
           field('Email domains', h('input', { class: 'sh-input', 'data-share-field': 'domains', placeholder: 'example.com' })),
@@ -294,7 +294,7 @@ function shareModal(ctx: PlayerContext): HTMLDialogElement {
     view = v
     watchQualities(v)
     const s = v.share
-    state.textContent = !s ? 'Not shared' : v.expired ? 'Expired' : s.privacy === 'link' ? 'Anyone with the link' : s.privacy === 'password' ? 'Password' : 'Specific people'
+    state.textContent = !s ? 'Not shared' : v.expired ? 'Expired' : s.privacy === 'link' ? 'Public' : s.privacy === 'password' ? 'Password' : s.privacy === 'workspace' ? 'Open to workspace' : 'Restricted'
     views.textContent = `${v.views} ${v.views === 1 ? 'view' : 'views'}`
     const d = s ?? undefined
     f<HTMLSelectElement>('privacy').value = d?.privacy ?? 'link'
@@ -456,7 +456,7 @@ function sharedView(): HTMLElement {
 function sharedRow(v: ShareView, reload: () => Promise<void>): HTMLElement {
   const s = v.share!
   const privacy = h('select', { class: 'sh-input sh-auto', 'data-shared-privacy': v.recordingId, 'aria-label': 'Who can watch' },
-    opt('link', 'Anyone with the link'), opt('password', 'Password'), opt('people', 'Specific people')) as HTMLSelectElement
+    opt('link', 'Public'), opt('workspace', 'Open to workspace'), opt('people', 'Restricted'), opt('password', 'Password')) as HTMLSelectElement
   privacy.value = s.privacy
   privacy.addEventListener('change', () => {
     void shareApi.save(v.recordingId, { privacy: privacy.value }).then(() => reload(), (err: Error) => { alert(err.message); privacy.value = s.privacy })
@@ -495,7 +495,7 @@ function settingsPage(): HTMLElement {
     ),
     h('h4', { class: 'sh-subhead' }, 'Defaults for new links'),
     h('div', { class: 'settings-group' },
-      row('Who can watch', 'Each share can change it.', sel('defaults.privacy', ['link', 'Anyone with the link'], ['password', 'People with the password'], ['people', 'Specific people'])),
+      row('Who can watch', 'Each share can change it.', sel('defaults.privacy', ['link', 'Public: anyone with the link'], ['workspace', 'Open to workspace'], ['people', 'Restricted: specific people'], ['password', 'People with the password'])),
       row('Ask for email', 'Viewers give their email before watching.', sel('defaults.requireEmail', ['off', 'No'], ['ask', 'Ask'], ['require', 'Require'])),
       row('Recommended speed', 'What the share page plays at first.', sel('defaults.speed', ...SPEEDS.map((s) => [String(s), `${s}x`] as [string, string]))),
       row('Viewers may download', '', tog('defaults.download')),

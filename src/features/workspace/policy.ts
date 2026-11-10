@@ -13,8 +13,8 @@ import { z } from 'zod'
 
 export const FEATURE_ID = 'workspace'
 
-/** A share's audience, from narrowest to widest. */
-export const PRIVACY = ['private', 'people', 'network'] as const
+/** A share's audience, from narrowest to widest ('workspace': any signed-in person of the workspace). */
+export const PRIVACY = ['private', 'people', 'workspace', 'network'] as const
 export type Privacy = (typeof PRIVACY)[number]
 /** What link previews show; see PolicySchema.previews. */
 export const PREVIEWS = ['off', 'public', 'all'] as const

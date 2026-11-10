@@ -284,7 +284,7 @@ function policiesSection(): HTMLElement {
   const networkLinks = select('data-ws-policy', [['anyone', 'Anyone using this library'], ['owner', 'Only the owner'], ['groups', 'The owner and some groups'], ['nobody', 'Nobody (off)']])
   networkLinks.dataset.wsPolicy = 'networkLinks'
   const groupsField = input({ 'data-ws-policy': 'networkLinkGroups', placeholder: 'Group ids, comma separated' })
-  const privacy = select('data-ws-policy', [['private', 'Private (only you)'], ['people', 'People you choose (email-gated)'], ['network', 'Anyone on this network']])
+  const privacy = select('data-ws-policy', [['private', 'Private (only you)'], ['people', 'Restricted: people you choose, signed in'], ['workspace', 'Open to workspace: any signed-in person of it'], ['network', 'Public: anyone with the link']])
   privacy.dataset.wsPolicy = 'defaultPrivacy'
   const gated = select('data-ws-policy', [['people', 'Only people this library knows'], ['domains', 'Also anyone on the allowed domains']])
   gated.dataset.wsPolicy = 'gatedAccess'

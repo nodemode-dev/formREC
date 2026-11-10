@@ -13,7 +13,8 @@ import { z } from 'zod'
 import { DEFAULT_POLICY, PolicySchema as WorkspacePolicySchema } from '../workspace/policy.js'
 
 export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/
-export const PRIVACY = ['link', 'password', 'people'] as const
+/** link: Public; password; people: Restricted (named people, signed in); workspace: Open to workspace (R3-03, R3-07). */
+export const PRIVACY = ['link', 'password', 'people', 'workspace'] as const
 export const EMAIL_GATE = ['off', 'ask', 'require'] as const
 export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5] as const
 /** 8770 is the command line's server, 8771 the guest listener, 8772 the desktop app's server, 8774 the recorder SDK. */

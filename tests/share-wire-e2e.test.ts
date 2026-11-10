@@ -68,6 +68,8 @@ beforeAll(async () => {
   await lib.save({ ...rec, id: ID, title: 'Wire tour', video: 'video.webm', createdAt: new Date().toISOString() })
   const on = await owner('/api/share/settings', 'PUT', { listener: { enabled: true, port: 0 } })
   shareBase = `https://127.0.0.1:${on.listener.port}`
+  // The page's guests comment without signing in here; the sign-in rule is covered by viewer-auth-*.test.ts.
+  await owner('/api/workspace/policy', 'PATCH', { commentsNeedEmail: false })
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
 }, 120_000)
 

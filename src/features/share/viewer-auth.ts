@@ -1,0 +1,275 @@
+/**
+ * Viewer accounts on every share server (R3-03, R3-14, R4-30, R3-07, R4-32): the LAN listener, the tunnel's public
+ * origin and the relay all answer through handleShareRequest, which hands /s-api/auth/ to handleAuth here.
+ *   POST /s-api/auth/email                 { email, return }  an email link (single use, 15 minutes, hashed at rest)
+ *   GET  /s-api/auth/magic/:token          starts the session and goes back to the page
+ *   GET  /s-api/auth/oidc/:provider/start?return=       authorization code flow with PKCE, state and nonce
+ *   GET  /s-api/auth/oidc/:provider/callback            the provider comes back here (oidc.ts checks the ID token)
+ *   POST /s-api/auth/signout               ends this browser's session
+ *   GET  /s-api/auth/me                    { viewer, signin } for the page
+ * A session is an HttpOnly, Secure, SameSite=Lax cookie (frs_sess) holding a random id; the server keeps only its hash
+ * (auth-store.ts) and slides its 30 days at each visit. The email link is only mailed for an address that could open
+ * something here, so the form cannot be used to send mail to strangers. Mail is reached through a seam: a dynamic
+ * import of ../../mail/index.js (sendMail, mailStatus); absent or not set up, email sign-in answers "email sign-in is
+ * not set up" and people shares fall back to the owner-read one-time code.
+ * viewerFrom(deps, req) is the one question other features ask: who is signed in on this request.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { z } from 'zod'
+import { sendJson } from '../../server/http.js'
+import { readJsonBody } from '../../server/files.js'
+import type { Library } from '../../store/library.js'
+import { cookie, mayOpen, parseCookies, type Access, type Who } from './access.js'
+import { consumeMagic, createSession, endSession, findSession, issueMagic, readAuthSettings, type Provider } from './auth-store.js'
+import { authorizationUrl, discover, exchangeCode, KeyCache, OidcError, verifyIdToken, type Discovery, type Fetch } from './oidc.js'
+import type { SignInOptions } from './page.js'
+import { fill, loadTemplate, noticeBody } from './page.js'
+import { listShares, readSettings } from './store.js'
+import { pageHeaders, sendHtml } from './listener.js'
+
+export interface MailMessage { to: string[]; subject: string; text: string; html?: string }
+/** What email sign-in needs from src/mail: whether it is set up, and to send one message. */
+export interface Mailer {
+  ready(dataDir: string): Promise<boolean>
+  send(dataDir: string, message: MailMessage): Promise<unknown>
+}
+
+/** What viewer sign-in reads from the server it runs in (ListenerDeps has all of it). */
+export interface AuthDeps {
+  library: Library
+  dataDir: string
+  webDir: string
+  now: () => Date
+  access: Access
+  /** Test and relay hooks: the fetch used toward OpenID providers, and the mail sender. */
+  viewerAuth?: { fetch?: Fetch; mail?: Mailer }
+}
+
+/** A signed-in viewer, as other features see them (viewerFrom). */
+export interface SignedInViewer {
+  email: string
+  name: string
+  via: 'email' | 'oidc'
+  provider?: string
+  verifiedAt: string
+}
+
+export const SESSION_COOKIE = 'frs_sess'
+const STATE_COOKIE = 'frs_oidc'
+/** The cookie outlives the server's 30-day sliding expiry (400 days is what browsers allow); the server decides. */
+const COOKIE_DAYS = 400
+const EmailBody = z.object({
+  email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/),
+  return: z.string().max(300).optional(),
+})
+const PROVIDER = /^[a-z0-9][a-z0-9-]{0,30}$/
+
+/** Where a sign-in may send the browser back to: this server's front page or one share page; anything else is "/". */
+export function safeReturn(value: string | null | undefined): string {
+  const v = value ?? ''
+  return /^\/(?:(?:v|e)\/[A-Za-z0-9_-]{22}(?:\?[A-Za-z0-9_=&.%-]{0,200})?)?$/.test(v) ? v : '/'
+}
+
+/** Who is signed in on this request, or undefined. The workspace and engage ask this; sessions slide here. */
+export async function viewerFrom(deps: Pick<AuthDeps, 'dataDir' | 'now'>, req: Pick<IncomingMessage, 'headers'>): Promise<SignedInViewer | undefined> {
+  const session = await findSession(deps.dataDir, parseCookies(req.headers.cookie)[SESSION_COOKIE], deps.now())
+  if (!session) return undefined
+  return { email: session.email, name: session.name, via: session.via, ...(session.provider ? { provider: session.provider } : {}), verifiedAt: session.verifiedAt }
+}
+
+/** The viewer as the gate sees them. */
+export function whoOf(viewer: SignedInViewer | undefined): Who | undefined {
+  return viewer ? { email: viewer.email, verified: true, session: true } : undefined
+}
+
+interface Pending { provider: string; nonce: string; verifier: string; ret: string; expires: number }
+interface State { pending: Map<string, Pending>; discovery: Map<string, { d: Discovery; at: number }>; keys: KeyCache }
+const states = new WeakMap<object, State>()
+
+function stateOf(deps: AuthDeps): State {
+  let s = states.get(deps.access)
+  if (!s) {
+    s = { pending: new Map(), discovery: new Map(), keys: new KeyCache() }
+    states.set(deps.access, s)
+  }
+  return s
+}
+
+/** src/mail through its public contract, when it is on this build and set up; undefined otherwise. */
+async function realMailer(): Promise<Mailer | undefined> {
+  try {
+    const spec = '../../mail/index.js'
+    const mod = (await import(/* @vite-ignore */ spec)) as { sendMail?: Mailer['send']; mailStatus?: (dataDir: string) => Promise<unknown> | unknown }
+    const { sendMail, mailStatus } = mod
+    if (typeof sendMail !== 'function') return undefined
+    return {
+      async ready(dataDir) {
+        if (typeof mailStatus !== 'function') return false
+        const s = (await mailStatus(dataDir)) as Record<string, unknown> | undefined | null
+        return Boolean(s) && s!['configured'] !== false && s!['enabled'] !== false && s!['ready'] !== false && s!['ok'] !== false
+      },
+      send: (dataDir, message) => sendMail(dataDir, message),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+async function mailer(deps: AuthDeps): Promise<Mailer | undefined> {
+  return deps.viewerAuth?.mail ?? realMailer()
+}
+
+async function mailReady(deps: AuthDeps): Promise<boolean> {
+  const m = await mailer(deps)
+  return Boolean(m) && (await m!.ready(deps.dataDir).catch(() => false))
+}
+
+/** Whether src/mail is on this build and set up (the owner's Settings shows it next to the email-link switch). */
+export async function mailIsSetUp(dataDir: string): Promise<boolean> {
+  const m = await realMailer()
+  return Boolean(m) && (await m!.ready(dataDir).catch(() => false))
+}
+
+/** The ways to sign in on this server now (what the page offers); empty when neither is set up. */
+export async function signInOptions(deps: AuthDeps, returnTo = '/'): Promise<SignInOptions> {
+  const settings = await readAuthSettings(deps.dataDir)
+  return {
+    email: settings.email.enabled && (await mailReady(deps)),
+    providers: settings.providers.map((p) => ({ id: p.id, name: p.name })),
+    returnTo: safeReturn(returnTo),
+  }
+}
+
+const sessionCookie = (id: string): string => cookie(SESSION_COOKIE, id, COOKIE_DAYS)
+const clearCookie = (name: string): string => `${name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`
+
+function nameFromEmail(email: string): string {
+  const local = (email.split('@')[0] ?? 'viewer').replace(/[._-]+/g, ' ').trim()
+  return (local.replace(/\b\w/g, (c) => c.toUpperCase()) || 'Viewer').slice(0, 80)
+}
+
+async function notice(deps: AuthDeps, res: ServerResponse, status: number, title: string, text: string): Promise<void> {
+  pageHeaders(res, 'network')
+  sendHtml(res, status, fill(await loadTemplate(deps.webDir), { title, description: text }, noticeBody(title, text), '/s/'))
+}
+
+function redirect(res: ServerResponse, to: string): void {
+  res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }).end()
+}
+
+/** Whether this address could open anything on this server, so a link is only mailed to people who matter here. */
+async function mayHaveAccess(deps: AuthDeps, email: string): Promise<boolean> {
+  const settings = await readSettings(deps.dataDir)
+  for (const { share } of await listShares(deps.library)) if (mayOpen(share, settings, email)) return true
+  return false
+}
+
+/** Answers /s-api/auth/...; `origin` is the https origin people reached this server at (links and redirects use it). */
+export async function handleAuth(deps: AuthDeps, origin: string, ip: string, req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, method: string): Promise<void> {
+  const [, , action, a, b] = parts
+  if (action === 'email' && parts.length === 3 && method === 'POST') return emailStart(deps, origin, ip, req, res)
+  if (action === 'magic' && parts.length === 4 && method === 'GET') return magic(deps, res, a!)
+  if (action === 'oidc' && parts.length === 5 && method === 'GET' && b === 'start') return oidcStart(deps, origin, ip, res, a!, url)
+  if (action === 'oidc' && parts.length === 5 && method === 'GET' && b === 'callback') return oidcCallback(deps, origin, req, res, a!, url)
+  if (action === 'signout' && parts.length === 3 && method === 'POST') return signOut(deps, req, res)
+  if (action === 'me' && parts.length === 3 && method === 'GET') {
+    res.setHeader('Cache-Control', 'no-store')
+    const options = await signInOptions(deps, url.searchParams.get('return') ?? '/')
+    return sendJson(res, 200, { viewer: (await viewerFrom(deps, req)) ?? null, signin: { email: options.email, providers: options.providers } })
+  }
+  return sendJson(res, 404, { error: 'not found' })
+}
+
+async function emailStart(deps: AuthDeps, origin: string, ip: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = EmailBody.parse(await readJsonBody(req, 4096))
+  if (!deps.access.allow(`mail:${ip}`, 10) || !deps.access.allow(`mail-to:${body.email}`, 3)) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
+  const settings = await readAuthSettings(deps.dataDir)
+  const mail = await mailer(deps)
+  if (!settings.email.enabled || !mail || !(await mail.ready(deps.dataDir).catch(() => false))) {
+    return sendJson(res, 503, { error: 'email sign-in is not set up', fallback: 'code' })
+  }
+  // The same answer whether or not the address may watch anything here: the page never tells who is on a list.
+  const note = 'If this address may watch something here, a sign-in link is on its way. It works once, for 15 minutes.'
+  if (!(await mayHaveAccess(deps, body.email))) return sendJson(res, 200, { ok: true, note })
+  const token = await issueMagic(deps.dataDir, body.email, safeReturn(body.return), deps.now())
+  const link = `${origin}/s-api/auth/magic/${token}`
+  await mail.send(deps.dataDir, {
+    to: [body.email],
+    subject: 'Your FormRec sign-in link',
+    text: `Open this link to sign in and watch what was shared with you:\n\n${link}\n\nIt works once and expires in 15 minutes. If you did not ask for it, ignore this message.\n`,
+    html: `<p>Open this link to sign in and watch what was shared with you:</p><p><a href="${link}">Sign in to FormRec</a></p><p>It works once and expires in 15 minutes. If you did not ask for it, ignore this message.</p>`,
+  }).catch(() => undefined)
+  return sendJson(res, 200, { ok: true, note })
+}
+
+async function magic(deps: AuthDeps, res: ServerResponse, token: string): Promise<void> {
+  const used = await consumeMagic(deps.dataDir, token, deps.now())
+  if (!used) return notice(deps, res, 410, 'This sign-in link has been used or has expired', 'Sign-in links work once and for 15 minutes. Ask for a new one from the page you were opening.')
+  const id = await createSession(deps.dataDir, { email: used.email, name: nameFromEmail(used.email), via: 'email' }, deps.now())
+  res.setHeader('Set-Cookie', sessionCookie(id))
+  return redirect(res, used.return)
+}
+
+async function providerOf(deps: AuthDeps, id: string): Promise<Provider | undefined> {
+  return PROVIDER.test(id) ? (await readAuthSettings(deps.dataDir)).providers.find((p) => p.id === id) : undefined
+}
+
+async function discovery(deps: AuthDeps, p: Provider): Promise<Discovery> {
+  const st = stateOf(deps)
+  const known = st.discovery.get(p.issuer)
+  if (known && deps.now().getTime() - known.at < 3_600_000) return known.d
+  const d = await discover(deps.viewerAuth?.fetch ?? fetch, p.issuer)
+  st.discovery.set(p.issuer, { d, at: deps.now().getTime() })
+  return d
+}
+
+async function oidcStart(deps: AuthDeps, origin: string, ip: string, res: ServerResponse, id: string, url: URL): Promise<void> {
+  const p = await providerOf(deps, id)
+  if (!p) return notice(deps, res, 404, 'Sign-in is not available', 'This sign-in method is not set up on this server.')
+  if (!deps.access.allow(`oidc:${ip}`, 30)) return notice(deps, res, 429, 'Too many tries', 'Wait a minute and try again.')
+  let request
+  try {
+    request = authorizationUrl(await discovery(deps, p), p, `${origin}/s-api/auth/oidc/${p.id}/callback`)
+  } catch (error) {
+    return notice(deps, res, 502, 'The sign-in provider could not be reached', error instanceof OidcError ? error.message : 'Try again in a moment.')
+  }
+  const st = stateOf(deps)
+  const now = deps.now().getTime()
+  for (const [key, v] of st.pending) if (v.expires <= now) st.pending.delete(key)
+  if (st.pending.size > 2000) st.pending.clear()
+  st.pending.set(request.state, { provider: p.id, nonce: request.nonce, verifier: request.verifier, ret: safeReturn(url.searchParams.get('return')), expires: now + 10 * 60_000 })
+  // The state is also in a cookie, so only the browser that began the sign-in can finish it.
+  res.setHeader('Set-Cookie', `${STATE_COOKIE}=${request.state}; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax`)
+  return redirect(res, request.url)
+}
+
+async function oidcCallback(deps: AuthDeps, origin: string, req: IncomingMessage, res: ServerResponse, id: string, url: URL): Promise<void> {
+  const st = stateOf(deps)
+  const state = url.searchParams.get('state') ?? ''
+  const pending = st.pending.get(state)
+  st.pending.delete(state)
+  res.setHeader('Set-Cookie', clearCookie(STATE_COOKIE))
+  const p = await providerOf(deps, id)
+  if (!p || !pending || pending.provider !== p.id || pending.expires <= deps.now().getTime() || parseCookies(req.headers.cookie)[STATE_COOKIE] !== state) {
+    return notice(deps, res, 400, 'That sign-in did not match', 'Start again from the page you were opening.')
+  }
+  const code = url.searchParams.get('code')
+  if (url.searchParams.get('error') || !code) return notice(deps, res, 403, 'The provider did not sign you in', 'The sign-in was cancelled or refused.')
+  try {
+    const fetcher = deps.viewerAuth?.fetch ?? fetch
+    const d = await discovery(deps, p)
+    const token = await exchangeCode(fetcher, d, p, `${origin}/s-api/auth/oidc/${p.id}/callback`, code, pending.verifier)
+    const who = await verifyIdToken(token, { fetcher, keys: st.keys, discovery: d, provider: p, nonce: pending.nonce, now: deps.now().getTime() })
+    const sid = await createSession(deps.dataDir, { email: who.email, name: who.name, via: 'oidc', provider: p.id }, deps.now())
+    res.setHeader('Set-Cookie', [clearCookie(STATE_COOKIE), sessionCookie(sid)])
+    return redirect(res, pending.ret)
+  } catch (error) {
+    return notice(deps, res, 403, 'The provider did not sign you in', error instanceof OidcError ? error.message : 'Try again in a moment.')
+  }
+}
+
+async function signOut(deps: AuthDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  await endSession(deps.dataDir, parseCookies(req.headers.cookie)[SESSION_COOKIE])
+  res.setHeader('Set-Cookie', [clearCookie(SESSION_COOKIE), clearCookie('frs_id')])
+  return sendJson(res, 200, { ok: true })
+}

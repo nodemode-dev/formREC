@@ -821,8 +821,32 @@ function wireRequest(boot: Boot): void {
   root.querySelector('form')?.addEventListener('submit', (e) => e.preventDefault())
 }
 
+/**
+ * Viewer sign-in on any server page (gate, front page, share page): the email form asks for a link, Sign out ends the
+ * session. The controls are drawn by the server; this only listens (delegated, so nothing is rebuilt).
+ */
+function wireAccount(): void {
+  const say = (text: string): void => {
+    const note = $('[data-sv-note]')
+    if (note) note.textContent = text
+  }
+  document.addEventListener('submit', (e) => {
+    const form = e.target as HTMLFormElement
+    if (form.getAttribute('data-sv-form') !== 'signin-email') return
+    e.preventDefault()
+    const email = $<HTMLInputElement>('[data-sv-input="email"]', form)?.value.trim() ?? ''
+    say('Sending...')
+    void post('/s-api/auth/email', { email, return: form.getAttribute('data-return') ?? '/' }).then((r) => say(r.ok ? (r.note ?? 'Check your email for the link.') : (r.error ?? 'That did not work.')))
+  })
+  document.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest('[data-sv-signout]')) return
+    void post('/s-api/auth/signout', {}).then((r) => (r.ok ? location.reload() : say(r.error ?? 'That did not work.')))
+  })
+}
+
 function start(): void {
   const boot = readBoot()
+  wireAccount()
   if (boot.mode === 'index') return laterList()
   if (boot.mode === 'request') return wireRequest(boot)
   wireGates(boot)

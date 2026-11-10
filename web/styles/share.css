@@ -103,6 +103,15 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-3); }
 .sv-label { flex: 1 1 200px; display: grid; gap: var(--space-1); font-size: var(--fs-12); color: var(--muted); }
 .sv-input { height: var(--ctl); }
+/* viewer sign-in: provider buttons, the account line on the front page, the note under the player */
+.sv-providers { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.sv-provider { flex: 1 1 160px; justify-content: center; text-decoration: none; }
+/* The answer to "Email me a link" fills the note in place: its room is reserved (four lines) so nothing moves. */
+.sv-gate-card:has([data-sv-form="signin-email"]) .sv-gate-note, .sv-account .sv-gate-note { min-height: calc(var(--fs-13) * 1.5 * 4); }
+.sv-account { margin-bottom: var(--space-3); }
+.sv-account .sv-meta { margin: 0 0 var(--space-2); }
+.sv-signin-note { margin: var(--space-2) 0 0; font-size: var(--fs-13); color: var(--muted); }
+.sv-link { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 
 @media (max-width: 900px) {
   .sv-grid { grid-template-columns: minmax(0, 1fr); }
@@ -160,6 +169,8 @@ textarea.sh-input { height: auto; padding: var(--space-2) var(--space-3); resize
 .sh-table tr:last-child td { border-bottom: 0; }
 .sh-subhead { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-13); color: var(--muted); }
 .sh-set-text { max-width: 260px; }
+.sh-providers { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.sh-viewers { min-height: calc(var(--ctl) * 3); }
 .sh-port { max-width: var(--sh-port-w); }
 .sh-toggle { width: auto; }
 .sh-file { max-width: 220px; padding: var(--space-1); font-size: var(--fs-12); }
