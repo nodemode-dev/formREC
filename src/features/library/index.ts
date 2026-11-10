@@ -14,16 +14,18 @@ import { LibraryStore } from './store.js'
 import { importFolder } from './transfer.js'
 
 const HOUR = 60 * 60 * 1000
-const stores = new WeakMap<FeatureContext, LibraryStore>()
+/** What the importer needs: a feature context, or the library and data folder an MCP tool is given. */
+export type ImportHost = Pick<FeatureContext, 'library' | 'dataDir'> & Partial<Pick<FeatureContext, 'events' | 'now'>>
+const stores = new WeakMap<ImportHost, LibraryStore>()
 let timer: NodeJS.Timeout | undefined
 
-function storeFor(ctx: FeatureContext): LibraryStore {
+function storeFor(ctx: ImportHost): LibraryStore {
   let store = stores.get(ctx)
   if (!store) {
     store = new LibraryStore(ctx.library, ctx.dataDir, ctx.events, ctx.now)
     const s = store
     // A recording deleted outside the library view (the core DELETE route) leaves no placement behind.
-    ctx.events.on('removed', (id) => { void s.forget(id).catch(() => undefined) })
+    ctx.events?.on('removed', (id) => { void s.forget(id).catch(() => undefined) })
     stores.set(ctx, store)
   }
   return store
@@ -34,7 +36,7 @@ function storeFor(ctx: FeatureContext): LibraryStore {
  * documents feature's File > Open, its drag and drop and its import route call this for every video and keep .frec
  * packages to themselves. The file is read, never moved; the new recording is noted as imported from `name`.
  */
-export async function importVideoFile(ctx: FeatureContext, file: string, name: string): Promise<ImportResult> {
+export async function importVideoFile(ctx: ImportHost, file: string, name: string): Promise<ImportResult> {
   const store = storeFor(ctx)
   const result = await importVideo(store.library, createReadStream(file), name, { now: store.now() })
   await store.noteImport(result.recording.id, path.basename(name.replace(/\\/g, '/')).slice(0, 200))

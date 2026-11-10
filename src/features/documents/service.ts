@@ -3,19 +3,18 @@
  * recent list, reveal a recording's folder, rename, and export jobs.
  */
 import { spawn } from 'node:child_process'
-import { copyFile, lstat, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
+import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import type { Recording } from '../../model/recording.js'
 import { atomicWrite, type Library } from '../../store/library.js'
-import { makeSeekable } from '../../studio/remux.js'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
-import { adopt, freshId, importPackage, PackageError, stagingDir } from './package.js'
+import { PackageError } from './package.js'
 import { OPENABLE } from './deeplink.js'
 import {
-  hasFfmpeg, IMPORTED_MP4, probeDuration, renderExport,
+  hasFfmpeg, renderExport,
   type ExportCaptions, type ExportFormat, type ExportLayout,
 } from './media.js'
 
@@ -40,52 +39,10 @@ export async function sniff(file: string): Promise<Kind | undefined> {
   }
 }
 
-/** A title from a file name: the name without its extension, plain characters, at most 200. */
-export function titleFrom(name: string): string {
-  const base = path.basename(name.replace(/\\/g, '/')).replace(/\.[A-Za-z0-9]{1,8}$/, '')
-  const clean = base.replace(/[\0-\x1f\x7f]/g, '').replace(/[_]+/g, ' ').trim().slice(0, 200)
-  return clean === '' ? 'Imported video' : clean
-}
-
-/** Make a recording from a video file (moved when `move`, else copied). Never touches an existing recording. */
-export async function importVideo(library: Library, file: string, kind: 'webm' | 'mp4', name: string, move: boolean, now = new Date()): Promise<Recording> {
-  const staging = await stagingDir(library.dataDir, 'video')
-  try {
-    const video = kind === 'webm' ? 'video.webm' : IMPORTED_MP4
-    const dest = path.join(staging, video)
-    if (move) await rename(file, dest)
-    else await copyFile(file, dest)
-    if (kind === 'webm') await makeSeekable(dest)
-    const title = titleFrom(name)
-    const id = await freshId(library, title, now)
-    const durationMs = (await probeDuration(dest)) ?? 0
-    const rec = await adopt(library, staging, {
-      formrec: 1, id, title, summary: '', source: 'person', createdAt: now.toISOString(), mode: 'screen', video, tracks: [], pauses: [], durationMs, chapters: [],
-    })
-    return rec
-  } catch (error) {
-    await rm(staging, { recursive: true, force: true })
-    throw error
-  }
-}
-
-/** Open a file that is already in FormRec's hands (an upload, moved) or the person's (a path, copied). */
-export async function openFile(library: Library, file: string, name: string, move: boolean): Promise<{ recording: Recording; kind: Kind; importedFrom?: string }> {
-  const kind = await sniff(file)
-  if (kind === 'package') {
-    const done = await importPackage(library, file)
-    if (move) await rm(file, { force: true })
-    return { ...done, kind }
-  }
-  if (kind === 'webm' || kind === 'mp4') return { recording: await importVideo(library, file, kind, name, move), kind }
-  if (move) await rm(file, { force: true })
-  throw new PackageError('FormRec opens .frec packages and WebM or MP4 videos; this file is neither')
-}
-
 /** Check a path a person or the desktop shell named: absolute, an openable kind, a regular file, not too large. */
 export async function checkOpenPath(file: string, dataDir: string, roots?: readonly string[]): Promise<string> {
   if (!path.isAbsolute(file) || /[\0\r\n]/.test(file)) throw new PackageError('give an absolute path')
-  if (!OPENABLE.test(file)) throw new PackageError('FormRec opens .frec packages and .webm, .mp4, .m4v or .mov videos')
+  if (!OPENABLE.test(file)) throw new PackageError('FormRec opens .frec packages and .webm, .mp4, .m4v, .mov, .wmv or .avi videos')
   const real = await realpath(file).catch(() => { throw new PackageError(`${file} does not exist`) })
   if (!OPENABLE.test(real)) throw new PackageError(`${file} points at a file FormRec does not open`)
   const info = await lstat(real)

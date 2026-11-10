@@ -28,45 +28,21 @@ import type { Feature, FeatureContext, FeatureRoutes } from '../types.js'
 import { readJsonBody, receiveFile, sendFile, UploadTooLarge } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { slugify, type Library } from '../../store/library.js'
-import type { Recording } from '../../model/recording.js'
 import { RenameError, renameRecording } from '../../mcp/tools.js'
-import { importVideoFile } from '../library/index.js'
-import { importType } from '../library/media.js'
 import { LibraryError } from '../library/store.js'
 import { parseDeepLink } from './deeplink.js'
 import { FILES, hasFfmpeg, makePoster, POSTER } from './media.js'
+import { noteOpened, openAny } from './open.js'
 import { exportPackage, PackageError, stagingDir } from './package.js'
 import {
-  checkOpenPath, clearRecent, ExportSchema, exportsOf, job, openFile, OPEN_LIMIT,
-  recentList, RenameSchema, reveal, sniff, startExport, stopJobs, touchRecent,
+  checkOpenPath, clearRecent, ExportSchema, exportsOf, job, OPEN_LIMIT,
+  recentList, RenameSchema, reveal, startExport, stopJobs, touchRecent,
 } from './service.js'
 import { registerTools } from './tools.js'
 import { logActivity } from '../workspace/activity.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
-
-/**
- * A file to open: a .frec package stays with documents (openFile); every video goes to the library's importer, the
- * one importer (src/features/library/index.ts importVideoFile, which also converts WMV and AVI). What a file is comes
- * from its first bytes; the name only gives the title and, for a video, the container the library expects.
- */
-async function openAny(ctx: FeatureContext, file: string, name: string, move: boolean): Promise<{ recording: Recording; kind: string; importedFrom?: string }> {
-  const kind = await sniff(file)
-  if (kind === 'package') return openFile(ctx.library, file, name, move)
-  const named = importType(name)
-  const type = named ?? (kind === 'webm' ? 'webm' : kind === 'mp4' ? 'mp4' : undefined)
-  if (!type) {
-    if (move) await rm(file, { force: true })
-    throw new PackageError('FormRec opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos; this file is none of them')
-  }
-  try {
-    const done = await importVideoFile(ctx, file, named ? name : `${name}.${type}`)
-    return { recording: done.recording, kind: type }
-  } finally {
-    if (move) await rm(file, { force: true })
-  }
-}
 
 function fail(res: ServerResponse, error: unknown): void {
   if (error instanceof LibraryError || error instanceof RenameError) {
@@ -122,8 +98,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
           await receiveFile(req, file, OPEN_LIMIT)
           const name = (url.searchParams.get('name') ?? 'Imported video').slice(0, 300)
           const done = await openAny(ctx, file, name, true)
-          await touchRecent(library.dataDir, done.recording.id, ctx.now())
-          await log('imported', done.recording.id, name)
+          await noteOpened(ctx, done.recording.id, name)
           sendJson(res, 201, done)
         } finally {
           await rm(dir, { recursive: true, force: true })
@@ -135,8 +110,7 @@ function routes(ctx: FeatureContext): FeatureRoutes {
         const body = z.object({ path: z.string().min(1).max(4096) }).parse(await readJsonBody(req).catch(() => ({})))
         const real = await checkOpenPath(body.path, library.dataDir)
         const done = await openAny(ctx, real, path.basename(real), false)
-        await touchRecent(library.dataDir, done.recording.id, ctx.now(), real)
-        await log('imported', done.recording.id, path.basename(real))
+        await noteOpened(ctx, done.recording.id, path.basename(real), real)
         sendJson(res, 201, done)
       })
     }

@@ -7,8 +7,10 @@ import type { FeatureMcpDeps } from '../types.js'
 import { recordingLink } from './deeplink.js'
 import { exportPackage } from './package.js'
 import {
-  agentRoots, checkExportPath, checkOpenPath, ExportSchema, openFile, recentList, startExport, touchRecent,
+  agentRoots, checkExportPath, checkOpenPath, ExportSchema, recentList, startExport, touchRecent,
 } from './service.js'
+import { makePoster } from './media.js'
+import { noteOpened, openAny } from './open.js'
 
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -48,15 +50,18 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
     {
       title: 'Import a FormRec package or a video',
       description:
-        'Add a .frec package, or a WebM or MP4 video, to the library as a NEW recording (a new id; nothing saved is replaced). The file is checked by its content, sizes are capped and unsafe packages are refused. `path` is absolute, under the home or temporary folder. Returns the recording, its player link and its formrec:// link.',
-      inputSchema: { path: z.string().describe('absolute path of a .frec, .webm, .mp4, .m4v or .mov file') },
+        'Add a .frec package, or a video (MP4, MOV, M4V, WebM, WMV or AVI; WMV and AVI are converted to MP4), to the library as a NEW recording (a new id; nothing saved is replaced). Videos go through the library importer, the same one the app uses for File > Open, so the recording, poster, events and activity are the same. Sizes are capped and unsafe packages are refused. `path` is absolute, under the home or temporary folder. Returns the recording, its player link and its formrec:// link.',
+      inputSchema: { path: z.string().describe('absolute path of a .frec, .webm, .mp4, .m4v, .mov, .wmv or .avi file') },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     (input) => reply(async () => {
       const real = await checkOpenPath(expand(input.path), deps.dataDir, roots())
-      const done = await openFile(deps.library, real, path.basename(real), false)
-      await touchRecent(deps.dataDir, done.recording.id, new Date(), real)
-      return { id: done.recording.id, title: done.recording.title, kind: done.kind, importedFrom: done.importedFrom, ...(await link(done.recording.id)) }
+      const host = { library: deps.library, dataDir: deps.dataDir }
+      const done = await openAny(host, real, path.basename(real), false)
+      await noteOpened(host, done.recording.id, path.basename(real), real)
+      // The app makes the poster when it sees the save; this process has no such listener, so it is made here too.
+      const poster = await makePoster(deps.library, done.recording)
+      return { id: done.recording.id, title: done.recording.title, kind: done.kind, importedFrom: done.importedFrom, poster, ...(await link(done.recording.id)) }
     }),
   )
   server.registerTool(

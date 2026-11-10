@@ -23,7 +23,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 const SHARE = /^[A-Za-z0-9_-]{1,128}$/
 const MODES = new Set(['screen', 'camera', 'audio'])
 /** What open?file= may name: a package or a video FormRec imports. */
-export const OPENABLE = /\.(frec|webm|mp4|m4v|mov)$/i
+export const OPENABLE = /\.(frec|webm|mp4|m4v|mov|wmv|avi)$/i
 
 export function parseDeepLink(input: string): DeepLink {
   const none = (error: string): DeepLink => ({ action: 'none', error })
@@ -73,7 +73,7 @@ export function parseDeepLink(input: string): DeepLink {
       if (/[\0\r\n]/.test(file)) return none('the file path is not well formed')
       const absolute = file.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file) || file.startsWith('\\\\')
       if (!absolute) return none('open needs an absolute file path')
-      if (!OPENABLE.test(file)) return none('FormRec opens .frec packages and .webm, .mp4, .m4v or .mov videos')
+      if (!OPENABLE.test(file)) return none('FormRec opens .frec packages and .webm, .mp4, .m4v, .mov, .wmv or .avi videos')
       return { action: 'open', file }
     }
     default:
