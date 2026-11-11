@@ -74,6 +74,12 @@ const STATIC: Record<string, string> = {
   'formrec-embed.js': 'formrec-embed.js',
   'engage-widgets.js': 'engage-widgets.js',
   'dom.js': 'dom.js',
+  // The control bar is the app player's own module, not a copy: player-controls.js and what it imports (the keys, the
+  // icons) are the files the app serves, and player-bar.css is its stylesheet.
+  'player-controls.js': 'player-controls.js',
+  'player-keys.js': 'player-keys.js',
+  'view-kit.js': 'view-kit.js',
+  'player-bar.css': 'styles/player-bar.css',
   // The playback noise filter (effects, R2-15): loaded only when a recording's Noise filter is on. The worklet imports
   // its two siblings by relative name, so all of them sit under /s/ with the vendored RNNoise module.
   'effects-noise-player.js': 'effects-noise-player.js',

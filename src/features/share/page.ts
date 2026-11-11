@@ -46,13 +46,6 @@ function clock(ms: number): string {
 }
 
 const ICON: Record<string, string> = {
-  play: '<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>',
-  pause: '<path d="M9 6v12M15 6v12"/>',
-  volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
-  cc: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M16 10.5a2 2 0 1 0 0 3"/>',
-  theatre: '<rect x="3" y="6" width="18" height="12" rx="1.5"/>',
-  pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
-  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   later: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -187,7 +180,6 @@ export function viewerBody(d: ViewData, o: PageOptions): string {
   const t = (value: string): string => (blank ? '' : esc(value))
   const day = (iso: string): string => new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' })
   const meta = blank ? '' : esc([day(d.createdAt), d.updatedAt ? `Updated on ${day(d.updatedAt)}` : '', clock(d.durationMs), d.views === null ? '' : `${d.views} ${d.views === 1 ? 'view' : 'views'}`].filter(Boolean).join(' . '))
-  const speeds = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
   const chapters = blank ? '' : d.chapters.map((c, i) =>
     `<li><button type="button" class="sv-row" data-sv-seek="${c.startMs}" data-sv-chapter="${i}"><span class="sv-time">${clock(c.startMs)}</span><span class="sv-row-text">${esc(c.title)}</span></button></li>`).join('')
   const transcript = blank ? '' : d.transcript.map((c) =>
@@ -211,20 +203,15 @@ ${o.hideTitle ? '' : `<header class="sv-head" data-sv-head>
 ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : ' hidden'}>${t(d.message)}</p>` : ''}
 <div class="sv-grid" data-sv-grid>
 <div class="sv-main">
+<div class="sv-slot" data-sv-slot>
+<div class="sv-spacer" aria-hidden="true"></div>
+<div class="sv-frame" data-sv-frame data-pc-frame>
 <div class="sv-stage" data-sv-stage>
 <video class="sv-video" data-sv-video playsinline preload="metadata"${blank ? '' : ` src="${esc(mediaBase)}${video}"`}${d.hasPoster && !blank ? ` poster="${esc(mediaBase)}${o.posterFile ?? 'poster'}"` : ''}>${d.hasCaptions && !blank ? `<track kind="captions" label="Captions" srclang="en" src="${esc(mediaBase)}captions.vtt" data-sv-track>` : ''}</video>
 ${avatarBox(d, mediaBase)}${keycastBox(d, mediaBase)}<div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
-${d.qualities.length > 0 && !blank ? '<canvas class="sv-hold" data-sv-hold aria-hidden="true" hidden></canvas>\n' : ''}<button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
+${d.qualities.length > 0 && !blank ? '<canvas class="sv-hold" data-sv-hold aria-hidden="true" hidden></canvas>\n' : ''}</div>
+<div class="rv-pc" data-sv-bar></div>
 </div>
-<div class="sv-bar" data-sv-bar role="group" aria-label="Player controls">
-<button type="button" class="sv-ctl" data-sv-play aria-label="Play (K)">${svg('play')}</button>
-<span class="sv-clock" data-sv-clock>0:00 / ${blank ? '0:00' : clock(d.durationMs)}</span>
-<input class="sv-seek" data-sv-progress type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
-<button type="button" class="sv-ctl" data-sv-mute aria-label="Mute (M)" aria-pressed="false">${svg('volume')}</button>
-${o.hideSpeed ? '' : `<select class="sv-select" data-sv-speed aria-label="Playback speed">${speeds.map((s) => `<option value="${s}"${s === d.speed ? ' selected' : ''}>${s}x</option>`).join('')}</select>`}<button type="button" class="sv-ctl" data-sv-cc aria-label="Captions (C)" aria-pressed="true"${d.hasCaptions || blank ? '' : ' hidden'}>${svg('cc')}</button>
-<button type="button" class="sv-ctl" data-sv-theatre aria-label="Theatre mode (T)" aria-pressed="false">${svg('theatre')}</button>
-<button type="button" class="sv-ctl" data-sv-pip aria-label="Picture in picture (P)">${svg('pip')}</button>
-${d.qualities.length > 0 && !blank ? `<select class="sv-select sv-quality" data-sv-quality aria-label="Quality"><option value="auto" selected>Auto</option>${d.qualities.map((q) => `<option value="${q.height}">${q.height}p</option>`).join('')}</select>` : ''}<button type="button" class="sv-ctl" data-sv-full aria-label="Fullscreen (F)">${svg('full')}</button>
 </div>
 <p class="sv-summary" data-sv-summary${d.summary || blank ? '' : ' hidden'}>${t(d.summary)}</p>
 <div class="sv-ctas" data-sv-ctas${d.ctas.length || blank ? '' : ' hidden'}>${ctas}</div>
@@ -242,7 +229,7 @@ ${o.engage ? '<div class="sv-mount" data-sv-reactions></div><div class="sv-mount
 </aside>
 </div>
 <footer class="sv-foot" data-sv-made${hideBrand ? ' hidden' : ''}>Made with FormRec, a local, open recorder</footer>
-<script type="application/json" data-sv-boot>${jsonScript(o.boot)}</script>
+<script type="application/json" data-sv-boot>${jsonScript({ ...o.boot, durationMs: d.durationMs, hasCaptions: d.hasCaptions, hideSpeed: o.hideSpeed === true })}</script>
 </main>`
 }
 

@@ -8,8 +8,8 @@
   --sv-bar-h: 44px;
   --sv-logo: 28px;
   --sv-mount-h: 56px;
-  --sv-mount-tall-h: 160px;
-  --sv-clock-w: 104px;
+  --sv-mount-tall-h: 240px;
+  --sv-message-h: 96px;
   --sv-quality-w: 112px;
   --sh-modal-w: 760px;
   --sh-code-h: 72px;
@@ -29,7 +29,7 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-logo { width: var(--sv-logo); height: var(--sv-logo); border-radius: var(--radius-sm); object-fit: contain; }
 .sv-brand-name { font-weight: 600; color: var(--muted); font-size: var(--fs-13); }
 .sv-titles { min-width: 0; }
-.sv-title { margin: 0; font-size: var(--fs-20); line-height: 1.3; min-height: calc(var(--fs-20) * 1.3); overflow-wrap: anywhere; }
+.sv-title { margin: 0; font-size: var(--fs-20); line-height: 1.3; min-height: calc(var(--fs-20) * 1.3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-meta { margin: 0; color: var(--muted); font-size: var(--fs-12); min-height: calc(var(--fs-12) * 1.5); }
 .sv-head-actions { display: flex; gap: var(--space-2); }
 .sv-btn { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--ctl); padding: 0 var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-13); text-decoration: none; cursor: pointer; white-space: nowrap; }
@@ -38,7 +38,7 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 [data-sv-later] { min-width: 150px; justify-content: center; }
 [data-sv-later][aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent); }
-.sv-message { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--accent-tint); }
+.sv-message { margin: 0 0 var(--space-4); max-height: var(--sv-message-h); overflow-y: auto; box-sizing: border-box; padding: var(--space-3) var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--accent-tint); }
 .sv-message[hidden] { display: none; }
 .sv-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--sv-side-w); gap: var(--space-5); align-items: start; }
 .sv.is-embed .sv-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -49,23 +49,32 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-main { min-width: 0; }
 .sv-stage { position: relative; aspect-ratio: 16 / 9; background: var(--media-bg); border-radius: var(--radius-lg); overflow: hidden; }
 .sv.is-embed .sv-stage { border-radius: 0; }
-.sv-stage:fullscreen { border-radius: 0; aspect-ratio: auto; }
 .sv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--media-bg); border: 0; }
-.sv-cue { position: absolute; left: 10%; right: 10%; bottom: var(--space-6); text-align: center; white-space: pre-line; font-size: var(--fs-18); line-height: 1.4; color: var(--sv-cue-fg); text-shadow: 0 1px 3px var(--media-bg), 0 0 8px var(--media-bg); pointer-events: none; z-index: var(--z-raised); }
-.sv-bigplay { position: absolute; left: 50%; top: 50%; width: var(--mark-lg); height: var(--mark-lg); margin: calc(var(--mark-lg) / -2) 0 0 calc(var(--mark-lg) / -2); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-sm); z-index: var(--z-raised); }
-[data-share-view][data-playing] .sv-bigplay { visibility: hidden; }
-.sv-bar { display: flex; align-items: center; gap: var(--space-2); height: var(--sv-bar-h); padding: 0 var(--space-2); margin-top: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
-.sv.is-embed .sv-bar { margin: 0; border-radius: 0; border-width: 1px 0 0; }
-.sv-ctl { display: grid; place-items: center; width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text); flex: none; }
-.sv-ctl:hover { background: var(--bg-hover); }
-.sv-ctl[hidden], .sv-select[hidden] { display: none; }
-.sv-ctl[aria-pressed="true"] { color: var(--accent); }
-.sv-ctl:disabled { opacity: .4; }
-.sv-clock { flex: none; width: var(--sv-clock-w); font: var(--fs-12) var(--mono); color: var(--muted); text-align: center; }
-.sv-seek { flex: 1; min-width: 0; width: auto; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
-.sv-select { flex: none; height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); }
-/* The quality control sits at the bottom right with a fixed width, so "Auto (720p)" becoming "Auto (360p)" moves nothing. */
-.sv-quality { width: var(--sv-quality-w); }
+.sv-cue { position: absolute; left: 10%; right: 10%; bottom: max(var(--space-3), 5%); height: calc(var(--fs-18) * 1.4 * 2); display: flex; flex-direction: column; justify-content: flex-end; text-align: center; white-space: pre-line; font-size: var(--fs-18); line-height: 1.4; color: var(--sv-cue-fg); text-shadow: 0 1px 3px var(--media-bg), 0 0 8px var(--media-bg); pointer-events: none; z-index: var(--z-raised); }
+/* The picture and the control bar are one frame (what full screen shows), as wide as the window's height lets the whole
+   of it be: the picture at 16:9 plus the bar and what sits above it (--sv-room). The bar is the app player's
+   (player-controls.ts, styles/player-bar.css), drawn into the empty element the server rendered at its final size. */
+.sv-slot { --sv-room: calc(var(--space-5) + var(--ctl-xl) + var(--space-4) + var(--sv-bar-h) + var(--space-2) + var(--space-1)); display: grid; width: min(100%, calc((100vh - var(--sv-room)) * 1.7778)); min-width: min(100%, 320px); }
+/* The slot keeps the frame's room in the page while the frame is full screen (a full screen element leaves the flow),
+   so going full screen and back moves nothing: the spacer is the frame's size, hidden, in the same cell. */
+.sv-slot > * { grid-area: 1 / 1; }
+.sv-spacer { visibility: hidden; width: 100%; aspect-ratio: 16 / 9; margin-bottom: calc(var(--sv-bar-h) + var(--space-2)); }
+.sv-frame { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.sv.is-embed .sv-slot { --sv-room: calc(var(--ctl-xl) + var(--space-4) + var(--sv-bar-h) + var(--space-1)); margin-inline: auto; }
+.sv.is-embed:not(:has([data-sv-head])) .sv-slot { --sv-room: calc(var(--sv-bar-h) + var(--space-1)); }
+.sv.is-embed .sv-frame { gap: 0; }
+.sv.is-embed .sv-spacer { margin-bottom: var(--sv-bar-h); }
+.sv.is-embed .rv-pc { border-radius: 0; }
+.sv.is-embed .sv-signin-note { display: none; }
+.sv.is-theatre .sv-slot { margin-inline: auto; }
+.sv:has([data-sv-message]:not([hidden])) .sv-slot { --sv-room: calc(var(--space-5) + var(--ctl-xl) + var(--space-4) + var(--sv-message-h) + var(--space-4) + var(--sv-bar-h) + var(--space-2) + var(--space-1)); }
+.sv-frame:fullscreen { width: 100%; height: 100%; min-width: 0; padding: var(--space-3); box-sizing: border-box; background: var(--media-bg); }
+.sv-frame:fullscreen .sv-stage { flex: 1 1 auto; min-height: 0; aspect-ratio: auto; border-radius: 0; }
+/* The CC control's mark, the same as the app player's. */
+.sv-cc-mark { display: inline-grid; place-items: center; height: var(--ctl-xs); padding: 0 3px; border: 1.5px solid currentColor; border-radius: var(--radius-sm); font: 700 var(--fs-11)/1 var(--font); }
+/* The quality control sits in the bar with a fixed width, so "Auto (720p)" becoming "Auto (360p)" moves nothing. */
+[data-pc-frame] .rv-pc-speed.sv-quality { width: var(--sv-quality-w); }
+[data-pc-frame] [data-sv-theatre][aria-pressed="true"] { color: var(--accent-ink); }
 /* The last frame, held over the picture while a new quality loads; placed absolutely, so it never moves anything. */
 .sv-hold { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sv-summary { margin: var(--space-4) 0 0; color: var(--muted); white-space: pre-wrap; }

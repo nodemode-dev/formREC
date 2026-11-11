@@ -9,6 +9,9 @@
  * Text is set with textContent; nothing is parsed as HTML.
  */
 import { h } from './dom.js'
+import { controlBar, type ControlChapter, type ControlsClock } from './player-controls.js'
+import { SPEEDS } from './player-keys.js'
+import { icon } from './view-kit.js'
 
 interface Boot {
   mode: 'network' | 'embed' | 'static' | 'index' | 'request'
@@ -26,6 +29,10 @@ interface Boot {
   viewer?: string | null
   /** The recording's Noise filter (effects): play it through the noise suppressor. */
   noiseFilter?: boolean
+  /** The recording's length, whether it has captions and the hide_speed option: known to the server before the media loads. */
+  durationMs?: number
+  hasCaptions?: boolean
+  hideSpeed?: boolean
   chapters?: { title: string; startMs: number }[]
   /** The renditions the listener has (R3-33), smallest first; none: only the original. */
   qualities?: Quality[]
@@ -259,7 +266,7 @@ async function decryptPage(boot: Boot, password: string, say: (t: string) => voi
     main.hidden = false
     main.removeAttribute('data-locked')
   }
-  wireViewer({ ...boot, chapters: data.chapters, speed: data.speed, title: data.title })
+  wireViewer({ ...boot, chapters: data.chapters, speed: data.speed, title: data.title, durationMs: data.durationMs })
 }
 
 /** Fill the skeleton in place (an encrypted export, after decrypting). */
@@ -276,8 +283,6 @@ export function fillView(d: ViewData): void {
   text('[data-sv-message]', d.message)
   text('[data-sv-brand-name]', d.brand.name)
   text('[data-sv-meta]', [new Date(d.createdAt).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }), clock(d.durationMs)].join(' . '))
-  const clk = $('[data-sv-clock]')
-  if (clk) clk.textContent = `0:00 / ${clock(d.durationMs)}`
   const row = (startMs: number, label: string, attr: Record<string, string>): HTMLElement =>
     h('li', {}, h('button', { type: 'button', class: 'sv-row', 'data-sv-seek': String(startMs), ...attr },
       h('span', { class: 'sv-time' }, clock(startMs)), h('span', { class: 'sv-row-text' }, label)))
@@ -301,23 +306,8 @@ export function fillView(d: ViewData): void {
 
 // ---- the player ----
 
-// The app's player has the same keys and speeds (player-keys.ts; tests/player-controls.test.ts keeps the two equal).
-// This page keeps its own copy because the share listener, the relay and static exports serve a fixed set of files.
-export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
-
-/** The keyboard map (R3-32): what a key does, or undefined. Exported for tests. */
-export function keyAction(key: string): string | undefined {
-  return ({
-    k: 'toggle', ' ': 'toggle', j: 'back', ArrowLeft: 'back', l: 'forward', ArrowRight: 'forward', ',': 'step-back', '.': 'step-forward',
-    f: 'fullscreen', m: 'mute', c: 'captions', t: 'theatre', p: 'pip', ArrowUp: 'louder', ArrowDown: 'quieter', '<': 'slower', '>': 'faster',
-  } as Record<string, string>)[key.length === 1 ? key.toLowerCase() : key]
-}
-
-export function nextSpeed(current: number, dir: 1 | -1): number {
-  const i = SPEEDS.findIndex((s) => s >= current - 1e-6)
-  const at = i < 0 ? SPEEDS.length - 1 : i
-  return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, at + dir))]!
-}
+// The control bar, its keys and speeds are the app player's own modules (player-controls.ts, player-keys.ts), served
+// by name from the share listener's fixed file list, the relay and the tunnel included.
 
 // ---- quality (R3-33): Auto and each height, like Loom's control at the bottom right of the player ----
 
@@ -370,6 +360,7 @@ function downlinkKbps(): number | undefined {
 function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, swapping: { on: boolean }, applyRate: (r: number) => void): void {
   const select = $<HTMLSelectElement>('[data-sv-quality]')
   const hold = $<HTMLCanvasElement>('[data-sv-hold]')
+  // The control is made with the bar (qualityControl); a page with none has nothing to wire.
   const list = [...(boot.qualities ?? [])].sort((a, b) => a.height - b.height)
   if (!select) return
   if (list.length === 0 || !boot.api || (boot.mode !== 'network' && boot.mode !== 'embed')) { select.hidden = true; return }
@@ -477,13 +468,8 @@ function wireViewer(boot: Boot): void {
   const video = $<HTMLVideoElement>('[data-sv-video]')
   if (!root || !video) return
   const stage = $('[data-sv-stage]')!
-  const playBtn = $<HTMLButtonElement>('[data-sv-play]')
-  const big = $<HTMLButtonElement>('[data-sv-bigplay]')
-  const clk = $('[data-sv-clock]')
-  const progress = $<HTMLInputElement>('[data-sv-progress]')
-  const speed = $<HTMLSelectElement>('[data-sv-speed]')
-  const cc = $<HTMLButtonElement>('[data-sv-cc]')
-  const mute = $<HTMLButtonElement>('[data-sv-mute]')
+  const frame = $('[data-sv-frame]')!
+  const host = $('[data-sv-bar]')!
   const network = boot.mode === 'network' || boot.mode === 'embed'
   const visit = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20)
   // True while the quality control swaps the source: the player's painters and event reports sit still meanwhile.
@@ -493,6 +479,38 @@ function wireViewer(boot: Boot): void {
     const height = Number(video.dataset['svHeight'])
     void fetch(`${boot.api}events`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, visit, atMs: Math.round(video.currentTime * 1000), ...(height >= 100 ? { quality: height } : {}), ...extra }) }).catch(() => undefined)
   }
+  if (boot.muted) video.muted = true
+  // The bar is the app player's (player-controls.ts), made in the element the server drew at its final size. The
+  // controls this page adds to it: captions, theatre mode and the quality, in the bar's own place for such controls.
+  const captionsOn0 = boot.hasCaptions === true
+  const cc = captionsOn0
+    ? h('button', { type: 'button', class: 'rv-pc-btn tx-cc', 'data-sv-cc': '', 'aria-pressed': 'true', 'aria-label': 'Captions (C)' }, h('span', { class: 'sv-cc-mark', 'aria-hidden': 'true' }, 'CC'))
+    : null
+  const theatreBtn = h('button', { type: 'button', class: 'rv-pc-btn', 'data-sv-theatre': '', 'aria-pressed': 'false', 'aria-label': 'Theatre mode (T)' }, icon('theatre', 18))
+  const qualitySelect = network && (boot.qualities ?? []).length > 0 && boot.api
+    ? h('select', { class: 'rv-pc-speed sv-quality', 'data-sv-quality': '', 'aria-label': 'Quality' },
+      h('option', { value: 'auto', selected: true }, 'Auto'), ...[...(boot.qualities ?? [])].sort((a, b) => a.height - b.height).map((q) => h('option', { value: String(q.height) }, `${q.height}p`)))
+    : null
+  const durationMs = boot.durationMs ?? 0
+  const chapterList: ControlChapter[] = (boot.chapters ?? []).map((c, i, all) => ({ startMs: c.startMs, endMs: all[i + 1]?.startMs ?? durationMs, title: c.title }))
+  // One video, as the bar's timeline. While the quality control swaps the source the time stays where it was.
+  let lastMs = 0
+  const lane: ControlsClock = {
+    get ms() {
+      if (!swapping.on) lastMs = video.currentTime * 1000
+      return lastMs
+    },
+    place: (ms: number) => { video.currentTime = ms / 1000 },
+    elements: [video],
+  }
+  const controls = controlBar({
+    lead: video, timeline: lane, durationMs, chapters: chapterList, frame, stage, video, host,
+    extra: [cc, theatreBtn, qualitySelect].filter((e): e is HTMLElement => e !== null), signal: new AbortController().signal,
+    speed: boot.hideSpeed !== true, onCaptions: () => captions(), onTheatre: () => theatre(),
+  })
+  // Over the picture, under the avatar, the captions and the held frame: a click plays or pauses, a double click goes full screen.
+  video.after(controls.surface, controls.bigPlay)
+  const speed = $<HTMLSelectElement>('[data-pc-speed]', host)
   const rate = SPEEDS.includes(boot.speed ?? 1) ? boot.speed ?? 1 : 1
   const applyRate = (r: number): void => {
     video.playbackRate = r
@@ -500,6 +518,8 @@ function wireViewer(boot: Boot): void {
     if (speed && speed.value !== String(r)) speed.value = String(r)
   }
   applyRate(rate)
+  // The bar's speed control and keys set the rate; the default follows, so a changed source keeps it.
+  video.addEventListener('ratechange', () => { video.defaultPlaybackRate = video.playbackRate })
   const ready = (): void => {
     applyRate(Number(speed?.value ?? rate))
     if (boot.startMs && boot.startMs > 0 && video.currentTime < 0.1) video.currentTime = boot.startMs / 1000
@@ -507,20 +527,12 @@ function wireViewer(boot: Boot): void {
   // The metadata may have arrived before this module ran.
   if (video.readyState >= 1) ready()
   else video.addEventListener('loadedmetadata', ready, { once: true })
-  if (boot.muted) video.muted = true
   const total = (): number => (Number.isFinite(video.duration) ? video.duration * 1000 : 0)
   const paint = (): void => {
     if (swapping.on) return
     const ms = video.currentTime * 1000
-    const all = total()
-    const next = `${clock(ms)} / ${clock(all || 0)}`
-    if (clk && clk.textContent !== next && all > 0) clk.textContent = next
-    if (progress && all > 0 && document.activeElement !== progress) progress.value = String(Math.round((ms / all) * 1000))
-    const playing = !video.paused
-    root.toggleAttribute('data-playing', playing)
-    playBtn?.setAttribute('aria-label', playing ? 'Pause (K)' : 'Play (K)')
     highlight(ms)
-    paintCtas(ms, all)
+    paintCtas(ms, total())
   }
   // CTAs keep their place; only data-sv-cta-off changes (visibility), and only when it differs.
   const ctaEls = Array.from(document.querySelectorAll<HTMLElement>('[data-sv-cta]'))
@@ -540,19 +552,10 @@ function wireViewer(boot: Boot): void {
     rows.forEach((r, i) => { if (r.classList.contains('is-now') !== (i === now)) r.classList.toggle('is-now', i === now) })
   }
   const toggle = (): void => { if (video.paused) void video.play().catch(() => undefined); else video.pause() }
-  const seekBy = (s: number): void => { video.currentTime = Math.max(0, Math.min(video.duration || Infinity, video.currentTime + s)) }
-  const fullscreen = (): void => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
-    else void stage.requestFullscreen?.().catch(() => undefined)
-  }
-  const pip = (): void => {
-    if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined)
-    else if (document.pictureInPictureEnabled) void video.requestPictureInPicture().catch(() => undefined)
-  }
   // Captions are drawn in the page's own box over the picture (absolutely placed, so nothing moves), from the track's
   // active cues; the browser's own caption rendering is never used.
   const cueBox = $('[data-sv-cue-box]')
-  let showCaptions = cc?.getAttribute('aria-pressed') !== 'false'
+  let showCaptions = true
   const paintCue = (): void => {
     const track = video.textTracks[0]
     const cues = track?.activeCues ? Array.from(track.activeCues) as VTTCue[] : []
@@ -573,23 +576,10 @@ function wireViewer(boot: Boot): void {
     root.classList.toggle('is-theatre', on)
     $('[data-sv-theatre]')?.setAttribute('aria-pressed', String(on))
   }
-  const doMute = (): void => {
-    video.muted = !video.muted
-    mute?.setAttribute('aria-pressed', String(video.muted))
-  }
-  playBtn?.addEventListener('click', toggle)
-  big?.addEventListener('click', toggle)
-  video.addEventListener('click', toggle)
   for (const ev of ['timeupdate', 'play', 'pause', 'seeked', 'durationchange']) video.addEventListener(ev, paint)
-  progress?.addEventListener('input', () => { if (total() > 0) video.currentTime = (Number(progress.value) / 1000) * (total() / 1000) })
-  speed?.addEventListener('change', () => { applyRate(Number(speed.value)); send('speed', { speed: Number(speed.value) }) })
+  speed?.addEventListener('change', () => send('speed', { speed: Number(speed.value) }))
   cc?.addEventListener('click', () => captions())
-  mute?.addEventListener('click', doMute)
-  $('[data-sv-theatre]')?.addEventListener('click', theatre)
-  $('[data-sv-full]')?.addEventListener('click', fullscreen)
-  const pipBtn = $<HTMLButtonElement>('[data-sv-pip]')
-  if (pipBtn && !document.pictureInPictureEnabled) pipBtn.disabled = true
-  pipBtn?.addEventListener('click', pip)
+  theatreBtn.addEventListener('click', () => theatre())
   // Captions start on when there are any (the button says so from the first frame).
   const captionsOn = (): void => captions(showCaptions)
   video.textTracks.addEventListener?.('addtrack', captionsOn)
@@ -619,26 +609,7 @@ function wireViewer(boot: Boot): void {
     }
     if (target.closest('[data-sv-download]')) send('download')
   })
-  document.addEventListener('keydown', (e) => {
-    const el = e.target as HTMLElement
-    if (e.metaKey || e.ctrlKey || e.altKey || el.closest('input, select, textarea, [contenteditable]')) return
-    const act = keyAction(e.key)
-    if (!act) return
-    e.preventDefault()
-    if (act === 'toggle') toggle()
-    else if (act === 'back') seekBy(-6)
-    else if (act === 'forward') seekBy(6)
-    else if (act === 'step-back') seekBy(-1)
-    else if (act === 'step-forward') seekBy(1)
-    else if (act === 'fullscreen') fullscreen()
-    else if (act === 'mute') doMute()
-    else if (act === 'captions') captions()
-    else if (act === 'theatre') theatre()
-    else if (act === 'pip') pip()
-    else if (act === 'louder') video.volume = Math.min(1, video.volume + 0.1)
-    else if (act === 'quieter') video.volume = Math.max(0, video.volume - 0.1)
-    else if (act === 'slower' || act === 'faster') applyRate(nextSpeed(video.playbackRate, act === 'faster' ? 1 : -1))
-  })
+  // The keys are the bar's (player-controls.ts), the same as the app player's.
   // View events for the engage feature's insights (share-events.jsonl).
   let viewed = false
   const marks = new Set<number>()
@@ -659,7 +630,6 @@ function wireViewer(boot: Boot): void {
   if (boot.autoplay) {
     void video.play().catch(() => {
       video.muted = true
-      mute?.setAttribute('aria-pressed', 'true')
       return video.play().catch(() => undefined)
     })
   }
