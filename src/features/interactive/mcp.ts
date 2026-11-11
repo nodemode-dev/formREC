@@ -62,7 +62,7 @@ export function registerInteractiveTools(server: McpServer, deps: FeatureMcpDeps
   const id = z.string().describe('recording id from formrec_list')
   server.registerTool('formrec_interactive_demo', {
     title: 'Build or read an interactive demo',
-    description: 'Make a click-through demo from a recording that has steps (a walkthrough): one picture per step, a hotspot over the element the step pointed at, the step\'s words as the callout, Back and Next, and an end card with the recording\'s call to action when it has one. Builds it when there is none (or when build is true; the owner\'s edits are kept), otherwise reads it. Returns the steps (id, title, text, hidden, hotspot in the picture\'s pixels) and the demo links on the share servers (/i/<shareId>, and ?embed=1 for an embed), which exist once the recording is shared. Needs FFmpeg.',
+    description: 'Make a click-through demo from a recording that has steps (a walkthrough): one picture per step, a hotspot over the element the step pointed at, the step\'s words as the callout, Back and Next, and an end card with the recording\'s call to action when it has one. Builds it when there is none (or when build is true; the owner\'s edits are kept), otherwise reads it. Returns the steps (id, title, text, hidden, hotspot in the picture\'s pixels) and the demo links on the share servers (/i/[shareId], and ?embed=1 for an embed), which exist once the recording is shared. Needs FFmpeg.',
     inputSchema: { id, build: z.boolean().optional().describe('true: make the pictures again; false: only read; left out: build only when there is no demo yet') },
     annotations: UPDATES,
   }, (input) => reply(() => demoTool(t, input)))
