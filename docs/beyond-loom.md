@@ -2,11 +2,93 @@
 
 What FormRec does that Loom's own pages do not describe. Each section says what it does for a person, how to use it (the place in the app, the route, the MCP tool), what it needs, what was not verified, and what Loom offers.
 
-How the Loom lines are worded. "Loom does not" appears only where a Loom page says so and the page is named. Where nothing was found, the line says "not found in Loom's documentation": that is a statement about what was read on 10 November 2026, not about the product. The pages were read by the 0.8.0 research pass; the three that carry a "does not" or "coming soon" claim (the live screen recorder page, the blur page and the editing page) were opened again while writing this file. The other URLs below are built from the research notes and were not opened again. Loom changes; check before quoting.
+How the Loom lines are worded. "Loom does not" appears only where a Loom page says so and the page is named. Where nothing was found, the line says "not found in Loom's documentation": that is a statement about what was read on 10 November 2026, not about the product. The pages were read by the 0.8.0 research pass; the three that carry a "does not" or "coming soon" claim (the live screen recorder page, the blur page and the editing page) were opened again while writing this file. The other URLs below are built from the research notes and were not opened again. The 0.9.0 sections below were checked by a second research pass on 11 November 2026, from Loom's and Atlassian's own pages, each section naming the pages. Loom changes; check before quoting.
 
 Loom sources: support.atlassian.com/loom/docs/ (called SA here), atlassian.com/blog/loom/ (AB), atlassian.com/software/loom (AS), loom.com, developer.atlassian.com.
 
 System tools FormRec calls and never ships: FFmpeg (needed by most of what follows), Tesseract (only for reading text in pictures, optional), an X11 session (only for the native display feed, see `docs/parity/desktop.md`). Each is found at run time and the feature says what is missing.
+
+## New in 0.9.0
+
+System tools are as above. Pages read for this section (11 November 2026): https://www.loom.com/products/live-screen-recorder, https://www.loom.com/products/streaming-screen-recorder, https://www.atlassian.com/blog/loom/interactive-product-demo, https://www.atlassian.com/software/loom/ai, https://support.atlassian.com/loom/docs/use-ai-workflows/, https://www.atlassian.com/blog/loom/loom-ai-workflows, https://support.atlassian.com/loom/docs/personalize-videos-at-scale/, and the Atlassian Rovo MCP server pages on supported tools and on security and access policies (support.atlassian.com/atlassian-rovo-mcp-server/docs/).
+
+### The live link, the key off the command line and the pause slate
+
+For a person: while a take records, viewers watch it at a link. The owner turns the link on in the studio's Live section and picks who may watch: anyone with the link, a password, or named people, answered by the same gates as a recording's share page. The link can be on with no RTMP destination at all. When the take ends the link shows the recording's share page if it is shared with that viewer, else a page saying the live ended. The same work changed the RTMP destinations: the stream key is no longer in FFmpeg's command line or environment, and a paused take no longer stalls the stream.
+
+How: Live panel in the studio's side column, "Turn link on". Viewers get `/l/<liveId>` on the share listener and the tunnel. Routes: owner `POST`, `GET` and `DELETE /api/live/:sessionId/link`; viewers `GET /l/:liveId`, `GET /s-api/:liveId/live/state`, `GET /s-api/:liveId/live/<index.m3u8|init.mp4|seg-N.m4s>` (these names only), `POST /s-api/:liveId/unlock`. No MCP tool was added for the link; the destinations keep `formrec_live_destinations` and `formrec_live_status`. The picture is HLS with fragmented MP4 segments of 2 seconds in a window of 6, from one more FFmpeg that copies the composed feed the destinations get, so it is not encoded twice. The page plays it through Media Source with a loader of our own (no library) and uses the browser's own HLS where Media Source is missing. The segments live in a folder of the take, deleted as the window moves and removed when the take ends; nothing of them is kept in the recording.
+
+The key: the destination's FFmpeg publishes to `rtmp://127.0.0.1:<port>/f/<token>`, a loopback listener opened for that one start (a random port, one connection, a one-time name). FormRec connects to the real server itself, does the TLS for rtmps, and passes the stream through with the application, address and stream name in the RTMP commands replaced by the real ones. `ps` and `/proc/<pid>/environ` of every process were read every 30 ms during the tests and never held the key. A local user who connects to the loopback port before FFmpeg does, with the token read from `ps`, can publish to the destination; they still cannot read the key.
+
+The pause: a paused take records nothing, so the feed used to stop and destinations saw a dead connection. Now a slate (the last picture, dimmed, with a pause mark and silence) is encoded the same way and the timestamps keep growing across the hand-over, so destinations and the link carry on.
+
+Needs: FFmpeg. Latency is stated as a budget of 8 to 12 seconds (2 s recorder chunk, 2 s segment, joining two segments back, a 500 ms playlist poll); 11.5 seconds was measured glass to glass once, on an idle machine, and not again after the machine was loaded.
+
+Not verified: any vendor's real ingest; RTMPS to a real service (it was run through a Node TLS front with a certificate made for the test); servers that use the complex RTMP handshake or enhanced RTMP; Safari and the browser's native HLS (the fallback exists and was not run); Firefox; the relay, which does not carry the live link, so a link is for the LAN and the tunnel; macOS and Windows.
+
+Loom: "While Loom does not offer live streaming, you can record your screen in real-time and share it instantly" (https://www.loom.com/products/live-screen-recorder, read again on 11 November 2026; also https://www.loom.com/products/streaming-screen-recorder). A link to watch while the take records was not found in Loom's documentation.
+
+### Demos from a person's recording, with insights and translations
+
+For a person: a studio or extension recording, which has no steps and no target boxes, becomes a click-through demo. A chapter that holds a recorded click gets a hotspot around it, and the picture is taken at the click; a recording with no chapters gets one step for each click. The owner then sees what viewers did: views, completion, call-to-action clicks, how often the hotspot moved a viewer on against Next and the keys, and for each shown step how many reached it and stopped there. A demo can also be translated into the languages the recording's transcript has translations for, chosen by the viewer in the player or by `?lang=`.
+
+How: the Interactive demo action as before; Build now works for a recording with clicks. Insights are in the demo editor, in the player's Demo insights tab, at `GET /api/interactive/:id/insights` and in `formrec_interactive_demo`. Translation: `POST` and `DELETE /api/interactive/:id/translate/:lang`, and the same tool. Viewers' events are share events (`demo-view`, `demo-step`, `demo-cta`, `demo-done`) through the share listener's events route, behind the same gates as the page; nothing names a viewer, and the owner's preview and the exported zip report nothing. A hidden step is never counted, translated or published.
+
+Needs: FFmpeg for the pictures; the recording's `clicks.jsonl` (the studio logs clicks in its own tab, the extension in a recorded tab, the desktop app in its log); translation needs the AI provider of Settings through the transcripts feature.
+
+Not verified: a person's recording from the extension or a studio take was tested with a hand-written `clicks.jsonl` (the extension's real clicks were proved separately, below); hotspots assume the recorded surface is the whole picture; events through the relay and the tunnel; Firefox; a real AI translator (a test translator checks the request shape and the language codes); the insights are per recording, not in the Insights hub.
+
+Loom: call-to-action buttons and questions on a video, with watch time and click counts per video and per call to action; no click-through demo from a recording and no per-step analytics were found (https://www.atlassian.com/blog/loom/interactive-product-demo, https://www.atlassian.com/software/loom/ai). The research pass did not look for translated demos, so nothing is claimed about Loom there.
+
+### Variants of a walkthrough
+
+For a person or an agent: a walkthrough that declares variables (`{{name}}` in its words, titles, typed values, addresses and target text, each with a default) is recorded once for each set of values in a JSON or CSV file. Every variant is a recording of its own, linked to its source, recorded one after another through the same recorder, so the same redaction and secret handling apply. A variable in a secret or sign-in field is refused.
+
+How: `formrec variants WALKTHROUGH.json --values FILE` (or `--recording ID` to use the walkthrough kept with a recording), the MCP tool `formrec_variants`, and the Variants panel on a walkthrough recording in the player, which takes pasted CSV or JSON, shows progress and has a Cancel. Routes: `GET /api/variants/recordings/:id`, `POST /api/variants/recordings/:id/run`, `GET /api/variants/jobs/:job`, `POST /api/variants/jobs/:job/cancel`. At most 50 sets a call, one run at a time.
+
+How this relates to Loom: it is not Loom's personalised video. Loom's "Personalize videos at scale" makes a spoken name a variable and fills values by hand or from a CSV of up to 100 rows, making copies with text to speech. Loom's own page now carries a banner that audio variables are deprecated from all plans on 30 September 2026, with earlier videos staying; no notice that the whole feature is retired was found (https://support.atlassian.com/loom/docs/personalize-videos-at-scale/, https://www.atlassian.com/software/loom/ai). FormRec has no spoken variables and makes no audio: its variables change what a walkthrough shows and its caption words, in a headless browser run by an agent or a script. So it covers the case of one script for many accounts, products or customers, for walkthroughs, and nothing of a person's own recording with a voice.
+
+Needs: Playwright's Chromium, as any walkthrough. A value is only ever pasted into a string and may not change the site of an absolute address.
+
+Not verified: only the recorder in Chromium was used. Limit: a private variable's value is kept out of the variant's link to its source, the lists, progress and errors, but it was typed into the page, so it is in that variant's own `walkthrough.json` and captions.
+
+### Bridge scope: what a remote agent is offered
+
+For a person: with the bridge on (Settings, Agents, "Reach this computer"), the owner chooses what a remote agent can use on this computer: everything (the default), no destructive tools, or read only, plus a list of tool names never offered. A refused tool is not listed, and a call to it answers with a tool error that says why. The choice is read from each tool's annotations as the MCP specification gives them, so a tool with no annotations counts as destructive and is not offered under a narrower choice. It is enforced on this computer where the bridge lists and calls tools, read on every call, so a change reaches an agent that is already connected. See `docs/relay.md`.
+
+The audit of this release also found, and fixed, that the bridge's player links carried the owner's run token, which a remote agent could have used to drive the app's Settings. The bridge now returns no player link, whatever the scope. This was older than 0.9.0.
+
+Needs: the relay bridge on. Not verified: against a real hosted agent; the check is a real MCP server and client in the tests and Chromium for the Settings controls.
+
+Loom: administrators grant read, write or search access per app by toolset, and Loom's tools sit in the `read_loom` and `write_loom` groups; switching off one named tool was not found (the Atlassian Rovo MCP server pages on supported tools and on security and access policies). FormRec's choice is the one owner's, not an administrator's policy for an organization, and it adds the per-tool deny list.
+
+### Redaction, wider
+
+For a person: the automatic redaction of 0.8.0 now also covers chapter titles and a step's words in the recording, comment text (also in the notifications and the activity log, which kept the first characters of a comment), the captions files that documents' exports leave, digits said aloud ("four two four two ...") for card and phone numbers, and a key or card number split over neighbouring text nodes on a page. The switch for the page covers (`autoRedact`, default on) is now reachable from Settings, Redaction, `formrec record --no-redact` and the record tool's `autoRedact`. `formrec_objects_content` reports a recording in the Trash as `trashed`, with no content.
+
+Remaining limits, from the tests and the parity page: spoken digits are found in English only, in runs of at least three digit words that are not simply counting, and a card said in two sentences is not joined; a split key is joined only within one line of content (separate lines are not), at most 300 nodes and 4000 characters; text drawn in a canvas or an image is left to the frame scan; the first characters of a key typed into a field show until it looks like one; burnt-in captions in an exported MP4 are pictures and are not changed; the freshness replay always covers secrets, whatever the switch. See `docs/parity/redact.md`.
+
+Loom: manual blur only, as in the 0.8.0 section.
+
+### Picture guides
+
+This is parity with Loom's document workflow, which goes further in some ways; it is not something Loom lacks. Loom's "Write a text document" AI workflow (SOP, step-by-step guide and other templates) adds screenshots from the recording into the relevant steps, and gives none for trimmed or stitched videos; "Auto-add visuals to step-by-step guides" (clips, GIFs or screenshots) is listed as coming soon (https://support.atlassian.com/loom/docs/use-ai-workflows/, https://www.atlassian.com/blog/loom/loom-ai-workflows, https://www.atlassian.com/software/loom/ai). FormRec's ai documents already put a frame at each step (R2-34, R2-36, R2-48).
+
+What 0.9.0 adds to that: every shown step of a recording with steps gets a numbered entry with its picture (the demo's step picture, with the hotspot drawn in), title and words, as one self-contained HTML page, Markdown with an images folder (a zip), a PDF, a page in form.md with the pictures uploaded through its files API, or a page in Confluence with them attached. A step hidden in the interactive demo is left out of the guide.
+
+How: the "Guide..." action in a recording's menu (shown for a recording with chapters and a picture) opens a dialog; `GET /api/documents/guide/:id` says what a guide would hold, `GET ...?format=html|markdown|pdf` downloads it and `POST /api/documents/guide/:id` makes it or publishes it. MCP: `formrec_picture_guide`. Files are kept under `documents/guides/<id>/` in the data folder.
+
+Needs: FFmpeg for the pictures (the demo is built first when there is none); the recorder's Chromium for the PDF; the form.md or Confluence connection for pages.
+
+Not verified: a real Confluence. Limits: publishing to form.md again replaces the page body but leaves the old attachments, and Confluence gets a new page each time.
+
+### The extension, run with real input
+
+Not a feature a person sees, a proof. 0.8.0 tested the extension's click and key logs with hand-made messages. In 0.9.0 `setup/extension_capture_run.mjs` runs the unpacked extension in headed Chromium on Xvfb and uses xdotool for real clicks and key presses in the recorded tab, across a same-site navigation made by clicking a link and a service worker stopped twice, then reads `clicks.jsonl` and `keycast.json` from the saved recording: 34 checks, 5 runs of 5 passed; nothing from a password field or a plain character is kept. It found two faults, fixed: a click on a link was lost when the page unloaded (a click is now kept in the tab until the worker answers), and under load the first recorded chunk could be one byte, which made the studio refuse it and save the take with no video track and no message (the first chunk is now at least 4 bytes, and upload errors are logged). Not run: the microphone and camera, navigation to another site, Firefox.
+
+### The Linux app, built and run
+
+Also a proof. The four targets (Linux, Windows, both macOS) pass `cargo check` and `clippy -D warnings` on this machine; the Linux AppImage was built and run on Xvfb, and a new scenario of `setup/linux_desktop_run.mjs` shows the Display panel offering "Record this display directly" and a take recording the virtual display with FFmpeg x11grab and no screen picker. Two things to know: tauri's own call to linuxdeploy failed twice here, so the AppImage was built with a manual linuxdeploy run (`APPIMAGE_EXTRACT_AND_RUN=1`, `NO_STRIP=1`); and the run found that the Linux app's webview has no microphone or camera, so its studio cannot reach Ready. That is open: the scenario drives the app's server routes that the studio posts to, not the studio page. See `docs/parity/desktop.md`.
 
 ## New in 0.8.0
 
@@ -16,7 +98,7 @@ For a person: a recording with steps (a walkthrough, or any recording with chapt
 
 How: in the app, the Interactive demo action on a library card or the player's More menu opens `#/interactive/<id>`, where Build makes the pictures and the editor changes a step's words, hides a step or drags its box; edits survive a rebuild. Viewers get `/i/<shareId>` on the share listener, the tunnel and the relay, behind the same gates as `/v/<shareId>`; `?embed=1` is the embeddable page. The zip from Export opens offline (`demo.html` plus `img/`). Routes: `GET` and `PUT /api/interactive/:id`, `POST /api/interactive/:id/build`, `POST /api/interactive/:id/export`, `GET /api/interactive/:id/export.zip`. MCP: `formrec_interactive_demo` (read or build, with the links) and `formrec_interactive_export`. Keys in the player: Right, Space and Enter forward, Left and Backspace back, Home and End.
 
-Needs: FFmpeg, to take the pictures (WebP, or PNG when this FFmpeg has no WebP encoder). The target box exists only for steps a walkthrough recorded with a box; a person's recording has chapters but no boxes, so its steps get pictures without a box over them.
+Needs: FFmpeg, to take the pictures (WebP, or PNG when this FFmpeg has no WebP encoder). The target box exists only for steps a walkthrough recorded with a box; a person's recording has chapters but no boxes, so in 0.8.0 its steps got pictures without a box over them. Since 0.9.0 a recorded click gives the box (see "Demos from a person's recording" below).
 
 Not verified: Firefox, the tunnel run separately from the LAN listener, sign-in on `/i/`, the PNG fallback, `anon_email` on `/i/`.
 
@@ -30,7 +112,7 @@ How: the player's Zoom panel lists the places with Preview and Apply, and Apply 
 
 Needs: FFmpeg for exports. Applied zooms are zoom items on the annotate track (the `annotate` feature), which the player and edit's one exporter draw; edit has no separate zoom operation.
 
-Not verified: the extension's service worker sending clicks in a real browser, the studio uploading clicks in a real take, Firefox. A screen or window recording made outside the studio tab and the extension has no clicks unless the desktop app logged them.
+Not verified: the studio uploading clicks in a real take, Firefox. The extension's service worker sending clicks from a real browser was run in 0.9.0 (real clicks, a same-site navigation, the worker stopped twice; see "The extension, run with real input" below). A screen or window recording made outside the studio tab and the extension has no clicks unless the desktop app logged them.
 
 Loom: auto-zoom is listed under "New features coming soon" on the editing page ("Automatically highlights key moments with smart, dynamic zooms"), https://www.atlassian.com/software/loom/editing, also in https://www.atlassian.com/blog/loom/scaling-knowledge-with-loom (2025-06-18). It is not on the 2026 Mac pages read (https://www.atlassian.com/blog/loom/all-new-loom-for-mac). Loom's click highlight is a marker without zoom (https://support.atlassian.com/loom/docs/highlight-your-mouse-clicks/).
 
@@ -40,9 +122,9 @@ For a person, three layers. (1) A walkthrough: before a frame is captured, the r
 
 How: the player's Privacy panel lists findings by kind and time (never the value) with Apply. Routes: `GET /api/redact/:id`, `POST /api/redact/:id` (`ids`, `what`: all, transcript or frames), `POST /api/redact/:id/scan` (202). MCP: `formrec_redact_scan`, `formrec_redact_apply`. Applied picture blurs are blur items on the annotate track; the source video is never changed. Replies hold kinds, places, times and boxes only.
 
-Needs: FFmpeg and Tesseract for layer 3 (Tesseract is optional; without it the scan says so and layers 1 and 2 still work). Layer 1 needs nothing beyond the runner. Layer 1 is a runner option (`autoRedact`, default on) with no switch in the CLI or the MCP tools.
+Needs: FFmpeg and Tesseract for layer 3 (Tesseract is optional; without it the scan says so and layers 1 and 2 still work). Layer 1 needs nothing beyond the runner. Layer 1 is a runner option (`autoRedact`, default on); since 0.9.0 it has a switch in Settings, Redaction, `formrec record --no-redact` and the record tool's `autoRedact`. What 0.9.0 added to the layers is under "Redaction, wider" below.
 
-Not verified: non-English OCR, spoken digits ("four one one one"), frames sampled closer than one second, a composed studio layout. What the page script cannot cover: text drawn in a canvas or an image (the frame scan is the layer for those), a key split over several text nodes, the first characters of a key typed into a field before it looks like one (an unprefixed random key), and one frame when an insertion takes longer than 80 ms to scan. Keys and card numbers in a step's words, title, the summary, the goal and a goto address are masked; an email in a step's words is left, since it is often meant to be read. Baselines recorded before 0.8.0 still hold the page text until re-recorded.
+Not verified: non-English OCR, frames sampled closer than one second, a composed studio layout. What the page script cannot cover: text drawn in a canvas or an image (the frame scan is the layer for those), the first characters of a key typed into a field before it looks like one (an unprefixed random key), and one frame when an insertion takes longer than 80 ms to scan. Keys and card numbers in a step's words, title, the summary, the goal and a goto address are masked; an email in a step's words is left, since it is often meant to be read. Baselines recorded before 0.8.0 still hold the page text until re-recorded.
 
 Loom: the person picks page elements to blur in the Chrome extension, DOM-based sites only, on Business, Business + AI and Enterprise plans; Google Docs, Notion and Figma are not supported (https://support.atlassian.com/loom/docs/blur-sensitive-information/, opened again for this file). Automatic detection and transcript redaction were not found in Loom's documentation (also https://support.atlassian.com/loom/docs/choose-your-recording-mode/, https://support.atlassian.com/loom/docs/loom-ai-features/). FormRec's manual blur (annotate, R1-49) is the counterpart of Loom's; layers 1 to 3 are the additions.
 
@@ -54,7 +136,9 @@ How: the studio's side column has a Live panel to add destinations (name, ingest
 
 Needs: FFmpeg. Keys are write-only: a 0600 file in a 0700 folder, masked on every read, removed from error text.
 
-Not verified: any vendor's real ingest (YouTube, Twitch, LinkedIn, Facebook), RTMPS (only RTMP to a local FFmpeg server was run), macOS and Windows (the feed uses extra pipes that were run on Linux). Known limits: the stream key is in the destination FFmpeg's command line, so another local user can see it with `ps`; guests' tracks are not in the feed; latency is about 4 to 6 seconds; the stream stalls while the take is paused.
+Changed in 0.9.0 (the details are in "The live link, the key off the command line and the pause slate" below): the key is no longer in FFmpeg's command line, RTMPS was run through a local TLS front, and the stream no longer stalls while the take is paused.
+
+Not verified: any vendor's real ingest (YouTube, Twitch, LinkedIn, Facebook), macOS and Windows (the feed uses extra pipes that were run on Linux). Known limits: guests' tracks are not in the feed; latency is about 4 to 6 seconds.
 
 Loom: Loom's live screen recorder page says "While Loom does not offer live streaming, you can record your screen in real-time and share it instantly" (https://www.loom.com/products/live-screen-recorder, opened again for this file; also https://www.loom.com/products/youtube-screen-recorder).
 
@@ -78,7 +162,7 @@ How: the player's Keys panel sets on or off, the place (six), the size (1 to 5),
 
 Needs: FFmpeg for the drawn keycaps in exports. Exports draw at most 240 keycaps.
 
-Not verified: a real Chrome extension in a real tab, keys through the relay, a re-recorded walkthrough's keys, Firefox. Not built: the plan named an opt-in shortcut log in the desktop app while recording; the code has the walkthrough and the extension as the only sources.
+Not verified: keys through the relay, a re-recorded walkthrough's keys, Firefox. A real extension in a real Chromium tab was run in 0.9.0 (see "The extension, run with real input" below). Not built: the plan named an opt-in shortcut log in the desktop app while recording; the code has the walkthrough and the extension as the only sources.
 
 Loom: a click highlight only, in the desktop app on paid plans; keystroke display was not found in Loom's documentation (https://support.atlassian.com/loom/docs/highlight-your-mouse-clicks/, https://support.atlassian.com/loom/docs/use-looms-keyboard-shortcuts/).
 
