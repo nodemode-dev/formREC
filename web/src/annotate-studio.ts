@@ -67,7 +67,11 @@ export const glyphFor = (name: string): SVGSVGElement => glyph(GLYPHS[name] ?? [
  */
 class StudioClock extends TakeClock {
   constructor(now: (() => number) | undefined, private readonly follow?: () => number | undefined) { super(now) }
-  override ms(): number { return this.follow?.() ?? super.ms() }
+  /** Whole ms, as TakeClock gives: the clock offset to the server is fractional and the track's times are integers. */
+  override ms(): number {
+    const followed = this.follow?.()
+    return followed === undefined ? super.ms() : Math.round(followed)
+  }
 }
 
 /** One studio drawing session: the items of the current take and the clock they are timed on. */

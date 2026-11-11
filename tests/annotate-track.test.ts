@@ -172,7 +172,7 @@ describe('the time math', () => {
     take.fade = false
     take.clock.start()
     t = 4000
-    studio = 3950
+    studio = 3949.5 // the studio's clock carries a fractional offset to the server; the track's times are whole ms
     expect(take.clock.ms()).toBe(3950)
     take.add({ id: 'b1', kind: 'box', x: 0, y: 0, w: 0.2, h: 0.2, color: '#ffffff', startMs: 3950, endMs: take.endFor(3950) })
     t = 12000
