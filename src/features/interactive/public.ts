@@ -75,7 +75,7 @@ ${head}
 </head>
 <body class="iv-body" data-mode="${mode}">
 <header class="iv-head"><h1 class="iv-title" data-iv-page-title>${esc(view.title)}</h1></header>
-<div class="iv" data-iv-root><div class="iv-stage"><svg class="iv-ratio" viewBox="0 0 ${width} ${height}" aria-hidden="true"></svg></div></div>
+<div class="iv" data-iv-root><div class="iv-stage"><svg class="iv-ratio" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-hidden="true"></svg></div></div>
 <script type="application/json" data-iv-boot>${jsonScript({ demo: view, images: opts.images, embed: Boolean(opts.embed) })}</script>
 <i id="iv-end" hidden></i>
 ${script}
