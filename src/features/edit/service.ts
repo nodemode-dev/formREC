@@ -14,7 +14,7 @@ import { readStudioMeta, keptRanges, rewoundRanges } from '../../studio/meta.js'
 import { addZoomItems, annotateFilter, readBubble, readTranscript } from './adapters.js'
 import { candidateTimes, pickFrame } from './frames.js'
 import {
-  buildGraph, fileSource, ffmpegInfo, fitted, gifTail, outputArgs, probe, recordingSource, RenderError, runFfmpeg, segmentKey,
+  buildGraph, fileSource, ffmpegInfo, fitted, gifTail, mainBox, outputArgs, probe, recordingSource, RenderError, runFfmpeg, segmentKey,
   type Format, type Graph, type Layout, type SourceSpec,
 } from './media.js'
 import {
@@ -62,13 +62,17 @@ export type Op = z.infer<typeof OpSchema>
 
 export const ExportSchema = z.object({
   format: z.enum(['mp4', 'webm', 'gif', 'm4a', 'wav']).default('mp4'),
-  height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080), z.literal(2160)]).default(720),
+  height: z.union([z.literal(360), z.literal(480), z.literal(720), z.literal(1080), z.literal(1280), z.literal(1920), z.literal(2160)]).default(720),
   /** The picture's width, for exports that keep a source's own aspect (the share renditions); default 16:9. */
   width: z.number().int().min(64).max(7680).optional(),
   /** Overrides the edit's own captions setting for this export. */
   captions: z.boolean().optional(),
   /** How a studio take's screen and camera are composed (documents' Export dialog): bubble is the default. */
-  layout: z.enum(['bubble', 'screen', 'camera', 'side']).default('bubble'),
+  layout: z.enum(['bubble', 'screen', 'camera', 'side', 'stack']).default('bubble'),
+  /** Fill the picture's box by cropping its middle, with no bars (a clip of another shape); annotations are not drawn then. */
+  cover: z.boolean().optional(),
+  /** Export only this span of the recording's own timeline (ms), after the edit's cuts: a short clip. */
+  span: z.object({ startMs: z.number().min(0), endMs: z.number().min(0) }).optional(),
   /**
    * The export dialog's "Apply noise filter" (effects, R2-15). Downloads keep the original audio unless this is true: then
    * the voice goes through FFmpeg noise reduction (arnndn when FORMREC_RNNOISE_MODEL names a model, else afftdn), on top
@@ -79,6 +83,16 @@ export const ExportSchema = z.object({
   avatar: z.boolean().optional(),
 })
 export type ExportInput = z.input<typeof ExportSchema>
+
+/** What a caller that is not the export dialog can add: another folder for the file, its own caption cues and style. */
+export interface ExportExtras {
+  /** The folder the finished file goes to, in place of the recording's own (the clips feature writes into a clip's folder). */
+  into?: string
+  /** Caption cues on the recording's own timeline, in place of the transcript's lines. */
+  cues?: Cue[]
+  /** The subtitles filter's force_style for the burnt-in captions. */
+  captionStyle?: string
+}
 
 export interface Job {
   id: string
@@ -325,22 +339,23 @@ export class EditService {
   }
 
   /** Starts an export (P-05, R3-28) and returns its job at once; `done` resolves when it finishes. */
-  async startExport(id: string, input: ExportInput, onProgress?: (job: Job) => void, signal?: AbortSignal, as?: string): Promise<{ job: Job; done: Promise<Job> }> {
+  async startExport(id: string, input: ExportInput, onProgress?: (job: Job) => void, signal?: AbortSignal, as?: string, extras: ExportExtras = {}): Promise<{ job: Job; done: Promise<Job> }> {
     const opts = ExportSchema.parse(input)
     const { rec, edit } = await this.file(id)
-    const state = await this.effective(rec, currentState(edit))
+    let state = await this.effective(rec, currentState(edit))
+    if (opts.span) state = { ...state, segments: spanOf(state.segments, opts.span) }
     const running = this.jobsFor(id).find((j) => j.state === 'running')
     if (running) throw new EditError(`an export of this recording is already running (${running.id})`)
     const job: Job = { id: `job-${rand()}`, recordingId: id, format: opts.format, state: 'running', percent: 0, notes: [], version: edit.current, startedAt: this.now().toISOString() }
     this.jobs.set(job.id, job)
-    const done = this.render(rec, state, opts, job, onProgress, signal, as).then(
+    const done = this.render(rec, state, opts, job, onProgress, signal, as, extras).then(
       (file) => Object.assign(job, { state: 'done', percent: 100, file, finishedAt: this.now().toISOString() }),
       (error: unknown) => Object.assign(job, { state: 'failed', error: (error as Error).message, finishedAt: this.now().toISOString() }),
     ).then((j) => { onProgress?.(j); return j })
     return { job, done }
   }
 
-  private async render(rec: Recording, state: EditState, opts: z.infer<typeof ExportSchema>, job: Job, onProgress?: (job: Job) => void, signal?: AbortSignal, as?: string): Promise<string> {
+  private async render(rec: Recording, state: EditState, opts: z.infer<typeof ExportSchema>, job: Job, onProgress?: (job: Job) => void, signal?: AbortSignal, as?: string, extras: ExportExtras = {}): Promise<string> {
     const folder = this.library.folder(rec.id)
     const video = opts.format !== 'm4a' && opts.format !== 'wav'
     const height = opts.format === 'gif' ? Math.min(opts.height, 480) : opts.height
@@ -349,7 +364,7 @@ export class EditService {
     let captionsFile: string | undefined
     if (burn) {
       const info = await ffmpegInfo()
-      const cues = await this.cues(rec, state.segments)
+      const cues = extras.cues ? mapCues(state.segments, extras.cues) : await this.cues(rec, state.segments)
       if (!info.subtitles) job.notes.push('This FFmpeg has no subtitles filter (libass), so captions were not burnt in.')
       else if (cues.length === 0) job.notes.push('There are no captions to burn in (no transcript and no captions).')
       else {
@@ -359,14 +374,16 @@ export class EditService {
     }
     let annotate: Awaited<ReturnType<typeof annotateFilter>>
     const name = as ?? `edit-v${job.version}${video && opts.format !== 'gif' ? `-${height}p` : ''}${video && opts.layout !== 'bubble' ? `-${opts.layout}` : ''}${opts.noiseFilter ? '-clean' : ''}.${opts.format}`
-    const part = path.join(folder, `.${name}.${rand()}.part`)
+    const part = path.join(extras.into ?? folder, `.${name}.${rand()}.part`)
     const muxer: Record<Format, string> = { mp4: 'mp4', webm: 'webm', gif: 'gif', m4a: 'ipod', wav: 'wav' }
     const out = outputArgs(opts.format, part)
     out.splice(out.length - 1, 0, '-f', muxer[opts.format])
     try {
-      if (video) annotate = await this.annotation(rec, state, opts.layout, width, height, opts.avatar !== false)
+      if (video && opts.cover) job.notes.push('The picture is cropped to fill the shape, so the annotations are not drawn.')
+      else if (video) annotate = await this.annotation(rec, state, opts.layout, width, height, opts.avatar !== false)
       const graph = await this.graph(rec, state, {
         width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate, noiseFilter: opts.noiseFilter,
+        cover: opts.cover, captionStyle: extras.captionStyle,
         videoTail: opts.format === 'gif' ? gifTail(Math.min(width, 640)) : undefined,
       }, state.segments, opts.layout, opts.avatar !== false)
       job.notes.push(...graph.notes)
@@ -381,7 +398,7 @@ export class EditService {
       })
       if (r.code !== 0) throw new RenderError(`FFmpeg could not render the export: ${tail(r.stderr)}`)
       await chmod(part, 0o600)
-      await rename(part, path.join(folder, name))
+      await rename(part, path.join(extras.into ?? folder, name))
       return name
     } finally {
       await rm(part, { force: true })
@@ -403,8 +420,8 @@ export class EditService {
     const CH = even(height - 2 * pad)
     const src = (await this.sources(rec, [{ source: 'self', startMs: 0, endMs: 1 }], layout)).get(rec.id)
     if (!src?.video) return undefined
-    const BW = src.side ? even(CW / 2) : CW
-    const size = src.video.width && src.video.height ? fitted(src.video.width, src.video.height, BW, CH) : { w: BW, h: CH }
+    const box = mainBox(src, CW, CH)
+    const size = src.video.width && src.video.height ? fitted(src.video.width, src.video.height, box.w, box.h) : { w: box.w, h: box.h }
     return annotateFilter(this.library, rec, size.w, size.h, state.segments, keycast)
   }
 
@@ -662,6 +679,19 @@ export class EditService {
     const mine = info.outputs.map((o) => o.file).filter((f) => f.startsWith(`edit-v${info.current}`) && f.endsWith(`.${format}`) && !f.endsWith(`-clean.${format}`))
     return mine[mine.length - 1]
   }
+}
+
+/** The parts of this recording's own segments inside a span of its timeline (other sources are left out). */
+export function spanOf(segments: readonly Segment[], span: { startMs: number; endMs: number }): Segment[] {
+  const out: Segment[] = []
+  for (const s of segments) {
+    if (s.source !== 'self') continue
+    const a = Math.max(s.startMs, span.startMs)
+    const b = Math.min(s.endMs, span.endMs)
+    if (b - a >= 100) out.push({ ...s, startMs: a, endMs: b })
+  }
+  if (out.length === 0) throw new EditError('nothing of the recording is left in that span')
+  return out
 }
 
 export function currentState(edit: EditFile): EditState {

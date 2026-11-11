@@ -111,8 +111,10 @@ export interface SourceSpec {
   durationMs: number
   video?: Picture
   bubble?: { file: string; offsetMs: number; shape: Bubble }
-  /** The camera beside the main picture (the side-by-side layout). */
+  /** The camera beside the main picture (the side-by-side layout), or below it when `stack` is set. */
   side?: Picture
+  /** The camera goes under the main picture, full width (the stacked layout of a vertical clip). */
+  stack?: boolean
   audios: { file: string; offsetMs: number }[]
 }
 
@@ -120,7 +122,7 @@ export interface SourceSpec {
  * How a studio take's pictures are composed (documents' Export dialog offers these): the camera as a bubble on the
  * screen (bubble, the default), the screen only, the camera only, or the screen and the camera side by side.
  */
-export type Layout = 'bubble' | 'screen' | 'camera' | 'side'
+export type Layout = 'bubble' | 'screen' | 'camera' | 'side' | 'stack'
 
 async function picture(file: string, offsetMs: number): Promise<Picture> {
   const p = await probe(file).catch(() => undefined)
@@ -164,7 +166,10 @@ async function baseSource(library: Library, rec: Recording, bubble: Bubble, key:
   if (layout === 'screen' && main?.kind !== 'screen') main = host.find((t) => t.kind === 'screen') ?? main
   if (main && (await exists(at(main.file)))) spec.video = await picture(at(main.file), main.offsetMs)
   const cam = main?.kind === 'screen' ? tracks.find((t) => t.host && t.kind === 'camera') : undefined
-  if (layout === 'side' && cam && (await exists(at(cam.file)))) spec.side = await picture(at(cam.file), cam.offsetMs)
+  if ((layout === 'side' || layout === 'stack') && cam && (await exists(at(cam.file)))) {
+    spec.side = await picture(at(cam.file), cam.offsetMs)
+    if (layout === 'stack') spec.stack = true
+  }
   else if (layout === 'bubble' && cam && !bubble.hidden && (await exists(at(cam.file)))) spec.bubble = { file: at(cam.file), offsetMs: cam.offsetMs, shape: bubble }
   for (const t of tracks.filter((x) => x.kind === 'mic')) if (await exists(at(t.file))) spec.audios.push({ file: at(t.file), offsetMs: t.offsetMs })
   if (spec.audios.length === 0 && spec.video && (await probe(spec.video.file)).hasAudio) spec.audios.push({ ...spec.video })
@@ -203,6 +208,23 @@ export interface Graph {
   audioTail?: string
   /** Leave the frame and music out (analysis renders). */
   bare?: boolean
+  /** Fill the picture's box by cropping its middle instead of leaving bars (the clips of other shapes). */
+  cover?: boolean
+  /** The subtitles filter's force_style for the burnt-in captions, in place of the exporter's own. */
+  captionStyle?: string
+}
+
+/**
+ * The box of the main picture inside the content area (cw by ch): the whole area, its left half beside the camera, or
+ * for the stacked layout the full width at the picture's own height (at most 60% of the area) with the camera below.
+ */
+export function mainBox(src: Pick<SourceSpec, 'side' | 'stack' | 'video'>, cw: number, ch: number): { w: number; h: number } {
+  const ev = (n: number): number => Math.max(2, Math.round(n / 2) * 2)
+  if (!src.side) return { w: cw, h: ch }
+  if (!src.stack) return { w: ev(cw / 2), h: ch }
+  const v = src.video
+  const aspect = v?.width && v.height ? v.height / v.width : 9 / 16
+  return { w: cw, h: ev(Math.min(ch * 0.6, cw * aspect)) }
 }
 
 const sec = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(3)
@@ -275,8 +297,13 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
     const a: string[] = []
     if (g.want.video) {
       // The main picture's box: the whole content area, or its left half beside the camera.
-      const BW = src.side ? even(CW / 2) : CW
+      const box = mainBox(src, CW, CH)
+      const BW = box.w
+      const MH = box.h
       const fit = (w: number, h: number): string => `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p`
+      const fill = (w: number, h: number): string => `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=30,format=yuv420p`
+      const placeMain = g.cover ? fill : fit
+      const placeCamera = g.cover || src.stack ? fill : fit
       const timing = (o: number): { lead: string; late: string } => ({
         lead: o < 0 ? `trim=start=${sec(-o)},setpts=PTS-STARTPTS,` : '',
         late: o > 0 ? `,tpad=start_duration=${sec(o)}:color=black` : '',
@@ -285,28 +312,28 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
       if (src.video && ann) {
         // Annotations are normalised to the main picture and timed on the recording: the picture is scaled to its
         // own fitted size, placed on the recording's timeline, annotated with annotate's graph, then padded.
-        const fw = { w: Math.min(BW, even(ann.width)), h: Math.min(CH, even(ann.height)) }
+        const fw = { w: Math.min(BW, even(ann.width)), h: Math.min(MH, even(ann.height)) }
         const i = input(src.video.file)
         const { lead, late } = timing(src.video.offsetMs)
         f.push(`[${i}:v]${lead}scale=${fw.w}:${fw.h},setsar=1,fps=30,format=yuv420p${late}[${id}p]`)
         args.push('-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file', '-i', ann.concat)
         const ov = inputs++
         f.push(...chainAnnotate(ann, `${id}p`, ov, `${id}n_`, `${id}q`))
-        f.push(`[${id}q]pad=${BW}:${CH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[${id}m]`)
+        f.push(`[${id}q]pad=${BW}:${MH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[${id}m]`)
       } else if (src.video) {
         const i = input(src.video.file)
         const { lead, late } = timing(src.video.offsetMs)
-        f.push(`[${i}:v]${lead}${fit(BW, CH)}${late}[${id}m]`)
+        f.push(`[${i}:v]${lead}${placeMain(BW, MH)}${late}[${id}m]`)
       } else {
-        const i = lavfi(`color=c=0x111318:s=${BW}x${CH}:r=30:d=${sec(D)}`)
+        const i = lavfi(`color=c=0x111318:s=${BW}x${MH}:r=30:d=${sec(D)}`)
         f.push(`[${i}:v]setsar=1,format=yuv420p[${id}m]`)
       }
       let base = `${id}m`
       if (src.side) {
         const i = input(src.side.file)
         const { lead, late } = timing(src.side.offsetMs)
-        f.push(`[${i}:v]${lead}${fit(BW, CH)}${late}[${id}c]`)
-        f.push(`[${base}][${id}c]hstack=inputs=2:shortest=0,scale=${CW}:${CH},setsar=1,format=yuv420p[${id}h]`)
+        f.push(`[${i}:v]${lead}${placeCamera(BW, src.stack ? CH - MH : CH)}${late}[${id}c]`)
+        f.push(`[${base}][${id}c]${src.stack ? 'vstack' : 'hstack'}=inputs=2:shortest=0,scale=${CW}:${CH},setsar=1,format=yuv420p[${id}h]`)
         base = `${id}h`
       }
       if (src.bubble) {
@@ -421,7 +448,8 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
       f.push(`[${i}:v]format=yuv420p[bgv]`, `[bgv][${chain}]overlay=(W-w)/2:(H-h)/2:shortest=1[cvb]`)
       chain = 'cvb'
     }
-    const caps = g.captionsFile ? `,subtitles=filename=${g.captionsFile}:force_style='FontName=DejaVu Sans,FontSize=${Math.max(10, Math.round(H / 34))},BorderStyle=3,Outline=1,Shadow=0,MarginV=${Math.round(H / 30)}'` : ''
+    const style = g.captionStyle ?? `FontName=DejaVu Sans,FontSize=${Math.max(10, Math.round(H / 34))},BorderStyle=3,Outline=1,Shadow=0,MarginV=${Math.round(H / 30)}`
+    const caps = g.captionsFile ? `,subtitles=filename=${g.captionsFile}:force_style='${style}'` : ''
     f.push(`[${chain}]setsar=1${caps},format=yuv420p${g.videoTail ? `,${g.videoTail}` : ''}[fv]`)
   }
   if (g.want.audio) {
