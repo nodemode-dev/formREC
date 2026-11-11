@@ -268,7 +268,7 @@ async function build(library: Library, rec: Recording): Promise<Demo> {
         format = 'png'
         out = await tryFormat('png')
       }
-      if (!out) throw new InteractiveError(500, `could not take the picture for step ${step.id}; FFmpeg could not read the recording at ${step.atMs} ms`)
+      if (!out) throw new InteractiveError(500, `could not take the picture for step ${i + 1} of ${plan.length}; FFmpeg could not read the recording at ${step.atMs} ms`)
       const got = imageSize(await readFile(out))
       if (!got) throw new InteractiveError(500, `the picture for step ${step.id} is not a ${format} FFmpeg wrote correctly`)
       if (!size) size = got

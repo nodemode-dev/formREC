@@ -299,7 +299,8 @@ export async function guideDialog(id: string): Promise<void> {
         links.firstElementChild?.addEventListener('click', () => void downloadGuide(id, rec.title, format.value))
       }
     } catch (error) {
-      status.textContent = (error as Error).message
+      const said = (error as Error).message
+      status.textContent = said.charAt(0).toUpperCase() + said.slice(1)
     } finally {
       if (box.open) start.disabled = false
     }
