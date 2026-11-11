@@ -13,7 +13,8 @@ import { takeEvents, type Sessions } from '../../store/sessions.js'
 import type { SessionTrack } from '../../model/session.js'
 import type { Bubble } from '../edit/adapters.js'
 import { clusterAt, compose, hasFeed, initSegment, pickInputs, type LiveHeight } from './compose.js'
-import { publishUrl, redact, type Destination } from './destinations.js'
+import { redact, type Destination } from './destinations.js'
+import { openForward, type Forward, type ForwardOptions } from './keyforward.js'
 
 export type DestinationState = 'connecting' | 'live' | 'reconnecting' | 'failed' | 'stopped'
 export type StreamState = 'starting' | 'live' | 'reconnecting' | 'failed' | 'stopped'
@@ -48,6 +49,8 @@ export interface StreamDeps {
   /** The effects layout of the take, read each time the feed is composed. */
   bubble(): Promise<Bubble>
   onStatus(status: StreamStatus): void
+  /** How the key forwarder reaches an rtmps server (tests give their own certificate authority). */
+  forward?: ForwardOptions
   /** Waits (ms) before a try after `attempt` failures; tests shorten it. */
   backoff?(attempt: number): number
   now?(): number
@@ -81,6 +84,7 @@ class Sender {
   private proc: ChildProcess | undefined
   private timer: NodeJS.Timeout | undefined
   private stopping = false
+  private launching = false
   private exited: Promise<void> = Promise.resolve()
 
   constructor(readonly dest: Destination, private readonly all: readonly Destination[], private readonly deps: StreamDeps, private readonly changed: () => void) {}
@@ -90,12 +94,32 @@ class Sender {
   }
 
   start(): void {
-    if (this.stopping || this.proc) return
+    if (this.stopping || this.proc || this.launching) return
+    this.launching = true
+    void this.launch()
+  }
+
+  /** The key stays here: FFmpeg publishes to a loopback address that forwards to the real server (keyforward.ts). */
+  private async launch(): Promise<void> {
+    let forward: Forward
+    try {
+      forward = await openForward(this.dest, this.deps.forward)
+    } catch (error) {
+      this.launching = false
+      this.failed(-1, `could not open the local forwarder: ${(error as Error).message}`)
+      return
+    }
+    this.launching = false
+    if (this.stopping) { forward.close(); return }
+    this.spawnFfmpeg(forward)
+  }
+
+  private spawnFfmpeg(forward: Forward): void {
     const args = [
       '-hide_banner', '-loglevel', 'warning', '-nostats', '-progress', 'pipe:1',
       '-fflags', '+nobuffer', '-analyzeduration', '1000000', '-probesize', '500000',
       '-f', 'mpegts', '-i', 'pipe:0',
-      '-c', 'copy', '-f', 'flv', '-flvflags', 'no_duration_filesize', publishUrl(this.dest),
+      '-c', 'copy', '-f', 'flv', '-flvflags', 'no_duration_filesize', forward.url,
     ]
     const proc = spawn(this.deps.ffmpeg, args, { stdio: ['pipe', 'pipe', 'pipe'] })
     this.proc = proc
@@ -115,6 +139,9 @@ class Sender {
     this.exited = new Promise<void>((resolve) => {
       proc.on('error', (e) => { err += `\n${e.message}` })
       proc.on('close', (code) => {
+        forward.close()
+        const why = forward.failure()
+        if (why) err += `\n${why}`
         this.proc = undefined
         this.sentUs += this.runUs
         this.runUs = 0
