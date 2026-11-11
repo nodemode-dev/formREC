@@ -12,7 +12,7 @@
  * the runner, a file or a log.
  */
 import type { Target, Walkthrough } from '../model/walkthrough.js'
-import { FINDER_SOURCE, findSecrets } from '../features/redact/finder.js'
+import { FINDER_SOURCE, findSecrets, replacementFor } from '../features/redact/finder.js'
 
 /** The parts of a target the page script can resolve by itself. */
 export function pageTargets(targets: readonly Target[] | undefined): Target[] {
@@ -349,10 +349,33 @@ export function typedSecrets(walk: Walkthrough): string[] {
   for (const step of walk.steps) {
     const a = step.action
     const typed = a?.kind === 'fill' ? a.value : a?.kind === 'type' ? a.text : undefined
-    if (!typed) continue
-    for (const m of findSecrets(typed, { phones: false })) out.add(typed.slice(m.start, m.end))
+    if (typed) for (const m of findSecrets(typed, { phones: false })) out.add(typed.slice(m.start, m.end))
+    if (a?.kind === 'goto') for (const piece of a.url.match(/[^/?#&;=]+/g) ?? []) for (const m of findSecrets(piece, { phones: false })) if (m.kind === 'key' || m.kind === 'card') out.add(piece.slice(m.start, m.end))
+    // The person's own words are drawn as the caption (in the overlay, which the page script cannot read) and kept in
+    // the chapters and captions: a key or a card number written in them is masked there too. Emails stay: they are
+    // often meant to be read ("write to support@...").
+    for (const words of [step.say, step.title]) {
+      if (words) for (const m of findSecrets(words, { phones: false })) if (m.kind === 'key' || m.kind === 'card') out.add(words.slice(m.start, m.end))
+    }
+  }
+  for (const words of [walk.title, walk.summary, walk.goal]) {
+    if (words) for (const m of findSecrets(words, { phones: false })) if (m.kind === 'key' || m.kind === 'card') out.add(words.slice(m.start, m.end))
   }
   return [...out]
+}
+
+/**
+ * A page address with every part that looks secret replaced by a fixed word: a token in the query or after #, a reset
+ * token or an email in the path. Parts are the pieces between / ? # & ; and =, read percent-decoded. The address is
+ * stored in chapters (and read by the AI and the share page), so a callback address must not carry a key into them.
+ */
+export function scrubUrl(url: string): string {
+  return url.replace(/[^/?#&;=]+/g, (piece) => {
+    let text = piece
+    try { text = decodeURIComponent(piece) } catch { /* keep the piece as it is */ }
+    const found = findSecrets(text, { phones: false })[0]
+    return found ? replacementFor(found.kind).replace(/ /g, '-') : piece
+  })
 }
 
 export interface RedactConfig {

@@ -13,7 +13,7 @@ import { resolveAnchors, type CodebaseContext } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext } from '../anchors/codebase.js'
 import { atomicWrite, newId, type Library } from '../store/library.js'
 import { OVERLAY_SCRIPT, PULSE_SCRIPT } from './overlay.js'
-import { redactScript, typedSecrets, type RedactConfig } from './redact.js'
+import { redactScript, scrubUrl, typedSecrets, type RedactConfig } from './redact.js'
 import { locate, readingMs, resolveUrl } from './locate.js'
 import { Masker, readSecretsFile, resolveSecrets, secretsFile } from './secrets.js'
 import { contextSetup } from './context.js'
@@ -355,7 +355,7 @@ export async function playStep(run: Run, step: Step, t0: number): Promise<Chapte
     startMs,
     endMs: Date.now() - t0,
     ui: step.ui,
-    pageUrl: run.page.url(),
+    pageUrl: run.redact.auto ? scrubUrl(run.page.url()) : run.page.url(),
     code,
     ...(error ? { error } : {}),
     ...(step.action ? { action: step.action.kind } : {}),
