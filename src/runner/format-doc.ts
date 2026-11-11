@@ -47,6 +47,16 @@ export const FORMAT_EXAMPLES = {
       { id: 'login', title: 'Sign in', action: { kind: 'click', target: { role: 'button', name: 'Login' } } },
     ],
   },
+  variants: {
+    formrec: 1,
+    title: 'Welcome {{customer}}',
+    baseUrl: 'https://example.com',
+    variables: [{ name: 'customer', default: 'Ada', description: 'who the tour is for' }, { name: 'plan', default: 'Team', private: false }],
+    steps: [
+      { id: 'open', title: 'Hello {{customer}}', say: 'This tour is for {{customer}}.', action: { kind: 'goto', url: '/plans' } },
+      { id: 'pick', title: 'Pick {{plan}}', action: { kind: 'fill', target: { label: 'Plan' }, value: '{{plan}}' } },
+    ],
+  },
 } as const
 
 export const WALKTHROUGH_FORMAT = `Walkthroughs of any website
@@ -91,6 +101,17 @@ fields, fields whose autocomplete is cc-* or one-time-code, and text or field va
 card numbers (Luhn) or emails, also what appears later or on the next page. Name more places to cover with
 "redact": [target, ...] (every match of each target is covered, not only the first). A key typed with a plain "value"
 is masked in captions and the saved walkthrough too, but name real secrets with {"secret": "NAME"}.
+
+Variables (one walkthrough, many recordings): declare "variables": [{"name": "customer", "default": "Ada",
+"description"?, "private"?: true}] and write {{customer}} in the title, summary, goal, step titles and "say", goto
+addresses, typed values (fill value, type text, select choices), waitFor text and addresses, dialog answers and target
+text, name, label and placeholder. formrec_record records the defaults. formrec_variants (or formrec variants FILE
+--values FILE) records one variant per value set, [{"customer": "Grace"}, ...] or a CSV whose first row names the
+variables (an empty cell means the default): at most 50 a call, one after another, each a recording of its own linked
+to its source, with its own walkthrough.json. Values are plain text of at most 500 characters: never evaluated, no
+control characters, no line break in a title, address or target, a variable cannot stand in a secret or sign-in field,
+a relative address that holds a variable stays on baseUrl's site, and every address must be http or https. A private
+variable's value is kept out of the variant's variantOf and the progress and results.
 
 Targets: {"role": "button", "name": "Save"} | {"label": "Email"} | {"placeholder": "Search"} | {"testId": "save"}
 | {"text": "Sign in"} | {"selector": "css"}; add "exact": true for an exact match, "nth": 2 for the third match.

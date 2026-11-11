@@ -60,6 +60,15 @@ export const ClipOfSchema = z.object({
   shape: z.enum(['9:16', '1:1', '16:9']),
 })
 
+/**
+ * Present on a variant (src/variants): the recording whose walkthrough it was made from (absent when it came from a
+ * file) and the values its variables took, except the ones the walkthrough marks private. The source is never changed.
+ */
+export const VariantOfSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/).optional(),
+  values: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.string().max(500)),
+})
+
 export const RecordingSchema = z.object({
   formrec: z.literal(1),
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/),
@@ -92,8 +101,11 @@ export const RecordingSchema = z.object({
   keys: z.array(z.object({ atMs: z.number().min(0), label: z.string().min(1).max(60) })).max(2000).optional(),
   /** Present on a clip: the recording it was cut from and the span. The source is never changed by making a clip. */
   clipOf: ClipOfSchema.optional(),
+  /** Present on a variant: where it came from and the values it was recorded with. */
+  variantOf: VariantOfSchema.optional(),
 })
 
+export type VariantOf = z.infer<typeof VariantOfSchema>
 export type ClipOf = z.infer<typeof ClipOfSchema>
 export type ResolvedAnchor = z.infer<typeof ResolvedAnchorSchema>
 export type Chapter = z.infer<typeof ChapterSchema>

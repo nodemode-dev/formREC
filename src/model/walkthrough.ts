@@ -206,10 +206,24 @@ export const CaptureSchema = z.object({
   fps: z.number().int().min(5).max(60).optional(),
 })
 
+/**
+ * A variable a walkthrough declares: `{{name}}` in title, summary, goal, step titles and words, goto addresses, typed
+ * values, select choices, waitFor text and addresses, dialog answers and target text is replaced by a value when
+ * variants are recorded (src/variants/). The default is used when a value set gives none.
+ */
+export const VariableSchema = z.object({
+  name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, 'variable names are letters, digits and underscores'),
+  default: z.string().max(500).optional(),
+  description: z.string().max(200).optional(),
+  /** A private variable's value is never kept in the variant's `variantOf` or shown in progress and results. */
+  private: z.boolean().optional(),
+})
+
 export const WalkthroughSchema = z
   .object({
     formrec: z.literal(1),
     title: z.string().min(1).max(200),
+    variables: z.array(VariableSchema).max(50).optional(),
     summary: z.string().max(4000).default(''),
     /** The plain-language goal the walkthrough was written for (what the person asked an agent to show). */
     goal: z.string().max(2000).optional(),
@@ -230,6 +244,11 @@ export const WalkthroughSchema = z
     steps: z.array(StepSchema).min(1).max(200),
   })
   .superRefine((w, ctx) => {
+    const names = new Set<string>()
+    w.variables?.forEach((v, i) => {
+      if (names.has(v.name)) ctx.addIssue({ code: 'custom', path: ['variables', i, 'name'], message: `duplicate variable ${v.name}` })
+      names.add(v.name)
+    })
     const seen = new Set<string>()
     w.steps.forEach((s, i) => {
       if (seen.has(s.id)) {
@@ -248,6 +267,7 @@ export type Walkthrough = z.infer<typeof WalkthroughSchema>
 export type PageSettings = z.infer<typeof PageSettingsSchema>
 export type Auth = z.infer<typeof AuthSchema>
 export type Pace = z.infer<typeof PaceSchema>
+export type Variable = z.infer<typeof VariableSchema>
 
 /** Every secret name a walkthrough uses (fills, headers, basic auth, cookies). */
 export function secretNames(walk: Walkthrough): string[] {

@@ -12,6 +12,8 @@ import { allowedRoots, codebaseContext, confineRoot } from '../anchors/codebase.
 import { BadId, type Library } from '../store/library.js'
 import { recordWalkthrough } from '../runner/headless.js'
 import { engineRpc, findEngine, openInFormcut } from '../handoff/formcut.js'
+import { saveTemplate } from '../variants/run.js'
+import { withDefaults } from '../variants/substitute.js'
 
 export interface ToolDeps {
   library: Library
@@ -105,7 +107,8 @@ export async function recordTool(
   const walk = input.baseUrl ? await loadWalkthrough({ walkthrough: { ...loaded, baseUrl: input.baseUrl } }) : loaded
   const record = deps.record ?? recordWalkthrough
   const minutes = Math.min(RECORD_MAX_MINUTES, Math.max(0.1, input.maxMinutes ?? RECORD_MAX_MINUTES))
-  const rec = await record(walk, {
+  // A walkthrough with variables is recorded with their defaults; the walkthrough itself is kept for the Variants panel.
+  const rec = await record(withDefaults(walk), {
     library: deps.library,
     headed: input.headed,
     allowedRoots: deps.allowedRoots,
@@ -113,6 +116,7 @@ export async function recordTool(
     signal: hooks.signal,
     onStep: hooks.onStep ? (i, n, step) => hooks.onStep?.(i, n, step.title) : undefined,
   })
+  await saveTemplate(deps.library, rec.id, walk)
   return summarize(deps, rec, await resolvePlayerBase(deps.playerBase))
 }
 
