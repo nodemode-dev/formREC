@@ -100,6 +100,8 @@ FormRec 0.8.0 covers every feature in Loom's Help Center, loom.com and Atlassian
 
 What FormRec does that Loom's own pages do not offer, each checked against Loom's documentation in [`docs/beyond-loom.md`](docs/beyond-loom.md):
 
+<img src="docs/images/formrec-interactive.png" alt="The self tour as an interactive demo in the app: the step's picture with a hotspot on the Studio item, its words under it, Back, the progress line, 3 of 8 and Next, and beside it the steps with their words, Hide and Remove hotspot" width="100%">
+
 - **Interactive demos.** A walkthrough becomes a click-through demo: a picture per step, a hotspot on what the step clicked, its words as a callout, Back and Next, and an end card with your call to action. Edit it in the app, share it at `/i/` behind the same privacy as the video, embed it, or export a zip that works offline.
 - **Automatic zoom.** Zoom suggestions from where the action is: a walkthrough's clicks and typing, and the clicks the studio or the browser extension recorded. Preview them, apply them, and exports draw them. Loom lists auto-zoom as coming soon.
 - **Automatic redaction.** The walkthrough recorder covers passwords, card fields, one-time codes and anything that looks like a key, token, card number or email before a frame is captured. The Privacy panel finds secrets in the transcript, captions and AI outputs and removes them, and with Tesseract installed it reads the frames and suggests blurs.
