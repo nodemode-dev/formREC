@@ -54,7 +54,8 @@ export function insightsBlock(id: string): InsightsBlock {
         set(await interactiveApi.insights(id))
       } catch (error) {
         el.setAttribute('data-ivi-empty', '')
-        note.textContent = (error as Error).message
+        const said = (error as Error).message
+        note.textContent = said.charAt(0).toUpperCase() + said.slice(1)
       }
     },
   }
