@@ -103,3 +103,25 @@ describe('two runs at once', () => {
     }
   }, 60_000)
 })
+
+describe('values files and CSV', () => {
+  it('refuses a symlinked file and a symlinked folder that leave the allowed folder, 51 rows, and a huge cell', async () => {
+    const { readValuesFile } = await import('../src/variants/tools.js')
+    const { parseCsvValues } = await import('../src/variants/values.js')
+    const { symlink, writeFile, mkdir } = await import('node:fs/promises')
+    const path = await import('node:path')
+    const root = await tempDir('formrec-audit2-root-')
+    const outside = await tempDir('formrec-audit2-out-')
+    await writeFile(path.join(outside, 'v.csv'), 'v\nsecretish\n')
+    await symlink(path.join(outside, 'v.csv'), path.join(root, 'link.csv'))
+    await symlink(outside, path.join(root, 'dir'))
+    await mkdir(path.join(root, 'ok'))
+    await expect(readValuesFile(path.join(root, 'link.csv'), [root])).rejects.toThrow()
+    await expect(readValuesFile(path.join(root, 'dir', 'v.csv'), [root])).rejects.toThrow()
+    await expect(readValuesFile(path.join(outside, 'v.csv'), [root])).rejects.toThrow()
+    expect(() => parseCsvValues(`v\n${Array.from({ length: 51 }, (_, i) => `r${i}`).join('\n')}\n`)).toThrow(/at most 50/)
+    expect(parseCsvValues('﻿v\n"=1+1"\n')[0]).toEqual({ v: '=1+1' })
+    const w = parse({ formrec: 1, title: 'T', summary: '', variables: [{ name: 'v' }], steps: [{ id: 'a', title: '{{v}}', say: '' }] })
+    expect(() => substitute(w, { v: 'x'.repeat(100_000) })).toThrow()
+  })
+})
