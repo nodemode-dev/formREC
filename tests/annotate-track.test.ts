@@ -169,6 +169,7 @@ describe('the time math', () => {
     let t = 0
     let studio: number | undefined = 0
     const take = new TakeDrawing(() => t, () => studio)
+    take.fade = false
     take.clock.start()
     t = 4000
     studio = 3950
