@@ -79,6 +79,23 @@ describe('static share page', () => {
     expect(zipped.includes(Buffer.from('Secret plans'))).toBe(false)
   })
 
+  it('every stylesheet, script and import the exported page loads is a file in the export', async () => {
+    const lib = await library()
+    const share = await saveShare(lib, 'tour', {}, 'person')
+    for (const opts of [undefined, { password: 'correct horse' }]) {
+      const r = await exportPage(lib, WEB, (await lib.get('tour'))!, share, defaultSettings(), opts)
+      const html = await readFile(path.join(r.folder, 'index.html'), 'utf8')
+      const wanted = new Set<string>()
+      for (const m of html.matchAll(/(?:href|src)="(s\/[^"?#]+)"/g)) wanted.add(m[1]!)
+      for (const rel of [...wanted].filter((f) => f.endsWith('.js'))) {
+        const code = await readFile(path.join(r.folder, rel), 'utf8').catch(() => '')
+        for (const m of code.matchAll(/\bfrom\s+'\.\/([^']+\.js)'/g)) wanted.add(`s/${m[1]}`)
+      }
+      expect(wanted.size).toBeGreaterThan(5)
+      expect([...wanted].filter((f) => !r.files.includes(f))).toEqual([])
+    }
+  })
+
   it('crc32 matches the standard check value', () => {
     expect((crc32(Buffer.from('123456789')) ^ 0xffffffff) >>> 0).toBe(0xcbf43926)
   })

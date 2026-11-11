@@ -77,7 +77,7 @@ export async function exportPage(
   const size = (await stat(path.join(dir, media.video))).size
   if (size > MEDIA_LIMIT) throw new ShareError(413, 'the recording is larger than 2 GB; export it without a password or trim it first')
 
-  for (const [rel, from] of [['s/share-view.js', 'share-view.js'], ['s/dom.js', 'dom.js'], ['s/player-controls.js', 'player-controls.js'], ['s/player-keys.js', 'player-keys.js'], ['s/view-kit.js', 'view-kit.js'], ['s/app.css', 'app.css'], ['s/player-bar.css', 'styles/player-bar.css'], ['s/share.css', 'styles/share.css'], ['s/avatar.css', 'styles/avatar.css']] as const) {
+  for (const [rel, from] of [['s/share-view.js', 'share-view.js'], ['s/dom.js', 'dom.js'], ['s/player-controls.js', 'player-controls.js'], ['s/player-keys.js', 'player-keys.js'], ['s/view-kit.js', 'view-kit.js'], ['s/app.css', 'app.css'], ['s/player-bar.css', 'styles/player-bar.css'], ['s/share.css', 'styles/share.css'], ['s/avatar.css', 'styles/avatar.css'], ['s/keycast.css', 'styles/keycast.css']] as const) {
     await copyFile(path.join(webDir, from), path.join(folder, rel))
     files.push(rel)
   }
