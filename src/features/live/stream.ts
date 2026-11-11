@@ -345,6 +345,13 @@ export class LiveStream {
     return this.senders.length
   }
 
+  /** End every destination and go on composing: the feed stays for the taps (the live link), with one clock. */
+  async stopDestinations(): Promise<void> {
+    const gone = this.senders.splice(0)
+    await Promise.all(gone.map((s) => s.stop(4000)))
+    this.changed()
+  }
+
   status(): StreamStatus {
     return { sessionId: this.deps.sessionId, state: this.state, ...(this.reason ? { reason: this.reason } : {}), height: this.deps.height, startedAt: this.startedAt, destinations: this.senders.map((s) => s.status()) }
   }

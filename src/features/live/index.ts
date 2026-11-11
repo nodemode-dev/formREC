@@ -204,9 +204,12 @@ class Live {
   async stop(id: string): Promise<StreamStatus | undefined> {
     const stream = this.streams.get(id)
     if (!stream) return undefined
-    await stream.stop(false)
-    // The link's picture came from the same feed.
-    await this.endLink(id)
+    // The link's picture comes from the same feed: with a link on, only the destinations end and the feed goes on.
+    if (this.writers.has(id) && stream.active) await stream.stopDestinations()
+    else {
+      await stream.stop(false)
+      await this.endLink(id)
+    }
     return stream.status()
   }
 
