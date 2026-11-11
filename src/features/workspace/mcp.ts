@@ -25,7 +25,7 @@ async function reply(work: () => Promise<unknown>): Promise<Result> {
 }
 
 export async function profilesTool(dataDir: string) {
-  const view = await profilesView(dataDir)
+  const view = await profilesView(dataDir, false)
   return {
     readingNow: path.resolve(dataDir),
     note: 'This MCP server reads the folder in FORMREC_DATA (readingNow). To work in another profile, start an MCP server with FORMREC_DATA set to its folder (connect).',

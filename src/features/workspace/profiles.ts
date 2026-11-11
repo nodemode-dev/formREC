@@ -51,12 +51,12 @@ function slug(name: string): string {
 }
 
 /** The list (made on first read, with the home as "Personal"). */
-export async function readProfiles(dataDir: string, now = new Date()): Promise<{ home: string; list: Profiles }> {
+export async function readProfiles(dataDir: string, now = new Date(), persist = true): Promise<{ home: string; list: Profiles }> {
   const home = await homeOf(dataDir)
   const saved = await readFeatureJson(home, FEATURE_ID, 'profiles', ProfilesSchema).catch(() => undefined)
   if (saved) return { home, list: saved }
   const list: Profiles = { active: 'personal', profiles: [{ id: 'personal', name: 'Personal', dir: home, createdAt: now.toISOString() }] }
-  await writeFeatureJson(home, FEATURE_ID, 'profiles', ProfilesSchema, list)
+  if (persist) await writeFeatureJson(home, FEATURE_ID, 'profiles', ProfilesSchema, list)
   return { home, list }
 }
 
@@ -65,8 +65,8 @@ async function save(home: string, list: Profiles): Promise<Profiles> {
 }
 
 /** What a client is shown: each profile, which is active (opens next), and which this process reads now. */
-export async function profilesView(dataDir: string): Promise<{ home: string; current: string; active: string; profiles: (Profile & { current: boolean; active: boolean })[] }> {
-  const { home, list } = await readProfiles(dataDir)
+export async function profilesView(dataDir: string, persist = true): Promise<{ home: string; current: string; active: string; profiles: (Profile & { current: boolean; active: boolean })[] }> {
+  const { home, list } = await readProfiles(dataDir, new Date(), persist)
   const here = path.resolve(dataDir)
   const current = list.profiles.find((p) => path.resolve(p.dir) === here)?.id ?? ''
   return {
