@@ -24,6 +24,7 @@ type Edit =
   | { t: 'segment'; index: number; s: number; e: number }
   | { t: 'translation'; lang: string; index: number; s: number; e: number }
   | { t: 'ai'; output: string; field: 'text' | 'item' | 'translation'; index?: number; lang?: string; s: number; e: number }
+  | { t: 'own'; field: 'title' | 'summary'; s: number; e: number }
 
 /** A finding with the edits that remove it; `edits` never leaves this module. */
 interface Planned {
@@ -109,8 +110,13 @@ export function derivedSegments(t: Transcript): boolean {
 }
 
 /** Everything that looks secret in the transcript, its captions and the AI outputs. */
-export function plan(t: Transcript | undefined, ai: AiFile | undefined): Planned[] {
+export function plan(t: Transcript | undefined, ai: AiFile | undefined, own?: { title: string; summary: string }): Planned[] {
   const out: Planned[] = []
+  // The recording's own title and summary (recording.json) are what the tools, the share page and the library show; the
+  // AI panel's "use as title or summary" copies an output there, so a secret redacted in ai.json would live on in them.
+  for (const field of ['title', 'summary'] as const) {
+    for (const m of findSecrets(own?.[field] ?? '', OPTIONS)) out.push({ id: '', kind: m.kind, where: 'ai', label: `Recording ${field}`, edits: [{ t: 'own', field, s: m.start, e: m.end }] })
+  }
   if (t) {
     const wordFindings: Planned[] = wordMatches(t.words).map((m) => ({
       id: '', kind: m.kind, where: 'transcript', label: 'Transcript', startMs: m.startMs, endMs: m.endMs, edits: [{ t: 'words', s: m.s, e: m.e }],
@@ -145,16 +151,17 @@ export function plan(t: Transcript | undefined, ai: AiFile | undefined): Planned
 
 const strip = (f: Planned): Finding => ({ id: f.id, kind: f.kind, where: f.where, label: f.label, ...(f.startMs !== undefined ? { startMs: f.startMs } : {}), ...(f.endMs !== undefined ? { endMs: f.endMs } : {}) })
 
-async function load(library: Library, id: string): Promise<{ t: Transcript | undefined; ai: AiFile | undefined }> {
+async function load(library: Library, id: string): Promise<{ t: Transcript | undefined; ai: AiFile | undefined; own: { title: string; summary: string } | undefined }> {
   const t = await transcriptOf(library, id).catch(() => undefined)
   const ai = await readSidecar(library, id, 'ai', AiFileSchema).catch(() => undefined)
-  return { t, ai }
+  const rec = await library.get(id).catch(() => undefined)
+  return { t, ai, own: rec ? { title: rec.title, summary: rec.summary } : undefined }
 }
 
-/** The findings in a recording's transcript, captions and AI outputs. */
+/** The findings in a recording's transcript, captions, AI outputs, title and summary. */
 export async function findTranscript(library: Library, id: string): Promise<Finding[]> {
-  const { t, ai } = await load(library, id)
-  return plan(t, ai).map(strip)
+  const { t, ai, own } = await load(library, id)
+  return plan(t, ai, own).map(strip)
 }
 
 function cut(text: string, s: number, e: number, kind: FindingKind): string {
@@ -198,8 +205,9 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
   return exclusive(`${library.folder(id)}`, async () => {
     const rec = await library.get(id)
     if (!rec) throw new Error(`no recording ${id}`)
-    const { t, ai } = await load(library, id)
-    const all = plan(t, ai)
+    const { t, ai, own } = await load(library, id)
+    const all = plan(t, ai, own)
+    const ownNext = { title: rec.title, summary: rec.summary }
     const chosen = ids ? all.filter((f) => ids.includes(f.id)) : all
     const at = now.toISOString()
     const applied: Applied[] = []
@@ -226,6 +234,9 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
         const seg = translations[edit.lang]![edit.index]!
         seg.text = cut(seg.text, edit.s, edit.e, f.kind)
         record('translation', `${edit.lang} segment ${edit.index}`)
+      } else if (edit.t === 'own') {
+        ownNext[edit.field] = cut(ownNext[edit.field], edit.s, edit.e, f.kind)
+        record('ai', `recording ${edit.field}`)
       } else if (edit.t === 'ai' && aiNext) {
         const output = aiNext.outputs[edit.output as keyof AiFile['outputs']]
         if (!output) continue
@@ -249,6 +260,7 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
       }))
     }
     if (ai && aiNext && chosen.some((f) => f.edits.some((e) => e.t === 'ai'))) await writeSidecar(library, id, 'ai', AiFileSchema, aiNext)
+    if (chosen.some((f) => f.edits.some((e) => e.t === 'own'))) await library.save({ ...rec, ...ownNext })
     if (applied.length > 0) {
       const file = await readRedact(library, id)
       await writeRedact(library, id, { ...file, applied: [...file.applied, ...applied].slice(-20_000) })
