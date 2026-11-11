@@ -60,6 +60,14 @@ if [ "$OS" = macos ] && [ -z "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
   export MACOSX_DEPLOYMENT_TARGET
 fi
 
+if [ "$OS" = linux ]; then
+  # Tauri's linuxdeploy runs the gtk and gstreamer plugins; the gstreamer one stops with "patchelf not found" (Tauri only
+  # reports "failed to run linuxdeploy"), so say it here, before the long build.
+  for tool in patchelf file; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "$tool is missing (apt install patchelf file): Tauri's linuxdeploy needs it to bundle GTK and GStreamer"; exit 1; }
+  done
+fi
+
 setup/stage_desktop --target "$TARGET"
 
 HARDENED=

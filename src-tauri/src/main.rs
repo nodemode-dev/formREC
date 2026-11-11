@@ -9,6 +9,7 @@
 mod clicks;
 mod desktop;
 mod links;
+mod media;
 mod menu;
 mod packaged;
 mod reveal;
@@ -167,6 +168,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
             _ => true,
         })
         .build()?;
+    media::allow(&window, port);
     reveal::conceal(&window);
     Ok(())
 }

@@ -78,6 +78,11 @@ class Desktop {
     for (const d of [this.home, this.runtime]) mkdirSync(d, { recursive: true, mode: 0o700 })
     this.kids = []
     this.env = { PATH: process.env.PATH, HOME: this.home, XDG_RUNTIME_DIR: this.runtime, XDG_CURRENT_DESKTOP: xdg, XDG_SESSION_TYPE: 'x11', NO_AT_BRIDGE: '1', GSETTINGS_BACKEND: 'dconf', LANG: 'C.UTF-8' }
+    // The AppImage runtime exports APPDIR; an extracted AppRun is started without it, and the GStreamer hook that runs
+    // before the GTK hook (which defaults it) would then point GStreamer's plugin scanner at /usr/lib/gstreamer1.0.
+    if (apprun) this.env.APPDIR = path.dirname(apprun)
+    // Variables named in FORMREC_LINUX_RUN_PASS (comma separated, e.g. GST_DEBUG,FORMREC_DESKTOP_MOCK_CAPTURE) reach the app.
+    for (const key of (process.env.FORMREC_LINUX_RUN_PASS ?? '').split(',').filter(Boolean)) if (process.env[key] !== undefined) this.env[key] = process.env[key]
   }
 
   spawn(argv, env = {}, quiet = true) {
@@ -104,8 +109,9 @@ class Desktop {
     this.wm = this.spawn(['openbox'])
     await sleep(800)
     if (sound) {
-      // A sound server with one null sink, so the page's microphone request has a source (the sink's monitor).
-      this.spawn(['pulseaudio', '-n', '--daemonize=no', '--exit-idle-time=-1', '--disable-shm', '--load=module-native-protocol-unix', '--load=module-null-sink sink_name=formrec'], { PULSE_RUNTIME_PATH: path.join(this.runtime, 'pulse') })
+      // A sound server with one null sink and a virtual source on its monitor: the page's microphone request needs a
+      // real input (WebKit's capture lists no monitor source, so the sink's own monitor alone gives it none).
+      this.spawn(['pulseaudio', '-n', '--daemonize=no', '--exit-idle-time=-1', '--disable-shm', '--load=module-native-protocol-unix', '--load=module-null-sink sink_name=formrec', '--load=module-virtual-source source_name=formmic master=formrec.monitor'], { PULSE_RUNTIME_PATH: path.join(this.runtime, 'pulse') })
       await sleep(1200)
     }
     if (panel) {
@@ -142,6 +148,8 @@ class Desktop {
   }
 
   async stop() {
+    // FORMREC_LINUX_RUN_LOG=1 prints what the driver and the app wrote (with GST_DEBUG passed through, GStreamer's log).
+    if (process.env.FORMREC_LINUX_RUN_LOG === '1') for (const k of this.kids) if (k.log) process.stderr.write(`LOG ${this.name} ${k.spawnargs[0]}:\n${k.log}\n`)
     for (const k of [...this.kids].reverse()) if (k.exitCode === null) k.kill('SIGTERM')
     await sleep(300)
     for (const k of this.kids) if (k.exitCode === null) k.kill('SIGKILL')
@@ -596,8 +604,10 @@ async function scenarioNative(ctx) {
       return res.json()
     }
     const view = await api('/api/desktop/native-feed')
-    const mic = await app.evalAsync('const done = arguments[arguments.length - 1]; (async () => { const devices = await navigator.mediaDevices.enumerateDevices().then((l) => l.map((d) => d.kind), (e) => String(e)); const got = await navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return "ok" }, (e) => e.name + ": " + e.message); done({ devices, got }) })()')
+    const mic = await app.evalAsync('const done = arguments[arguments.length - 1]; (async () => { const devices = await navigator.mediaDevices.enumerateDevices().then((l) => l.map((d) => d.kind), (e) => String(e)); const got = await navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return "ok" }, (e) => e.name + ": " + e.message); done({ devices, got, recorder: typeof MediaRecorder === "undefined" ? "none" : ["audio/webm;codecs=opus", "audio/webm", "video/webm;codecs=vp8,opus", "video/webm", "audio/mp4", "video/mp4", "audio/ogg;codecs=opus"].filter((t) => MediaRecorder.isTypeSupported(t)) }) })()')
     process.stderr.write(`INFO native: microphone in the app's webview ${JSON.stringify(mic)}\n`)
+    check('native', 'the app\'s webview lists an audio input (src-tauri/src/media.rs turns media stream on)', Array.isArray(mic?.devices) && mic.devices.includes('audioinput'), mic)
+    check('native', 'getUserMedia({audio:true}) succeeds in the app\'s webview on the null sink', mic?.got === 'ok', mic)
     check('native', 'the app server offers the native feed on this X display (RandR monitor, FFmpeg x11grab)', view.available === true && view.monitors?.length >= 1, view)
     // The page's own state: counters for the screen picker, set before the studio asks for it.
     await app.eval('window.__picker = 0; navigator.mediaDevices.getDisplayMedia = () => { window.__picker += 1; return Promise.reject(new Error("the screen picker must not open")) }; localStorage.setItem("formrec.studio", JSON.stringify({ countdownS: 0 })); location.hash = "#/record"; return true')
@@ -630,39 +640,49 @@ async function scenarioNative(ctx) {
 }
 
 async function takeNative(desk, app, api, view, monitors) {
-  // Every studio layout asks for the microphone, and WebKitGTK's media stream setting is off in this app (wry does
-  // not turn it on), so the studio page cannot get ready inside the app: said here, and the take is made through the
-  // same server routes the studio posts to (the studio's own native-feed requests), so the feed itself is proved.
+  // The take is made through the studio page's own buttons inside the app's webview, as a person would: every studio
+  // layout asks for the microphone, which the webview can open only because src-tauri/src/media.rs turns media stream
+  // on and answers the permission request for the app's own page.
+  const text = async (selector) => (await app.eval(`return document.querySelector(${JSON.stringify(selector)})?.textContent ?? ""`)) ?? ''
+  const waitFor = async (what, tries = 40) => {
+    for (let i = 0; i < tries; i++) {
+      if (await app.eval(`return Boolean(${what})`)) return true
+      await sleep(500)
+    }
+    return false
+  }
   await app.eval('document.querySelector("[data-mode=\\"screen-only\\"]")?.click(); return true')
   await sleep(500)
   await app.eval('document.querySelector("[data-studio-action=\\"ready\\"]").click(); return true')
   let status = ''
-  for (let i = 0; i < 40 && !/Ready|Could not/.test(status); i++) {
-    status = (await app.eval('return document.querySelector("[data-studio-status]")?.textContent ?? ""')) ?? ''
+  for (let i = 0; i < 40 && !/Ready|Could not|denied|not allowed|permission/i.test(status); i++) {
+    status = await text('[data-studio-status]')
     await sleep(500)
   }
-  if (/Ready/.test(status)) check('native', 'the studio is ready without a screen picker', (await app.eval('return window.__picker')) === 0, status)
-  else skip('native', 'the studio page driving the take', `the app's webview cannot open the microphone every studio layout needs (${status})`)
-  const session = await api('/api/sessions', 'POST', { title: 'Native feed in the app', mode: 'screen' })
-  const id = session.id
-  check('native', 'a take (session) is created through the app server', Boolean(id), session)
-  await api(`/api/sessions/${id}/control`, 'POST', { action: 'start' })
-  const started = await api('/api/desktop/native-feed/start', 'POST', { sessionId: id })
-  check('native', 'native-feed/start answers with no screen picker involved', started.state === 'recording' || Boolean(started.trackId), started)
-  let active = null
-  for (let i = 0; i < 30 && !active; i++) {
-    active = (await api('/api/desktop/native-feed')).active
-    await sleep(500)
+  const ready = /Ready/.test(status)
+  check('native', 'the studio page in the app gets Ready (microphone opened, no screen picker)', ready && (await app.eval('return window.__picker')) === 0, status)
+  if (!ready) return
+  check('native', 'the stage shows the native display feed, not a browser screen', Boolean(await app.eval('return document.querySelector("[data-stage-native]") !== null')))
+  const recordEnabled = await waitFor('document.querySelector("[data-studio-action=\\"record\\"]") && !document.querySelector("[data-studio-action=\\"record\\"]").disabled')
+  check('native', 'the studio\'s Record button is enabled', recordEnabled)
+  if (!recordEnabled) return
+  // The studio's MediaRecorder writes the microphone as WebM (the server's track routes take WebM). A WebKitGTK whose
+  // MediaRecorder offers only MP4 (2.52 here, with every GStreamer plugin present) cannot make that track, so the
+  // studio's own Record cannot run in the app yet: the take is then made through the server routes the studio posts to.
+  const webm = await app.eval('return ["audio/webm;codecs=opus", "audio/webm"].some((t) => MediaRecorder.isTypeSupported(t))')
+  let id = ''
+  if (webm) id = await studioTake(desk, app, api, text, waitFor)
+  else {
+    skip('native', 'recording a take through the studio\'s Record button', 'this WebKitGTK\'s MediaRecorder supports only MP4, and the studio records the microphone as WebM (mimeType is not supported)')
+    for (let i = 0; i < 2; i++) {
+      await app.eval('document.querySelector("[data-studio-action=\\"cancel\\"]").click(); return true')
+      await sleep(300)
+    }
+    id = await routeTake(desk, api)
   }
-  check('native', 'the take starts FFmpeg x11grab on the display (feed active)', Boolean(active), active)
-  await sleep(3500)
-  const grabber = await desk.run(['sh', '-c', 'ps -eo args | grep -c "[x]11grab"'])
-  check('native', 'an ffmpeg x11grab process is running during the take', Number(grabber.stdout.trim()) >= 1, grabber.stdout.trim())
-  const ended = await api('/api/desktop/native-feed/stop', 'POST', { sessionId: id })
-  check('native', 'native-feed/stop ends the track with its length and bytes', ended.bytes > 0 && ended.durationMs > 2000, ended)
-  await api(`/api/sessions/${id}/control`, 'POST', { action: 'stop' })
-  const saved = await api(`/api/sessions/${id}/save`, 'POST', { title: 'Native feed in the app', durationMs: 0 })
-  check('native', 'saving makes a recording', saved.id === id, saved.id)
+  if (!id) return
+  const saved = await api(`/api/recordings/${id}`)
+  check('native', 'the saved recording is in the library', saved.id === id, saved.id)
   if (saved.id !== id) return
   const recording = saved
   const screen = recording.tracks?.find((t) => t.kind === 'screen')
@@ -683,6 +703,55 @@ async function takeNative(desk, app, api, view, monitors) {
   } else skip('native', 'the root colour in the recording', 'every probe point is covered by a window')
   const errors = await new Promise((resolve) => execFile('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-'], { timeout: 60_000 }, (e, so, se) => resolve(String(se).trim())))
   check('native', 'FFmpeg decodes the whole track with no error', errors === '', errors.slice(0, 200))
+}
+
+/** A take made with the studio's own buttons: Record, wait, Stop, Save. Returns the saved recording's id. */
+async function studioTake(desk, app, api, text, waitFor) {
+  await app.eval('document.querySelector("[data-studio-action=\\"record\\"]").click(); return true')
+  let active = null
+  for (let i = 0; i < 40 && !active; i++) {
+    active = (await api('/api/desktop/native-feed')).active
+    await sleep(500)
+  }
+  check('native', 'recording from the studio starts FFmpeg x11grab on the display (feed active)', Boolean(active), active ?? (await text('[data-studio-status]')))
+  await sleep(3500)
+  const grabber = await desk.run(['sh', '-c', 'ps -eo args | grep -c "[x]11grab"'])
+  check('native', 'an ffmpeg x11grab process is running during the take', Number(grabber.stdout.trim()) >= 1, grabber.stdout.trim())
+  await app.eval('document.querySelector("[data-studio-action=\\"stop\\"]").click(); return true')
+  const stopped = await waitFor('document.querySelector("[data-studio-action=\\"save\\"]") && !document.querySelector("[data-studio-action=\\"save\\"]").disabled', 60)
+  check('native', 'the studio stops the take and offers Save', stopped, await text('[data-studio-status]'))
+  if (!stopped) return ''
+  await app.eval('document.querySelector("[data-studio-action=\\"save\\"]").click(); return true')
+  const navigated = await waitFor('/^#\\/f\\//.test(location.hash)', 60)
+  const id = navigated ? String((await app.eval('return location.hash')) ?? '').replace(/^#\/f\//, '').split(/[/?]/)[0] : ''
+  check('native', 'saving from the studio opens the recording', Boolean(id), id)
+  check('native', 'the studio never called the browser screen picker', (await app.eval('return window.__picker')) === 0)
+  return id
+}
+
+/** A take made through the same server routes the studio posts to (session, control, native-feed, save). */
+async function routeTake(desk, api) {
+  const session = await api('/api/sessions', 'POST', { title: 'Native feed in the app', mode: 'screen' })
+  const id = session.id
+  check('native', 'a take (session) is created through the app server', Boolean(id), session)
+  await api(`/api/sessions/${id}/control`, 'POST', { action: 'start' })
+  const started = await api('/api/desktop/native-feed/start', 'POST', { sessionId: id })
+  check('native', 'native-feed/start answers with no screen picker involved', started.state === 'recording' || Boolean(started.trackId), started)
+  let active = null
+  for (let i = 0; i < 30 && !active; i++) {
+    active = (await api('/api/desktop/native-feed')).active
+    await sleep(500)
+  }
+  check('native', 'the take starts FFmpeg x11grab on the display (feed active)', Boolean(active), active)
+  await sleep(3500)
+  const grabber = await desk.run(['sh', '-c', 'ps -eo args | grep -c "[x]11grab"'])
+  check('native', 'an ffmpeg x11grab process is running during the take', Number(grabber.stdout.trim()) >= 1, grabber.stdout.trim())
+  const ended = await api('/api/desktop/native-feed/stop', 'POST', { sessionId: id })
+  check('native', 'native-feed/stop ends the track with its length and bytes', ended.bytes > 0 && ended.durationMs > 2000, ended)
+  await api(`/api/sessions/${id}/control`, 'POST', { action: 'stop' })
+  const saved = await api(`/api/sessions/${id}/save`, 'POST', { title: 'Native feed in the app', durationMs: 0 })
+  check('native', 'saving makes a recording', saved.id === id, saved.id)
+  return saved.id === id ? id : ''
 }
 
 /** The track file of a saved recording: found by name under the app's private HOME. */

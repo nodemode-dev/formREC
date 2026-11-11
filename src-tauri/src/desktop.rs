@@ -273,6 +273,7 @@ fn float<R: Runtime>(
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .build()
         .ok()?;
+    crate::media::allow(&w, port);
     let _ = w.set_position(at);
     let _ = w.set_size(size);
     let _ = w.show();

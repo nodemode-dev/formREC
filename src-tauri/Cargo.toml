@@ -31,6 +31,11 @@ serde_json = "1"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "objc2-core-foundation", "NSColor"] }
 
+# The web view's settings and permission request (src/media.rs): WebKitGTK has media stream off and wry never turns it
+# on. The same crate and version wry already uses (features as wry's), so the lock gains no package.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+
 [profile.release]
 codegen-units = 1
 lto = true
