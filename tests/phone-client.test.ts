@@ -108,13 +108,14 @@ describe('the resumable upload', () => {
       sleeps += 1
       if (sleeps === 3) net.down = false // the network comes back after a few tries
     }
-    const up = new ResumableUpload(transport, (p) => seen.push(p), sleep)
+    // These tests are about resuming, not the first chunk's size, so the first chunk is sent as it comes (0).
+    const up = new ResumableUpload(transport, (p) => seen.push(p), sleep, undefined, 0)
     up.push(new Blob(['aaaa']))
     up.push(new Blob(['bb']))
     await up.finish(0).catch(() => undefined) // drain the first two
     expect(stored).toEqual([4, 2])
     net.ended = false
-    const up2 = new ResumableUpload(transport, (p) => seen.push(p), sleep)
+    const up2 = new ResumableUpload(transport, (p) => seen.push(p), sleep, undefined, 0)
     // A second track: the network drops after its first chunk.
     stored.length = 0
     up2.push(new Blob(['1']))
@@ -133,7 +134,7 @@ describe('the resumable upload', () => {
   it('does not send a chunk twice when a reply is lost', async () => {
     const { stored, net, transport } = fakeComputer()
     net.loseReplies = 2
-    const up = new ResumableUpload(transport, () => undefined, async () => undefined)
+    const up = new ResumableUpload(transport, () => undefined, async () => undefined, undefined, 0)
     for (const s of ['a', 'bb', 'ccc', 'dddd']) up.push(new Blob([s]))
     await up.finish(10)
     expect(stored).toEqual([1, 2, 3, 4])
@@ -146,7 +147,7 @@ describe('the resumable upload', () => {
       stored: async () => 0,
       end: async () => ({ next: 0 }),
     }
-    const up = new ResumableUpload(refuse, () => undefined, async () => undefined)
+    const up = new ResumableUpload(refuse, () => undefined, async () => undefined, undefined, 0)
     up.push(new Blob(['x']))
     await expect(up.finish(0)).rejects.toThrow(/WebM/)
     up.push(new Blob(['ignored after a fatal error']))
@@ -155,7 +156,7 @@ describe('the resumable upload', () => {
     const { stored, net, transport } = fakeComputer()
     net.down = true
     let woke = false
-    const up2 = new ResumableUpload(transport, () => undefined, (_ms, signal) => new Promise((r) => signal.addEventListener('abort', () => { woke = true; r() }, { once: true })))
+    const up2 = new ResumableUpload(transport, () => undefined, (_ms, signal) => new Promise((r) => signal.addEventListener('abort', () => { woke = true; r() }, { once: true })), undefined, 0)
     up2.push(new Blob(['x']))
     await new Promise((r) => setTimeout(r, 5))
     net.down = false

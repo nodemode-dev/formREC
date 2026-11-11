@@ -66,6 +66,8 @@ export class ResumableUpload {
     private readonly onChange: (p: UploadProgress) => void = () => undefined,
     private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void> = realSleep,
     private readonly sink?: ChunkSink,
+    /** How much the first chunk holds before it is sent; the default carries a whole WebM header. */
+    private readonly firstChunkBytes: number = FIRST_CHUNK_BYTES,
   ) {}
 
   progress(): UploadProgress {
@@ -78,7 +80,7 @@ export class ResumableUpload {
     // whose first chunk does not start with WebM's header: the first chunk waits until it holds FIRST_CHUNK_BYTES.
     if (this.chunks.length === 0) {
       this.head.push(blob)
-      if (this.head.reduce((n, b) => n + b.size, 0) < FIRST_CHUNK_BYTES) return
+      if (this.head.reduce((n, b) => n + b.size, 0) < this.firstChunkBytes) return
       this.releaseHead()
       return
     }
