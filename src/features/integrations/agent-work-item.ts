@@ -100,8 +100,11 @@ export async function createAgentWorkItem(c: Connections, s: Subject, input: Age
   if (who?.accountId) user = { accountId: who.accountId }
   else if (who?.query) user = pickUser(await findJiraUsers(c, who.query), who.query, who.kind)
   const truncated = input.prompt.length > PROMPT_MAX
-  const prompt = truncated ? `${input.prompt.slice(0, PROMPT_MAX)}\n\n[The prompt was cut here; the full prompt is in FormRec.]` : input.prompt
-  const summary = (input.title ?? `Agent task: ${s.title}`).slice(0, 250)
+  // The cut never splits a character made of two UTF-16 units: a lone half is not valid text and Jira refuses it.
+  const head = input.prompt.slice(0, PROMPT_MAX)
+  const prompt = truncated ? `${head.isWellFormed() ? head : head.slice(0, -1)}\n\n[The prompt was cut here; the full prompt is in FormRec.]` : input.prompt
+  // Jira refuses a summary with a line break.
+  const summary = (input.title ?? `Agent task: ${s.title}`).replace(/\s+/g, ' ').trim().slice(0, 250)
   const reply = await sendOk('Jira', {
     url: `${site}/rest/api/3/issue`,
     headers: { Authorization: basic(jira.email, jira.token), Accept: 'application/json' },
