@@ -4,41 +4,30 @@
   "title": "A studio take with a guest",
   "summary": "Mara records from this computer and Ada joins from a phone or laptop on the same Wi-Fi. Each camera and microphone is its own track, recorded where it was captured and sent while the take runs.",
   "source": "person",
-  "createdAt": "2026-11-11T02:19:53.446Z",
+  "createdAt": "2026-11-11T09:35:26.593Z",
   "mode": "camera",
   "video": "track-host-camera.webm",
   "tracks": [
-    {
-      "id": "ga5b1a5a21445003c-mic",
-      "kind": "mic",
-      "person": "Ada",
-      "host": false,
-      "file": "track-ga5b1a5a21445003c-mic.webm",
-      "offsetMs": 67,
-      "durationMs": 21281,
-      "bytes": 211028,
-      "complete": true
-    },
-    {
-      "id": "ga5b1a5a21445003c-camera",
-      "kind": "camera",
-      "person": "Ada",
-      "host": false,
-      "file": "track-ga5b1a5a21445003c-camera.webm",
-      "offsetMs": 91,
-      "durationMs": 21251,
-      "bytes": 58173,
-      "complete": true
-    },
     {
       "id": "host-mic",
       "kind": "mic",
       "person": "Host",
       "host": true,
       "file": "track-host-mic.webm",
-      "offsetMs": 106,
-      "durationMs": 20903,
+      "offsetMs": 64,
+      "durationMs": 20970,
       "bytes": 133613,
+      "complete": true
+    },
+    {
+      "id": "gb9c4de962ae10acc-mic",
+      "kind": "mic",
+      "person": "Ada",
+      "host": false,
+      "file": "track-gb9c4de962ae10acc-mic.webm",
+      "offsetMs": 95,
+      "durationMs": 21271,
+      "bytes": 211499,
       "complete": true
     },
     {
@@ -47,29 +36,40 @@
       "person": "Host",
       "host": true,
       "file": "track-host-camera.webm",
-      "offsetMs": 137,
-      "durationMs": 20869,
-      "bytes": 66648,
+      "offsetMs": 115,
+      "durationMs": 20898,
+      "bytes": 65797,
+      "complete": true
+    },
+    {
+      "id": "gb9c4de962ae10acc-camera",
+      "kind": "camera",
+      "person": "Ada",
+      "host": false,
+      "file": "track-gb9c4de962ae10acc-camera.webm",
+      "offsetMs": 129,
+      "durationMs": 21229,
+      "bytes": 57930,
       "complete": true
     }
   ],
   "pauses": [],
-  "durationMs": 21348,
+  "durationMs": 21366,
   "chapters": [
     {
       "stepId": "opening",
       "title": "Mara opens the show",
       "say": "",
       "startMs": 0,
-      "endMs": 8850,
+      "endMs": 8828,
       "code": []
     },
     {
       "stepId": "mark-1",
       "title": "Ada answers",
       "say": "",
-      "startMs": 8850,
-      "endMs": 21348,
+      "startMs": 8828,
+      "endMs": 21366,
       "code": []
     }
   ]
