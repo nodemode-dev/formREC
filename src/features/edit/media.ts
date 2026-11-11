@@ -237,7 +237,7 @@ export function chainAnnotate(ann: Pick<AnnotateRender, 'script' | 'dir'>, from:
       if (!/^[a-z0-9_]+$/i.test(label)) throw new RenderError(`annotate's graph has an unexpected label ${label}`)
       return `[${prefix}${label}]`
     })
-    .replace(/textfile=(text-\d+\.txt)/g, (_m, name: string) => `textfile=${ann.dir}/${name}`))
+    .replace(/textfile=((?:text|key)-\d+\.txt)/g, (_m, name: string) => `textfile=${ann.dir}/${name}`))
 }
 
 /** The FFmpeg arguments (inputs and -filter_complex) for a graph; outputs [fv] and [fa]. Pure apart from its inputs. */

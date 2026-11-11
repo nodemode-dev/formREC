@@ -23,7 +23,7 @@ export interface Policy {
 /** A recording's settings, and the workspace default of each (src/features/workspace/video-settings.ts). */
 export interface VideoSettings {
   comments: boolean; reactions: boolean; replies: boolean; notifyComments: boolean; transcript: boolean; transcriptShown: boolean
-  viewCounts: boolean; brandedPlayer: boolean; speed: number; download: boolean; gifThumbnail: boolean; stitch: boolean; noiseFilter: boolean
+  viewCounts: boolean; brandedPlayer: boolean; speed: number; download: boolean; gifThumbnail: boolean; stitch: boolean; noiseFilter: boolean; keycast: boolean
 }
 export type VideoDefaultKey = { [K in keyof VideoSettings]: VideoSettings[K] extends boolean ? K : never }[keyof VideoSettings]
 /** The on/off settings with their labels, in the order Policies and each recording's dialogs list them. */
@@ -40,6 +40,7 @@ export const VIDEO_DEFAULTS: [VideoDefaultKey, string, string][] = [
   ['gifThumbnail', 'Animated GIF thumbnail', 'Link previews and email may use the animated picture.'],
   ['stitch', 'Allow stitching', 'Others may use the recording as a clip in an edit.'],
   ['noiseFilter', 'Noise filter', 'Clean the microphone sound of the recording.'],
+  ['keycast', 'Show keystrokes to viewers', 'Share pages show the shortcuts and keys pressed (never typed text) over the picture.'],
 ]
 export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
 export interface Branding { accent: string | null; logo: 'png' | 'jpg' | null; name: string; hideFormrec: boolean; promptViewers: boolean }

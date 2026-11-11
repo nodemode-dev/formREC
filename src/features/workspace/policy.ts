@@ -63,6 +63,8 @@ export const RecordingDefaultsSchema = z.object({
   stitch: z.boolean().default(true),
   /** The noise filter is on for the recording (built by the effects feature; it reads this default through video-settings.ts). */
   noiseFilter: z.boolean().default(false),
+  /** Share pages draw the keys pressed on screen (keycast); the layer is the keycast feature's, the switch is the workspace's. */
+  keycast: z.boolean().default(false),
 })
 export type RecordingDefaults = z.infer<typeof RecordingDefaultsSchema>
 
@@ -156,6 +158,7 @@ export const PolicyPatchSchema = z.object({
     gifThumbnail: z.boolean().optional(),
     stitch: z.boolean().optional(),
     noiseFilter: z.boolean().optional(),
+    keycast: z.boolean().optional(),
   }).strict().optional(),
 }).strict()
 export type PolicyPatch = z.infer<typeof PolicyPatchSchema>

@@ -7,10 +7,12 @@
  *   effects' bubbleRect and bubbleRadius; studio.json's camera-off ranges hide it too.
  * - annotate: annotate's readTrack and prepareExport (src/features/annotate/track.ts, render.ts): the PNG overlay and
  *   the filter graph (blur, drawings, text, zoom) that media.ts chains on the recording's picture.
+ * - keycast: the keys pressed, drawn as keycaps after annotate's graph (keycast/export.ts), left out when `keycast` is false
+ *   (the share renditions, over which the share page draws them live).
  * - ai: the AI avatar rendered as a labelled square video (ai/avatar-export.ts), which media.ts places like the bubble.
  */
 import { randomBytes } from 'node:crypto'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
@@ -18,6 +20,8 @@ import { prepareAvatarExport } from '../ai/avatar-export.js'
 import { cameraOffRanges, readStudioMeta, type Span } from '../../studio/meta.js'
 import { prepareExport } from '../annotate/render.js'
 import { addItems, readTrack } from '../annotate/track.js'
+import { keycapSteps, visibleWindows } from '../keycast/export.js'
+import { exportKeys } from '../keycast/store.js'
 import {
   bubbleRadius, bubbleRect, DEFAULT_BUBBLE as EFFECTS_DEFAULT_BUBBLE, EffectsSchema, type Bubble as EffectsBubble, type Rect,
 } from '../effects/schema.js'
@@ -91,6 +95,31 @@ export async function avatarForExport(library: Library, rec: Recording): Promise
   }
 }
 
+/**
+ * The keycast feature's keycaps for an export: the recording's keys (its choices say on, and there are keys) as windows
+ * that touch a kept span of the self source. Undefined when there is nothing to draw.
+ */
+async function keycapsFor(library: Library, rec: { id: string; keys?: Recording['keys'] }, self: readonly Segment[]) {
+  const got = await exportKeys(library, rec).catch(() => undefined)
+  if (!got) return undefined
+  const windows = visibleWindows(got.keys, got.prefs, self)
+  return windows.length > 0 ? { windows, prefs: got.prefs } : undefined
+}
+
+/**
+ * Chain the keycaps after annotate's graph (its last step is `[x]null[annotated]`): they are drawn on the finished
+ * picture, after any zoom, so a keycap stays where the player puts it. Their text files go in the render's folder.
+ */
+async function withKeycaps(script: string, folder: string, caps: NonNullable<Awaited<ReturnType<typeof keycapsFor>>>, width: number, height: number): Promise<string> {
+  const lines = script.split(/;\s*\n?/).map((s) => s.trim()).filter((s) => s !== '')
+  const last = lines.pop() ?? ''
+  const m = /^\[([a-z0-9_]+)\]null\[annotated\]$/i.exec(last)
+  if (!m) throw new Error('annotate\'s graph does not end where keycast expects')
+  const made = keycapSteps(m[1]!, 'annotated', caps.windows, caps.prefs, width, height)
+  for (const f of made.files) await writeFile(path.join(folder, f.name), f.text, { mode: 0o600 })
+  return `${[...lines, ...made.steps].join(';\n')}\n`
+}
+
 /** The annotate track prepared for one export: the PNG overlay and the filter graph, ready to chain. */
 export interface AnnotateRender {
   /** The ffconcat file of the PNG overlay (absolute). */
@@ -111,7 +140,7 @@ export interface AnnotateRender {
  * span that was cut is cut with it. Items outside every self segment are left out (nothing to draw). Undefined when
  * there is nothing to draw. The caller removes `dir` when the render is done.
  */
-export async function annotateFilter(library: Library, rec: { id: string; durationMs: number }, width: number, height: number, segments: readonly Segment[]): Promise<AnnotateRender | undefined> {
+export async function annotateFilter(library: Library, rec: { id: string; durationMs: number; keys?: Recording['keys'] }, width: number, height: number, segments: readonly Segment[], keycast = true): Promise<AnnotateRender | undefined> {
   let track
   try {
     track = await readTrack(library, rec.id)
@@ -120,13 +149,15 @@ export async function annotateFilter(library: Library, rec: { id: string; durati
   }
   const self = segments.filter((s) => s.source === 'self')
   const items = track.items.filter((i) => self.some((s) => i.startMs < s.endMs && i.endMs > s.startMs))
-  if (items.length === 0) return undefined
-  const dir = `.edit-annotate-${randomBytes(5).toString('hex')}`
+  const caps = keycast ? await keycapsFor(library, rec, self) : undefined
+  if (items.length === 0 && !caps) return undefined
+  const dir =`.edit-annotate-${randomBytes(5).toString('hex')}`
   const full = path.join(library.folder(rec.id), dir)
   const durationMs = Math.max(1, Math.round(Math.max(rec.durationMs, ...self.map((s) => s.endMs))))
   try {
     const prepared = await prepareExport({ ...track, items } as AnnotateTrack, full, { width, height, durationMs, fps: 30 })
-    const script = await readFile(prepared.filter, 'utf8')
+    const base = await readFile(prepared.filter, 'utf8')
+    const script = caps ? await withKeycaps(base, full, caps, width, height) : base
     return { concat: prepared.overlay.concat, script, dir, width, height }
   } catch (error) {
     await rm(full, { recursive: true, force: true })

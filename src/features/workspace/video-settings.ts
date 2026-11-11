@@ -11,6 +11,7 @@
  *   transcripts transcript (made at all) and transcriptShown (hidden from viewers)
  *   share       speed, download, viewCounts, brandedPlayer, gifThumbnail
  *   edit        stitch (a recording is a clip in another's stitch only when allowed)
+ *   keycast     keycast: whether share pages draw the recording's keys (`shareKeys` in keycast/store.ts reads it here).
  *   effects     noiseFilter: the seam is `recordingNoiseFilter(library, id)` (and `recordingDefault(dataDir, 'noiseFilter')`
  *               for a recording being set up); the filter itself is the effects feature's.
  *
@@ -47,6 +48,7 @@ export const VIDEO_LABELS: Record<VideoKey, { label: string; hint: string }> = {
   gifThumbnail: { label: 'Animated GIF thumbnail', hint: 'Link previews and email may use the animated picture.' },
   stitch: { label: 'Allow stitching', hint: 'Others may use the recording as a clip in an edit.' },
   noiseFilter: { label: 'Noise filter', hint: 'Clean the microphone sound of the recording.' },
+  keycast: { label: 'Show keystrokes to viewers', hint: 'Share pages show the shortcuts and keys pressed (never typed text) over the picture.' },
 }
 
 const StoredSchema = z.object({

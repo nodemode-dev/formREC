@@ -104,6 +104,7 @@ const CASES: [string, unknown, unknown][] = [
   ['comments', true, false], ['reactions', true, false], ['replies', true, false], ['notifyComments', true, false],
   ['transcript', true, false], ['transcriptShown', true, false], ['viewCounts', false, true], ['brandedPlayer', true, false],
   ['speed', 1, 1.5], ['download', false, true], ['gifThumbnail', true, false], ['stitch', true, false], ['noiseFilter', false, true],
+  ['keycast', false, true],
 ]
 
 describe('every setting: the default reaches new recordings only, and an override wins', () => {

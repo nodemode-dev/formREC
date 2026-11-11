@@ -75,7 +75,7 @@ export const ExportSchema = z.object({
    * of whatever the edit's own noise setting already does.
    */
   noiseFilter: z.boolean().optional(),
-  /** False leaves the AI avatar and its voice out: the share renditions, over which the share page draws it live. */
+  /** False leaves the AI avatar, its voice and the keycaps out: the share renditions, over which the share page draws them live. */
   avatar: z.boolean().optional(),
 })
 export type ExportInput = z.input<typeof ExportSchema>
@@ -364,7 +364,7 @@ export class EditService {
     const out = outputArgs(opts.format, part)
     out.splice(out.length - 1, 0, '-f', muxer[opts.format])
     try {
-      if (video) annotate = await this.annotation(rec, state, opts.layout, width, height)
+      if (video) annotate = await this.annotation(rec, state, opts.layout, width, height, opts.avatar !== false)
       const graph = await this.graph(rec, state, {
         width, height, want: { video, audio: opts.format !== 'gif' }, captionsFile, annotate, noiseFilter: opts.noiseFilter,
         videoTail: opts.format === 'gif' ? gifTail(Math.min(width, 640)) : undefined,
@@ -395,7 +395,7 @@ export class EditService {
    * sized to the self source's main picture as it is fitted in the export, which is the picture annotations are
    * normalised to.
    */
-  private async annotation(rec: Recording, state: EditState, layout: Layout, width: number, height: number) {
+  private async annotation(rec: Recording, state: EditState, layout: Layout, width: number, height: number, keycast = true) {
     if (!state.segments.some((s) => s.source === 'self')) return undefined
     const pad = state.background.kind === 'none' ? 0 : Math.round(height * state.background.padding)
     const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2)
@@ -405,7 +405,7 @@ export class EditService {
     if (!src?.video) return undefined
     const BW = src.side ? even(CW / 2) : CW
     const size = src.video.width && src.video.height ? fitted(src.video.width, src.video.height, BW, CH) : { w: BW, h: CH }
-    return annotateFilter(this.library, rec, size.w, size.h, state.segments)
+    return annotateFilter(this.library, rec, size.w, size.h, state.segments, keycast)
   }
 
   /** Captions of the current edit as SubRip, on the edited timeline (documents' sidecar captions). */
