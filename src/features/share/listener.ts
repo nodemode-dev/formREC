@@ -83,6 +83,7 @@ const STATIC: Record<string, string> = {
   // icons) are the files the app serves, and player-bar.css is its stylesheet.
   'player-controls.js': 'player-controls.js',
   'player-keys.js': 'player-keys.js',
+  'play.js': 'play.js',
   'view-kit.js': 'view-kit.js',
   'player-bar.css': 'styles/player-bar.css',
   // The playback noise filter (effects, R2-15): loaded only when a recording's Noise filter is on. The worklet imports

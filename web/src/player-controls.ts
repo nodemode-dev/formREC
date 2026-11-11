@@ -14,6 +14,7 @@
 import { h } from './dom.js'
 import { icon } from './view-kit.js'
 import { clockOf, keyAction, nextSpeed, SPEEDS } from './player-keys.js'
+import { startPlay } from './play.js'
 import type { Timeline } from './sync.js'
 
 export interface ControlChapter { startMs: number; endMs: number; title: string }
@@ -60,21 +61,8 @@ export interface Controls {
   bigPlay: HTMLElement
 }
 
-/**
- * Start playing `el` the way the bar and the share page do. A play the browser refuses (the autoplay policy, a source
- * it cannot play) must not leave a bar saying "playing" over a picture that is not: the element is paused, and a
- * `playrefused` event (detail: the error's name) makes every bar on it draw that, with the reason on its frame as
- * data-play-error. A play cut short by a load or a pause (AbortError) is already drawn by the events that cut it.
- * Resolves true when it plays.
- */
-export function startPlay(el: HTMLMediaElement): Promise<boolean> {
-  return el.play().then(() => true, (err: unknown) => {
-    const name = err instanceof DOMException ? err.name : 'Error'
-    if (name !== 'AbortError') el.pause()
-    el.dispatchEvent(new CustomEvent('playrefused', { detail: name }))
-    return false
-  })
-}
+// The helper lives in play.ts (the editors' timeline uses it too); the bar and the share page keep importing it from here.
+export { startPlay }
 
 const STEP_S = 6
 const FINE_S = 1
@@ -305,7 +293,12 @@ export function controlBar(o: ControlsOptions): Controls {
   const on = (type: string, fn: (e: Event) => void): void => lead.addEventListener(type, fn, { signal })
   on('play', () => { drawState(); if (!raf) raf = requestAnimationFrame(loop) })
   on('pause', () => { drawState(); draw() })
-  on('playrefused', (e) => { drawState(); frame.setAttribute('data-play-error', String((e as CustomEvent<string>).detail)) })
+  // An AbortError is a play cut short (pausing the timeline after a follower's refusal cuts the lead's): it must not replace the reason.
+  on('playrefused', (e) => {
+    drawState()
+    const reason = String((e as CustomEvent<string>).detail)
+    if (reason !== 'AbortError') frame.setAttribute('data-play-error', reason)
+  })
   on('playing', () => { if (!lead.paused) frame.removeAttribute('data-play-error') })
   on('ended', () => { drawState(); draw() })
   on('timeupdate', draw)

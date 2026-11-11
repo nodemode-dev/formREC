@@ -3,6 +3,8 @@
  * follows at its own offset, corrected when it drifts, and waits silent
  * before its start. A track recorded by a guest who joined late starts late.
  */
+import { startPlay } from './play.js'
+
 export interface Lane {
   el: HTMLMediaElement
   offsetMs: number
@@ -28,6 +30,15 @@ export class Timeline {
     })
     el.addEventListener('seeked', () => this.follow())
     el.addEventListener('ratechange', () => this.rest.forEach((l) => { l.el.playbackRate = el.playbackRate }))
+    // A follower the browser will not play (startPlay paused it) stops the timeline the same way, so the bar says why.
+    for (const lane of this.rest) {
+      lane.el.addEventListener('playrefused', (e) => {
+        const reason = String((e as CustomEvent<string>).detail)
+        if (reason === 'AbortError' || el.paused) return
+        el.pause()
+        el.dispatchEvent(new CustomEvent('playrefused', { detail: reason }))
+      })
+    }
   }
 
   /** Every media element on the timeline, the lead first (some, such as a microphone track, are not in the page). */
@@ -43,7 +54,7 @@ export class Timeline {
   /** Go to `ms` and play (a chapter, a word in the transcript). */
   seek(ms: number): void {
     this.place(ms)
-    void this.lead.el.play().catch(() => undefined)
+    void startPlay(this.lead.el)
   }
 
   /** Go to `ms` and keep playing or paused as before (the control bar's scrubber and keys). */
@@ -65,7 +76,7 @@ export class Timeline {
         continue
       }
       if (Math.abs(lane.el.currentTime - at) > DRIFT_S) lane.el.currentTime = at
-      if (playing && lane.el.paused) void lane.el.play().catch(() => undefined)
+      if (playing && lane.el.paused) void startPlay(lane.el)
     }
   }
 }

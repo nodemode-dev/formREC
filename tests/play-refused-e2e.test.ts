@@ -120,3 +120,81 @@ describe.each(ENGINES)('a refused play in %s', { timeout: 240_000 }, (engine) =>
     await page.context().close()
   })
 })
+
+/**
+ * Chapter seeks and follower tracks (web/src/sync.ts Timeline) follow the same rule: Timeline.seek plays the lead, and
+ * follow() plays the other tracks; a refusal pauses the lead and dispatches playrefused on it, so the bar and the
+ * frame say so, instead of the rejection being dropped. The refusal is forced like above: play() starts for real,
+ * then rejects.
+ */
+describe.each(ENGINES)('a refused play in the timeline in %s', { timeout: 240_000 }, (engine) => {
+  const setup = async (): Promise<Page> => {
+    const context = await browsers[engine]!.newContext({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 1 })
+    const page = await context.newPage()
+    page.setDefaultTimeout(60_000)
+    page.on('pageerror', (e) => { throw e })
+    // The page's CSP allows only its own scripts: a module served from its own origin hands over the Timeline class.
+    await page.route(`${base}/timeline-under-test.js`, (route) => route.fulfill({ contentType: 'text/javascript', body: "import { Timeline } from '/sync.js'; window.Timeline = Timeline; window.dispatchEvent(new Event('timeline-ready'))" }))
+    await page.goto(`${base}/?token=${TOKEN}`)
+    await page.addScriptTag({ url: '/timeline-under-test.js', type: 'module' })
+    await page.waitForFunction(() => 'Timeline' in window)
+    const bytes =(await readFile(path.join(DEMO, 'video.webm'))).toString('base64')
+    await page.evaluate(async (b64) => {
+      const w = window as unknown as Record<string, unknown>
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'video/webm' }))
+      const make = (): HTMLVideoElement => {
+        const v = document.createElement('video')
+        v.muted = true
+        v.src = url
+        document.body.append(v)
+        return v
+      }
+      const lead = make()
+      const follower = make()
+      await Promise.all([lead, follower].map((v) => (v.readyState >= 2 ? Promise.resolve() : new Promise((r) => v.addEventListener('loadeddata', r, { once: true })))))
+      const Timeline = w['Timeline'] as new (lanes: { el: HTMLMediaElement; offsetMs: number }[]) => unknown
+      w['lead'] = lead
+      w['follower'] = follower
+      w['refused'] = [] as string[]
+      // An AbortError is a play cut short by the pause that follows a refusal; the bar does not draw it as a reason.
+      lead.addEventListener('playrefused', (e) => { if ((e as CustomEvent).detail !== 'AbortError') (w['refused'] as string[]).push(String((e as CustomEvent).detail)) })
+      w['timeline'] = new Timeline([{ el: lead, offsetMs: 0 }, { el: follower, offsetMs: 0 }])
+      w['realPlay'] = HTMLMediaElement.prototype.play
+    }, bytes)
+    return page
+  }
+  /** From now on `which` plays start for real and then fail to the caller. */
+  const refuse = (page: Page, which: 'lead' | 'follower' | 'both'): Promise<void> => page.evaluate((who) => {
+    const w = window as unknown as { realPlay: () => Promise<void>; lead: HTMLMediaElement; follower: HTMLMediaElement }
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      const play = w.realPlay.call(this) as Promise<void>
+      if (who === 'both' || (who === 'lead') === (this === w.lead)) {
+        void play.catch(() => undefined)
+        return Promise.reject(new DOMException('refused for the test', 'NotSupportedError'))
+      }
+      return play
+    }
+  }, which)
+  const seen = (page: Page) => page.evaluate(() => {
+    const w = window as unknown as { lead: HTMLMediaElement; follower: HTMLMediaElement; refused: string[] }
+    return { leadPaused: w.lead.paused, followerPaused: w.follower.paused, refused: w.refused }
+  })
+
+  it('pauses and says so when a chapter seek\'s play is refused', async () => {
+    const page = await setup()
+    await refuse(page, 'both')
+    await page.evaluate(() => (window as unknown as { timeline: { seek(ms: number): void } }).timeline.seek(1000))
+    await expect.poll(async () => (await seen(page)).refused, { timeout: POLL }).toEqual(['NotSupportedError'])
+    expect((await seen(page)).leadPaused).toBe(true)
+    await page.context().close()
+  })
+
+  it('pauses the timeline and says so when a follower track\'s play is refused', async () => {
+    const page = await setup()
+    await refuse(page, 'follower')
+    await page.evaluate(() => (window as unknown as { timeline: { seek(ms: number): void } }).timeline.seek(500))
+    await expect.poll(async () => (await seen(page)).refused, { timeout: POLL }).toEqual(['NotSupportedError'])
+    expect(await seen(page)).toEqual({ leadPaused: true, followerPaused: true, refused: ['NotSupportedError'] })
+    await page.context().close()
+  })
+})
