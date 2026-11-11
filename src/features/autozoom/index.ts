@@ -31,6 +31,7 @@ function status(error: unknown): number {
   if (error instanceof NotFound || error instanceof BadId) return 404
   if (error instanceof ClicksError || error instanceof AnnotateError) return error.status
   if (error instanceof z.ZodError || error instanceof SyntaxError) return 400
+  if ((error as Error).message === 'request body too large') return 413
   return 500
 }
 
@@ -55,7 +56,9 @@ function routes(ctx: FeatureContext) {
       ctx.library.folder(id)
       if (!sub && method === 'GET') { sendJson(res, 200, await suggest(ctx.library, id, optionsOf(url))); return true }
       if (!sub && method === 'POST') {
-        const body = ApplySchema.parse(await readJsonBody(req, 64 * 1024).catch(() => ({})))
+        // No body at all means "every suggestion"; a body that is damaged or too large applies nothing.
+        const sent = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 0
+        const body = ApplySchema.parse(sent ? await readJsonBody(req, 64 * 1024) : {})
         const result = await apply(ctx.library, id, body)
         sendJson(res, 200, { ...result, ...(await suggest(ctx.library, id, body.options)) })
         return true
