@@ -77,6 +77,11 @@ export const RecordingSchema = z.object({
     .object({ root: z.string().optional(), commit: z.string().optional(), repoUrl: z.string().optional() })
     .optional(),
   chapters: z.array(ChapterSchema),
+  /**
+   * Keys shown on screen (keycast): a walkthrough's presses and counts of typed characters, on the timeline. Labels
+   * are shortcuts, named keys or `typed N characters`, never a typed character and nothing for a secret.
+   */
+  keys: z.array(z.object({ atMs: z.number().min(0), label: z.string().min(1).max(60) })).max(2000).optional(),
 })
 
 export type ResolvedAnchor = z.infer<typeof ResolvedAnchorSchema>

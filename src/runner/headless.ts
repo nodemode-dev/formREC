@@ -21,6 +21,7 @@ import { confineUploads, uploadDir } from './uploads.js'
 import { launchHelp } from './browsers.js'
 import { Snapshotter, type Snapshot } from '../wtdiff/snapshot.js'
 import { writeBaseline } from '../wtdiff/baseline.js'
+import { pressLabel, typedLabel, type KeyEvent } from '../../shared/keycast-math.js'
 
 export const CURSOR_MS = 600
 export const SETTLE_MS = 500
@@ -137,6 +138,7 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
       followNewTabs: setup.followNewTabs,
       uploadDir: opts.uploadDir ?? uploadDir(dataDir, opts.env),
       page: undefined as unknown as Page,
+      keys: [],
       dialog: { response: 'dismiss' },
       onStep: opts.onStep,
       signal: opts.signal,
@@ -171,6 +173,7 @@ export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions):
       viewport: setup.viewport,
       codebase: walk.codebase ? { root: ctx.root, commit: ctx.commit, repoUrl: ctx.repoUrl } : undefined,
       chapters: masker.json(played.chapters),
+      ...(played.keys.length > 0 ? { keys: played.keys } : {}),
     })
   } catch (error) {
     await cast?.abort().catch(() => undefined)
@@ -197,6 +200,10 @@ export interface Run {
   followNewTabs: boolean
   uploadDir: string
   page: Page
+  /** Keys pressed so far, on the recording's timeline (keycast): shortcuts, named keys and typed counts only. */
+  keys?: KeyEvent[]
+  /** When the recording began (Date.now()), set as the steps start; key times are measured from it. */
+  t0?: number
   dialog: { response: 'accept' | 'dismiss'; promptText?: string }
   onStep?: RecordOptions['onStep']
   signal?: AbortSignal
@@ -211,6 +218,7 @@ async function playAll(run: Run) {
   const first = await context.newPage()
   await switchTo(run, first)
   const t0 = run.cast?.startedAt ?? Date.now()
+  run.t0 = t0
   if (walk.baseUrl && walk.steps[0]?.action?.kind !== 'goto') {
     await run.page.goto(resolveUrl(walk.baseUrl), { waitUntil: 'load' })
   }
@@ -228,7 +236,19 @@ async function playAll(run: Run) {
   await run.page.waitForTimeout(200)
   // Chapters start at 0:00, as Loom's do (R3-40): the page load before the first step belongs to the first chapter.
   if (chapters[0]) chapters[0] = { ...chapters[0], startMs: 0 }
-  return { chapters, durationMs: Date.now() - t0, video: first.video() }
+  return { chapters, durationMs: Date.now() - t0, video: first.video(), keys: run.keys ?? [] }
+}
+
+/** Note a key for keycast: a label only, at the time it happened. Never the characters of typed text. */
+function noteKey(run: Run, label: string): void {
+  if (!run.keys || run.t0 === undefined) return
+  run.keys.push({ atMs: Math.max(0, Date.now() - run.t0), label })
+}
+
+/** Typing into a field or the page: a count of characters, and nothing at all for a secret or an empty value. */
+function noteTyped(run: Run, text: string, secret: boolean): void {
+  const count = [...text].length
+  if (!secret && count > 0) noteKey(run, typedLabel(count))
 }
 
 /** Make p the recorded tab. */
@@ -404,9 +424,11 @@ export async function act(run: Run, action: NonNullable<Step['action']>, cursorM
         await withDeadline(masked, OVERLAY_TIMEOUT_MS, 'overlay timed out').catch(() => undefined)
       }
       if (action.clear !== false) await field.clear({ timeout })
+      noteTyped(run, value, action.secret !== undefined)
       return field.pressSequentially(value, { delay: typing, timeout: Math.max(timeout, value.length * (typing + 20)) })
     }
     case 'type':
+      noteTyped(run, action.text, false)
       return page.keyboard.type(action.text, { delay: typing })
     case 'select': {
       const choice = action.values ?? (action.label !== undefined ? { label: action.label } : { value: action.value! })
@@ -439,13 +461,17 @@ export async function act(run: Run, action: NonNullable<Step['action']>, cursorM
       await moving
       return
     }
-    case 'press':
+    case 'press': {
+      const pressed = pressLabel(action.key, action.times ?? 1)
+      if (pressed.kind === 'key') noteKey(run, pressed.label)
+      else noteKey(run, typedLabel(pressed.count))
       for (let i = 0; i < (action.times ?? 1); i += 1) {
         if (action.target) await locate(page, action.target).press(action.key, { timeout })
         else await page.keyboard.press(action.key)
         if (i + 1 < (action.times ?? 1)) await page.waitForTimeout(Math.max(typing * 3, 80))
       }
       return
+    }
     case 'scroll':
       if (action.target) return locate(page, action.target).scrollIntoViewIfNeeded({ timeout })
       await page.mouse.wheel(action.by?.x ?? 0, action.by?.y ?? 0)
