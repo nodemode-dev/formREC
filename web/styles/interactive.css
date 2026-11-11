@@ -55,6 +55,8 @@ body.iv-body[data-mode="embed"] .iv-head { display: none; }
 .ive-step textarea { height: 4.5rem; resize: none; }
 .ive-step-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .ive-step-side { display: flex; flex-direction: column; gap: var(--space-1); }
+/* Build becomes Rebuild: the button keeps the width of the longer word, so Export zip and the link do not move. */
+.btn[data-ive-build] { min-width: 7rem; justify-content: flex-start; }
 .ive-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .ive-status { min-height: var(--ctl-md); font-size: var(--fs-12); color: var(--muted); }
 .ive-status[data-state="error"] { color: var(--bad); }
