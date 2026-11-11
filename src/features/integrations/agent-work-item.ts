@@ -102,7 +102,7 @@ export async function createAgentWorkItem(c: Connections, s: Subject, input: Age
   const truncated = input.prompt.length > PROMPT_MAX
   // The cut never splits a character made of two UTF-16 units: a lone half is not valid text and Jira refuses it.
   const head = input.prompt.slice(0, PROMPT_MAX)
-  const prompt = truncated ? `${head.isWellFormed() ? head : head.slice(0, -1)}\n\n[The prompt was cut here; the full prompt is in FormRec.]` : input.prompt
+  const prompt = truncated ? `${/[\ud800-\udbff]$/.test(head) ? head.slice(0, -1) : head}\n\n[The prompt was cut here; the full prompt is in FormRec.]` : input.prompt
   // Jira refuses a summary with a line break.
   const summary = (input.title ?? `Agent task: ${s.title}`).replace(/\s+/g, ' ').trim().slice(0, 250)
   const reply = await sendOk('Jira', {
