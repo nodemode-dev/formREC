@@ -313,11 +313,7 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
     const touched = (kind: Edit['t']): boolean => chosen.some((f) => f.edits.some((e) => e.t === kind))
     if (touched('own') || touched('chapter')) await library.save({ ...rec, ...ownNext, chapters: chaptersNext })
     if (touched('comment')) {
-      const editedAt = now.toISOString()
-      await new EngageStore(library, library.dataDir, () => now).update(id, (v) => ({
-        ...v,
-        comments: v.comments.map((c) => (commentText.get(c.id) !== undefined && commentText.get(c.id) !== c.text ? { ...c, text: commentText.get(c.id)!, editedAt } : c)),
-      }))
+      await new EngageStore(library, library.dataDir, () => now).rewriteComments(id, commentText)
     }
     for (const file of new Set(chosen.flatMap((f) => f.edits.flatMap((e) => (e.t === 'doc' ? [e.file] : []))))) {
       await atomicWrite(path.join(library.folder(id), file), docText.get(file)!)

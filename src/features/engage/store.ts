@@ -11,7 +11,7 @@ import type { z } from 'zod'
 import type { Library } from '../../store/library.js'
 import type { Recording } from '../../model/recording.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
-import { logActivity, readActivity } from '../workspace/activity.js'
+import { logActivity, readActivity, redactActivityDetail } from '../workspace/activity.js'
 import { readAccount, readPeople, setAccount } from '../workspace/people.js'
 import { videoSettings, type VideoSettings } from '../workspace/video-settings.js'
 import { ACTIVITY_KINDS, type History } from './model.js'
@@ -135,6 +135,34 @@ export class EngageStore {
       const next = await fn(structuredClone(await this.read(recordingId)))
       return writeSidecar(this.library, recordingId, FEATURE_ID, EngageSchema, next)
     })
+  }
+
+  /**
+   * Replace the text of comments (redaction): the comment itself, the notification bodies made from it and the
+   * activity log's lines that kept its first characters, so none of the old text stays anywhere engage wrote it.
+   */
+  async rewriteComments(recordingId: string, changes: ReadonlyMap<string, string>): Promise<void> {
+    const old = new Map<string, string>()
+    await this.update(recordingId, (v) => ({
+      ...v,
+      comments: v.comments.map((c) => {
+        const next = changes.get(c.id)
+        if (next === undefined || next === c.text) return c
+        old.set(c.id, c.text)
+        return { ...c, text: next, editedAt: this.iso() }
+      }),
+    }))
+    if (old.size === 0) return
+    await this.updateLib('notifications', NotificationsSchema, (value) => ({
+      ...value,
+      items: value.items.map((n) => {
+        const was = n.commentId ? old.get(n.commentId) : undefined
+        return was !== undefined && n.body === was.slice(0, 600) ? { ...n, body: changes.get(n.commentId!)!.slice(0, 600) } : n
+      }),
+    }))
+    const heads = new Map([...old].map(([id, was]) => [was.slice(0, 120), changes.get(id)!.slice(0, 120)]))
+    const kinds = new Set(['comment', 'reply', 'edit'])
+    await redactActivityDetail(this.dataDir, (e) => (e.target === recordingId && kinds.has(e.action) && e.detail !== undefined ? heads.get(e.detail) : undefined))
   }
 
   private async readLib<T>(name: string, schema: z.ZodType<T>): Promise<T> {

@@ -1,10 +1,10 @@
 /**
  * The activity log: an append-only JSONL file, <data>/workspace/activity.jsonl (0600), one line per thing done in this
  * library: saved, removed, shared, exported, policy changed, profile switched, retention moves. Lines are never
- * rewritten. Other features add their own actions with `logActivity` (the share feature logs "shared", the documents
+ * rewritten (the one exception: redactActivityDetail, for text the person redacted). Other features add their own actions with `logActivity` (the share feature logs "shared", the documents
  * feature "exported").
  */
-import { appendText, readText } from '../../store/sealed.js'
+import { appendText, readText, writeAtomic } from '../../store/sealed.js'
 import path from 'node:path'
 import { z } from 'zod'
 import { featureDir } from '../store.js'
@@ -41,6 +41,31 @@ export async function logActivity(dataDir: string, entry: Omit<Activity, 'at'> &
   } catch {
     return undefined
   }
+}
+
+/**
+ * Change the detail of entries after the fact, for one purpose: text the person redacted must not stay in the log's
+ * copy of it (engage's comment lines). fn gets each entry and returns the new detail, or undefined to leave it.
+ * Everything else, torn lines included, is kept byte for byte; the file is replaced atomically.
+ */
+export async function redactActivityDetail(dataDir: string, fn: (entry: Activity) => string | undefined): Promise<number> {
+  const file = await activityFile(dataDir)
+  const text = await readText(file).catch(() => '')
+  let changed = 0
+  const lines = text.split('\n').map((line) => {
+    if (!line) return line
+    try {
+      const parsed = ActivitySchema.safeParse(JSON.parse(line))
+      const detail = parsed.success ? fn(parsed.data) : undefined
+      if (!parsed.success || detail === undefined || detail === parsed.data.detail) return line
+      changed += 1
+      return JSON.stringify({ ...parsed.data, detail })
+    } catch {
+      return line
+    }
+  })
+  if (changed > 0) await writeAtomic(file, lines.join('\n'))
+  return changed
 }
 
 export interface ActivityQuery {
