@@ -8,6 +8,8 @@
  *   GET  /s-api/:shareId/interactive/:n.webp|png   a shown step's picture, by its fixed name, after the same gates
  *   GET  /oembed?url=&format=json|xml&maxwidth=&maxheight=   oEmbed for /v/ and /e/ links (oembed.ts); share pages
  *                                        advertise it with link rel=alternate tags and carry Open Graph video tags
+ *   GET  /l/:liveId                      a take's live picture while it records (live/link-http.ts, which also answers
+ *                                        /s-api/:liveId/live/... and /s-api/:liveId/unlock), behind a link, a password or people
  *   GET  /s/:file                        the page's script and styles (a fixed list)
  *   GET  /s-api/brand/logo               the uploaded logo
  *   GET  /s-api/:shareId/brand.css       the share's accent colour
@@ -65,6 +67,8 @@ import { handleAdmin } from './admin.js'
 import { demoEventOk } from '../interactive/insights.js'
 import { readDemo } from '../interactive/store.js'
 import { messagePage, pictureFor, renderPage } from '../interactive/public.js'
+import { handleLive } from '../live/link-http.js'
+import { asShare, linksFor } from '../live/link.js'
 
 /**
  * The page's scripts and styles. formrec-embed.js is the one embed helper (integrations' SDK script): it speaks the
@@ -108,6 +112,10 @@ const STATIC: Record<string, string> = {
   'keycast-view.js': 'keycast-view.js',
   'keycast-math.js': 'keycast-math.js',
   'keycast.css': 'styles/keycast.css',
+  // The live link's page (live feature): its script, the HLS loader it imports, and its styles.
+  'live-view.js': 'live-view.js',
+  'live-hls.js': 'live-hls.js',
+  'live-view.css': 'styles/live-view.css',
 }
 const SECRET = /^[A-Za-z0-9_-]{20,64}$/
 const VISITOR = /^[A-Za-z0-9_-]{16,40}$/
@@ -156,11 +164,11 @@ export interface ListenerDeps {
 }
 
 /** A rate limit for this server: a third of the LAN's (at least 2) when hardened. */
-function cap(deps: ListenerDeps, lan: number): number {
+export function cap(deps: ListenerDeps, lan: number): number {
   return deps.hardened ? Math.max(2, Math.ceil(lan / 3)) : lan
 }
 
-function ipOf(deps: ListenerDeps, req: IncomingMessage): string {
+export function ipOf(deps: ListenerDeps, req: IncomingMessage): string {
   return deps.clientIp?.(req) ?? req.socket.remoteAddress ?? 'unknown'
 }
 
@@ -306,6 +314,7 @@ async function handle(deps: ListenerDeps, info: ListenerStatus, req: IncomingMes
   if (parts[0] === 's-api' && ((parts[1] === 'invite' && parts.length === 3) || (parts[1] === 'join' && parts.length === 2))) return handleInvite(deps, req, res, parts, method)
   if (parts[0] === 's-api' && parts[1] === 'admin') return handleAdmin(deps, req, res, parts, url, method)
   if (engagePath) return engage(deps, req, res, parts[1]!, parts.slice(3), url, method)
+  if ((parts[0] === 'l' || parts[0] === 's-api') && (await handleLive(deps, info, req, res, parts, method))) return
   if (parts.length === 2 && parts[0] === 'r') return request(deps, req, res, parts[1]!, url, method)
   if (method !== 'POST') {
     if (parts.length === 0) return frontPage(deps, info, req, res, url)
@@ -669,9 +678,12 @@ async function verifyStart(deps: ListenerDeps, req: IncomingMessage, res: Server
   const { shareId, email } = StartBody.parse(await readJsonBody(req, 4096))
   if (!deps.access.allow(`code:${ipOf(deps, req)}`, cap(deps, 10))) return sendJson(res, 429, { error: 'too many tries; wait a minute' })
   const found = await load(deps, shareId)
+  // A live link (live/link.ts) is gated like a share: its people are asked the same way.
+  const live = found ? undefined : await linksFor(deps.dataDir).get(shareId)
+  const target = found ? { share: found.share, settings: found.settings } : live ? { share: asShare(live), settings: await readSettings(deps.dataDir) } : undefined
   // One-time codes the owner reads out are the fallback for when neither an email link nor a provider is set up.
   const options = await signInOptions(deps)
-  if (found?.share.privacy === 'people' && !options.email && options.providers.length === 0) deps.access.startCode(found.share, found.settings, email)
+  if (target?.share.privacy === 'people' && !options.email && options.providers.length === 0) deps.access.startCode(target.share, target.settings, email)
   // The same answer whether or not the email may watch: the page never tells who is on the list.
   // With email set up the code is mailed to the viewer (mail/send.ts emailNotice, from the 'code' notice).
   const mailed = (await mailStatus(deps.dataDir)).configured

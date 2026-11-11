@@ -10,6 +10,12 @@
  *   DELETE /api/live/:sessionId              stop streaming (the take goes on)
  *   GET    /api/live/:sessionId              { active, status? , error? }: live, reconnecting or failed per destination, seconds sent
  *
+ *   POST   /api/live/:sessionId/link         { privacy?: link|password|people, password?, people?, domains?, title? } turn the live link
+ *                                            on: viewers watch the take at /l/<liveId> on the share servers while it records, with
+ *                                            or without any destination; answers { link, urls, note? }
+ *   GET    /api/live/:sessionId/link         { link?, urls }: the link of this take, if any
+ *   DELETE /api/live/:sessionId/link         turn the link off (the take goes on)
+ *
  * MCP: formrec_live_destinations, formrec_live_status. Status is also kept in <data>/live/status.json for the MCP process.
  * Stream keys are private: 0600 file, never in a reply, a log, an error or the status.
  */
@@ -30,6 +36,11 @@ import {
   DestinationError, readDestinations, removeDestination, redact, upsertDestination, masked, DestinationInputSchema, type Destination,
 } from './destinations.js'
 import { LiveStream, type StreamStatus } from './stream.js'
+import { HlsWriter, liveFolder } from './hls.js'
+import { LinkError, LinkInputSchema, linksFor, publicLink, type LinkRecord, type LiveLinks } from './link.js'
+import { runtimeFor } from '../share/runtime.js'
+import { publicOrigins } from '../share/origin.js'
+import { rm } from 'node:fs/promises'
 
 const ID = 'live'
 const STATUS_FILE = 'status'
@@ -56,12 +67,18 @@ class Live {
   private saveTimer: NodeJS.Timeout | undefined
   private readonly onControl: (e: { root: string; id: string; action: string }) => void
 
+  readonly links: LiveLinks
+  /** The HLS writer of each take whose link is on. */
+  private readonly writers = new Map<string, HlsWriter>()
+
   constructor(private readonly ctx: FeatureContext) {
     this.sessions = new Sessions(ctx.library)
+    this.links = linksFor(ctx.dataDir)
     this.onControl = (e) => {
       if (e.root !== ctx.library.root) return
       if (e.action === 'start') void this.autoStart(e.id)
-      if (e.action === 'stop') void this.streams.get(e.id)?.stop(true).catch(() => undefined)
+      if (e.action === 'pause' || e.action === 'resume') this.links.setPaused(e.id, e.action === 'pause')
+      if (e.action === 'stop') void this.finish(e.id)
     }
     takeEvents.on('control', this.onControl)
   }
@@ -72,30 +89,115 @@ class Live {
     } catch (error) {
       this.errors.set(id, (error as Error).message)
     }
+    // A link turned on before the take began starts with it.
+    try {
+      const link = await this.links.active(id)
+      if (link && !this.writers.has(id)) await this.attach(id, link.height as LiveHeight)
+    } catch (error) {
+      this.errors.set(id, (error as Error).message)
+    }
   }
 
-  async start(id: string, input: z.infer<typeof StartSchema>): Promise<StreamStatus> {
-    const session = await this.sessions.get(id)
-    if (session.state !== 'recording' && session.state !== 'paused') throw new LiveError(409, `the take is ${session.state}; a take streams while it records`)
-    if (this.streams.get(id)?.active) throw new LiveError(409, 'this take is already streaming; stop it first')
-    const all = await readDestinations(this.ctx.dataDir)
-    const picked: Destination[] = input.destinationIds ? input.destinationIds.map((d) => all.find((x) => x.id === d) ?? fail(404, `no destination ${d}`)) : all.filter((d) => d.enabled)
-    if (picked.length === 0) throw new LiveError(409, 'no destination to stream to: add one and turn it on')
+  /** The take stopped: what was recorded is sent, then the stream and the link end and the live folder is gone. */
+  private async finish(id: string): Promise<void> {
+    // The link ends first so viewers are told at once; draining what was recorded to the destinations can take long.
+    await this.endLink(id)
+    await this.streams.get(id)?.stop(true).catch(() => undefined)
+  }
+
+  private async endLink(id: string): Promise<LinkRecord | undefined> {
+    const writer = this.writers.get(id)
+    this.writers.delete(id)
+    if (writer) {
+      this.streams.get(id)?.removeTap(writer)
+      await writer.stop()
+    }
+    this.links.setPaused(id, false)
+    return this.links.end(id)
+  }
+
+  /** The composing stream of a take, started when it is not running: with the destinations it was given, or none. */
+  private async ensureStream(id: string, destinations: Destination[], height: LiveHeight): Promise<LiveStream> {
+    const running = this.streams.get(id)
+    if (running?.active) return running
     const info = await ffmpegInfo()
     if (!info.found) throw new LiveError(503, 'live streaming needs FFmpeg (with libx264 and RTMP); install it or set FORMREC_FFMPEG')
-    this.errors.delete(id)
     const stream = new LiveStream({
       ffmpeg: ffmpegBin(),
       library: this.ctx.library,
       sessions: this.sessions,
       sessionId: id,
-      destinations: picked,
-      height: input.height ?? 720,
+      destinations,
+      height,
       bubble: () => readBubble(this.ctx.library, id),
       onStatus: (s) => this.note(s),
     })
     this.streams.set(id, stream)
     stream.start()
+    return stream
+  }
+
+  /** Start the HLS of a take whose link is on, from the feed the take's stream carries (made when none runs). */
+  private async attach(id: string, height: LiveHeight): Promise<void> {
+    const info = await ffmpegInfo()
+    if (!info.found) throw new LiveError(503, 'the live link needs FFmpeg (with libx264); install it or set FORMREC_FFMPEG')
+    const writer = new HlsWriter(ffmpegBin(), liveFolder(this.ctx.library.folder(id)))
+    await writer.start()
+    this.writers.set(id, writer)
+    const stream = await this.ensureStream(id, [], height)
+    stream.addTap(writer)
+  }
+
+  /** Turn the link on. Before the take starts it waits; while it records the picture begins to flow at once. */
+  async enableLink(id: string, input: z.infer<typeof LinkInputSchema>): Promise<LinkRecord> {
+    const session = await this.sessions.get(id)
+    if (session.state !== 'ready' && session.state !== 'recording' && session.state !== 'paused') throw new LiveError(409, `the take is ${session.state}; a live link is for a take that is about to record or records now`)
+    const record = await this.links.create(id, input)
+    this.links.setPaused(id, session.state === 'paused')
+    if (session.state !== 'ready') {
+      try {
+        await this.attach(id, record.height as LiveHeight)
+      } catch (error) {
+        await this.endLink(id)
+        throw error
+      }
+    }
+    return record
+  }
+
+  /** Turn the link off; the take, and any destination, go on. */
+  async disableLink(id: string): Promise<LinkRecord> {
+    const stream = this.streams.get(id)
+    const ended = await this.endLink(id)
+    if (!ended) throw new LiveError(404, 'this take has no live link on')
+    // A stream made for the link alone has nothing left to carry.
+    if (stream?.active && stream.destinationCount === 0) await stream.stop(false)
+    return ended
+  }
+
+  /** Links left on by a run that did not end them are ended, and their pictures removed. */
+  async recover(): Promise<void> {
+    for (const record of await this.links.endAll()) await rm(liveFolder(this.ctx.library.folder(record.sessionId)), { recursive: true, force: true }).catch(() => undefined)
+  }
+
+  /** Where people open a take's link: every share server this app has. */
+  async urls(record: LinkRecord): Promise<string[]> {
+    const origins = await publicOrigins(this.ctx.library, await runtimeFor(this.ctx).listenerInfo())
+    return origins.map((o) => `${o}/l/${record.liveId}`)
+  }
+
+  async start(id: string, input: z.infer<typeof StartSchema>): Promise<StreamStatus> {
+    const session = await this.sessions.get(id)
+    if (session.state !== 'recording' && session.state !== 'paused') throw new LiveError(409, `the take is ${session.state}; a take streams while it records`)
+    const running = this.streams.get(id)
+    if (running?.active) throw new LiveError(409, running.destinationCount === 0 ? 'this take is streaming for its live link only; turn the link off, then start the destinations' : 'this take is already streaming; stop it first')
+    const all = await readDestinations(this.ctx.dataDir)
+    const picked: Destination[] = input.destinationIds ? input.destinationIds.map((d) => all.find((x) => x.id === d) ?? fail(404, `no destination ${d}`)) : all.filter((d) => d.enabled)
+    if (picked.length === 0) throw new LiveError(409, 'no destination to stream to: add one and turn it on')
+    this.errors.delete(id)
+    const stream = await this.ensureStream(id, picked, input.height ?? 720)
+    const writer = this.writers.get(id)
+    if (writer) stream.addTap(writer)
     return stream.status()
   }
 
@@ -103,6 +205,8 @@ class Live {
     const stream = this.streams.get(id)
     if (!stream) return undefined
     await stream.stop(false)
+    // The link's picture came from the same feed.
+    await this.endLink(id)
     return stream.status()
   }
 
@@ -131,6 +235,7 @@ class Live {
     takeEvents.off('control', this.onControl)
     if (this.saveTimer) clearTimeout(this.saveTimer)
     await Promise.allSettled([...this.streams.values()].map((s) => s.stop(false)))
+    await Promise.allSettled([...this.writers.keys()].map((id) => this.endLink(id)))
     await this.save().catch(() => undefined)
   }
 }
@@ -150,7 +255,7 @@ function liveOf(ctx: FeatureContext): Live {
 }
 
 function statusOf(error: unknown): number {
-  if (error instanceof LiveError || error instanceof DestinationError || error instanceof SessionError) return error.status
+  if (error instanceof LiveError || error instanceof DestinationError || error instanceof SessionError || error instanceof LinkError) return error.status
   if (error instanceof z.ZodError || error instanceof SyntaxError) return 400
   if (error instanceof BadId) return 404
   return 500
@@ -187,9 +292,28 @@ function routes(ctx: FeatureContext) {
         }
         return false
       }
+      if (extra === 'link' && parts.length === 4) {
+        if (method === 'POST') {
+          const record = await live.enableLink(what, LinkInputSchema.parse((await readJsonBody(req, 8192).catch(() => ({}))) ?? {}))
+          const urls = await live.urls(record)
+          sendJson(res, 201, { link: publicLink(record), urls, ...(urls.length === 0 ? { note: 'No share server is on, so there is no address yet: turn on sharing on this network (Settings, Sharing) or the tunnel.' } : {}) })
+          return true
+        }
+        if (method === 'GET') {
+          const record = await live.links.forSession(what)
+          sendJson(res, 200, record ? { link: publicLink(record), urls: record.endedAt ? [] : await live.urls(record) } : { urls: [] })
+          return true
+        }
+        if (method === 'DELETE') {
+          sendJson(res, 200, { link: publicLink(await live.disableLink(what)), urls: [] })
+          return true
+        }
+        return false
+      }
       if (extra) return false
       if (method === 'GET') {
-        sendJson(res, 200, live.status(what))
+        const record = await live.links.forSession(what)
+        sendJson(res, 200, { ...live.status(what), ...(record && !record.endedAt ? { link: publicLink(record) } : {}) })
         return true
       }
       if (method === 'POST') {
@@ -212,7 +336,7 @@ function routes(ctx: FeatureContext) {
 }
 
 async function start(ctx: FeatureContext): Promise<void> {
-  liveOf(ctx)
+  await liveOf(ctx).recover()
 }
 
 async function stop(): Promise<void> {
