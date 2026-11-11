@@ -22,7 +22,9 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const WEB = path.join(ROOT, 'dist', 'web')
 const TOKEN = 'e'.repeat(40)
 const SHOTS = process.env['FORMREC_SHOTS'] ?? path.join(os.tmpdir(), 'formrec-redact-shots')
-const CLS = `window.__cls = 0; window.__clsDom = 0; new PerformanceObserver((list) => { for (const e of list.getEntries()) { if (e.hadRecentInput) continue; window.__cls += e.value; if (e.sources.some((s) => s.node && s.node.nodeType === 1)) window.__clsDom += e.value } }).observe({ type: 'layout-shift', buffered: true })`
+const CLS = `window.__cls = 0; window.__clsDom = 0; window.__clsWhy = []; new PerformanceObserver((list) => { for (const e of list.getEntries()) { if (e.hadRecentInput) continue; window.__cls += e.value; if (e.sources.some((s) => s.node && s.node.nodeType === 1)) window.__clsDom += e.value; const name = (n) => n ? (n.nodeType === 1 ? n.tagName.toLowerCase() + '[' + [...n.attributes].map((a) => a.name).filter((a) => a.startsWith('data-')).join(' ') + ']' : '#text') : '?'; window.__clsWhy.push(Math.round(e.startTime) + 'ms ' + e.value.toFixed(5) + ' ' + e.sources.map((s) => name(s.node) + ' ' + JSON.stringify(s.previousRect) + '->' + JSON.stringify(s.currentRect)).join(' | ')) } }).observe({ type: 'layout-shift', buffered: true })`
+/** CPU throttling rate: 4x as the rules say; FORMREC_CPU_RATE raises it to look for a shift that only a slow machine shows. */
+const CPU_RATE = Number(process.env['FORMREC_CPU_RATE'] ?? 4)
 const SAY = 'Mail jane.doe@example.org about card 4242 4242 4242 4242 or call +1 415 555 0132 and use sk-test-Q7vK2mXw9LpR4tZbN8cYd3HsJ1uE5gAf please'
 const ID = 'privacy-tour'
 let app: App
@@ -71,7 +73,7 @@ describe.skipIf(!ffmpegAvailable())('the Privacy panel', () => {
     const page = await ctx.newPage()
     page.on('pageerror', (e) => { throw e })
     const cdp = await ctx.newCDPSession(page)
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE })
 
     await page.goto(`${base}/?token=${TOKEN}#/f/${ID}`)
     await page.click('[data-player-tab="privacy"]')
@@ -121,7 +123,8 @@ describe.skipIf(!ffmpegAvailable())('the Privacy panel', () => {
     await page.screenshot({ path: path.join(SHOTS, 'redact-privacy-after.png') })
 
     const s = await shift(page)
-    process.stdout.write(`redact layout shift (4x CPU throttling): ${JSON.stringify(s)}\n`)
+    process.stdout.write(`redact layout shift (${CPU_RATE}x CPU throttling): ${JSON.stringify(s)}\n`)
+    if (s.all > 0) process.stdout.write(`${(await page.evaluate(() => (window as unknown as { __clsWhy: string[] }).__clsWhy)).join('\n')}\n`)
     expect(s.dom).toBe(0)
     await ctx.close()
   }, 240_000)
