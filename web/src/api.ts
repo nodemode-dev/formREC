@@ -18,6 +18,8 @@ export interface Recording {
   durationMs: number; codebase?: { root?: string; commit?: string; repoUrl?: string }; chapters: Chapter[]
   /** A walkthrough's page size, which is its picture's shape. */
   viewport?: { width: number; height: number }
+  /** Keys pressed on screen (a walkthrough's), for the Keys panel: shortcuts, named keys and typed counts. */
+  keys?: { atMs: number; label: string }[]
 }
 export interface SessionTrack { id: string; kind: Kind; person: string; host: boolean; chunks: number; bytes: number; ended: boolean }
 export interface Session {

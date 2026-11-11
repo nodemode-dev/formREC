@@ -170,6 +170,17 @@ export function avatarBox(d: ViewData, mediaBase: string): string {
 `
 }
 
+/**
+ * The keystrokes layer's box over the picture (keycast): in the first frame, only when the owner turned it on for the
+ * recording, absolutely placed so drawing the keys later moves nothing. share-view.js loads keycast-share.js when it is
+ * there, which fills it from media/keys.json.
+ */
+export function keycastBox(d: ViewData, mediaBase: string): string {
+  if (!d.keycast) return ''
+  return `<div class="kc-layer" data-keycast data-kc-active="0" data-kc-position="${esc(d.keycast.position)}" data-sv-kc-src="${esc(mediaBase)}" aria-hidden="true" hidden><span class="kc-cap" data-kc-cap></span></div>
+`
+}
+
 /** The page of a recording someone may watch (or the skeleton of an encrypted export). */
 export function viewerBody(d: ViewData, o: PageOptions): string {
   const blank = o.encrypted === true
@@ -202,7 +213,7 @@ ${d.message || blank ? `<p class="sv-message" data-sv-message${d.message ? '' : 
 <div class="sv-main">
 <div class="sv-stage" data-sv-stage>
 <video class="sv-video" data-sv-video playsinline preload="metadata"${blank ? '' : ` src="${esc(mediaBase)}${video}"`}${d.hasPoster && !blank ? ` poster="${esc(mediaBase)}${o.posterFile ?? 'poster'}"` : ''}>${d.hasCaptions && !blank ? `<track kind="captions" label="Captions" srclang="en" src="${esc(mediaBase)}captions.vtt" data-sv-track>` : ''}</video>
-${avatarBox(d, mediaBase)}<div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
+${avatarBox(d, mediaBase)}${keycastBox(d, mediaBase)}<div class="sv-cue" data-sv-cue-box aria-hidden="true"></div>
 ${d.qualities.length > 0 && !blank ? '<canvas class="sv-hold" data-sv-hold aria-hidden="true" hidden></canvas>\n' : ''}<button type="button" class="sv-bigplay" data-sv-bigplay aria-label="Play">${svg('play', 28)}</button>
 </div>
 <div class="sv-bar" data-sv-bar role="group" aria-label="Player controls">

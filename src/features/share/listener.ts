@@ -53,6 +53,7 @@ import { sendResult } from '../engage/routes.js'
 import { viewerIdFor, type EngageStore, type Viewer } from '../engage/store.js'
 import { videoSettings } from '../workspace/video-settings.js'
 import { Access, cookie, gateFor, mayOpen, mayPreview, parseCookies } from './access.js'
+import { shareKeys } from '../keycast/store.js'
 import { avatarFiles, mediaFiles, mimeOf, MP4, pickRendition, qualityParam, renditionsOf, viewData } from './content.js'
 import { EventInputSchema, parseTime, SHARE_ID, type Settings, type Share } from './model.js'
 import { aspectOf, buildOembed, oembedLinks, oembedXml, playerSize } from './oembed.js'
@@ -95,6 +96,11 @@ const STATIC: Record<string, string> = {
   // The interactive demo page (interactive feature): its player (no imports) and its styles.
   'interactive-view.js': 'interactive-view.js',
   'interactive.css': 'styles/interactive.css',
+  // The keystrokes layer (keycast): loaded by share-view.js only when the page has one.
+  'keycast-share.js': 'keycast-share.js',
+  'keycast-view.js': 'keycast-view.js',
+  'keycast-math.js': 'keycast-math.js',
+  'keycast.css': 'styles/keycast.css',
 }
 const SECRET = /^[A-Za-z0-9_-]{20,64}$/
 const VISITOR = /^[A-Za-z0-9_-]{16,40}$/
@@ -505,6 +511,8 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   const views = await viewCount(deps.library, rec.id, share.shareId)
   const data = await viewData(deps.library, rec, share, settings.branding, { downloadsAllowed: settings.policy.downloads, views })
   data.avatar = (await avatarFiles(deps.library, rec).catch(() => undefined))?.page
+  const keycast = await shareKeys(deps.library, rec).catch(() => undefined)
+  if (keycast) data.keycast = { position: keycast.prefs.position }
   const media = `/s-api/${share.shareId}/media/`
   const t = parseTime(url.searchParams.get('t'))
   const speedParam = Number(url.searchParams.get('speed'))
@@ -567,7 +575,7 @@ async function brandCss(deps: ListenerDeps, res: ServerResponse, shareId: string
   res.end(/^#[0-9a-fA-F]{6}$/.test(accent) ? `html:root { --accent-color: ${accent}; }\n` : '')
 }
 
-const KINDS = new Set(['video', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download', 'avatar.json', 'avatar-voice', 'avatar-photo'])
+const KINDS = new Set(['video', 'poster', 'gif', 'captions.vtt', 'chapters.vtt', 'download', 'avatar.json', 'avatar-voice', 'avatar-photo', 'keys.json'])
 
 async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerResponse, shareId: string, kind: string): Promise<void> {
   if (!KINDS.has(kind)) return sendJson(res, 404, { error: 'not found' })
@@ -589,6 +597,11 @@ async function media(deps: ListenerDeps, req: IncomingMessage, res: ServerRespon
     const slug = rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'recording'
     res.setHeader('Content-Disposition', `attachment; filename="${slug}${path.extname(name)}"`)
     return sendFile(req, res, path.join(dir, name), mimeOf(name))
+  }
+  if (kind === 'keys.json') {
+    // The keystrokes layer (keycast): only when the owner turned it on for this recording.
+    const shown = await shareKeys(deps.library, rec)
+    return shown ? sendJson(res, 200, shown) : sendJson(res, 404, { error: 'not found' })
   }
   if (kind === 'avatar.json' || kind === 'avatar-voice' || kind === 'avatar-photo') {
     const avatar = await avatarFiles(deps.library, rec)

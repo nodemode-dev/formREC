@@ -680,6 +680,9 @@ function wireViewer(boot: Boot): void {
   // The AI avatar's box is in the first frame (page.ts); its face is drawn by a module loaded only when it is there.
   const avatar = $('[data-avatar]', root)
   if (avatar && boot.mode !== 'static') void import('./avatar-share.js').then((m) => m.mountAvatar(avatar, video), () => undefined)
+  // The keystrokes layer (keycast), in the first frame only when the owner turned it on for this recording.
+  const keycast = $('[data-keycast]', root)
+  if (keycast && boot.mode !== 'static') void import('./keycast-share.js').then((m) => m.mountKeycast(keycast, video), () => undefined)
 }
 
 // ---- the embed protocol (R4-82, R3-21): what formrec-embed.js on the embedding page talks to ----

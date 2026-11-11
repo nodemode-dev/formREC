@@ -51,6 +51,8 @@ export interface ViewData {
   brand: { accent: string; name: string; logo: boolean; hideBranding: boolean }
   /** The recording's AI avatar, drawn over the picture where the camera bubble would be (set by the listener, not by viewData). */
   avatar?: { look: string; shape: string }
+  /** The keystrokes layer's place on the page, when the owner turned it on and the recording has keys (set by the listener). */
+  keycast?: { position: string }
 }
 
 /** One quality a viewer can pick (the share renditions edit makes: share-<height>.mp4). */

@@ -1,0 +1,37 @@
+/*
+ * Keystrokes on screen (web/src/keycast-view.ts, used by the player and by share pages). One keycap over the picture.
+ * The layer fills the picture and ignores the pointer; the cap sizes itself from the picture's height (container query
+ * units) by --kc-share, and only its opacity and transform change, so nothing is ever laid out again while keys come
+ * and go (layout shift 0). The colours are over-the-picture colours, like the captions' and the avatar label's: they stay
+ * the same in every theme because the picture does.
+ */
+.kc-layer {
+  --kc-fg: #ffffff; --kc-bg: #14171cdb; --kc-edge: #ffffff33; --kc-share: 0.075; --kc-fade: 140ms;
+  position: absolute; inset: 0; z-index: var(--z-raised, 8); overflow: hidden; pointer-events: none; container-type: size;
+}
+.kc-layer[hidden] { display: none; }
+.kc-layer .kc-cap {
+  --kc-h: calc(var(--kc-share) * 100cqh);
+  --kc-tx: 0%; --kc-scale: 0.94;
+  position: absolute; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  height: var(--kc-h); padding: 0 calc(var(--kc-h) * 0.45); max-width: 90cqw;
+  color: var(--kc-fg); background: var(--kc-bg); border: 1px solid var(--kc-edge); border-radius: calc(var(--kc-h) * 0.22);
+  font: 600 calc(var(--kc-h) * 0.46) / 1 var(--mono, ui-monospace, monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transform: translateX(var(--kc-tx)) scale(var(--kc-scale));
+  transition: opacity var(--kc-fade) ease-out, transform var(--kc-fade) ease-out;
+}
+.kc-layer[data-kc-active="1"] .kc-cap { opacity: 1; --kc-scale: 1; }
+.kc-layer[data-kc-position^="top"] .kc-cap { top: 5cqh; }
+.kc-layer[data-kc-position^="bottom"] .kc-cap { bottom: 5cqh; }
+.kc-layer[data-kc-position$="left"] .kc-cap { left: 3cqw; }
+.kc-layer[data-kc-position$="right"] .kc-cap { right: 3cqw; }
+.kc-layer[data-kc-position$="center"] .kc-cap { left: 50%; --kc-tx: -50%; }
+@media (prefers-reduced-motion: reduce) {
+  .kc-layer .kc-cap { transition: none; }
+}
+
+/* The player's Keys panel (web/src/keycast-panel.ts). */
+[data-keycast-panel] .kc-line { margin: 0; color: var(--text-secondary); font-size: var(--fs-12); min-height: calc(var(--fs-12) * 2.6); }
+[data-keycast-panel] .kc-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--ctl-md); }
+[data-keycast-panel] .kc-row > span { color: var(--text-secondary); font-size: var(--fs-13); }
+[data-keycast-panel] .kc-select { min-width: 9em; height: var(--ctl-md); }
