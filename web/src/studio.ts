@@ -12,7 +12,7 @@ import { marksPanel } from './marks.js'
 import { guestsPanel } from './studio-guests.js'
 import { levelMeter, type Meter } from './meter.js'
 import { button, field, icon, panel, relabel, toggle, type IconName } from './view-kit.js'
-import { studioPlugins, type StudioContext } from './features/registry.js'
+import { studioPlugins, type NativeScreenRecorder, type StudioContext } from './features/registry.js'
 import {
   cameraConstraints, displayOptions, fitSize, layoutFor, layoutInfo, LAYOUTS, QUALITY, regionPixels, sessionMode, TARGET_LABEL, timeCheck, timerText,
   type Layout, type Quality, type Target,
@@ -75,7 +75,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let sources: Sources = {}
   let session: Session | undefined
   let offset = 0
-  let recorders: TrackRecorder[] = []
+  let recorders: (TrackRecorder | NativeScreenRecorder)[] = []
+  /** True when the server records the screen (nativeScreen plugin): there is no screen stream in `sources`. */
+  let native = false
   let call: HostCall | undefined
   let poll: ReturnType<typeof setInterval> | undefined
   /** True while this page's own last chunks are still on their way. */
@@ -373,7 +375,10 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     try {
       const ctx = pluginCtx()
       let screen: MediaStream | undefined
-      if (capture) {
+      // The server records the chosen display itself (the desktop feature's native feed): no screen picker, no browser screen track.
+      // (The computer's sound comes through the browser's picker, so a take that wants it keeps the picker.)
+      native = capture && tgt === 'monitor' && !info.composed && !wantSystem && studioPlugins.all().some((p) => p.nativeScreen?.(ctx))
+      if (capture && !native) {
         let asked = displayOptions(tgt === 'region' ? 'monitor' : tgt, q, wantSystem)
         for (const p of studioPlugins.all()) if (p.displayOptions) asked = p.displayOptions(asked, ctx)
         const shared = await openDisplay(asked)
@@ -419,7 +424,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
         ...(tgt === 'region' && capture ? { region: region() } : {}),
         ...(layout === 'canvas' || layout === 'presentation' ? { canvas: { background: backdrop.value, heading: heading.value, text: words.value, camera: place.value } } : {}),
       }).catch(() => undefined)
-      screenBox.replaceChildren(preview(info.composed ? { screen: sources.screen } : sources))
+      screenBox.replaceChildren(preview(info.composed ? { screen: sources.screen } : sources, native))
       cameraOn = true
       relabel(camToggle, 'Camera off')
       meter = levelMeter(sources.mic, 'Your microphone level')
@@ -487,6 +492,12 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     }
     recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
     if (system) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
+    if (native) {
+      for (const p of studioPlugins.all()) {
+        const feed = p.nativeRecorder?.(pluginCtx(), id)
+        if (feed) { recorders.push(feed); break }
+      }
+    }
     recorders.forEach((r) => r.start())
     slideMarks = []
     if (mode.value() === 'presentation' && slides.length) markSlide(0)
@@ -510,7 +521,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
     if (session.state === 'recording') await togglePause()
     // The preview is the take's own lead track as uploaded so far, served by the studio feature (no second encoder here).
-    const preview = sources.screen || sources.camera ? `/api/studio/takes/${encodeURIComponent(session.id)}/preview?token=${encodeURIComponent(token())}&t=${Date.now()}` : undefined
+    const preview = sources.screen || sources.camera || native ? `/api/studio/takes/${encodeURIComponent(session.id)}/preview?token=${encodeURIComponent(token())}&t=${Date.now()}` : undefined
     const elapsed = takeMs() ?? 0
     root.dataset['rewind'] = 'true'
     const trimMs = await rewinder.open(preview, elapsed)
@@ -650,6 +661,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     stopSources([...Object.values(sources), ...rawStreams, system])
     rawStreams = []
     system = undefined
+    native = false
     counter.cancel()
   }
 
@@ -781,7 +793,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 const KIND_LABEL: Record<Kind, string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
 
 /** Screen with the camera as a bubble, or the camera, or the audio view; each fills the stage box. */
-function preview(sources: Sources): HTMLElement {
+function preview(sources: Sources, native = false): HTMLElement {
   const video = (stream: MediaStream, cls: string): HTMLVideoElement => {
     const el = h('video', { class: cls, autoplay: true, playsinline: true }) as HTMLVideoElement
     el.muted = true
@@ -792,6 +804,12 @@ function preview(sources: Sources): HTMLElement {
     return h('div', { class: 'composed' }, video(sources.screen, 'main'), sources.camera ? video(sources.camera, 'bubble studio-bubble') : null)
   }
   if (sources.camera) return h('div', { class: 'composed' }, video(sources.camera, 'main'))
+  if (native) {
+    return h('div', { class: 'audio-only rv-stage-empty', 'data-stage-native': '' },
+      icon('screen', 40),
+      h('strong', {}, 'Recording the display directly'),
+      h('span', {}, 'FormRec records the chosen display on this computer; there is no preview here.'))
+  }
   return h('div', { class: 'audio-only rv-stage-empty', 'data-stage-audio': '' },
     icon('mic', 40),
     h('strong', {}, 'Audio only'),

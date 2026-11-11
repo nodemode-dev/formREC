@@ -16,6 +16,7 @@
 import { h } from './dom.js'
 import { icon, toggle } from './view-kit.js'
 import { inDesktop, invoke } from './desktop-logic.js'
+import { nativeSection } from './desktop-native.js'
 import {
   browserDisplays, capturedCandidates, describeDisplay, describePlace, findDisplay, judgeCapture, shellDisplays, withChosenDisplay,
   type DisplayInfo, type ScreenLike, type Verdict,
@@ -226,7 +227,7 @@ export function displayPanel(): HTMLElement {
   const rows = new Map<string, HTMLElement>()
   const root = h('section', { class: 'rv-panel', 'data-desktop-panel': 'display' },
     h('header', { class: 'rv-panel-head' }, icon('screen', 14), h('span', { class: 'rv-panel-title' }, 'Display')),
-    h('div', { class: 'rv-panel-body' }, list, status, h('div', { class: 'desktop-panel-actions' }, refresh, prev)))
+    h('div', { class: 'rv-panel-body' }, list, status, h('div', { class: 'desktop-panel-actions' }, refresh, prev), nativeSection()))
   list.append(main)
   live(() => {
     const chosen = chosenDisplay()

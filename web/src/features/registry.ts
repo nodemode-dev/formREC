@@ -118,6 +118,14 @@ export interface StudioContext {
   signal: AbortSignal
 }
 
+/** What the studio runs for a screen the server records: TrackRecorder's start, pause, resume and stop. */
+export interface NativeScreenRecorder {
+  start(): void
+  pause(): void
+  resume(): void
+  stop(): Promise<number>
+}
+
 export interface StudioPlugin {
   id: string
   order: number
@@ -127,6 +135,10 @@ export interface StudioPlugin {
   camera?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
   /** Change getDisplayMedia's options before the screen is asked for (the desktop feature's chosen display). */
   displayOptions?(options: Record<string, unknown>, ctx: StudioContext): Record<string, unknown>
+  /** True when the server records the screen itself (the desktop feature's native display feed, R1-10): the studio then skips the browser's screen picker. */
+  nativeScreen?(ctx: StudioContext): boolean
+  /** The recorder for a take whose screen the server records: started, paused, resumed and stopped with the take like a TrackRecorder. */
+  nativeRecorder?(ctx: StudioContext, sessionId: string): NativeScreenRecorder | undefined
   /** Change a captured screen stream before it is recorded (annotations drawn into it, blurred regions). */
   screen?(stream: MediaStream, ctx: StudioContext): MediaStream | Promise<MediaStream>
   /** Change a captured microphone stream (noise suppression). */

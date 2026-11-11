@@ -20,6 +20,7 @@ import { toggle } from '../view-kit.js'
 import { glyph } from '../desktop-icons.js'
 import { CONTROL_ACTIONS, inDesktop, invoke, isControl, normalizeShortcut, readResolved, TakeClock, type ControlAction, type TakeState } from '../desktop-logic.js'
 import { commands, settingsSections, studioPlugins } from './registry.js'
+import { nativeRecorder, nativeWanted } from '../desktop-native.js'
 import { displayOptionsHook, displayPanel, distractionPanel, loadServerCapabilities, redrawPanels, screenHook, serverTidy, setActive, setCapabilities, setHost } from '../desktop-panels.js'
 
 interface Settings {
@@ -178,6 +179,8 @@ studioPlugins.add({
   id: 'desktop-display',
   order: 890,
   panel: () => displayPanel(),
+  nativeScreen: () => nativeWanted(),
+  nativeRecorder: (_ctx, sessionId) => nativeRecorder(sessionId, (message) => notify('FormRec', message)),
   displayOptions: (options) => displayOptionsHook(options),
   screen: (stream) => screenHook(stream),
 })
