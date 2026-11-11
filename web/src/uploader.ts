@@ -14,6 +14,8 @@ export interface UploadState {
   bytes: number
   pending: number
   error?: string
+  /** The upload gave up (the host refused a chunk, or the retries ran out): the error is final, not a retry in progress. */
+  failed?: boolean
 }
 
 const RETRIES = 8
@@ -27,6 +29,7 @@ export class ChunkUploader {
   private bytes = 0
   private running: Promise<void> | undefined
   private error: string | undefined
+  private failed = false
   private head: Blob[] = []
   private headSent = false
 
@@ -61,6 +64,7 @@ export class ChunkUploader {
     this.running = this.drain()
       .catch((error: unknown) => {
         this.error = (error as Error).message
+        this.failed = true
         this.report()
       })
       .finally(() => {
@@ -70,7 +74,7 @@ export class ChunkUploader {
   }
 
   state(): UploadState {
-    return { sent: this.seq, bytes: this.bytes, pending: this.queue.length, ...(this.error ? { error: this.error } : {}) }
+    return { sent: this.seq, bytes: this.bytes, pending: this.queue.length, ...(this.error ? { error: this.error } : {}), ...(this.failed ? { failed: true } : {}) }
   }
 
   /** Wait for every chunk, then tell the server the track has ended. */

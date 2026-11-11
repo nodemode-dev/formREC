@@ -484,7 +484,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
           return { chunkUrl: (seq) => `${base}/chunks?seq=${seq}`, endUrl: `${base}/end`, headers: authHeaders() }
         },
         (s) => {
-          detail.textContent = `${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (retrying: ${s.error})` : ''}`
+          detail.textContent = `${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.failed ? 'not sent' : 'retrying'}: ${s.error})` : ''}`
           line.classList.toggle('is-retrying', Boolean(s.error))
         },
         bits,
@@ -629,8 +629,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     } finally {
       sending = false
     }
-    const failed = results.filter((r) => r.status === 'rejected').length
-    say(failed ? `${failed} of your tracks did not finish sending; save keeps what arrived.` : 'Stopped. Save when the guests\' uploads are in.')
+    const lost = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    const failed = lost.length
+    say(failed ? `${failed} of your tracks did not finish sending (${(lost[0]!.reason as Error).message}); save keeps what arrived.` : 'Stopped. Save when the guests\' uploads are in.')
     await refresh().catch(() => undefined)
   }
 

@@ -191,7 +191,7 @@ function follow(sources: Sources, say: (text: string) => void, hostVideo: HTMLVi
           const base = `/api/tracks/${encodeURIComponent(made.body.id)}`
           return { chunkUrl: (seq) => `${base}/chunks?session=${sessionId}&seq=${seq}`, endUrl: `${base}/end?session=${sessionId}`, headers: {} }
         },
-        (s) => { if (s.error) note.textContent = `Sending again: ${s.error}` },
+        (s) => { if (s.error) note.textContent = s.failed ? `The host refused your recording: ${s.error}` : `Sending again: ${s.error}` },
       ),
     )
     recorders.forEach((r) => r.start())

@@ -40,6 +40,8 @@ export interface UploadProgress {
 }
 
 export const MAX_WAIT_MS = 5000
+/** The first chunk holds at least this much, so it carries the whole WebM header (the web studio's HEAD_BYTES). */
+export const FIRST_CHUNK_BYTES = 1024
 const realSleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     const timer = setTimeout(resolve, ms)
@@ -54,6 +56,7 @@ export class ResumableUpload {
   private offline = false
   private error: string | undefined
   private fatal = false
+  private head: Blob[] = []
   private ended = false
   private running: Promise<void> | undefined
   private wakeUp = new AbortController()
@@ -71,6 +74,24 @@ export class ResumableUpload {
 
   push(blob: Blob): void {
     if (blob.size === 0 || this.fatal) return
+    // Chrome can hand over the first moment of a recording as a blob of a byte or two, and the computer refuses a track
+    // whose first chunk does not start with WebM's header: the first chunk waits until it holds FIRST_CHUNK_BYTES.
+    if (this.chunks.length === 0) {
+      this.head.push(blob)
+      if (this.head.reduce((n, b) => n + b.size, 0) < FIRST_CHUNK_BYTES) return
+      this.releaseHead()
+      return
+    }
+    this.add(blob)
+  }
+
+  private releaseHead(): void {
+    const parts = this.head
+    this.head = []
+    if (parts.length > 0) this.add(parts.length === 1 ? parts[0]! : new Blob(parts, { type: parts[0]!.type }))
+  }
+
+  private add(blob: Blob): void {
     this.chunks.push(blob)
     this.sink?.put(this.chunks.length - 1, blob)
     this.report()
@@ -86,6 +107,7 @@ export class ResumableUpload {
 
   /** Wait until every chunk is confirmed, then end the track. Retries as long as it takes. */
   async finish(durationMs: number): Promise<void> {
+    this.releaseHead()
     this.sink?.ending(durationMs)
     this.kick()
     while (this.running) await this.running
