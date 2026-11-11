@@ -336,7 +336,10 @@ export class LiveStream {
       const session = await this.deps.sessions.get(this.deps.sessionId)
       const inputs = pickInputs(session.tracks)
       if (!hasFeed(inputs)) throw new Error('nothing was recorded to stream')
-      const made = compose(inputs, await this.deps.bubble(), this.deps.height)
+      const bubble = await this.deps.bubble()
+      // A stop that came while the layout was read must not be followed by a start: nothing would ever end that FFmpeg.
+      if (this.stopping) return
+      const made = compose(inputs, bubble, this.deps.height)
       const child = spawn(this.deps.ffmpeg, made.args, { stdio: ['pipe', 'pipe', 'pipe', ...made.pipes.map(() => 'pipe' as const)] })
       this.child = child
       let err = ''
