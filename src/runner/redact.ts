@@ -364,6 +364,17 @@ export function typedSecrets(walk: Walkthrough): string[] {
   return [...out]
 }
 
+/** Text with each key, card number and email replaced by a fixed word (never part of the value). */
+export function scrubText(text: string): string {
+  let out = ''
+  let at = 0
+  for (const m of findSecrets(text, { phones: false })) {
+    out += text.slice(at, m.start) + replacementFor(m.kind)
+    at = m.end
+  }
+  return out + text.slice(at)
+}
+
 /**
  * A page address with every part that looks secret replaced by a fixed word: a token in the query or after #, a reset
  * token or an email in the path. Parts are the pieces between / ? # & ; and =, read percent-decoded. The address is

@@ -13,6 +13,7 @@ import type { Browser, Page } from 'playwright'
 import type { Step, Target } from '../model/walkthrough.js'
 import { locate } from '../runner/locate.js'
 import { withDeadline } from '../runner/headless.js'
+import { scrubText } from '../runner/redact.js'
 import { FINGERPRINT_SCRIPT, FingerprintSchema, scriptFunction, type Box, type Fingerprint } from './fingerprint.js'
 import type { Now } from './compare.js'
 
@@ -115,7 +116,7 @@ export class Snapshotter {
     const where = target ? locate(page, target) : page.locator('body')
     const present = await where.waitFor({ state: 'attached', timeout: FIND_TIMEOUT_MS }).then(() => true, () => false)
     if (!present) return { ...out, found: false }
-    const fp: Fingerprint = FingerprintSchema.parse(await where.evaluate(fingerprintFn))
+    const fp = scrubbed(FingerprintSchema.parse(await where.evaluate(fingerprintFn)))
     const rects = opts.overlay ? await overlayRects(page) : []
     // The picture is the element with a margin of its surroundings: what the viewer is shown, and a change of the
     // element's own colour stays a large part of it (a whole region would dilute it).
@@ -126,6 +127,15 @@ export class Snapshotter {
     const { hash, tiles } = await this.hash(png, ignore)
     return { ...out, fp, png, width: clip.width, height: clip.height, hash, tiles, ignore }
   }
+}
+
+/**
+ * The fingerprint as it may be kept: the page's text with keys, card numbers and emails replaced by fixed words, in
+ * the baseline and in every check alike, so a secret the page shows never reaches the recording's files and the two
+ * stay comparable.
+ */
+export function scrubbed(fp: Fingerprint): Fingerprint {
+  return { ...fp, name: scrubText(fp.name), text: scrubText(fp.text), regionText: scrubText(fp.regionText) }
 }
 
 async function viewportOf(page: Page): Promise<{ width: number; height: number }> {
