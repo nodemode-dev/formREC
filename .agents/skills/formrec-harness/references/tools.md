@@ -42,7 +42,7 @@ Returns structured content: `note`, `demos`.
 
 - `id`: string. recording id from formrec_list or formrec_record
 
-Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `owner`, `createdAt`, `updatedAt`, `version`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `files`, `player`.
+Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `owner`, `createdAt`, `updatedAt`, `version`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `keys`, `clipOf`, `files`, `player`.
 
 ### formrec_guide
 
