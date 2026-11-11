@@ -72,7 +72,7 @@ body[data-drawing="true"] .desktop-canvas { pointer-events: auto; cursor: crossh
   --desktop-status-h: calc(var(--fs-12) * 1.5 * 3);
 }
 [data-desktop-panel] .desktop-display-list { display: flex; flex-direction: column; gap: var(--space-1); height: calc(var(--desktop-row-h) * 3 + var(--space-1) * 2); overflow-y: auto; }
-[data-desktop-panel] .desktop-display-row { display: flex; flex: none; align-items: center; gap: var(--space-2); width: 100%; height: var(--desktop-row-h); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); text-align: left; cursor: pointer; }
+[data-desktop-panel] .desktop-display-row { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; height: var(--desktop-row-h); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); text-align: left; cursor: pointer; }
 [data-desktop-panel] .desktop-display-row:hover { background: var(--bg-hover); }
 [data-desktop-panel] .desktop-display-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 [data-desktop-panel] .desktop-display-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
