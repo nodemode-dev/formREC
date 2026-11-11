@@ -28,6 +28,11 @@ const BODY = String.raw`
   var covers = [], coverOf = new WeakMap(), nodeCovers = new WeakMap()
   var queue = [], queued = new WeakSet(), scheduled = false, targetsPending = false
   var SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, TEMPLATE: 1 }
+  // Shadow roots the page makes, open or closed: a closed root cannot be reached through element.shadowRoot, so
+  // attachShadow is wrapped to keep each one, and each is watched like the document.
+  var shadows = [], shadowOf = new WeakMap(), observer = null
+  var OBSERVE = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['type', 'autocomplete', 'data-formrec-redact'] }
+  function watch(sr) { if (observer) try { observer.observe(sr, OBSERVE) } catch (e) {} }
 
   function mount() {
     if (host && host.isConnected) return true
@@ -173,16 +178,20 @@ const BODY = String.raw`
     for (var p = node.parentElement; p; p = p.parentElement) if (SKIP[p.tagName] || p === host) return true
     return false
   }
-  function scanTree(top) {
-    var deadline = performance.now() + BUDGET_MS
+  // What a mutation adds is scanned before the next paint with a longer budget (a frame that shows an unscanned
+  // key is a leak; a slow frame on a page being recorded is not); the rest of a very large insertion waits in the queue.
+  function scanTree(top, ms) {
+    var deadline = performance.now() + (ms || BUDGET_MS)
     var stack = [top]
     while (stack.length) {
       if (performance.now() > deadline) { for (var q = 0; q < stack.length; q++) enqueue(stack[q]); return }
       var n = stack.pop()
       if (n.nodeType === 3) { scanText(n); continue }
+      if (n.nodeType === 11) { for (var d = n.lastChild; d; d = d.previousSibling) stack.push(d); continue }
       if (n.nodeType !== 1 || n === host || SKIP[n.tagName]) continue
       checkField(n)
-      if (n.shadowRoot) stack.push(n.shadowRoot)
+      var sr = shadowOf.get(n) || n.shadowRoot
+      if (sr) { watch(sr); stack.push(sr) }
       for (var c = n.lastChild; c; c = c.previousSibling) stack.push(c)
     }
   }
@@ -259,7 +268,7 @@ const BODY = String.raw`
     try {
       if (!document.documentElement) return
       ready = true
-      if (CFG.auto) scanTree(document.documentElement)
+      if (CFG.auto) scanTree(document.documentElement, 80)
       applyTargets()
     } catch (e) {}
   }
@@ -267,15 +276,29 @@ const BODY = String.raw`
   window.__formrecRedact = { covers: function () { return covers.length } }
 
   try {
-    var observer = new MutationObserver(function (records) {
+    var nativeAttach = Element.prototype.attachShadow
+    Element.prototype.attachShadow = function (init) {
+      var made = nativeAttach.call(this, init)
       try {
+        if (this !== host && shadows.length < 500) { shadows.push(made); shadowOf.set(this, made); watch(made); enqueue(made) }
+      } catch (e) {}
+      return made
+    }
+  } catch (e) {}
+
+  try {
+    observer = new MutationObserver(function (records) {
+      try {
+        // Past these counts the records are not read one by one: the whole parent is scanned instead, never skipped.
+        if (CFG.auto && records.length > 500) scanTree(document.documentElement, 80)
         for (var i = 0; i < records.length && i < 500; i++) {
           var r = records[i]
           if (r.type === 'childList') {
+            if (CFG.auto && r.addedNodes.length > 200 && r.target !== host) { scanTree(r.target, 80); continue }
             for (var k = 0; k < r.addedNodes.length && k < 200; k++) {
               var a = r.addedNodes[k]
               if (a === host) continue
-              if (CFG.auto) { if (a.nodeType === 3) { if (r.target !== host && !skipped(a)) scanText(a) } else scanTree(a) }
+              if (CFG.auto) { if (a.nodeType === 3) { if (r.target !== host && !skipped(a)) scanText(a) } else scanTree(a, 80) }
             }
           } else if (r.type === 'characterData') {
             if (CFG.auto && !skipped(r.target)) scanText(r.target)
@@ -288,7 +311,8 @@ const BODY = String.raw`
     })
     var attach = function () {
       if (!document.documentElement) return false
-      observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['type', 'autocomplete', 'data-formrec-redact'] })
+      observer.observe(document.documentElement, OBSERVE)
+      for (var s = 0; s < shadows.length; s++) watch(shadows[s])
       return true
     }
     if (!attach()) { var wait = new MutationObserver(function () { if (attach()) wait.disconnect() }); wait.observe(document, { childList: true }) }
@@ -296,13 +320,17 @@ const BODY = String.raw`
 
   if (CFG.auto) {
     document.addEventListener('input', function (ev) {
-      try { var t = ev.target; if (t && t.nodeType === 1) { coverOf.has(t) || checkField(t) } } catch (e) {}
+      try { var t = ev.composedPath ? ev.composedPath()[0] : ev.target; if (t && t.nodeType === 1) { coverOf.has(t) || checkField(t) } } catch (e) {}
     }, true)
-    // A value set by a script raises no event: look at the fields now and then.
+    // A value set by a script raises no event: look at the fields now and then, in shadow roots too.
     setInterval(function () {
       try {
-        var fields = document.querySelectorAll('input,textarea')
-        for (var i = 0; i < fields.length && i < 200; i++) checkField(fields[i])
+        var scopes = [document]
+        for (var s = 0; s < shadows.length; s++) if (shadows[s].host && shadows[s].host.isConnected) scopes.push(shadows[s])
+        for (var k = 0; k < scopes.length; k++) {
+          var fields = scopes[k].querySelectorAll('input,textarea')
+          for (var i = 0; i < fields.length && i < 200; i++) checkField(fields[i])
+        }
       } catch (e) {}
     }, 250)
   }
