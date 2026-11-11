@@ -1,0 +1,23 @@
+/* The redact feature's styles: the player's Privacy panel (web/src/redact-panel.ts). Tokens only (app.css :root,
+   views.css .rv). Every box has a fixed size, so the data arriving moves nothing. */
+
+.prv-panel { --prv-row-h: 40px; --prv-list-h: 280px; --prv-line-h: 36px; --prv-note-h: 36px; --prv-when-w: 96px; --prv-btn-w: 72px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
+.prv-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); color: var(--text); }
+.prv-line, .prv-note, .prv-status { margin: 0; flex: none; font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: hidden; overflow-wrap: anywhere; }
+.prv-line { height: var(--prv-line-h); }
+.prv-note { height: var(--prv-note-h); color: var(--text-muted); }
+.prv-status { height: calc(var(--fs-12) * 1.5); white-space: nowrap; text-overflow: ellipsis; color: var(--text-muted); }
+.prv-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }
+.rv .prv-actions button { height: var(--ctl-md); font-size: var(--fs-12); }
+.prv-list { list-style: none; margin: 0; padding: 0; flex: none; height: var(--prv-list-h); overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.prv-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--prv-when-w) var(--prv-btn-w); align-items: center; gap: var(--space-2); box-sizing: border-box; height: var(--prv-row-h); padding: 0 var(--space-3); font-size: var(--fs-12); }
+.prv-row + .prv-row { border-top: 1px solid var(--border-color); }
+.prv-what { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.prv-kind { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prv-row[data-kind="key"] .prv-kind, .prv-row[data-kind="card"] .prv-kind { color: var(--warn); }
+.prv-where { font-size: var(--fs-11); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .prv-row button { height: var(--ctl-sm); width: 100%; padding: 0; justify-content: center; font-size: var(--fs-12); }
+.rv .prv-row .prv-when { width: var(--prv-when-w); color: var(--text-secondary); background: none; border: 0; text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.prv-row[data-state="done"] { opacity: 0.6; }
+.prv-empty { display: grid; place-items: center; height: var(--prv-row-h); font-size: var(--fs-12); color: var(--text-muted); }
+.prv-empty[hidden] { display: none; }
