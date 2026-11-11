@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.7.0
-Last updated: 2026-11-10 · v0.7.0 form.md replaces Notion (#formmd)
+Current build version: v0.8.0
+Last updated: 2026-11-11 · v0.8.0 beyond Loom: demos, zoom, redaction, live, clips, keystrokes, scenes (#step-box)
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 

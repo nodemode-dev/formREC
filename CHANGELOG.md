@@ -2,6 +2,31 @@
 
 FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.8.0 · 2026-11-11
+
+- Beyond Loom, each checked against Loom's own pages in `docs/beyond-loom.md`:
+  - Interactive demos: a walkthrough becomes a click-through demo with a picture per step, a hotspot on what the step clicked, its words as a callout, keys and an end card with the call to action. Edit it in the app, share it at `/i/` behind the video's privacy on this network, a tunnel or the relay, embed it, or export a zip that works offline.
+  - Automatic zoom: suggestions from a walkthrough's clicks and typing and from the clicks the studio's tab and the browser extension recorded, previewed and applied from the player's Zoom tab and drawn by exports. Loom lists auto-zoom as coming soon.
+  - Automatic redaction: the walkthrough recorder covers passwords, card and one-time-code fields and anything that looks like a key, token, card number or email before a frame is captured, in iframes and shadow roots too, plus a `redact` list of targets. The Privacy panel finds and removes secrets in the transcript, captions, AI outputs and the recording's title and summary, and with Tesseract it reads the frames and suggests blurs.
+  - Live streaming: a studio take goes live to YouTube, Twitch, LinkedIn, Facebook or any RTMP or RTMPS server while it records, showing what the player shows. A failing destination retries and never stops the recording; keys are write-only.
+  - Short clips: highlights from the transcript, chapters and viewers become 9:16, 1:1 or 16:9 clips of 15 to 60 seconds with word-timed captions, the screen above the camera when vertical. Each clip is a recording of its own.
+  - Keystrokes on screen: shortcuts and named keys from walkthroughs and, when turned on, from tab recordings in the extension; never the characters typed and never a secret. A player layer, a share-page layer the owner turns on per video, and keycaps in exports.
+  - Scene chapters: chapter suggestions from screen changes, named from the step or the words at the top of the frame.
+- Loom's October 2026 changes, matched: object tools for agents like Loom's MCP V2 (list, the content of up to 20 recordings and meetings in one call, share with people, comment or react, folders), and a prompt for an agent sent to Jira as a work item assigned to an agent or a person. 119 MCP tools.
+- form.md: Settings, Integrations, form.md has a "Video in the page" choice. The video itself puts the recording's MP4 in the page as a video block that plays there, uploaded again only when the recording changed; over form.md's limit, or if the upload fails, the page keeps the card and says why.
+- One player bar: the share page (`/v/`, `/e/`, `?embed=1`) runs the app's own control bar and keys, so the picture and the bar fit the window, the bar fits a phone and a small embed, and full screen keeps the controls. Checked in Chromium and Firefox at 1190 by 628 and 1440 by 900.
+- Linux X11: the desktop app's Display panel records the chosen monitor directly with FFmpeg, started, paused and stopped with the take, with no system picker. Wayland, macOS and Windows keep the picker.
+- Proven again on a build machine: the iOS shared code with Swift 6.4.2 (clean under strict concurrency checking) and the Android app's client and upload worker against a real FormRec.
+- Each walkthrough chapter keeps its action, the action's time and the target's box.
+- Fixed:
+  - the app shell no longer shifts when it is painted before it is fully parsed (the cause of 0.7.0's one layout-shift failure under load);
+  - the Shared list's columns no longer resize when its rows arrive;
+  - a share page's static export now carries every file the page loads;
+  - the password gate's Watch button lines up with its field;
+  - the Integrations note no longer says FormRec sends no mail itself;
+  - the studio's hidden-controls hint no longer slides when the status changes from Ready to Recording;
+  - tests wait on state instead of fixed sleeps in eight suites.
+
 ## v0.7.0 · 2026-11-10
 
 - The player's own control bar: the library player and the demos no longer use the browser's controls. Before, a 16:10 recording spilled out of its 16:9 box, which cut off the bottom of the picture and the controls, pushed the captions high and left Firefox's "Pop out this video" toggle in an odd place.

@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.7.0
-Last updated: 2026-11-10 · v0.7.0 form.md in place of Notion (#formmd-web)
+Current build version: v0.8.0
+Last updated: 2026-11-11 · v0.8.0 one player bar and the 0.8.0 views (#player-bar-share)
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
