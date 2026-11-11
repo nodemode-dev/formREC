@@ -8,7 +8,7 @@
  * FORMREC_SHOTS=<dir> also saves screenshots there.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -162,7 +162,9 @@ describe.each(ENGINES)('the player in %s', { timeout: 240_000 }, (engine) => {
     await page.mouse.click(seek.x + seek.width / 2, seek.y + seek.height / 2)
     const half = await state(page)
     expect(half.paused).toBe(true)
-    expect(Math.abs(half.t - 74.658 / 2)).toBeLessThan(2)
+    // The self tour is remade with each release, so its length comes from the demo's own recording.json.
+    const tourSeconds = (JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'demos', 'self-tour', 'recording.json'), 'utf8')) as { durationMs: number }).durationMs / 1000
+    expect(Math.abs(half.t - tourSeconds / 2)).toBeLessThan(2)
     // Hovering names the time and the chapter there.
     await page.mouse.move(seek.x + seek.width * 0.6, seek.y + seek.height / 2)
     await expect.poll(() => page.locator('[data-pc-tip]').isVisible()).toBe(true)
@@ -174,7 +176,8 @@ describe.each(ENGINES)('the player in %s', { timeout: 240_000 }, (engine) => {
     const before = (await state(page)).t
     await page.keyboard.press('ArrowRight')
     await expect.poll(async () => (await state(page)).t - before).toBeGreaterThan(4)
-    expect(await page.locator('[data-pc-seek]').getAttribute('aria-valuetext')).toMatch(/^0:\d\d of 1:14/)
+    const tourLength = `${Math.floor(tourSeconds / 60)}:${String(Math.floor(tourSeconds % 60)).padStart(2, '0')}`
+    expect(await page.locator('[data-pc-seek]').getAttribute('aria-valuetext')).toMatch(new RegExp(`^0:\\d\\d of ${tourLength}`))
     // M mutes and the button says so; the speed menu sets the rate; > goes faster.
     await page.locator('h1').click()
     await page.keyboard.press('m')

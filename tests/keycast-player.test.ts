@@ -66,7 +66,7 @@ beforeAll(async () => {
   for (const id of ['keyed', 'bare', 'locked']) {
     await lib.prepare(id)
     await copyFile(path.join(DEMO, 'video.webm'), path.join(lib.folder(id), 'video.webm'))
-    await lib.save({ ...rec, id, video: 'video.webm', ...(id === 'bare' ? {} : { keys: KEYS }) })
+    await lib.save({ ...rec, id, video: 'video.webm', keys: id === 'bare' ? undefined : KEYS })
   }
   const on = await owner('/api/share/settings', 'PUT', { listener: { enabled: true, port: 0 } })
   shareBase = `https://127.0.0.1:${on.listener.port}`
