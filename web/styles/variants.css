@@ -1,6 +1,6 @@
 /* The variants feature's styles: the player's Variants panel (web/src/variants-panel.ts).
    Tokens only (app.css :root, views.css .rv). Every box has a fixed size and scrolls inside itself, so data arriving moves nothing. */
-.var-panel { --var-line-h: 36px; --var-vars-h: 76px; --var-values-h: 120px; --var-bar-h: 6px; --var-status-h: 36px; --var-list-h: 168px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
+.var-panel { --var-line-h: 36px; --var-vars-h: 82px; --var-values-h: 120px; --var-bar-h: 6px; --var-status-h: 36px; --var-list-h: 168px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
 .var-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); color: var(--text); }
 .var-line, .var-status { margin: 0; flex: none; font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: auto; overflow-wrap: anywhere; }
 .var-line { height: var(--var-line-h); }

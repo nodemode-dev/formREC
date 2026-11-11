@@ -152,6 +152,8 @@ describe('the Variants panel', () => {
     expect(said).not.toMatch(/Checking/)
     await page.waitForTimeout(1500)
     expect(await panel.locator('[data-variants-status]').textContent()).toBe(said)
+    // The three variable rows fit their box without scrolling.
+    expect(await panel.locator('[data-variants-vars]').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
     await ctx.close()
   }, 60_000)
 
