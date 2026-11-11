@@ -5,7 +5,9 @@
  * step's words as the callout. Edits (step text, hotspot position, hidden steps) live in the same file and survive a
  * rebuild. File names are fixed: interactive.json and interactive-<n>.webp or .png, n from 1.
  */
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { LANGUAGE } from '../transcripts/schema.js'
 
 export const FEATURE_ID = 'interactive'
 export const DEMO_FILE = 'interactive.json'
@@ -32,6 +34,8 @@ export const StepSchema = z.object({
   atMs: z.number().min(0),
   action: z.string().max(20).optional(),
   hotspot: HotspotSchema.optional(),
+  /** Where a built step came from: a chapter of a walkthrough, or a click a person made (clicks.jsonl). */
+  from: z.enum(['chapter', 'click']).optional(),
   hidden: z.boolean().default(false),
   /** The owner changed the title or words / moved the hotspot: a rebuild keeps them. */
   textEdited: z.boolean().default(false),
@@ -45,6 +49,20 @@ export const EndCardSchema = z.object({
   edited: z.boolean().default(false),
 })
 
+/** A short fingerprint of the words a translation was made from, so an edited original is not shown beside an old translation. */
+export const sourceKey = (...parts: string[]): string => createHash('sha1').update(parts.join('\u0000')).digest('hex').slice(0, 12)
+
+/**
+ * The demo's words in one more language (transcripts owns translation: only languages the recording's transcript has
+ * a translation for are made). Each entry keeps the key of the words it came from.
+ */
+export const TranslationSchema = z.object({
+  title: z.string().max(300),
+  steps: z.record(z.string().max(80), z.object({ title: z.string().max(200), text: z.string().max(2000), src: z.string().max(16) })),
+  end: z.object({ title: z.string().max(200), text: z.string().max(2000), cta: z.string().max(60).optional(), src: z.string().max(16) }).optional(),
+  at: z.string(),
+})
+
 export const DemoSchema = z.object({
   interactive: z.literal(1),
   recordingId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/),
@@ -54,8 +72,12 @@ export const DemoSchema = z.object({
   picture: z.object({ width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192), format: z.enum(['webp', 'png']) }),
   steps: z.array(StepSchema).min(1).max(MAX_STEPS),
   end: EndCardSchema.optional(),
+  /** The language the words are in, when the transcript says (the original). */
+  language: z.string().regex(LANGUAGE).optional(),
+  translations: z.record(z.string().regex(LANGUAGE), TranslationSchema).optional(),
 })
 
+export type Translation = z.infer<typeof TranslationSchema>
 export type Hotspot = z.infer<typeof HotspotSchema>
 export type Step = z.infer<typeof StepSchema>
 export type EndCard = z.infer<typeof EndCardSchema>

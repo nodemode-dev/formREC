@@ -14,6 +14,7 @@ import path from 'node:path'
 import type { Chapter, Recording } from '../../model/recording.js'
 import type { Library } from '../../store/library.js'
 import { readText } from '../../store/sealed.js'
+import { clicksFor } from '../autozoom/sources.js'
 import { runFfmpeg } from '../edit/media.js'
 import { ctasFrom } from '../share/content.js'
 import { readDemo, writeDemo } from './store.js'
@@ -48,7 +49,18 @@ export interface PlannedStep {
   atMs: number
   action?: string
   box?: { x: number; y: number; width: number; height: number }
+  /** A person's click, as a box on the picture (0..1 from the left and the top): the hotspot of a recording made by hand. */
+  spot?: { x: number; y: number; w: number; h: number }
+  from?: 'chapter' | 'click'
 }
+
+/** One click of a person's recording, as the moment it happened and a small box around it (0..1 of the picture). */
+export interface ClickMoment { tMs: number; box: { x: number; y: number; w: number; h: number } }
+
+/** The size of a click's hotspot, as a share of the picture's width and height. */
+export const CLICK_BOX = 0.1
+/** Clicks closer in time than this are one moment (a double click, a nervous second press). */
+export const CLICK_GAP_MS = 700
 
 /** The moments to take pictures at, one per chapter that ran (a failed step has nothing to show). */
 export function planSteps(rec: Pick<Recording, 'chapters' | 'durationMs'>): PlannedStep[] {
@@ -66,6 +78,53 @@ export function planSteps(rec: Pick<Recording, 'chapters' | 'durationMs'>): Plan
     out.push({ id, title: c.title.slice(0, 200), text: c.say.slice(0, 2000), atMs: at, ...(c.action ? { action: c.action } : {}), ...(c.box ? { box: c.box } : {}) })
   }
   return out
+}
+
+/** A person's clicks (clicks.jsonl through autozoom's reader, else the desktop log, else the click ripples), as moments. */
+export async function clickMoments(library: Library, rec: Recording): Promise<ClickMoment[]> {
+  const { targets } = await clicksFor(library, rec, { fill: CLICK_BOX, pointScale: 1 })
+  const out: ClickMoment[] = []
+  for (const t of [...targets].sort((a, b) => a.tMs - b.tMs)) {
+    const last = out[out.length - 1]
+    if (last && t.tMs - last.tMs < CLICK_GAP_MS) continue
+    out.push({ tMs: t.tMs, box: t.box })
+  }
+  return out
+}
+
+/**
+ * The plan for a recording that may be a person's: a chapter that holds a click gets that click as its hotspot (and its
+ * picture is taken at the click when the runner kept no action time); a chapter with a recorded box keeps the box. With
+ * no chapters that ran, each click is a step of its own. Chapters win over clicks: a recording with both is a tour.
+ */
+export function planWithClicks(rec: Pick<Recording, 'chapters' | 'durationMs'>, moments: readonly ClickMoment[]): PlannedStep[] {
+  const base = planSteps(rec)
+  const last = Math.max(0, rec.durationMs - 100)
+  if (base.length > 0) {
+    const ran = (rec.chapters as Chapter[]).filter((c) => !c.error).slice(0, MAX_STEPS)
+    return base.map((step, i): PlannedStep => {
+      const c = ran[i]
+      if (!c || step.box) return { ...step, from: 'chapter' }
+      const hit = moments.find((m) => m.tMs >= c.startMs && m.tMs <= Math.max(c.startMs, c.endMs))
+      if (!hit) return { ...step, from: 'chapter' }
+      const at = c.actionMs === undefined ? Math.min(Math.max(0, Math.round(hit.tMs)), last) : step.atMs
+      return { ...step, atMs: at, spot: hit.box, from: 'chapter', ...(step.action ? {} : { action: 'click' }) }
+    })
+  }
+  return moments.filter((m) => m.tMs <= rec.durationMs).slice(0, MAX_STEPS).map((m, i): PlannedStep => ({
+    id: `click-${i + 1}`, title: `Click ${i + 1}`, text: '', atMs: Math.min(Math.max(0, Math.round(m.tMs)), last), action: 'click', spot: m.box, from: 'click',
+  }))
+}
+
+/** The hotspot a click's box makes on the picture, in the picture's pixels. */
+export function hotspotFromBox(box: NonNullable<PlannedStep['spot']>, picture: { width: number; height: number }): Hotspot | undefined {
+  const r = (n: number): number => Math.round(n * 100) / 100
+  const x0 = Math.max(0, box.x * picture.width)
+  const y0 = Math.max(0, box.y * picture.height)
+  const x1 = Math.min(picture.width, (box.x + box.w) * picture.width)
+  const y1 = Math.min(picture.height, (box.y + box.h) * picture.height)
+  if (x1 - x0 < 1 || y1 - y0 < 1) return undefined
+  return { x: r(x0), y: r(y0), width: r(x1 - x0), height: r(y1 - y0) }
 }
 
 /** The chapter's box in the picture's pixels, clipped to it; undefined when nothing of it is inside. */
@@ -112,7 +171,8 @@ export function mergeRebuild(fresh: Demo, old: Demo | undefined): Demo {
     }
   })
   const end = fresh.end && old.end?.edited ? { ...fresh.end, title: old.end.title, text: old.end.text, edited: true } : fresh.end
-  return { ...fresh, title: old.title || fresh.title, steps, ...(end ? { end } : {}) }
+  const translations = old.translations ?? fresh.translations
+  return { ...fresh, title: old.title || fresh.title, steps, ...(end ? { end } : {}), ...(translations ? { translations } : {}), ...(old.language ? { language: old.language } : {}) }
 }
 
 /** Edits applied to a demo, as a new demo. Unknown steps are refused; a hotspot is kept inside the picture. */
@@ -188,8 +248,8 @@ async function build(library: Library, rec: Recording): Promise<Demo> {
   const main = rec.video ?? (rec.tracks.find((t) => t.kind === 'screen')?.file)
   if (!main || !names.includes(main)) throw new InteractiveError(409, 'this recording has no picture to make a demo from')
   const video = path.join(dir, main)
-  const plan = planSteps(rec)
-  if (plan.length === 0) throw new InteractiveError(409, 'this recording has no steps (chapters) to make a demo from')
+  const plan = planWithClicks(rec, await clickMoments(library, rec).catch(() => []))
+  if (plan.length === 0) throw new InteractiveError(409, 'this recording has no steps (chapters) or recorded clicks to make a demo from')
   const old = await readDemo(library, rec.id).catch(() => undefined)
   const temps: string[] = []
   const cleanup = (): Promise<unknown> => Promise.all(temps.map((t) => rm(t, { force: true })))
@@ -224,10 +284,10 @@ async function build(library: Library, rec: Recording): Promise<Demo> {
       builtAt: new Date().toISOString(),
       picture,
       steps: plan.map((s, i): Step => {
-        const hotspot = hotspotFor(s.box, rec.viewport, picture)
+        const hotspot = s.spot ? hotspotFromBox(s.spot, picture) : hotspotFor(s.box, rec.viewport, picture)
         return {
           id: s.id, title: s.title, text: s.text, image: imageName(i + 1, format), atMs: s.atMs,
-          ...(s.action ? { action: s.action } : {}), ...(hotspot ? { hotspot } : {}),
+          ...(s.action ? { action: s.action } : {}), ...(hotspot ? { hotspot } : {}), ...(s.from ? { from: s.from } : {}),
           hidden: false, textEdited: false, hotspotEdited: false,
         }
       }),
