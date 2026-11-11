@@ -86,6 +86,12 @@ saved walkthrough.json. To record signed in without any password, ask the person
 NAME once (a window opens, they sign in and close it), then use "auth": {"state": "NAME"}. formrec_signed_in_states
 lists the names (never the contents).
 
+Redaction: before any frame is captured the recorder covers, with a box, what looks secret on the page: password
+fields, fields whose autocomplete is cc-* or one-time-code, and text or field values that look like API keys, tokens,
+card numbers (Luhn) or emails, also what appears later or on the next page. Name more places to cover with
+"redact": [target, ...] (every match of each target is covered, not only the first). A key typed with a plain "value"
+is masked in captions and the saved walkthrough too, but name real secrets with {"secret": "NAME"}.
+
 Targets: {"role": "button", "name": "Save"} | {"label": "Email"} | {"placeholder": "Search"} | {"testId": "save"}
 | {"text": "Sign in"} | {"selector": "css"}; add "exact": true for an exact match, "nth": 2 for the third match.
 Prefer role and name, then label, then text; use selectors last (they break when sites change).
