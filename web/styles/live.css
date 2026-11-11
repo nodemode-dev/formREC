@@ -21,3 +21,7 @@
 .rv .live-item-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .rv .live-item-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv .live-note { min-height: 18px; }
+
+/* The live link's controls: always drawn at their size; the ones that do not apply are disabled, never hidden. */
+.rv .live-link { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.rv .live-link [data-live-link-url] { width: 100%; }

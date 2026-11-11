@@ -45,6 +45,12 @@ export interface ControlsOptions {
   onCaptions?: () => void
   /** What the T key does (theatre mode); without it the key does nothing. */
   onTheatre?: () => void
+  /**
+   * A live picture (the live link's page): no clock, no scrubber, no speed and no seeking keys, since there is nothing
+   * to seek in; a LIVE mark in their place (data-pc-live, a button the page makes jump to the live edge), play, mute
+   * and volume, picture in picture and full screen stay.
+   */
+  live?: boolean
 }
 
 export interface Controls {
@@ -152,7 +158,12 @@ export function controlBar(o: ControlsOptions): Controls {
   const full = btn({ 'data-pc-full': '', 'aria-label': 'Full screen (F)' },
     h('span', { class: 'rv-pc-when-window' }, icon('fullscreen', 18)), h('span', { class: 'rv-pc-when-full' }, icon('unfullscreen', 18)))
 
-  const kids = [play, clockEl, seek, h('span', { class: 'rv-pc-group' }, mute, volume), ...o.extra, showSpeed ? speed : null, pip, full]
+  const live = o.live === true
+  // The LIVE mark takes the scrubber's place (it grows to the same width), so the bar is the same size either way.
+  const liveMark = h('button', { type: 'button', class: 'rv-pc-live', 'data-pc-live': '', 'aria-label': 'Live. Go to the live edge' }, h('span', { class: 'rv-pc-live-dot', 'aria-hidden': 'true' }), h('span', {}, 'LIVE'))
+  const kids = live
+    ? [play, liveMark, h('span', { class: 'rv-pc-group' }, mute, volume), ...o.extra, pip, full]
+    : [play, clockEl, seek, h('span', { class: 'rv-pc-group' }, mute, volume), ...o.extra, showSpeed ? speed : null, pip, full]
   const bar = o.host ?? h('div', { class: 'rv-pc' })
   for (const [k, v] of Object.entries({ 'data-player-controls': '', role: 'group', 'aria-label': 'Player controls' })) bar.setAttribute(k, v)
   bar.classList.add('rv-pc')
@@ -319,10 +330,12 @@ export function controlBar(o: ControlsOptions): Controls {
     const arrows = act === 'back' || act === 'forward' || act === 'louder' || act === 'quieter'
     if (arrows && e.key.startsWith('Arrow') && t && t !== document.body && !frame.contains(t)) return
     const run: Record<string, () => void> = {
-      toggle, back: () => by(-STEP_S), forward: () => by(STEP_S), 'step-back': () => by(-FINE_S), 'step-forward': () => by(FINE_S),
-      fullscreen, mute: () => setMuted(!lead.muted), captions, pip: pictureInPicture, theatre: () => o.onTheatre?.(),
+      toggle, fullscreen, mute: () => setMuted(!lead.muted), captions, pip: pictureInPicture, theatre: () => o.onTheatre?.(),
       louder: () => setVolume(lead.volume + 0.1), quieter: () => setVolume(lead.volume - 0.1),
-      slower: () => setRate(nextSpeed(lead.playbackRate, -1)), faster: () => setRate(nextSpeed(lead.playbackRate, 1)),
+      ...(live ? {} : {
+        back: () => by(-STEP_S), forward: () => by(STEP_S), 'step-back': () => by(-FINE_S), 'step-forward': () => by(FINE_S),
+        slower: () => setRate(nextSpeed(lead.playbackRate, -1)), faster: () => setRate(nextSpeed(lead.playbackRate, 1)),
+      }),
     }
     const fn = run[act]
     if (!fn) return

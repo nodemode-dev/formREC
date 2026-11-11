@@ -61,6 +61,14 @@
 [data-pc-frame] .rv-pc-tip-title { min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-size: var(--fs-11); line-height: 1.2; }
 @container (max-width: 560px) { [data-pc-frame] .rv-pc input.rv-pc-volume { display: none; } }
 @container (max-width: 420px) { [data-pc-frame] .rv-pc-speed { width: 56px; } [data-pc-frame] .rv-pc-seek { margin: 0 var(--space-1); } }
+/* A live picture's bar (the live link): the LIVE mark takes the scrubber's place; its dot is red at the live edge and
+   grey when the viewer has fallen behind (data-behind on the frame, set by the page). */
+[data-pc-frame] .rv-pc-live { flex: 1 1 auto; display: flex; align-items: center; gap: var(--space-2); justify-content: flex-start; height: var(--ctl); margin: 0 var(--space-2); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font: 700 var(--fs-12)/1 var(--mono); letter-spacing: .06em; cursor: pointer; }
+[data-pc-frame] .rv-pc-live:hover { background: var(--bg-hover); }
+[data-pc-frame] .rv-pc-live:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+[data-pc-frame] .rv-pc-live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--bad, #e5484d); }
+[data-pc-frame][data-behind] .rv-pc-live { color: var(--text-muted); }
+[data-pc-frame][data-behind] .rv-pc-live-dot { background: var(--text-muted); }
 /* Over the picture: a surface that plays or pauses on a click (features' layers sit above it), and the big play button
    while paused. */
 [data-pc-frame] .rv-pc-surface { position: absolute; inset: 0; cursor: pointer; }

@@ -76,8 +76,85 @@ function indicator(signal: AbortSignal): HTMLElement {
   return chip
 }
 
+interface LinkReply { link?: { liveId: string; privacy: string; ended: boolean }; urls: string[]; note?: string }
+
+/**
+ * The live link's controls, inside the panel: who may watch, a password or the people, turn on and off, and the address
+ * to copy. Every control is always there at its size; the ones that do not apply are disabled, so turning the link on
+ * or off moves nothing. The link is for the take the studio has now (ready, recording or paused).
+ */
+function linkSection(signal: AbortSignal): HTMLElement {
+  const privacy = h('select', { 'data-live-link-privacy': '', 'aria-label': 'Who can watch' },
+    h('option', { value: 'link' }, 'Anyone with the link'), h('option', { value: 'password' }, 'Anyone with the password'), h('option', { value: 'people' }, 'Only these people')) as HTMLSelectElement
+  const password = h('input', { 'data-live-link-password': '', type: 'password', maxlength: '200', placeholder: 'Password', autocomplete: 'off' }) as HTMLInputElement
+  const people = h('input', { 'data-live-link-people': '', maxlength: '2000', placeholder: 'ana@example.com, example.org', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement
+  const address = h('input', { 'data-live-link-url': '', readonly: '', placeholder: 'The address appears when the link is on', 'aria-label': 'Live link address' }) as HTMLInputElement
+  const note = h('p', { class: 'rv-hint live-note', 'data-live-link-note': '' }, '')
+  const say = (text: string): void => { if (note.textContent !== text) note.textContent = text }
+  let sessionId = ''
+  let on = false
+  const on_ = button('Turn link on', undefined, { 'data-live-link-on': '', onclick: () => void turnOn() }) as HTMLButtonElement
+  const off = button('Turn link off', undefined, { 'data-live-link-off': '', onclick: () => void turnOff() }) as HTMLButtonElement
+  const copy = button('Copy', undefined, { 'data-live-link-copy': '', onclick: () => { if (address.value) void navigator.clipboard?.writeText(address.value).then(() => say('Copied.'), () => say('Copy the address by hand.')) } }) as HTMLButtonElement
+
+  const apply = (reply: LinkReply): void => {
+    on = Boolean(reply.link && !reply.link.ended)
+    address.value = on ? reply.urls[0] ?? '' : ''
+    privacy.disabled = on
+    password.disabled = on || privacy.value !== 'password'
+    people.disabled = on || privacy.value !== 'people'
+    on_.disabled = on || !sessionId
+    off.disabled = !on
+    copy.disabled = !address.value
+    if (reply.note) say(reply.note)
+  }
+  const refresh = async (): Promise<void> => {
+    try {
+      const studio = await call<{ state?: string; sessionId?: string }>('/api/studio/state')
+      sessionId = studio.sessionId && (studio.state === 'ready' || studio.state === 'recording' || studio.state === 'paused') ? studio.sessionId : ''
+      apply(sessionId ? await call<LinkReply>(`/api/live/${enc(sessionId)}/link`) : { urls: [] })
+    } catch {
+      // The next refresh tries again.
+    }
+  }
+  const turnOn = async (): Promise<void> => {
+    const list = people.value.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean)
+    try {
+      apply(await call<LinkReply>(`/api/live/${enc(sessionId)}/link`, 'POST', {
+        privacy: privacy.value,
+        ...(privacy.value === 'password' ? { password: password.value } : {}),
+        ...(privacy.value === 'people' ? { people: list.filter((s) => s.includes('@')), domains: list.filter((s) => !s.includes('@')) } : {}),
+      }))
+      password.value = ''
+      say('')
+    } catch (error) {
+      say((error as Error).message)
+    }
+  }
+  const turnOff = async (): Promise<void> => {
+    try {
+      apply(await call<LinkReply>(`/api/live/${enc(sessionId)}/link`, 'DELETE'))
+      say('')
+    } catch (error) {
+      say((error as Error).message)
+    }
+  }
+  privacy.addEventListener('change', () => apply({ link: on ? { liveId: '', privacy: privacy.value, ended: false } : undefined, urls: on ? [address.value] : [] }))
+  const every = setInterval(() => void refresh(), 3000)
+  signal.addEventListener('abort', () => clearInterval(every))
+  void refresh()
+  apply({ urls: [] })
+  return h('div', { class: 'live-link', 'data-live-link': '' },
+    h('p', { class: 'rv-hint' }, 'Let people watch this take while it records, at a link on the share server (Settings, Sharing, or the tunnel). It works with no destination at all. When the take ends the link goes to the recording if it is shared, else it says the live ended.'),
+    field('Who can watch', privacy), field('Password', password), field('People or domains', people),
+    h('div', { class: 'rv-row studio-row' }, on_, off),
+    field('Address', address),
+    h('div', { class: 'rv-row studio-row' }, copy),
+    note)
+}
+
 /** The destinations panel: closed by default (a disclosure), so what loads into it moves nothing. */
-function panel(): HTMLElement {
+function panel(signal: AbortSignal): HTMLElement {
   const count = h('span', { class: 'rv-count', 'data-live-count': '' }, '0')
   const list = h('ul', { class: 'live-list', 'data-live-list': '' })
   const note = h('p', { class: 'rv-hint live-note', 'data-live-note': '' }, '')
@@ -140,6 +217,7 @@ function panel(): HTMLElement {
       field('Stream key', key),
       h('div', { class: 'rv-row studio-row' }, add),
       note,
+      linkSection(signal),
     ),
   )
 }
@@ -147,6 +225,6 @@ function panel(): HTMLElement {
 studioPlugins.add({
   id: 'live',
   order: 90,
-  panel: () => panel(),
+  panel: (ctx) => panel(ctx.signal),
   recbar: (ctx) => indicator(ctx.signal),
 })
