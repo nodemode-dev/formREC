@@ -86,6 +86,17 @@ export const DisplayListSchema = z.object({
 })
 export type DisplayList = z.infer<typeof DisplayListSchema>
 
+/**
+ * The choice of the native display feed (Linux X11, R1-10): whether the take's screen track is recorded by the server
+ * with FFmpeg's x11grab instead of the browser's screen picker, and which monitor (its `x,y,WxH` id; null: the primary).
+ */
+export const NativeFeedChoiceSchema = z.object({
+  formrec: z.literal(1).default(1),
+  enabled: z.boolean().default(false),
+  monitor: z.string().min(1).max(80).nullable().default(null),
+})
+export type NativeFeedChoice = z.infer<typeof NativeFeedChoiceSchema>
+
 const ms = z.number().int().min(0).max(10 * 60 * 60 * 1000)
 
 /**

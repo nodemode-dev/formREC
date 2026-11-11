@@ -13,6 +13,10 @@
  *   GET  /api/desktop/displays                 the displays the picker lists, with the picked one (settings.display)
  *   PUT  /api/desktop/displays                 { source, displays } the list the shell or the browser read
  *   PUT  /api/desktop/display                  { id | null } pick the display to capture (also where the overlay goes)
+ *   GET  /api/desktop/native-feed              the native display feed on Linux X11: { available, reason, monitors, enabled, monitor, active }
+ *   PUT  /api/desktop/native-feed              { enabled?, monitor? } the choice (a monitor id from the list, or null for the primary)
+ *   POST /api/desktop/native-feed/start        { sessionId, monitor? } FFmpeg x11grab over the monitor into the take's screen track
+ *   POST /api/desktop/native-feed/pause        { sessionId } | /resume | /stop (stop ends the track: { durationMs, bytes, trackId })
  * formrec:// links are read by the documents feature (GET /api/documents/deeplink?url=), not here.
  * MCP: formrec_desktop_clicks (read only) gives an agent the click log of a recording; formrec_desktop_distractions
  * reads, applies or restores the distraction controls; formrec_desktop_displays lists the displays and picks one.
@@ -24,8 +28,10 @@ import { sendJson } from '../../server/http.js'
 import { readFeatureJson, readSidecar, writeFeatureJson, writeSidecar } from '../store.js'
 import type { Feature, FeatureContext } from '../types.js'
 import { importClicks } from '../annotate/track.js'
-import { CLICKS_SIDECAR, ClickLogSchema, DesktopSettingsSchema, DisplayListSchema, defaultSettings } from './schema.js'
+import { CLICKS_SIDECAR, ClickLogSchema, DesktopSettingsSchema, DisplayListSchema, NativeFeedChoiceSchema, defaultSettings } from './schema.js'
 import { distractionsFor } from './distractions.js'
+import { FeedError, NativeFeed } from './native-feed.js'
+import { chooseMonitor, listMonitors, x11Support, type X11Monitor, type X11Support } from './x11.js'
 
 const ID = 'desktop'
 const WantSchema = z.object({ hide: z.boolean().optional(), quiet: z.boolean().optional() })
@@ -42,6 +48,46 @@ async function readDisplays(dataDir: string) {
   return { ...list, picked: list.displays.find((d) => d.id === picked || d.name === picked)?.id ?? null }
 }
 const RECORDING_ID = /^[a-z0-9][a-z0-9-]{0,80}$/
+const FeedPutSchema = z.object({ enabled: z.boolean().optional(), monitor: z.string().min(1).max(80).nullable().optional() })
+const FeedTakeSchema = z.object({ sessionId: z.string().regex(RECORDING_ID), monitor: z.string().min(1).max(80).nullable().optional() })
+
+/** One feed per app; stop() ends it. */
+let feed: NativeFeed | undefined
+
+function feedFor(ctx: FeatureContext): NativeFeed {
+  feed ??= new NativeFeed({ port: () => ctx.port(), token: ctx.token })
+  return feed
+}
+
+async function readChoice(dataDir: string) {
+  return (await readFeatureJson(dataDir, ID, 'native-feed', NativeFeedChoiceSchema)) ?? NativeFeedChoiceSchema.parse({})
+}
+
+/** What the X server offers is asked of xrandr and FFmpeg at most once in two seconds (each answer starts programs). */
+let probed: { key: string; at: number; value: Promise<{ support: X11Support; monitors: X11Monitor[] }> } | undefined
+
+function probe(): Promise<{ support: X11Support; monitors: X11Monitor[] }> {
+  const key = `${process.env.DISPLAY}|${process.env.WAYLAND_DISPLAY}|${process.env.FORMREC_XRANDR}|${process.env.FORMREC_FFMPEG}`
+  if (!probed || probed.key !== key || Date.now() - probed.at > 2000) {
+    probed = { key, at: Date.now(), value: x11Support().then(async (support) => ({ support, monitors: support.available ? await listMonitors() : [] })) }
+  }
+  return probed.value
+}
+
+async function feedView(ctx: FeatureContext) {
+  const { support, monitors } = await probe()
+  const choice = await readChoice(ctx.dataDir)
+  const picked = monitors.find((m) => m.id === choice.monitor)?.id ?? null
+  const available = support.available && monitors.length > 0
+  return {
+    available,
+    reason: available ? '' : support.reason || 'RandR lists no monitor on this display; the system picker applies.',
+    monitors,
+    enabled: available && choice.enabled,
+    monitor: picked,
+    active: feedFor(ctx).active(),
+  }
+}
 
 async function body<T>(req: IncomingMessage, res: ServerResponse, schema: z.ZodType<T>, limit = 256 * 1024): Promise<T | undefined> {
   let raw: unknown
@@ -121,6 +167,47 @@ function routes(ctx: FeatureContext) {
       await writeFeatureJson(ctx.dataDir, ID, 'settings', DesktopSettingsSchema, { ...settings, display: pick.id })
       sendJson(res, 200, await readDisplays(ctx.dataDir))
       return true
+    }
+    if (kind === 'native-feed') {
+      try {
+        if (parts.length === 3 && method === 'GET') {
+          sendJson(res, 200, await feedView(ctx))
+          return true
+        }
+        if (parts.length === 3 && method === 'PUT') {
+          const input = await body(req, res, FeedPutSchema)
+          if (!input) return true
+          const view = await feedView(ctx)
+          if (input.enabled && !view.available) throw new FeedError(409, view.reason)
+          if (input.monitor && !view.monitors.some((m) => m.id === input.monitor)) throw new FeedError(404, `no monitor ${input.monitor} on this display`)
+          const before = await readChoice(ctx.dataDir)
+          await writeFeatureJson(ctx.dataDir, ID, 'native-feed', NativeFeedChoiceSchema, {
+            ...before, ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), ...(input.monitor !== undefined ? { monitor: input.monitor } : {}),
+          })
+          sendJson(res, 200, await feedView(ctx))
+          return true
+        }
+        if (parts.length === 4 && method === 'POST' && ['start', 'pause', 'resume', 'stop'].includes(rid!)) {
+          const input = await body(req, res, FeedTakeSchema)
+          if (!input) return true
+          const running = feedFor(ctx)
+          if (rid === 'start') {
+            const view = await feedView(ctx)
+            if (!view.available) throw new FeedError(409, view.reason)
+            const choice = await readChoice(ctx.dataDir)
+            const monitor = chooseMonitor(view.monitors, input.monitor === undefined ? choice.monitor : input.monitor)
+            if (!monitor) throw new FeedError(404, 'no monitor to record')
+            sendJson(res, 200, await running.start(input.sessionId, monitor))
+          } else if (rid === 'pause') sendJson(res, 200, running.pause(input.sessionId))
+          else if (rid === 'resume') sendJson(res, 200, running.resume(input.sessionId))
+          else sendJson(res, 200, await running.stop(input.sessionId))
+          return true
+        }
+      } catch (error) {
+        if (!(error instanceof FeedError)) throw error
+        sendJson(res, error.status >= 400 && error.status < 600 ? error.status : 502, { error: error.message })
+        return true
+      }
     }
     if (kind === 'recordings' && rid && what === 'clicks' && parts.length === 5) {
       if (!RECORDING_ID.test(rid) || !(await ctx.library.exists(rid))) {
@@ -207,6 +294,9 @@ export const feature: Feature = {
   },
   /** The app closes (or the workspace switches): the desktop is put back and the helpers that hold it are released. */
   async stop() {
+    const running = feed
+    feed = undefined
+    await running?.stopAll()
     const dir = tidyFolder
     tidyFolder = undefined
     if (dir) await (await distractionsFor(dir)).restore()
