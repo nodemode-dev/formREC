@@ -251,6 +251,14 @@ call to a tool that is not offered answers with a tool error (`isError`) that sa
 offered through the bridge: the owner chose no destructive tools and formrec_delete may remove or overwrite something", and
 runs nothing. The relay's own `/mcp` tools are unaffected: they never include a local tool.
 
+**The bridge never returns the owner's token.** The app's own player links carry the run's token in their address
+(`/?token=...`). Through 0.8.0 the bridge's tools (`formrec_get`, `formrec_open` and the others that return a player link)
+gave a remote agent that link, and with the token an agent could call the app's own routes, Settings included, whatever
+the choice above. The bridge now builds its tools with no player base (`bridgeFor` in `src/features/relay/index.ts`), so no
+answer carries a link or the token, under every choice. A rule for new tools: a tool offered through the bridge must not
+return the owner's token. `tests/bridgescope-audit.test.ts` ("no tool answer carries the owner token, so a remote agent
+cannot drive the app with it") checks it.
+
 `PUT /api/relay/remote/bridge` takes `{ bridge, ownerEmail?, scope?, deny? }`; a field left out keeps its stored value.
 `GET /api/relay/remote` returns `settings.scope`, `settings.deny` and `unknownDeny`. The controls are static in the page
 (the deny note has a fixed height), so filling them moves nothing; `tests/bridgescope-e2e.test.ts` measures layout shift at

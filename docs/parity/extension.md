@@ -62,6 +62,22 @@ What the run found and fixed:
   "Requested device not found", so it is not used; only `--use-fake-device-for-media-stream` is. The extension's keyboard
   capture shows no picker, so no picker switch is needed either.
 
+## Real clicks and keys (0.9.0)
+
+BL-extension-1 (clicks for automatic zoom, keystrokes for the keys layer) was tested through hand-made messages in 0.8.0. In 0.9.0 `setup/extension_capture_run.mjs` also proves both with real input, in the same headed Chromium run (`tests/extension-capture-e2e.test.ts` "passes every check of setup/extension_capture_run.mjs" runs the whole script and requires each of the checks named below; it skips with its reason when Xvfb, openbox, xdotool, ffmpeg, the browser or `dist/` is missing):
+
+- `xdotool` moves the pointer, clicks and presses keys in the recorded tab (X events Chromium takes for a person's). Page one: a button, a text field, "abc" typed (plain characters, never kept), Ctrl+Enter, Enter, Esc, Tab. Then the extension's service worker is stopped with Chromium's own `ServiceWorker.stopAllWorkers`, and a link is clicked: a same-site navigation, after which the hooks must be injected again. Page two: a button, Enter, the worker stopped again, a password field with "s3cret", Enter and Tab typed in it, then Esc on the empty page.
+- The saved recording's `clicks.jsonl` holds every click at its place, in order, on both pages, with times on the take's timeline that rise and are within 1.5 s of when each click was made; `keycast.json` holds the shortcuts and named keys of both pages in order, none from the password field and no plain character, marked as the extension's. Checks named in the test: "service worker was stopped while the take ran (twice)", "link click navigated", "Clicks: every real click reached clicks.jsonl", "Keys: the shortcuts and named keys of both pages arrived in order", "Keys: nothing typed in the password field", "recorder is uploading chunks".
+- Result: 34 checks, passing in 5 of 5 runs.
+
+What the run found, and the fixes (`extension/lib/clicks.js`, `extension/lib/record.js`, `extension/background.js`, `extension/offscreen.js`):
+
+- A click on a link was lost: the message was in flight when the page unloaded, above all when the worker had to wake up first, and that click matters most to a zoom. A click is now kept in the tab's `sessionStorage` until the worker has answered it; a page of the same site hooked after the navigation sends what was never answered; the worker drops a repeat (same time and place).
+- Under load Chromium cut the first recorded chunk to one byte. The studio refuses a first chunk that does not start with the EBML magic (415), and the take was saved with no video track and no message. The first chunk is now merged with the next to at least 4 bytes, and upload failures are logged (`FormRec upload failed:`). There is no unit test of this merge by itself; the full run exercises it.
+- The run that failed once after a fresh install of Openbox and xdotool: Openbox sometimes exits at once on a fresh X server. The run now starts it again and checks it is up ("the window manager is running"). A camera permission prompt also swallowed the input, so the run passes `--deny-permission-prompts` (not `--use-fake-ui-for-media-stream`, which breaks tab capture, as above).
+
+Not run: the microphone and camera, navigation to another site, Firefox.
+
 ## Not done
 
 - The microphone track and the audible-tab playback of a real tab take are not run: the microphone prompt cannot be
