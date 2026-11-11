@@ -341,8 +341,7 @@ describe('after a restart on the same folder and key', () => {
 
     // a new comment after the restart is journalled and pulled
     expect((await viewer(`/s-api/${shareId}/engage/comments`, 'POST', { text: 'second note after restart', atMs: 5000 }, cookie)).status).toBe(201)
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(JSON.stringify((await client.json<{ changes: unknown[] }>('GET', '/relay-api/changes?since=')).changes)).toContain('second note after restart')
+    await expect.poll(async () => JSON.stringify((await client.json<{ changes: unknown[] }>('GET', '/relay-api/changes?since=')).changes), { timeout: 30_000, interval: 100 }).toContain('second note after restart')
   }, 60_000)
 
   it('is still sealed on disk after the restart', async () => {

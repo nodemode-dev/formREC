@@ -151,8 +151,7 @@ describe('AppContext on the relay', () => {
     await request(`${r.base}/s-api/${shares.open}/events`, 'POST', { type: 'view', visit: 'visitAPPS0001', atMs: 0 })
     const c = await request(`${r.base}/s-api/${shares.open}/engage/comments`, 'POST', { text: 'Looks good', atMs: 1000 })
     expect(c.status).toBe(201)
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['viewed', 'commented']))
+    await expect.poll(() => events.map((e) => e.type), { timeout: 30_000, interval: 50 }).toEqual(expect.arrayContaining(['viewed', 'commented']))
     const said = events.find((e) => e.type === 'commented')!
     expect(said).toMatchObject({ shareId: shares.open, title: 'Open tour', detail: 'Looks good', url: `${r.base}/v/${shares.open}` })
     expect((await get('/apps/google/anything')).status).toBe(404)

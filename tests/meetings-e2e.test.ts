@@ -148,7 +148,7 @@ describe('Meetings in a browser', () => {
     await shot(page, 'consent')
     // Cancel: nothing records.
     await page.locator('[data-meetings-consent-cancel]').click()
-    await page.waitForTimeout(500)
+    await page.locator('[data-meetings-consent]').waitFor({ state: 'hidden' })
     expect(await page.locator('[data-view="studio"]').getAttribute('data-state')).toBe('ready')
     expect(await page.locator('[data-meetings-indicator]').isHidden()).toBe(true)
 

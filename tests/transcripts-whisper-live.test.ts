@@ -90,7 +90,7 @@ describe('chunks of the microphone', () => {
   })
 
   it('reads one chunk at a time (a second answers 429 rather than falling behind) and refuses too little or too much sound', async () => {
-    process.env['FAKE_WHISPER_DELAY_MS'] = '400'
+    process.env['FAKE_WHISPER_DELAY_MS'] = '4000'
     const first = chunk(4)
     await new Promise((r) => setTimeout(r, 120))
     const second = await chunk(4)

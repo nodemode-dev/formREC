@@ -181,25 +181,22 @@ describe('annotate in a browser', () => {
       v.pause()
       v.currentTime = ms / 1000
     }, at)
-    await page.waitForTimeout(600)
-    const painted = await page.evaluate(() => {
+    const paintedPixels = () => page.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>('[data-annotate-canvas="player"]')!
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
       let n = 0
       for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) n++
       return n
     })
-    expect(painted).toBeGreaterThan(500)
+    await expect.poll(paintedPixels, { timeout: 30_000, interval: 100 }).toBeGreaterThan(500)
     expect(await page.locator('[data-annotate-blur]:not([hidden])').count()).toBe(1)
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'annotate-player-layer.png') })
     // During the zoom the picture is shown through the zoomed view.
     await page.evaluate((ms) => { document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!.currentTime = ms / 1000 }, box.startMs + 300 - offset)
-    await page.waitForTimeout(500)
-    const zoomed = await page.evaluate(() => {
+    await expect.poll(() => page.evaluate(() => {
       const v = document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!
       return v.style.getPropertyValue('object-view-box') || v.style.transform
-    })
-    expect(zoomed).toMatch(/inset|scale/)
+    }), { timeout: 30_000, interval: 100 }).toMatch(/inset|scale/)
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'annotate-player-zoom.png') })
     // The Annotate action opens the editor.
     expect(await page.locator('[data-player-annotate]').getAttribute('href')).toBe(`#/annotate/${savedId}`)

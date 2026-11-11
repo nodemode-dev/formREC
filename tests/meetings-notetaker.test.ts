@@ -74,8 +74,7 @@ describe('FormRec Notetaker on a fake meeting', () => {
     // It is held in the lobby: nobody was admitted yet, and it asked with its name.
     await vi_waitFor(() => meeting.joined.length === 1)
     expect(meeting.joined[0]).toBe('FormRec Notetaker (recording)')
-    await new Promise((r) => setTimeout(r, 1500))
-    expect((await api('GET', 'meetings/notetaker')).body.runs[0].state).toBe('waiting')
+    await expect.poll(async () => (await api('GET', 'meetings/notetaker')).body.runs[0].state, { timeout: 30_000, interval: 100 }).toBe('waiting')
     meeting.admit()
     const run = await finished(started.body.id)
     expect(run.state).toBe('saved')
