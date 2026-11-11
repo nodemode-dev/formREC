@@ -255,7 +255,7 @@ async function saved(recording, composeTab) {
     const known = (await chrome.storage.local.get(ORIGINS))[ORIGINS] ?? []
     if (!known.includes(origin)) await chrome.storage.local.set({ [ORIGINS]: [...known, origin].slice(-20) })
   }
-  const last = { id: recording.id, title: recording.title, url, via, at: Date.now() }
+  const last = { id: recording.id, title: recording.title, url, via, at: Date.now(), ...(recording.warning ? { warning: recording.warning } : {}) }
   await chrome.storage.local.set({ [LAST]: last })
   if (composeTab) await chrome.tabs.sendMessage(composeTab, { type: 'formrec-insert', url, title: recording.title }).catch(() => undefined)
   return { ok: true, last }

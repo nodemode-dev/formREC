@@ -16,7 +16,7 @@ function mimeFor(stream) {
   return choices.find((m) => MediaRecorder.isTypeSupported(m)) || (video ? 'video/webm' : 'audio/webm')
 }
 
-class TrackUpload {
+export class TrackUpload {
   constructor(p, session, kind, stream, offset, onChange) {
     this.p = p
     this.session = session
@@ -99,6 +99,8 @@ class TrackUpload {
     }
     this.kick()
     while (this.running) await this.running
+    // A refused or unsent chunk ends the upload for good; the take must say the track is lost, not save it silently.
+    if (this.error || this.queue.length > 0) this.lost = this.error || `${this.queue.length} chunks were not sent`
     const durationMs = Date.now() - this.startedLocal
     if (this.track) {
       await x(this.p, `sessions/${encodeURIComponent(this.session)}/tracks/${encodeURIComponent(this.track.id)}/end`, {
@@ -160,8 +162,10 @@ export class Take {
     const durations = await Promise.all(this.tracks.map((t) => t.finish().catch((e) => { console.error('FormRec track end failed:', t.kind, e.status ?? '', e.message); return 0 })))
     await x(this.p, `sessions/${encodeURIComponent(this.session)}/control`, { method: 'POST', body: JSON.stringify({ action: 'stop' }) })
     const durationMs = Math.max(0, ...durations)
-    return x(this.p, `sessions/${encodeURIComponent(this.session)}/save`, {
+    const recording = await x(this.p, `sessions/${encodeURIComponent(this.session)}/save`, {
       method: 'POST', body: JSON.stringify({ title: this.title, summary: 'Recorded with the FormRec browser extension.', durationMs: Math.round(durationMs) }),
     })
+    const lost = this.tracks.filter((t) => t.lost).map((t) => `the ${t.kind} track did not upload: ${t.lost}`)
+    return lost.length > 0 ? { ...recording, warning: lost.join('; ') } : recording
   }
 }

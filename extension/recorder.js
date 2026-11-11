@@ -101,8 +101,9 @@ async function stop() {
     const recording = await current.stop()
     const reply = await chrome.runtime.sendMessage({ type: 'recorder-saved', recording, composeTab })
     await chrome.runtime.sendMessage({ type: 'recorder-state', recording: false })
-    say(composeTab ? 'Saved; the link is in your message.' : `Saved: ${reply?.last?.url ?? recording.id}`, 'ok')
-    if (composeTab) setTimeout(() => window.close(), 1200)
+    if (recording.warning) say(`Saved, but ${recording.warning}`, 'error')
+    else say(composeTab ? 'Saved; the link is in your message.' : `Saved: ${reply?.last?.url ?? recording.id}`, 'ok')
+    if (composeTab && !recording.warning) setTimeout(() => window.close(), 1200)
   } catch (error) {
     say(`Saving failed: ${error.message}`, 'error')
   }
