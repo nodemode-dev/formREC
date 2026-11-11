@@ -178,6 +178,15 @@ textarea.sh-input { height: auto; padding: var(--space-2) var(--space-3); resize
 .sh-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
 .sh-table th, .sh-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: middle; }
 .sh-table th { color: var(--muted); font-weight: 500; font-size: var(--fs-12); }
+/* The Shared list's columns are fixed: the header is laid out before any row arrives, and auto columns would be
+   resized by the rows (the five header cells moved by 0.0025 under load). Recording takes the rest of the width. */
+.sh-table[data-shared-table] { table-layout: fixed; }
+.sh-table[data-shared-table] th:nth-child(2) { width: 12.5rem; }
+.sh-table[data-shared-table] th:nth-child(3) { width: 8rem; }
+.sh-table[data-shared-table] th:nth-child(4) { width: 7.5rem; }
+.sh-table[data-shared-table] th:nth-child(5) { width: 6.5rem; }
+.sh-table[data-shared-table] th:nth-child(6) { width: 5.5rem; }
+.sh-table[data-shared-table] td { overflow: hidden; text-overflow: ellipsis; }
 .sh-table tr:last-child td { border-bottom: 0; }
 .sh-subhead { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-13); color: var(--muted); }
 .sh-set-text { max-width: 260px; }
