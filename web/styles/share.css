@@ -78,6 +78,10 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 /* The quality control sits in the bar with a fixed width, so "Auto (720p)" becoming "Auto (360p)" moves nothing. */
 [data-pc-frame] .rv-pc-speed.sv-quality { width: var(--sv-quality-w); }
 [data-pc-frame] [data-sv-theatre][aria-pressed="true"] { color: var(--accent-ink); }
+/* A narrow bar (a phone, a small embed) drops what it has no room for, the way the app's bar drops the volume: theatre
+   and picture in picture first, then the quality (Auto stays), then the mute (the device has its own). */
+@container (max-width: 480px) { [data-pc-frame] .rv-pc [data-sv-theatre], [data-pc-frame] .rv-pc [data-pc-pip], [data-pc-frame] .rv-pc .sv-quality { display: none; } }
+@container (max-width: 360px) { [data-pc-frame] .rv-pc [data-pc-mute] { display: none; } [data-pc-frame] .rv-pc .rv-pc-seek { min-width: 48px; margin: 0 var(--space-1); } }
 /* The last frame, held over the picture while a new quality loads; placed absolutely, so it never moves anything. */
 .sv-hold { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sv-summary { margin: var(--space-4) 0 0; color: var(--muted); white-space: pre-wrap; }
