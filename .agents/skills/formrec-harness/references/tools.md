@@ -42,7 +42,7 @@ Returns structured content: `note`, `demos`.
 
 - `id`: string. recording id from formrec_list or formrec_record
 
-Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `owner`, `createdAt`, `updatedAt`, `version`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `keys`, `clipOf`, `files`, `player`.
+Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `owner`, `createdAt`, `updatedAt`, `version`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `keys`, `clipOf`, `variantOf`, `files`, `player`.
 
 ### formrec_guide
 
@@ -68,6 +68,7 @@ Returns structured content: `id`, `projectId`, `clips`.
 - `file` (optional): string. or a path to a walkthrough JSON file inside the allowed folders
 - `headed` (optional): boolean. show the browser window while recording
 - `baseUrl` (optional): string. override the walkthrough's baseUrl, for example a dev server's port or a staging site
+- `autoRedact` (optional): boolean. cover passwords, card fields and anything that looks like a key, token, card number or email on the page before it is recorded; default: the owner's setting, which is on
 - `maxMinutes` (optional): number. stop and fail the recording after this many minutes (default and most 15)
 
 Returns structured content: `id`, `title`, `durationMs`, `files`, `player`, `chapters`, `failedSteps`.
