@@ -29,6 +29,8 @@ const STATIC_RULES: Rule[] = [
   { test: /^(edit-thumb|documents-poster)\.png$/, max: 16 * MB },
   // The interactive demo (interactive feature): the demo with only its shown steps, and those steps' pictures.
   { test: /^interactive\.json$/, max: 4 * MB },
+  // Keystrokes (keycast): the owner's choices and a browser's keys, only for a recording whose layer is on for viewers.
+  { test: /^keycast\.json$/, max: 1 * MB },
   { test: /^interactive-[1-9][0-9]?\.(webp|png)$/, max: 16 * MB },
   { test: /^share-poster\.jpg$/, max: 16 * MB },
   { test: /^share-preview\.gif$/, max: 64 * MB },

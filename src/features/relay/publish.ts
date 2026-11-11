@@ -4,7 +4,8 @@
  * downloads, comments, reactions, view counts, branded player, GIF thumbnail, transcript shown, Noise filter), the
  * captions, chapters and transcript (unless the owner hid the transcript from viewers), the call-to-action data, the
  * poster, the GIF (unless turned off), the picture, the MP4 and renditions share made, the AI avatar's view, voice
- * and photo, and the interactive demo with the pictures of the steps that are shown. A publish names the whole set; the relay keeps what it already has with the same hash, so a
+ * and photo, the interactive demo with the pictures of the steps that are shown, and the keystroke layer's choices and
+ * keys only while the owner has it on for viewers (recording.json goes without the runner's keys otherwise). A publish names the whole set; the relay keeps what it already has with the same hash, so a
  * second publish sends only what changed. Hashes are cached by size and mtime, so noticing a change costs a stat.
  */
 import { createReadStream } from 'node:fs'
@@ -20,6 +21,7 @@ import { getShare, readSettings } from '../share/store.js'
 import { EngageSchema } from '../engage/model.js'
 import { readDemo } from '../interactive/store.js'
 import { DEMO_FILE, visibleSteps } from '../interactive/model.js'
+import { pushedSidecar } from '../keycast/store.js'
 import { RelayClient, RelayHttpError } from './client.js'
 import { readConnection, readKeys, readPublished, readRelayJson, removeRelayJson, writePublished, writeRelayJson, type Sidecar } from './state.js'
 import type { EngageStore } from '../engage/store.js'
@@ -74,9 +76,12 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
   // The interactive demo travels with the steps that are shown: a hidden step's words and picture stay home.
   const demo = await readDemo(env.library, rec.id).catch(() => undefined)
   for (const s of demo ? visibleSteps(demo) : []) wanted.add(s.image)
+  // Keystrokes (keycast): the runner's keys sit in recording.json, so while the layer is off for viewers the file goes
+  // without them; with it on, the owner's choices and a browser's keys go as keycast.json.
+  const withoutKeys = Boolean(rec.keys && rec.keys.length > 0) && !own.keycast
   const out: PlannedFile[] = []
   for (const name of [...wanted].sort()) {
-    if (!names.has(name)) continue
+    if (!names.has(name) || (withoutKeys && name === 'recording.json')) continue
     const info = await stat(path.join(dir, name)).catch(() => undefined)
     if (info?.isFile()) out.push({ name, file: path.join(dir, name), size: info.size, mtimeMs: info.mtimeMs })
   }
@@ -87,6 +92,12 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
     out.push({ name: 'engage.json', data, size: data.length, mtimeMs: 0 })
   }
   if (avatar) out.push({ name: AVATAR_PUSHED, data: avatar.data, size: avatar.data.length, mtimeMs: 0 })
+  if (withoutKeys) {
+    const data = Buffer.from(`${JSON.stringify({ ...rec, keys: undefined }, null, 2)}\n`)
+    out.push({ name: 'recording.json', data, size: data.length, mtimeMs: 0 })
+  }
+  const pushedKeys = own.keycast ? await pushedSidecar(env.library, rec.id).catch(() => undefined) : undefined
+  if (pushedKeys) out.push({ name: 'keycast.json', data: pushedKeys, size: pushedKeys.length, mtimeMs: 0 })
   if (demo) {
     const data = Buffer.from(`${JSON.stringify({ ...demo, steps: visibleSteps(demo) })}\n`)
     out.push({ name: DEMO_FILE, data, size: data.length, mtimeMs: 0 })

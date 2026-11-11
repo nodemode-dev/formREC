@@ -94,6 +94,18 @@ export async function shareKeys(library: Library, rec: Recording): Promise<{ key
   return keys.length > 0 ? { keys, prefs } : undefined
 }
 
+/**
+ * What a relay is sent for a recording whose layer is on for viewers: the person's choices and the keys a browser
+ * extension saw, in keycast.json's own shape, without which browser it was or when. The runner's keys travel in
+ * recording.json (relay/publish.ts). Undefined when there is nothing of the person's own to send.
+ */
+export async function pushedSidecar(library: Library, id: string): Promise<Buffer | undefined> {
+  const own = await stored(library, id)
+  if (!own || (!own.prefs && !own.keys)) return undefined
+  const { prefs, keys } = own
+  return Buffer.from(`${JSON.stringify({ keycast: 1, ...(prefs ? { prefs } : {}), ...(keys ? { keys } : {}) })}\n`)
+}
+
 /** Whether a recording has keys to show at all (cheap; for the share page's first frame). */
 export async function hasShareKeys(library: Library, rec: Recording): Promise<boolean> {
   return (await shareKeys(library, rec).catch(() => undefined)) !== undefined
