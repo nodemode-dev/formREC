@@ -57,7 +57,8 @@ a { color: var(--accent); text-decoration: none; }
 .shell { display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--statusbar-h); height: 100vh; }
 .titlebar { position: relative; z-index: var(--z-chrome); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); background: var(--bg-primary); border-bottom: 1px solid var(--line); user-select: none; }
 .titlebar-title { position: absolute; left: 50%; translate: -50% 0; font-size: var(--fs-13); font-weight: 600; color: var(--text-secondary); pointer-events: none; white-space: nowrap; }
-.titlebar-tools { display: flex; gap: var(--space-1); margin-left: auto; }
+/* Three tools (home, theme, settings): the width is reserved, because the browser may paint the title bar before the parser reaches the last button. */
+.titlebar-tools { display: flex; justify-content: flex-start; gap: var(--space-1); flex: none; width: calc(var(--ctl-md) * 3 + var(--space-1) * 2); margin-left: auto; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-md); height: var(--ctl-md); padding: 0; border: 1px solid var(--border-soft); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-secondary); cursor: pointer; }
 .icon-button:hover { color: var(--text); background: var(--bg-tertiary); }
 .icon-button:focus-visible, .menu-button:focus-visible, .side-item:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -87,7 +88,8 @@ a { color: var(--accent); text-decoration: none; }
 .sidebar { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: var(--space-4) var(--space-3) var(--space-3); overflow-y: auto; background: var(--bg-primary); border-right: 1px solid var(--line); }
 .side-brand { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-2) var(--space-4); color: var(--text); }
 .side-brand .mark { width: var(--mark-md); height: var(--mark-md); }
-.side-brand-text { display: flex; flex-direction: column; line-height: 1.25; }
+/* Two lines reserved, filling the row: the browser may paint the brand before the parser reaches the second line. */
+.side-brand-text { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: calc((var(--fs-16) + var(--fs-12)) * 1.25); line-height: 1.25; }
 .side-brand-text strong { font-size: var(--fs-16); }
 .side-brand-text small { font-size: var(--fs-12); color: var(--text-muted); }
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
@@ -99,7 +101,8 @@ a { color: var(--accent); text-decoration: none; }
 .side-count { margin-left: auto; min-width: var(--ctl-sm); padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--bg-tertiary); color: var(--text-muted); font: var(--fs-11)/18px var(--mono); text-align: center; }
 .side-count:empty { visibility: hidden; }
 .side-label { margin: var(--space-5) var(--space-3) var(--space-2); font-size: var(--fs-11); color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; }
-.side-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: var(--space-4); }
+/* Bottom-anchored with both buttons' height reserved: the browser may paint the sidebar before the parser reaches the second one. */
+.side-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: var(--space-4); min-height: calc(var(--space-4) + var(--ctl-lg) * 2 + 2px); }
 @media (max-width: 860px) {
   .workspace { grid-template-columns: var(--ctl-xl) minmax(0, 1fr); }
   .sidebar { padding-inline: 2px; align-items: center; }
@@ -109,7 +112,7 @@ a { color: var(--accent); text-decoration: none; }
   .titlebar-title { display: none; }
 }
 .statusbar { display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); font-size: var(--fs-12); color: var(--text-muted); background: var(--bg-primary); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
-.status-where { display: inline-flex; align-items: center; gap: var(--space-2); }
+.status-where { display: inline-flex; align-items: center; gap: var(--space-2); min-height: calc(var(--fs-12) * 1.5); }
 .status-dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--ok); }
 .statusbar [data-status="version"] { margin-left: auto; font-family: var(--mono); }
 main { overflow: auto; padding: var(--space-5); scrollbar-gutter: stable; }

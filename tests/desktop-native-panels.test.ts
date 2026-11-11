@@ -38,11 +38,19 @@ afterAll(async () => {
   await app?.close()
 })
 
-async function studio(inShell: boolean, before?: (page: Page) => Promise<void>): Promise<{ page: Page; close(): Promise<void> }> {
+/** 'none', or the layout shift with each moved element's rects, so a failure under load names what moved. */
+async function moved(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const w = window as any
+    return w.__shift === 0 ? 'none' : `${w.__shift} ${JSON.stringify(w.__sources)}`
+  })
+}
+
+async function studio(inShell: boolean, before?: (page: Page) => Promise<void>, rate = 4): Promise<{ page: Page; close(): Promise<void> }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, permissions: ['camera', 'microphone'] })
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate })
   await page.addInitScript((shell: boolean) => {
     const w = window as any
     w.__shift = 0
@@ -93,9 +101,7 @@ describe('the Display and Distractions panels in the desktop app', () => {
     expect(configured.at(-1)).toBe('1920,-400,2560x1440')
     await page.waitForTimeout(300)
     await page.screenshot({ path: path.join(SHOTS, 'studio-display-panel.png') })
-    const shift = await page.evaluate(() => (window as any).__shift as number)
-    console.log('shift sources', await page.evaluate(() => (window as any).__sources))
-    expect(shift).toBe(0)
+    expect(await moved(page)).toBe('none')
     await close()
   })
 
@@ -116,7 +122,7 @@ describe('the Display and Distractions panels in the desktop app', () => {
     await page.evaluate(() => (window as any).formrecDesktop.tidy({ hide: [], quiet: [] }))
     await expect.poll(() => page.locator('[data-desktop-distraction-status]').textContent()).toBe('')
     await page.screenshot({ path: path.join(SHOTS, 'studio-distractions-panel.png') })
-    expect(await page.evaluate(() => (window as any).__shift as number)).toBe(0)
+    expect(await moved(page)).toBe('none')
     await close()
   })
 })
@@ -130,7 +136,7 @@ describe('the panels in a browser tab', () => {
     expect(await page.locator('[data-desktop-display-refresh]').isVisible()).toBe(true)
     expect(await page.locator('[data-desktop-display-preview]').isVisible()).toBe(true)
     await page.screenshot({ path: path.join(SHOTS, 'studio-panels-browser.png') })
-    expect(await page.evaluate(() => (window as any).__shift as number)).toBe(0)
+    expect(await moved(page)).toBe('none')
     await close()
   })
 
@@ -149,7 +155,22 @@ describe('the panels in a browser tab', () => {
     await page.locator('[data-desktop-display="1440,0,2560x1440"]').click()
     await expect.poll(async () => (await call('/api/desktop/displays')).picked).toBe('1440,0,2560x1440')
     expect((await call('/api/desktop/displays')).source).toBe('browser')
-    expect(await page.evaluate(() => (window as any).__shift as number)).toBe(0)
+    expect(await moved(page)).toBe('none')
+    await close()
+  })
+})
+
+/* The title bar and the panels paint while the page is still being parsed and the shell's data arrives; under a slow CPU
+   the browser paints in between. 0.7.0 measured 0.0003 here once (the title bar's tools grew from one button to three). */
+describe.each([4, 8])('the first paint of the studio at %ix CPU throttling', (rate) => {
+  it.each([true, false])('moves nothing (in the desktop shell: %s)', async (inShell) => {
+    await call('/api/desktop/settings', 'PUT', { formrec: 1 })
+    const { page, close } = await studio(inShell, inShell ? undefined : (p) => p.addInitScript(() => { delete (window as any).getScreenDetails }), rate)
+    await page.locator('[data-desktop-distraction-hint="quiet"]').waitFor()
+    await expect.poll(() => page.locator('[data-desktop-distraction-hint="quiet"]').textContent()).not.toBe('')
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    expect(await page.locator('.titlebar-tools [data-tool]').count()).toBe(3)
+    expect(await moved(page)).toBe('none')
     await close()
   })
 })
