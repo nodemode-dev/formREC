@@ -79,6 +79,15 @@ const clickWrite = (change) => (clickQueue = clickQueue.then(async () => {
   if (next) await session.set({ [CLICKS]: next })
 }).catch(() => undefined))
 
+/** Only the tab being recorded, on the channel made for this take, adds a click. */
+function recordClick(message, sender) {
+  if (message?.type !== 'formrec-click') return
+  clickWrite((current) => {
+    const line = current.channel === message.channel && current.tabId === sender?.tab?.id ? clickLine(message, current.startedAt) : null
+    return line ? { ...current, lines: addClick(current.lines, line) } : null
+  })
+}
+
 async function startClickLog(tabId, startedAt) {
   const channel = `formrec-click-${crypto.randomUUID()}`
   await session.set({ [CLICKS]: { tabId, channel, startedAt, lines: [] } })
@@ -290,11 +299,7 @@ async function handle(message, sender) {
         ? { ...current, report: addEntries(current.report, message.entries.slice(0, 200)) } : null))
       return Promise.resolve({ ok: true })
     case 'formrec-click':
-      // Only the tab being recorded, on the channel made for this take, adds a click.
-      clickWrite((current) => {
-        const line = current.channel === message.channel && current.tabId === sender.tab?.id ? clickLine(message, current.startedAt) : null
-        return line ? { ...current, lines: addClick(current.lines, line) } : null
-      })
+      recordClick(message, sender)
       return Promise.resolve({ ok: true })
     case 'formrec-keys':
       // Only the tab being recorded, on the channel made for this take, adds keys.

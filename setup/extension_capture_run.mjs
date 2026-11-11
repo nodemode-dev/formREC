@@ -15,6 +15,10 @@
  *   - the camera bubble is in the page while it records and gone after;
  *   - Bug report mode on a real page: console error and warning lines, an uncaught exception and a failed request
  *     (status 500 and a refused connection) are in the recording's bug report, at times inside the take;
+ *   - the click log and (Keystrokes on) the key log with real input: xdotool clicks and key presses in the recorded tab
+ *     arrive in the saved recording (clicks.jsonl, keycast.json) at the places and in the order they were made, survive a
+ *     same-site navigation made by clicking a link (the hooks are injected again) and a service worker stopped between
+ *     batches (Chromium's own ServiceWorker.stopAllWorkers), and nothing arrives for a password field or a plain character;
  *   - the take stopped by the same command.
  * The only automation switch is --use-fake-device-for-media-stream (a test camera and microphone). The keyboard
  * command's tab capture shows no picker, so the picker switches (--auto-select-tab-capture-source-by-title) are not
@@ -23,8 +27,8 @@
  * and in the picture with its "allow the camera" note, and the take records with the microphone off. Exit status 0 when every check passed, 1 when one failed, 2 when a tool
  * is missing (Xvfb, openbox, xdotool, ffmpeg, ffprobe, Chromium) or `npm run build` has not been run.
  */
-import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -67,6 +71,9 @@ function pageServer() {
   const html = `<!doctype html><meta charset="utf-8"><title>Capture target page</title>
 <body style="margin:0;background:rgb(${PAGE_RGB.join(',')});color:#fff;font:700 64px sans-serif">
 <h1 data-ticks style="margin:60px">0</h1>
+<button data-btn style="position:fixed;left:500px;top:260px;width:180px;height:60px">Button</button>
+<input data-text style="position:fixed;left:500px;top:350px;width:260px;height:40px" aria-label="text">
+<a data-link href="/two" style="position:fixed;left:500px;top:430px;width:180px;height:50px;display:block;background:#fff;color:#000;font:700 24px sans-serif">Second page</a>
 <script>
 let n = 0
 setInterval(() => { document.querySelector('[data-ticks]').textContent = String(++n) }, 100)
@@ -78,7 +85,17 @@ window.fireBugs = () => {
   setTimeout(() => { throw new Error('capture-test uncaught exception') }, 50)
 }
 </script>`
+  const second = `<!doctype html><meta charset="utf-8"><title>Second page</title>
+<body style="margin:0;background:rgb(${PAGE_RGB.join(',')});color:#fff;font:700 40px sans-serif">
+<h1 style="margin:60px">Second page</h1>
+<button data-btn style="position:fixed;left:500px;top:260px;width:180px;height:60px">Button</button>
+<input data-password type="password" style="position:fixed;left:500px;top:350px;width:260px;height:40px" aria-label="password">`
   const server = http.createServer((req, res) => {
+    if (req.url === '/two') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end(second)
+      return
+    }
     if (req.url === '/api/missing') {
       res.writeHead(500, { 'Content-Type': 'text/plain' })
       res.end('broken')
@@ -139,8 +156,24 @@ export async function run({ out } = {}) {
   let app
   let site
   try {
-    await sleep(800)
-    wm = spawn('openbox', [], { stdio: 'ignore', env: { ...process.env, DISPLAY: display } })
+    // A fixed sleep after Xvfb was too short on a machine that had just installed these tools (cold caches): wait for the
+    // X server to answer, then for the window manager to claim the screen, before anything is started or pressed.
+    check('the X server answers', await waitFor(async () => (await exec(['xdpyinfo'], { env: { ...process.env, DISPLAY: display } })).ok, 30_000), display)
+    // Openbox sometimes exits at once on a fresh X server (seen in one run of four, no message to a closed stderr): its
+    // exit and its own output are kept, and it is started again (up to three times) until it holds the screen.
+    const wmLog = []
+    let wmUp = false
+    for (let attempt = 1; attempt <= 3 && !wmUp; attempt += 1) {
+      wm = spawn('openbox', [], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DISPLAY: display } })
+      wm.stdout.on('data', (d) => wmLog.push(String(d).trim()))
+      wm.stderr.on('data', (d) => wmLog.push(String(d).trim()))
+      wm.on('exit', (code, signal) => wmLog.push(`openbox ${attempt} exited ${code ?? signal}`))
+      wmUp = Boolean(await waitFor(async () => {
+        const r = await exec(['xprop', '-root', '_NET_SUPPORTING_WM_CHECK'], { env: { ...process.env, DISPLAY: display } })
+        return /window id #/.test(r.stdout.toString())
+      }, 8000))
+    }
+    check('the window manager is running', wmUp, wmLog)
     app = createApp({ dataDir, token: TOKEN, webDir: path.join(ROOT, 'dist', 'web'), guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'] })
     await new Promise((r) => app.server.listen(0, '127.0.0.1', r))
     const base = `http://127.0.0.1:${app.server.address().port}`
@@ -160,13 +193,45 @@ export async function run({ out } = {}) {
       args: [
         `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`,
         '--use-fake-device-for-media-stream',
+        // The bubble's camera prompt is a browser popup over the page that takes every click and key until it is answered;
+        // a person answers it, this run declines it (the bubble then shows its "allow the camera" note, as before).
+        '--deny-permission-prompts',
         '--no-sandbox', '--window-position=0,0', '--window-size=1100,760',
       ],
     })
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }))
+    let worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 30_000 }))
     const extId = new URL(worker.url()).host
     const workerLog = []
     worker.on('console', (m) => workerLog.push(m.text()))
+    // The extension's other documents (the offscreen document that records) log here when the run needs to say why.
+    context.on('page', (p) => {
+      p.on('console', (m) => workerLog.push(`${p.url().split('/').pop()}: ${m.text()}`))
+      p.on('pageerror', (e) => workerLog.push(`${p.url().split('/').pop()} error: ${e.message}`))
+    })
+    /** The extension's service worker, started if it sleeps: an extension page asks it something, which wakes it. */
+    // Chromium's own view of the worker (the ServiceWorker domain): stopped means asleep, as after 30 idle seconds.
+    const versions = new Map()
+    const cdpPage = await context.newPage()
+    const cdp = await context.newCDPSession(cdpPage)
+    cdp.on('ServiceWorker.workerVersionUpdated', (e) => { for (const v of e.versions) if (v.scriptURL.endsWith('/background.js')) versions.set(v.versionId, v) })
+    await cdp.send('ServiceWorker.enable')
+    const running = () => [...versions.values()].some((v) => v.runningStatus === 'running')
+    context.on('serviceworker', (w) => { worker = w })
+    const liveWorker = async () => {
+      if (!running()) {
+        const waker = await context.newPage()
+        await waker.goto(`chrome-extension://${extId}/popup.html`)
+        await waker.evaluate(() => chrome.runtime.sendMessage({ type: 'status' }))
+        await waker.close()
+        await waitFor(async () => running(), 15_000)
+        await sleep(300)
+      }
+      return worker
+    }
+    const sleepWorker = async () => {
+      for (const v of versions.values()) if (v.runningStatus === 'running') await cdp.send('ServiceWorker.stopWorker', { versionId: v.versionId })
+      return Boolean(await waitFor(async () => !running(), 8000))
+    }
     check('the extension loads headed with its service worker',worker.url().endsWith('/background.js'), worker.url())
 
     // Pair from the popup with a code from FormRec, as a person does.
@@ -178,16 +243,28 @@ export async function run({ out } = {}) {
     await popup.locator('[data-view-pane="record"]').waitFor({ timeout: 15_000 })
     check('the popup pairs with FormRec', (await api('/api/extension/browsers')).browsers?.length === 1)
     // Tab mode, camera bubble on, microphone off (a prompt would need a person), Bug report on: what a person sets in the popup.
-    await worker.evaluate((camera) => chrome.storage.local.set({ 'formrec.prefs': { mode: 'tab', camera, mic: false, bugReport: true } }), true)
+    await worker.evaluate((camera) => chrome.storage.local.set({ 'formrec.prefs': { mode: 'tab', camera, mic: false, bugReport: true, keystrokes: true } }), true)
     await popup.close()
 
-    const page = context.pages().find((p) => p !== popup) ?? (await context.newPage())
+    const page = context.pages().find((p) => p !== popup && p !== cdpPage) ?? (await context.newPage())
     await page.goto(siteUrl)
     await page.bringToFront()
     await page.waitForSelector('[data-ticks]')
-    await exec(['xdotool', 'search', '--onlyvisible', '--class', 'chromium', 'windowactivate', '--sync'], { env: { ...process.env, DISPLAY: display } })
+    const xenv = { env: { ...process.env, DISPLAY: display } }
+    const xdo = (...args) => exec(['xdotool', ...args], xenv)
+    // Activate the browser's window and wait until the window manager says it has the focus: a key pressed before that goes nowhere.
+    const seen = []
+    const focused = await waitFor(async () => {
+      const wid = (await xdo('search', '--onlyvisible', '--class', 'chromium')).stdout.toString().split('\n').filter(Boolean).pop()
+      if (!wid) return false
+      await xdo('windowactivate', wid)
+      const active = (await xdo('getactivewindow')).stdout.toString().trim()
+      seen.push({ wid, active })
+      return active === wid
+    }, 20_000)
+    check('the browser window has the focus', focused, seen.slice(-3))
     await sleep(500)
-    const press = () => exec(['xdotool', 'key', '--clearmodifiers', 'alt+shift+q'], { env: { ...process.env, DISPLAY: display } })
+    const press = () => xdo('key', '--clearmodifiers', 'alt+shift+q')
 
     // The gesture: the extension's own command, pressed on the page's tab.
     await worker.evaluate(() => chrome.commands.onCommand.addListener((c, t) => console.log('command', c, t?.id, t?.url)))
@@ -210,19 +287,39 @@ export async function run({ out } = {}) {
     check('the camera bubble is in the page while it records', (await bubble.count()) === 1 && (await bubble.evaluate((el) => getComputedStyle(el).position)) === 'fixed')
     await sleep(1500)
     await page.evaluate(() => window.fireBugs())
+    // What the recorder is doing after the first seconds of the take: asked of the offscreen document through the worker.
+    let midState
+    await waitFor(async () => {
+      midState = await (await liveWorker()).evaluate(() => chrome.runtime.sendMessage({ target: 'offscreen', type: 'state' }))
+      return Number(midState?.bytes) > 0
+    }, 30_000)
+    check('the recorder is uploading chunks while the take runs', Number(midState?.bytes) > 0, midState)
+
+    // Real input in the recorded tab: xdotool clicks and key presses, with a navigation and two sleeping service workers between.
+    const input = await realInput({ page, xdo, liveWorker, sleepWorker, display })
+    check('the service worker was stopped while the take ran (twice)', input.stopped === 2, input.stopped)
+    check('the link click navigated the recorded tab to the second page', input.navigated, input.url)
     await sleep(Math.max(0, TAKE_MS - (Date.now() - pressedAt) + 500))
 
+    await liveWorker()
     await press()
     const stoppedAfter = Date.now()
     const saved = await waitFor(async () => (await api('/api/recordings')).find((r) => r.title === 'Capture target page'), 30_000)
     check('stopping with the same command saves the take into the library', Boolean(saved), saved?.id)
     check('the bubble is gone after the take', (await bubble.count()) === 0)
-    check('the recording state is cleared', (await worker.evaluate(async () => (await chrome.storage.session.get('formrec.recording'))['formrec.recording'] ?? null)) === null)
+    // The take shows in the library a moment before the worker clears its state (it sends the logs first).
+    check('the recording state is cleared', await waitFor(async () => (await (await liveWorker()).evaluate(async () => (await chrome.storage.session.get('formrec.recording'))['formrec.recording'] ?? null)) === null, 10_000))
     if (!saved) return finish(outDir, checks)
 
-    const recordingJson = await api(`/api/recordings/${saved.id}`)
+    let recordingJson = await api(`/api/recordings/${saved.id}`)
+    // The library lists a take as soon as it is saved; its screen track's size may still be settling for a moment.
+    await waitFor(async () => {
+      recordingJson = await api(`/api/recordings/${saved.id}`)
+      const t = recordingJson.tracks?.find((x) => x.kind === 'screen')
+      return t && t.bytes > 10_000
+    }, 15_000)
     const track = recordingJson.tracks?.find((t) => t.kind === 'screen')
-    check('the recording has a screen track with bytes', Boolean(track) && track.bytes > 10_000, track)
+    check('the recording has a screen track with bytes', Boolean(track) && track.bytes > 10_000, track ?? { recordingJson, tree: execFileSync('find', [dataDir, '-type', 'f', '-size', '+0'], { encoding: 'utf8' }).split('\n').map((f) => `${f} ${f && existsSync(f) ? statSync(f).size : ''}`), session: existsSync(path.join(dataDir, 'recordings', saved.id, 'session.json')) ? readFileSync(path.join(dataDir, 'recordings', saved.id, 'session.json'), 'utf8') : null, workerLog })
     const folder = findRecordingFolder(dataDir, saved.id)
     const file = path.join(folder, track.file ?? `track-${track.id}.webm`)
     const probe = await ffprobeJson(file)
@@ -242,6 +339,26 @@ export async function run({ out } = {}) {
     const distinct = new Set(frames.map((f) => f.stdout.toString('base64').length > 0 ? f.stdout.length : 0))
     check('the picture moves (the page counter ticks)', distinct.size > 1, [...distinct])
     await exec(['ffmpeg', '-y', '-v', 'error', '-ss', String(middle), '-i', file, '-frames:v', '1', path.join(outDir, 'recorded-frame.png')])
+
+    // The click log and the key log, as saved beside the recording.
+    const clickLines = readLines(path.join(folder, 'clicks.jsonl'))
+    const near2 = (a, b) => Math.abs(a - b) <= 3
+    const clickOk = clickLines.length === input.clicks.length && input.clicks.every((want, i) => {
+      const got = clickLines[i]
+      return got && near2(got.x, want.x) && near2(got.y, want.y) && got.w === want.w && got.h === want.h && got.button === 'left' && got.source === 'extension'
+    })
+    check('Clicks: every real click reached clicks.jsonl at its place, in order, on both pages', clickOk, { wanted: input.clicks, got: clickLines })
+    check('Clicks: times are on the take timeline and rise', clickLines.every((c, i) => c.t >= 0 && c.t <= stoppedAfter - pressedAt && (i === 0 || c.t >= clickLines[i - 1].t)) && clickLines.length > 0, clickLines.map((c) => c.t))
+    // The take's timeline starts when the offscreen document reports it started (under load that is seconds after the key press).
+    const wantedAt = input.clicks.map((c) => c.at - recording.startedAt)
+    check('Clicks: each time is within 1.5 s of when the click was made', clickLines.length === wantedAt.length && wantedAt.every((t, i) => Math.abs(clickLines[i].t - t) < 1500), { wantedAt, got: clickLines.map((c) => c.t) })
+    const keyFile = existsSync(path.join(folder, 'keycast.json')) ? JSON.parse(readFileSync(path.join(folder, 'keycast.json'), 'utf8')) : {}
+    const labels = (keyFile.keys ?? []).map((k) => k.label)
+    check('Keys: the shortcuts and named keys of both pages arrived in order', JSON.stringify(labels) === JSON.stringify(input.keyLabels), { wanted: input.keyLabels, got: labels })
+    check('Keys: nothing typed in the password field or any plain character was kept', !JSON.stringify(keyFile).match(/s3cret|"abc"|"[a-z0-9]"/i) && labels.length === input.keyLabels.length, labels)
+    check('Keys: the saved keys are marked as the extension\'s', Boolean(keyFile.browser?.id), keyFile.browser)
+    const keyTimes = (keyFile.keys ?? []).map((k) => k.atMs)
+    check('Keys: times are on the take timeline and rise', keyTimes.length > 0 && keyTimes.every((t, i) => t >= 0 && t <= stoppedAfter - pressedAt && (i === 0 || t >= keyTimes[i - 1])), keyTimes)
 
     const bug = await api(`/api/extension/recordings/${saved.id}/bugreport`)
     const report = bug.bugReport ?? {}
@@ -266,6 +383,90 @@ export async function run({ out } = {}) {
     rmSync(scratch, { recursive: true, force: true })
   }
   return finish(outDir, checks)
+}
+
+function readLines(file) {
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+}
+
+/**
+ * The real input of the run. xdotool moves the pointer, clicks and presses keys in the recorded tab (X events that
+ * Chromium takes for the person's). The pointer's screen-to-page offset is measured from a real mousemove. Returns what
+ * was clicked (page coordinates, the viewport's size, the time) and the key labels the key log must hold.
+ *
+ * Page one: click a button, click a text field, type "abc" (plain characters, never kept), Ctrl+Enter, Enter, Esc, Tab.
+ * Then the service worker is stopped (Chromium's ServiceWorker.stopAllWorkers) and the link is clicked: a same-site
+ * navigation, so the page's hooks are gone and must be injected again by the worker that wakes for the tab update.
+ * Page two: click a button, Enter; the worker is stopped again; click the password field, type "s3cret", Enter and Tab
+ * in it (never kept); click the empty page and press Esc (kept: the keys come back once the field is left).
+ */
+async function realInput({ page, xdo, liveWorker, sleepWorker, display }) {
+  const clicks = []
+  const keyLabels = []
+  let stopped = 0
+  const stopWorker = async () => {
+    if (await sleepWorker()) stopped += 1
+  }
+  await page.evaluate(() => {
+    window.__mv = null
+    addEventListener('mousemove', (e) => { window.__mv = { sx: e.screenX, sy: e.screenY, cx: e.clientX, cy: e.clientY } }, true)
+  })
+  await xdo('mousemove', '300', '300')
+  await sleep(150)
+  await xdo('mousemove', '340', '330')
+  const moved = await waitFor(async () => {
+    await xdo('mousemove_relative', '--', '3', '2')
+    await sleep(100)
+    return page.evaluate(() => (window.__mv ? window.__mv : null))
+  }, 8000)
+  if (!moved) await exec(['ffmpeg', '-y', '-v', 'error', '-f', 'x11grab', '-i', display, '-frames:v', '1', '/tmp/extreal-screen.png'])
+  if (!moved) throw new Error(`the pointer move did not reach the page: ${JSON.stringify(await page.evaluate(() => window.__mv))} ${(await xdo('getmouselocation')).stdout} ${(await xdo('getwindowgeometry', String((await xdo('getactivewindow')).stdout).trim())).stdout} ${(await exec(['xwininfo', '-root', '-tree'], { env: { ...process.env, DISPLAY: process.env.DISPLAY } })).stdout.toString().slice(0, 0)}`)
+  const off = { x: moved.sx - moved.cx, y: moved.sy - moved.cy }
+  const clickAt = async (cx, cy) => {
+    const size = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }))
+    await xdo('mousemove', String(Math.round(cx) + off.x), String(Math.round(cy) + off.y))
+    await sleep(120)
+    const at = Date.now()
+    await xdo('click', '1')
+    clicks.push({ x: Math.round(cx), y: Math.round(cy), ...size, at })
+    await sleep(250)
+  }
+  const clickOn = async (selector) => {
+    const c = await page.locator(selector).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
+    await clickAt(c.x, c.y)
+  }
+  const press = async (key, label) => {
+    await xdo('key', '--clearmodifiers', key)
+    if (label) keyLabels.push(label)
+    await sleep(200)
+  }
+
+  await clickOn('[data-btn]')
+  await clickOn('[data-text]')
+  await xdo('type', '--delay', '60', 'abc')
+  await press('ctrl+Return', 'Ctrl+Enter')
+  await press('Return', 'Enter')
+  await press('Escape', 'Esc')
+  await press('Tab', 'Tab')
+  await sleep(900)
+  await stopWorker()
+  await clickOn('[data-link]')
+  const navigated = Boolean(await waitFor(async () => (await page.title()) === 'Second page', 10_000))
+  await sleep(1800)
+  await clickOn('[data-btn]')
+  await press('Return', 'Enter')
+  await sleep(900)
+  await stopWorker()
+  await clickOn('[data-password]')
+  await xdo('type', '--delay', '60', 's3cret')
+  await press('Return')
+  await press('Tab')
+  await clickAt(900, 150)
+  await press('Escape', 'Esc')
+  await sleep(900)
+  await liveWorker()
+  return { clicks, keyLabels, stopped, navigated, url: page.url() }
 }
 
 function finish(outDir, checks) {

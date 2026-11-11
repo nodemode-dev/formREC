@@ -25,6 +25,7 @@ class TrackUpload {
     this.offset = offset
     this.onChange = onChange
     this.queue = []
+    this.heads = []
     this.seq = 0
     this.bytes = 0
     this.running = null
@@ -40,6 +41,7 @@ class TrackUpload {
       body: JSON.stringify({ kind: this.kind, mime: mime.replace(/\s+/g, ''), startedAt: this.startedLocal + this.offset }),
     })
     this.recorder.ondataavailable = (e) => {
+      if (this.heads.length < 4) void e.data.slice(0, 8).arrayBuffer().then((b) => this.heads.push(`${e.data.size}:${[...new Uint8Array(b)].map((n) => n.toString(16).padStart(2, '0')).join('')}`))
       if (e.data && e.data.size > 0) {
         this.queue.push(e.data)
         this.kick()
@@ -54,7 +56,7 @@ class TrackUpload {
 
   kick() {
     if (this.running || this.queue.length === 0) return
-    this.running = this.drain().catch((e) => { this.error = e.message }).finally(() => {
+    this.running = this.drain().catch((e) => { this.error = e.message; console.error('FormRec upload failed:', this.kind, e.status ?? '', e.message) }).finally(() => {
       this.running = null
       if (!this.error) this.kick()
     })
@@ -62,6 +64,15 @@ class TrackUpload {
 
   async drain() {
     while (this.queue.length > 0) {
+      // Chromium may cut its first chunk inside the WebM header (a one-byte "1a" under load, the real run saw it), and the
+      // studio refuses a first chunk that does not start with the EBML magic: the first chunk is at least four bytes.
+      if (this.seq === 0 && this.queue[0].size < 4) {
+        if (this.queue.length > 1) {
+          this.queue.splice(0, 2, new Blob([this.queue[0], this.queue[1]]))
+          continue
+        }
+        if (this.recorder?.state !== 'inactive') break
+      }
       const blob = this.queue[0]
       for (let attempt = 0; ; attempt += 1) {
         try {
@@ -133,6 +144,11 @@ export class Take {
     return { session: this.session, chunks: this.tracks.reduce((n, t) => n + t.seq, 0), bytes: this.tracks.reduce((n, t) => n + t.bytes, 0), paused: this.paused, error: this.tracks.map((t) => t.error).find(Boolean) || null }
   }
 
+  /** What each recorder is doing (for the offscreen document's state report): its state, queued chunks and its tracks' state. */
+  recorders() {
+    return this.tracks.map((t) => ({ kind: t.kind, state: t.recorder?.state, queued: t.queue.length, seq: t.seq, heads: t.heads, tracks: t.stream.getTracks().map((s) => ({ kind: s.kind, readyState: s.readyState, muted: s.muted })) }))
+  }
+
   async pause() {
     await x(this.p, `sessions/${encodeURIComponent(this.session)}/control`, { method: 'POST', body: JSON.stringify({ action: this.paused ? 'resume' : 'pause' }) })
     this.paused = !this.paused
@@ -141,7 +157,7 @@ export class Take {
 
   /** Stop, send the last chunks and save; returns the saved recording. */
   async stop() {
-    const durations = await Promise.all(this.tracks.map((t) => t.finish().catch(() => 0)))
+    const durations = await Promise.all(this.tracks.map((t) => t.finish().catch((e) => { console.error('FormRec track end failed:', t.kind, e.status ?? '', e.message); return 0 })))
     await x(this.p, `sessions/${encodeURIComponent(this.session)}/control`, { method: 'POST', body: JSON.stringify({ action: 'stop' }) })
     const durationMs = Math.max(0, ...durations)
     return x(this.p, `sessions/${encodeURIComponent(this.session)}/save`, {

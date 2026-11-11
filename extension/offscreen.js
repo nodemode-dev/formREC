@@ -45,7 +45,7 @@ async function stop() {
 
 chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   if (message?.target !== 'offscreen') return false
-  const run = message.type === 'start' ? start(message) : message.type === 'stop' ? stop() : message.type === 'pause' ? take?.pause().then(() => ({ ok: true })) : null
+  const run = message.type === 'start' ? start(message) : message.type === 'stop' ? stop() : message.type === 'pause' ? take?.pause().then(() => ({ ok: true })) : message.type === 'state' ? Promise.resolve({ ok: true, ...(take?.state() ?? {}), recorders: take?.recorders() ?? [] }) : null
   if (!run) return false
   run.then(reply, (error) => reply({ ok: false, error: error.message }))
   return true

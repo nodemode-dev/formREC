@@ -16,15 +16,47 @@ export const MAX_CLICKS = 5000
 export function clickCapture(channel) {
   const flag = `__formrecClicks_${channel}`
   if (window[flag]) return
-  const onDown = (e) => {
+  // A click on a link navigates at once, and a message sent in that click is lost with the page, above all when the service
+  // worker was asleep and has to start first (the real run found it: the click that matters most to a zoom went missing).
+  // So a click is kept in this tab's sessionStorage until the service worker has answered it, and a page of the same site
+  // that is hooked after the navigation sends what was never answered. The worker drops a repeat (same time and place).
+  // What is kept is the same position, time and size that is sent; the key is made for this take.
+  const key = `__formrecClicks_${channel}`
+  const pending = () => {
     try {
-      chrome.runtime.sendMessage({ type: 'formrec-click', channel, t: Date.now(), x: e.clientX, y: e.clientY, w: window.innerWidth, h: window.innerHeight, button: e.button })
+      const list = JSON.parse(sessionStorage.getItem(key) || '[]')
+      return Array.isArray(list) ? list : []
     } catch {
-      // the extension was reloaded or the page is going away: nothing to report
+      return []
     }
   }
+  const keep = (list) => {
+    try {
+      if (list.length > 0) sessionStorage.setItem(key, JSON.stringify(list.slice(-50)))
+      else sessionStorage.removeItem(key)
+    } catch {
+      // storage refused: the click is still sent
+    }
+  }
+  const send = (message) => {
+    try {
+      chrome.runtime.sendMessage(message).then(() => keep(pending().filter((m) => m.id !== message.id)), () => undefined)
+    } catch {
+      // the extension was reloaded or the page is going away: the click stays kept
+    }
+  }
+  const onDown = (e) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const message = { type: 'formrec-click', channel, id, t: Date.now(), x: e.clientX, y: e.clientY, w: window.innerWidth, h: window.innerHeight, button: e.button }
+    keep([...pending(), message])
+    send(message)
+  }
+  for (const message of pending()) send(message)
   window.addEventListener('pointerdown', onDown, true)
-  window[flag] = () => window.removeEventListener('pointerdown', onDown, true)
+  window[flag] = () => {
+    window.removeEventListener('pointerdown', onDown, true)
+    keep([])
+  }
 }
 
 /** Runs in the recorded page: stop reporting. */
@@ -45,8 +77,9 @@ export function clickLine(raw, startedAt) {
   return { t: atMs, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), button: raw.button === 2 ? 'right' : raw.button === 1 ? 'middle' : 'left', source: 'extension' }
 }
 
-/** The list with a new line added, never longer than MAX_CLICKS. */
+/** The list with a new line added, never longer than MAX_CLICKS; a click already in the list (sent twice) is not added again. */
 export function addClick(lines, line) {
   if (!line || lines.length >= MAX_CLICKS) return lines
+  if (lines.some((l) => l.t === line.t && l.x === line.x && l.y === line.y)) return lines
   return [...lines, line]
 }

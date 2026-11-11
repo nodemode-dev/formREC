@@ -4,7 +4,9 @@
  * the extension's own keyboard command pressed with xdotool (a user gesture to Chromium), recorded by the offscreen
  * document and uploaded into the library; the track decodes, has the length that was recorded and shows the captured page
  * and the camera bubble; Bug report mode collects console errors, a warning, an uncaught exception and failed requests
- * from the real page. Skips with its reason when Xvfb, openbox, xdotool, ffmpeg, the browser or `npm run build` is missing.
+ * from the real page. With real xdotool clicks and key presses in the tab (a same-site navigation by link click and the
+ * service worker stopped twice in between) the take's clicks.jsonl and keycast.json hold what was done, and nothing from a
+ * password field or a plain character. Skips with its reason when Xvfb, openbox, xdotool, ffmpeg, the browser or `npm run build` is missing.
  * About 30 seconds.
  */
 import { readFileSync } from 'node:fs'
@@ -24,8 +26,9 @@ describe.skipIf(missing.length > 0)('the extension records a real tab in headed 
     expect(failed, JSON.stringify(failed, null, 1)).toEqual([])
     expect(result.skipped).toBeUndefined()
     const names = saved.checks.map((c) => c.name).join('\n')
-    for (const needle of ['keyboard command starts a tab capture', 'offscreen document', 'bubble is in the page', 'has the length that was recorded', 'the captured page', 'bubble is in the recorded picture', 'console error', 'console warning', 'uncaught exception', 'failed request (500)', 'refused connection']) {
+    for (const needle of ['keyboard command starts a tab capture', 'offscreen document', 'bubble is in the page', 'has the length that was recorded', 'the captured page', 'bubble is in the recorded picture', 'console error', 'console warning', 'uncaught exception', 'failed request (500)', 'refused connection',
+      'service worker was stopped while the take ran (twice)', 'link click navigated', 'Clicks: every real click reached clicks.jsonl', 'Keys: the shortcuts and named keys of both pages arrived in order', 'Keys: nothing typed in the password field', 'recorder is uploading chunks']) {
       expect(names).toContain(needle)
     }
-  }, 120_000)
+  }, 300_000)
 })
