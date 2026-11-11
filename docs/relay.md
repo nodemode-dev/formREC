@@ -226,6 +226,36 @@ The journal (`relay/changes.jsonl`) lists what viewers did in order, each entry 
   than five minutes before its last sync began, or already notified between the click and ten minutes after that).
 - **Sealing.** The journal and its state file are sealed like everything else, and stay sealed through compaction.
 
+## The owner's bridge: what it offers a remote agent
+
+With the bridge on (Settings, Agents, "Reach this computer"), the owner's signed-in agent reaches this computer through an
+outbound long poll, and this computer answers with the same MCP server the app's own endpoints use. The owner chooses what
+that server offers, in the same Settings group as the switch and the owner's address:
+
+- **Everything** (the default). Every core and feature tool, as before. Nothing changes until the owner picks another choice.
+- **No destructive tools.** Leaves out every tool that may remove or overwrite something, and every tool that does not say.
+- **Read only.** Offers only tools whose annotations say `readOnlyHint: true`.
+- **Never offer these tools.** A list of tool names, left out under any choice. A name that is no tool (a typo) is shown
+  under the field ("Not a tool name: ..."), because a mistyped name would otherwise offer the tool it meant to hide.
+
+The choice is read from each tool's annotations, the way the MCP specification defines them: a tool is read only when
+`readOnlyHint` is true, and destructive unless `readOnlyHint` is true or `destructiveHint` is false. **A tool with no
+annotations counts as destructive** (and is not read only), so a tool added without annotations is never offered under
+"No destructive tools" or "Read only". The rule is `refusalFor` in `src/mcp/scope.ts`; `buildServer` (`src/mcp/server.ts`)
+takes it as `scope` and `deny` in `ToolSet` and disables the tools it refuses, so they are not listed.
+
+It is enforced on this computer, where the bridge lists and calls tools (`src/features/relay/bridge.ts`), not at the
+relay. The settings (`<data>/relay/remote.json`, with `scope` and `deny`) are read on every call, so a change reaches an
+agent that is already connected at its next request: the session is rebuilt under the new choice, with the same session id. A
+call to a tool that is not offered answers with a tool error (`isError`) that says why, for example "formrec_delete is not
+offered through the bridge: the owner chose no destructive tools and formrec_delete may remove or overwrite something", and
+runs nothing. The relay's own `/mcp` tools are unaffected: they never include a local tool.
+
+`PUT /api/relay/remote/bridge` takes `{ bridge, ownerEmail?, scope?, deny? }`; a field left out keeps its stored value.
+`GET /api/relay/remote` returns `settings.scope`, `settings.deny` and `unknownDeny`. The controls are static in the page
+(the deny note has a fixed height), so filling them moves nothing; `tests/bridgescope-e2e.test.ts` measures layout shift at
+4x CPU throttling from first paint and requires 0.
+
 ## Seams left for later
 
 Team library sync is not part of this release. The places it plugs in are
