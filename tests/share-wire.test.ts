@@ -200,7 +200,7 @@ describe('share listener wiring', () => {
     poster = await viewer(`/s-api/${id}/media/poster`)
     expect(poster.text.endsWith('edit')).toBe(true)
     let page = (await viewer(`/v/${id}`)).text
-    expect(page).not.toContain('data-sv-quality')
+    expect(page).toContain('"qualities":[]')
     expect(page).toContain(`poster="/s-api/${id}/media/poster"`)
     expect((await viewer(`/s-api/${id}/media/proxy`)).status).toBe(404)
     // Before a transcript: the recording's own captions.

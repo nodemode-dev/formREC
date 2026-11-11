@@ -187,12 +187,12 @@ describe('the share page and the tools', () => {
   it('draws the quality control and hands the heights to the player', async () => {
     const page = await request(`${shareBase}/v/${shareId}`)
     const html = page.body.toString('utf8')
-    expect(html).toContain('data-sv-quality')
-    for (const h of [360, 720, 1080]) expect(html).toContain(`<option value="${h}">${h}p</option>`)
+    // The select itself is made by the player bar from the heights in the page's data.
     expect(html).toContain('data-sv-hold')
+    expect(html).toContain('data-sv-bar')
     expect(html).toMatch(/"qualities":\[\{"height":360,"width":640/)
     const embed = await request(`${shareBase}/e/${shareId}`)
-    expect(embed.body.toString('utf8')).toContain('data-sv-quality')
+    expect(embed.body.toString('utf8')).toMatch(/"qualities":\[\{"height":360,"width":640/)
   })
 
   it('formrec_share and formrec_shares report the available qualities', async () => {

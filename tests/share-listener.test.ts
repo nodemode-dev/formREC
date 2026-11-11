@@ -87,7 +87,8 @@ describe('share listener', () => {
     expect(page.text).toContain('application/json+oembed')
     expect(page.text).toContain('Opening &lt;script&gt;')
     expect(page.text).not.toContain('<b>bold</b>')
-    expect(page.text).toContain('<option value="1.5" selected>')
+    expect(page.text).toContain('"speed":1.5')
+    expect(page.text).toContain('<div class="rv-pc" data-sv-bar></div>')
     expect(page.text).not.toContain(TOKEN)
     expect(page.headers['content-security-policy']).toContain("script-src 'self'")
     expect(page.headers['x-robots-tag']).toContain('noindex')
@@ -99,6 +100,12 @@ describe('share listener', () => {
     // Downloads are off by default.
     expect((await viewer(`/s-api/${id}/media/download`)).status).toBe(403)
     expect((await viewer('/s/share-view.js')).status).toBe(200)
+    // The control bar is the app player's own files, byte for byte, not a copy.
+    for (const [name, file] of [['player-controls.js', 'player-controls.js'], ['player-keys.js', 'player-keys.js'], ['view-kit.js', 'view-kit.js'], ['player-bar.css', 'styles/player-bar.css']] as const) {
+      const served = await viewer(`/s/${name}`)
+      expect(served.status, name).toBe(200)
+      expect(served.text, name).toBe(await readFile(path.join(WEB, file), 'utf8'))
+    }
   })
 
   it('answers only its fixed routes', async () => {
@@ -229,7 +236,7 @@ describe('share listener', () => {
     const embed = await viewer(`/e/${id}?hide_title=1&hide_speed=1`)
     expect(embed.headers['content-security-policy']).toContain('frame-ancestors *')
     expect(embed.text).not.toContain('data-sv-head')
-    expect(embed.text).not.toContain('data-sv-speed')
+    expect(embed.text).toContain('"hideSpeed":true')
   })
 
   it('the policy can keep agents (or everyone) from making link-only shares', async () => {

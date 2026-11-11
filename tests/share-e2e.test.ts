@@ -95,7 +95,7 @@ describe('share page in Chromium', () => {
     const before = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
     await page.locator('body').press('l')
     expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(before + 5)
-    await page.locator('[data-sv-speed]').selectOption('2')
+    await page.locator('[data-pc-speed]').selectOption('2')
     expect(await video.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(2)
     await page.locator('[data-sv-chapter="1"]').click()
     const chapterStart = made.share && (await owner('/api/recordings/tour')).chapters[1].startMs / 1000
@@ -108,7 +108,7 @@ describe('share page in Chromium', () => {
     expect(await page.locator('[data-share-view]').getAttribute('class')).toContain('is-theatre')
     await page.screenshot({ path: path.join(SHOTS, 'share-page-theatre.png') })
     await page.locator('body').press('t')
-    expect(await page.locator('[data-sv-pip]').isEnabled()).toBe(true)
+    expect(await page.locator('[data-pc-pip]').isEnabled()).toBe(true)
     await page.locator('[data-sv-later]').click()
     expect(await page.locator('[data-sv-later]').getAttribute('aria-pressed')).toBe('true')
     const later = await page.evaluate(() => JSON.parse(localStorage.getItem('formrec.share.later') ?? '[]'))

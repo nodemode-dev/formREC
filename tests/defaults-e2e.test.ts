@@ -121,7 +121,7 @@ describe('workspace defaults reach a new recording, its share page and its playe
     // The transcript tab has no lines, there is no download button, and the speed is 1.5x.
     await expect(page.locator('[data-sv-page="transcript"] [data-sv-cue]').count()).resolves.toBe(0)
     await expect(page.locator('[data-sv-download]').isHidden()).resolves.toBe(true)
-    await expect(page.locator('[data-sv-speed]').inputValue()).resolves.toBe('1.5')
+    await expect(page.locator('[data-pc-speed]').inputValue()).resolves.toBe('1.5')
     await expect(page.evaluate(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).playbackRate)).resolves.toBe(1.5)
     const moved = await shift()
     expect([moved, await page.evaluate(() => (window as unknown as { __src: string[] }).__src)]).toEqual([0, []])
@@ -131,7 +131,7 @@ describe('workspace defaults reach a new recording, its share page and its playe
     const earlier = await open(`${shareBase}/v/${earlierId}`, '[data-engage="comments"] [data-eg-composer="root"]')
     await expect(earlier.page.locator('[data-engage="comments"] [data-eg-composer="root"]').isVisible()).resolves.toBe(true)
     expect(await earlier.page.locator('[data-sv-page="transcript"] [data-sv-cue]').count()).toBeGreaterThan(0)
-    await expect(earlier.page.locator('[data-sv-speed]').inputValue()).resolves.toBe('1')
+    await expect(earlier.page.locator('[data-pc-speed]').inputValue()).resolves.toBe('1')
     await earlier.page.context().close()
 
     // The owner's player shows the same settings for the new recording, without moving anything.

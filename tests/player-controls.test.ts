@@ -1,22 +1,14 @@
 /**
  * The control bar's pure parts (web/src/player-controls.ts, player-keys.ts) and the captions' default position: the
- * app's player keeps the share page's keys and speeds, the scrubber marks chapters, and captions that were never moved
+ * keys and speeds (one file, used by the app's player and the share page), the scrubber marks chapters, and captions that were never moved
  * come down from the old default.
  */
 import { describe, expect, it } from 'vitest'
 import * as appKeys from '../web/src/player-keys.js'
-import * as shareKeys from '../web/src/share-view.js'
 import { chapterAt, chapterSegments } from '../web/src/player-controls.js'
 import { DEFAULT_PREFS, readPrefs } from '../web/src/features/transcripts-logic.js'
 
 describe('the keys and speeds', () => {
-  it('are the share page\'s, key for key and speed for speed', () => {
-    expect(appKeys.SPEEDS).toEqual(shareKeys.SPEEDS)
-    const keys = ['k', 'K', ' ', 'j', 'l', 'ArrowLeft', 'ArrowRight', ',', '.', 'f', 'm', 'c', 't', 'p', 'ArrowUp', 'ArrowDown', '<', '>', 'x', 'Enter', 'Escape']
-    for (const key of keys) expect(appKeys.keyAction(key), key).toBe(shareKeys.keyAction(key))
-    for (const rate of [0.25, 0.5, 1, 1.1, 2.5, 3]) for (const dir of [1, -1] as const) expect(appKeys.nextSpeed(rate, dir)).toBe(shareKeys.nextSpeed(rate, dir))
-  })
-
   it('show the time as m:ss, or h:mm:ss past an hour', () => {
     expect(appKeys.clockOf(0)).toBe('0:00')
     expect(appKeys.clockOf(74.6)).toBe('1:14')

@@ -13,7 +13,8 @@ import { exportTool, shareSettingsTool, shareTool, sharesTool, stopTool } from '
 import { runtimeFor } from '../src/features/share/runtime.js'
 import { esc, jsonScript } from '../src/features/share/page.js'
 import { embedCode, mergeSettings } from '../src/features/share/routes.js'
-import { ctaOn, embedCommand, keyAction, nextSpeed, reminderIcs, requestUploadUrl } from '../web/src/share-view.js'
+import { ctaOn, embedCommand, reminderIcs, requestUploadUrl } from '../web/src/share-view.js'
+import { keyAction, nextSpeed } from '../web/src/player-keys.js'
 import { embedHtml, emailHtml, linkAt, parseList, SOCIAL_BUTTONS } from '../web/src/features/share.js'
 import { tempDir } from './helpers.js'
 
@@ -40,7 +41,7 @@ describe('static share page', () => {
     const share = await saveShare(lib, 'tour', { speed: 1.2 }, 'person')
     const r = await exportPage(lib, WEB, (await lib.get('tour'))!, share, await readSettings(lib.dataDir))
     expect(r.encrypted).toBe(false)
-    expect(r.files).toEqual(expect.arrayContaining(['index.html', 'data.json', 'media/video.webm', 'media/captions.vtt', 'media/chapters.vtt', 's/share-view.js', 's/dom.js', 's/app.css', 's/share.css', 'CNAME']))
+    expect(r.files).toEqual(expect.arrayContaining(['index.html', 'data.json', 'media/video.webm', 'media/captions.vtt', 'media/chapters.vtt', 's/share-view.js', 's/dom.js', 's/player-controls.js', 's/player-keys.js', 's/view-kit.js', 's/player-bar.css', 's/app.css', 's/share.css', 'CNAME']))
     expect(r.hostedUrl).toBe('https://videos.example.com/tour/')
     const html = await readFile(path.join(r.folder, 'index.html'), 'utf8')
     expect(html).toContain('<meta property="og:url" content="https://videos.example.com/tour/">')
