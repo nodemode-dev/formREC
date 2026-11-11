@@ -12,6 +12,7 @@ import { api } from './api.js'
 import { h } from './dom.js'
 import { icon } from './view-kit.js'
 import { interactiveApi, viewOf, type Demo, type DemoState, type DemoStep, type Hotspot } from './interactive-api.js'
+import { insightsBlock } from './interactive-insights.js'
 import { mountDemo, type DemoHandle } from './interactive-view.js'
 
 export async function interactiveView(id: string): Promise<HTMLElement> {
@@ -31,11 +32,50 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
   const link = h('input', { class: 'ive-link', 'data-ive-link': '', readonly: '', 'aria-label': 'Demo link', placeholder: 'Share the recording to get a link for the demo' }) as HTMLInputElement
   const slot = h('div', { class: 'ive-preview', 'data-ive-preview': '' })
   const list = h('div', { class: 'ive-steps', 'data-ive-steps': '' })
+  const langBox = h('div', { class: 'ive-langs', 'data-ive-langs': '' })
+  const insights = insightsBlock(id)
   const root = h('div', { class: 'rv', 'data-interactive-view': '', 'data-ive-state': 'empty' },
     h('section', { class: 'iv-pane' },
       h('div', { class: 'ive-head' }, buildBtn, exportBtn, link),
       status, slot),
-    h('section', { class: 'iv-pane' }, list))
+    // Above the list of steps, which is empty until the demo is built: what sits above it never moves when the rows arrive.
+    h('section', { class: 'iv-pane' }, langBox, h('h3', { class: 'ive-sub' }, 'What viewers did'), insights.el, list))
+
+  const langRows = new Map<string, { row: HTMLElement; make: HTMLButtonElement; drop: HTMLButtonElement; label: HTMLElement }>()
+  const syncLangs = (): void => {
+    const t = state.translation
+    for (const l of t.languages) {
+      const r = langRows.get(l.code)
+      if (!r) continue
+      r.row.dataset['state'] = l.translated ? (l.stale ? 'stale' : 'done') : 'none'
+      r.label.textContent = l.translated ? (l.stale ? `${l.code} (out of date)` : `${l.code} (translated)`) : l.code
+      const text = l.translated ? 'Translate again' : 'Translate'
+      if (r.make.textContent !== text) r.make.textContent = text
+      r.make.toggleAttribute('disabled', !state.demo || !t.translatorReady)
+      r.drop.toggleAttribute('disabled', !l.translated)
+    }
+  }
+  const buildLangs = (): void => {
+    const t = state.translation
+    const nodes: HTMLElement[] = t.languages.map((l) => {
+      const label = h('span', {}, l.code)
+      const make = h('button', { type: 'button', class: 'btn btn-ghost', 'data-ive-translate': l.code }, 'Translate') as HTMLButtonElement
+      const drop = h('button', { type: 'button', class: 'btn btn-ghost', 'data-ive-untranslate': l.code }, 'Remove') as HTMLButtonElement
+      const row = h('div', { class: 'ive-lang', 'data-ive-lang': l.code, 'data-state': 'none' }, label, make, drop)
+      make.addEventListener('click', async () => {
+        const got = await busy('Translating', () => interactiveApi.translate(id, l.code))
+        if (got) apply(got)
+      })
+      drop.addEventListener('click', async () => {
+        const got = await busy('Removing', () => interactiveApi.dropTranslation(id, l.code))
+        if (got) apply(got)
+      })
+      langRows.set(l.code, { row, make, drop, label })
+      return row
+    })
+    langBox.replaceChildren(...(nodes.length > 0 ? nodes : [h('span', { class: 'ive-hint', 'data-ive-lang-hint': '' }, 'To offer the demo in other languages, translate the recording\'s transcript first.')]))
+    syncLangs()
+  }
 
   const rows = new Map<string, { row: HTMLElement; title: HTMLInputElement; text: HTMLTextAreaElement; hide: HTMLButtonElement; spot: HTMLButtonElement }>()
 
@@ -70,6 +110,7 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
 
   const apply = (next: DemoState): void => {
     state = next
+    syncLangs()
     const demo = next.demo
     if (!demo) return
     handle?.setDemo(viewOf(demo))
@@ -140,6 +181,8 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
     if (got?.demo) {
       state = got
       show(got.demo)
+      syncLangs()
+      void insights.load()
     }
   })
   exportBtn.addEventListener('click', async () => {
@@ -155,6 +198,8 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
     buildBtn.setAttribute('disabled', '')
     say(state.reason ?? 'A demo cannot be made from this recording.', 'error')
   }
+  buildLangs()
+  void insights.load()
   if (state.demo) show(state.demo)
   else {
     exportBtn.setAttribute('disabled', '')

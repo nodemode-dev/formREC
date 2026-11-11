@@ -13,9 +13,23 @@
 export interface ViewHotspot { x: number; y: number; width: number; height: number }
 export interface ViewStep { id: string; title: string; text: string; image: string; hotspot?: ViewHotspot }
 export interface ViewEnd { title: string; text: string; cta?: { label: string; url: string } }
-export interface ViewDemo { title: string; picture: { width: number; height: number }; steps: ViewStep[]; end?: ViewEnd }
+export interface ViewTranslation { title: string; steps: Record<string, { title: string; text: string }>; end?: { title: string; text: string; cta?: string } }
+export interface ViewDemo {
+  title: string; picture: { width: number; height: number }; steps: ViewStep[]; end?: ViewEnd
+  /** The languages offered besides the original, and the words in each (steps that are shown only). */
+  langs?: string[]; translations?: Record<string, ViewTranslation>
+}
+export type DemoVia = 'next' | 'hotspot' | 'key' | 'back' | 'jump'
+/** What the page may report about a visit: the player calls this and knows nothing of where it goes. */
+export interface DemoEvent { type: 'demo-view' | 'demo-step' | 'demo-cta' | 'demo-done'; step?: string; via?: DemoVia }
 
 export interface MountOptions {
+  /** A viewer's actions, for the share page only; the app's preview and the exported page leave it out and report nothing. */
+  report?(event: DemoEvent): void
+  /** The language to open in (a key of demo.translations); anything else opens the original. */
+  lang?: string
+  /** The viewer chose a language ('' is the original). */
+  onLang?(code: string): void
   /** Where a step's picture is. */
   imageUrl(step: ViewStep): string
   /** Keys work anywhere on the page (the standalone pages), not only while the demo has focus. */
@@ -111,6 +125,54 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
   const bar = el('div', { class: 'iv-bar', 'data-iv-bar': '' }, back, progress, count, next)
   root.append(callout, bar)
 
+  // Languages: the original and the translations the page carries. The choice is a select in the bar, present from the
+  // first frame the bar is; words change in place.
+  const picked = (code: string | undefined): string | undefined => (code && demo.translations && Object.hasOwn(demo.translations, code) ? code : undefined)
+  let lang = picked(opts.lang)
+  const tr = (): ViewTranslation | undefined => (lang ? demo.translations?.[lang] : undefined)
+  const stepWords = (s: ViewStep): { title: string; text: string } => tr()?.steps[s.id] ?? s
+  const endWords = (): ViewEnd | undefined => {
+    const e = demo.end
+    if (!e) return undefined
+    const t = tr()?.end
+    return { title: t?.title ?? e.title, text: t?.text ?? e.text, ...(e.cta ? { cta: { label: t?.cta ?? e.cta.label, url: e.cta.url } } : {}) }
+  }
+  const names = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : undefined
+  const langName = (code: string): string => {
+    try { return names?.of(code) ?? code } catch { return code }
+  }
+  const picker = el('select', { class: 'iv-lang', 'data-iv-lang': '', 'aria-label': 'Language' })
+  const syncLangs = (): void => {
+    const codes = (demo.langs ?? []).filter((c) => demo.translations && Object.hasOwn(demo.translations, c))
+    if (lang && !picked(lang)) lang = undefined
+    const want = ['', ...codes]
+    const have = Array.from(picker.options).map((o) => o.value)
+    if (want.join('|') !== have.join('|')) {
+      picker.replaceChildren(...want.map((c) => el('option', { value: c }, c === '' ? 'Original' : langName(c))))
+    }
+    picker.value = lang ?? ''
+    if (codes.length > 0) {
+      if (!picker.isConnected) bar.append(picker)
+      bar.setAttribute('data-iv-langs', 'true')
+    } else {
+      picker.remove()
+      bar.removeAttribute('data-iv-langs')
+    }
+  }
+  const pageWords = (): void => {
+    const doc = root.ownerDocument
+    const heading = doc.querySelector('[data-iv-page-title]')
+    const title = lang ? (demo.translations?.[lang]?.title ?? demo.title) : demo.title
+    if (!heading) return
+    setText(heading, title)
+    if (doc.title !== title) doc.title = title
+    doc.documentElement.setAttribute('lang', lang ?? 'en')
+  }
+
+  // What a viewer does, told to the page (the share page sends it to the share server; the app and the zip do not).
+  const tell = (e: DemoEvent): void => { opts.report?.(e) }
+  let toldEnd = false
+
   const pictures = new Map<string, HTMLImageElement>()
   const wantImage = (img: HTMLImageElement, step: ViewStep): void => {
     if (!img.getAttribute('src')) img.setAttribute('src', opts.imageUrl(step))
@@ -126,7 +188,7 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
     }
     for (const step of demo.steps) {
       if (pictures.has(step.id)) continue
-      const img = el('img', { class: 'iv-img', width: String(W), height: String(H), alt: step.title, decoding: 'async', draggable: 'false' })
+      const img = el('img', { class: 'iv-img', width: String(W), height: String(H), alt: stepWords(step).title, decoding: 'async', draggable: 'false' })
       img.setAttribute('data-step', step.id)
       pictures.set(step.id, img)
       images.append(img)
@@ -177,22 +239,24 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
     showHotspot(onEnd ? undefined : current?.hotspot)
     root.setAttribute('data-iv-state', onEnd ? 'end' : 'step')
     root.setAttribute('data-iv-index', String(index))
-    if (onEnd && demo.end) {
+    const end_ = endWords()
+    if (onEnd && end_) {
       endCard.removeAttribute('hidden')
-      setText(endTitle, demo.end.title)
-      setText(endText, demo.end.text)
-      const href = demo.end.cta ? httpLink(demo.end.cta.url) : undefined
-      if (demo.end.cta && href) {
+      setText(endTitle, end_.title)
+      setText(endText, end_.text)
+      const href = end_.cta ? httpLink(end_.cta.url) : undefined
+      if (end_.cta && href) {
         endLink.setAttribute('href', href)
-        setText(endLink, demo.end.cta.label)
+        setText(endLink, end_.cta.label)
         endLink.removeAttribute('hidden')
       } else endLink.setAttribute('hidden', '')
-      setText(calloutTitle, demo.end.title)
-      setText(calloutText, demo.end.text)
+      setText(calloutTitle, end_.title)
+      setText(calloutText, end_.text)
     } else {
       endCard.setAttribute('hidden', '')
-      setText(calloutTitle, current?.title ?? '')
-      setText(calloutText, current?.text ?? '')
+      const words = current ? stepWords(current) : undefined
+      setText(calloutTitle, words?.title ?? '')
+      setText(calloutText, words?.text ?? '')
     }
     const n = total()
     fill.style.setProperty('--iv-p', String(n === 0 ? 0 : (index + 1) / n))
@@ -213,9 +277,34 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
     render()
   }
 
-  back.addEventListener('click', () => go(index - 1))
-  next.addEventListener('click', () => go(index + 1))
-  hot.addEventListener('click', () => { if (!opts.editable) go(index + 1) })
+  // A move the viewer made: the same as go, and told to the page (which step, and with what).
+  const travel = (to: number, via: DemoVia): void => {
+    const before = index
+    go(to)
+    if (index === before) return
+    const atEnd = demo.end ? index >= demo.steps.length : index === demo.steps.length - 1
+    if (current) tell({ type: 'demo-step', step: current.id, via })
+    // The end card has no step of its own: the first arrival there says how the viewer left the last step.
+    if (atEnd && !toldEnd) {
+      toldEnd = true
+      tell(current ? { type: 'demo-done' } : { type: 'demo-done', via })
+    }
+  }
+
+  back.addEventListener('click', () => travel(index - 1, 'back'))
+  next.addEventListener('click', () => travel(index + 1, 'next'))
+  hot.addEventListener('click', () => { if (!opts.editable) travel(index + 1, 'hotspot') })
+  endLink.addEventListener('click', () => tell({ type: 'demo-cta' }))
+  picker.addEventListener('change', () => {
+    lang = picked(picker.value || undefined)
+    pageWords()
+    for (const [id, img] of pictures) {
+      const step = demo.steps.find((s) => s.id === id)
+      if (step) img.setAttribute('alt', stepWords(step).title)
+    }
+    render()
+    opts.onLang?.(lang ?? '')
+  })
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
@@ -223,14 +312,15 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
     if (target && (TYPING.test(target.tagName) || (target as HTMLElement).isContentEditable)) return
     const onButton = target?.tagName === 'BUTTON' || target?.tagName === 'A'
     let to: number | undefined
+    let via: DemoVia = 'key'
     if (e.key === 'ArrowRight') to = index + 1
-    else if (e.key === 'ArrowLeft' || e.key === 'Backspace') to = index - 1
+    else if (e.key === 'ArrowLeft' || e.key === 'Backspace') { to = index - 1; via = 'back' }
     else if ((e.key === ' ' || e.key === 'Enter') && !onButton) to = index + 1
-    else if (e.key === 'Home') to = 0
-    else if (e.key === 'End') to = total() - 1
+    else if (e.key === 'Home') { to = 0; via = 'jump' }
+    else if (e.key === 'End') { to = total() - 1; via = 'jump' }
     if (to === undefined) return
     e.preventDefault()
-    go(to)
+    travel(to, via)
   }
   const keyTarget: EventTarget = opts.globalKeys ? root.ownerDocument : root
   keyTarget.addEventListener('keydown', onKey as EventListener)
@@ -277,7 +367,11 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
   resizer?.observe(over as unknown as Element)
 
   syncImages()
+  syncLangs()
+  pageWords()
   render()
+  const first = demo.steps[index]
+  if (first) tell({ type: 'demo-view', step: first.id })
 
   return {
     go,
@@ -286,6 +380,8 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
       const id = current?.id
       demo = next_
       syncImages()
+      syncLangs()
+      pageWords()
       const at = id ? demo.steps.findIndex((s) => s.id === id) : -1
       index = Math.max(0, Math.min(at >= 0 ? at : index, total() - 1))
       current = undefined
@@ -305,7 +401,27 @@ export function mountDemo(root: HTMLElement, initial: ViewDemo, opts: MountOptio
   }
 }
 
-interface PageBoot { demo: ViewDemo; images: string; embed?: boolean }
+interface PageBoot { demo: ViewDemo; images: string; embed?: boolean; lang?: string; events?: string }
+
+/** A random id for this visit, the way the share page makes one for a video. */
+function visitId(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/**
+ * Reports to the share server's events address, and only when the page was given one: the exported page has none, so it
+ * sends nothing anywhere. A failed send is dropped (a viewer's demo never waits on it).
+ */
+function reporter(events: string | undefined, startedAt: number): ((e: DemoEvent) => void) | undefined {
+  if (!events) return undefined
+  const visit = visitId()
+  return (e) => {
+    const body = JSON.stringify({ type: e.type, visit, atMs: Math.round(performance.now() - startedAt), ...(e.step ? { step: e.step } : {}), ...(e.via ? { via: e.via } : {}) })
+    void fetch(events, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true, credentials: 'same-origin' }).catch(() => undefined)
+  }
+}
 
 /** The standalone pages (the share page and demo.html) carry their demo as JSON in a script element. */
 export function bootFromPage(doc: Document = document): DemoHandle | undefined {
@@ -313,7 +429,20 @@ export function bootFromPage(doc: Document = document): DemoHandle | undefined {
   const root = doc.querySelector<HTMLElement>('[data-iv-root]')
   if (!script || !root) return undefined
   const boot = JSON.parse(script.textContent ?? '{}') as PageBoot
-  const handle = mountDemo(root, boot.demo, { imageUrl: (s) => `${boot.images}${s.image}`, globalKeys: true })
+  const asked = boot.lang ?? new URLSearchParams(doc.defaultView?.location.search ?? '').get('lang') ?? undefined
+  const report = reporter(boot.events, performance.now())
+  const handle = mountDemo(root, boot.demo, {
+    imageUrl: (s) => `${boot.images}${s.image}`,
+    globalKeys: true,
+    ...(asked ? { lang: asked } : {}),
+    ...(report ? { report } : {}),
+    onLang: (code) => {
+      const url = new URL(doc.defaultView!.location.href)
+      if (code) url.searchParams.set('lang', code)
+      else url.searchParams.delete('lang')
+      try { doc.defaultView!.history.replaceState(null, '', url) } catch { /* a page with no history to change (file://) keeps its address */ }
+    },
+  })
   root.focus({ preventScroll: true })
   return handle
 }
