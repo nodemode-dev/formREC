@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import http from 'node:http'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -21,7 +21,7 @@ import { recordWalkthrough } from '../src/runner/headless.js'
 import { parseWalkthrough } from '../src/model/walkthrough.js'
 import { aiTools } from '../src/features/ai/index.js'
 import { has } from '../src/features/ai/media.js'
-import { detectCuts, headlineOf, looksPrivate, mergeScenes, thinCuts, SCENE_THRESHOLD, type BaseChapter, type Cut } from '../src/features/ai/scenes.js'
+import { detectCuts, headlineOf, looksPrivate, mergeScenes, thinCuts, ACTION_LAG_MS, SCENE_THRESHOLD, type BaseChapter, type Cut } from '../src/features/ai/scenes.js'
 import { tempDir } from './helpers.js'
 import { syntheticVideo } from './fixtures/scenes-video.js'
 
@@ -245,11 +245,20 @@ describe('a real walkthrough recording', () => {
     const moved = out.suggestions.filter((s) => s.source === 'both')
     expect(moved).toHaveLength(2)
     expect(out.suggestions[0]!.atMs).toBe(0)
-    const TOLERANCE_MS = 1500
+    // The runner's clock is the video's clock: the screencast writes the frames that are due by Date.now(), so the video
+    // is as long as the run (measured 3 ms apart at load average 29). What is not fixed is how long a goto takes: its
+    // actionMs is when the navigation began and the new page shows when it has loaded, which under load can be seconds
+    // (one run at load 22 saw 2.76 s). The honest bound is therefore scenes.ts's own window for a step with an action
+    // (ACTION_LAG_MS), and a cut never lands before the action but for the 200 ms the 5 fps sampling adds.
+    const probe = spawnSync('ffmpeg', ['-hide_banner', '-i', path.join(lib.folder(saved.id), 'video.webm')], { encoding: 'utf8' })
+    const clock = /Duration: (\d+):(\d+):(\d+\.\d+)/.exec(probe.stderr)
+    const videoMs = clock ? (Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3])) * 1000 : NaN
+    expect(Math.abs(videoMs - saved.durationMs), `video ${videoMs} ms, run ${saved.durationMs} ms`).toBeLessThanOrEqual(1000)
     for (const [i, change] of changes.entries()) {
       const lag = moved[i]!.atMs - change
       console.info(`scenes: page change ${i + 1}: action at ${change} ms, scene chapter at ${moved[i]!.atMs} ms (${lag} ms after)`)
-      expect(Math.abs(lag), `page change ${i + 1} (action at ${change} ms, chapter at ${moved[i]!.atMs} ms)`).toBeLessThanOrEqual(TOLERANCE_MS)
+      expect(lag, `page change ${i + 1} (action at ${change} ms, chapter at ${moved[i]!.atMs} ms)`).toBeGreaterThanOrEqual(-250)
+      expect(lag, `page change ${i + 1} (action at ${change} ms, chapter at ${moved[i]!.atMs} ms)`).toBeLessThanOrEqual(ACTION_LAG_MS)
     }
     expect(moved.map((s) => s.title)).toEqual(['Customers', 'Report'])
     expect(moved.every((s) => s.titleFrom === 'walkthrough')).toBe(true)
