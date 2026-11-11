@@ -22,6 +22,8 @@ export interface Recording {
   keys?: { atMs: number; label: string }[]
   /** Set on a short clip: the recording it was cut from, the span of that recording's timeline and the shape. */
   clipOf?: { id: string; startMs: number; endMs: number; shape: '9:16' | '1:1' | '16:9' }
+  /** Set on a variant (src/variants): its source recording (absent when it came from a file) and its variables' values, without the private ones. */
+  variantOf?: { id?: string; values: Record<string, string> }
 }
 export interface SessionTrack { id: string; kind: Kind; person: string; host: boolean; chunks: number; bytes: number; ended: boolean }
 export interface Session {
