@@ -9,13 +9,15 @@
 import { pairing, x } from './lib/client.js'
 import { addEntries, deviceInfo, emptyReport, fitReport, pageHook, pageUnhook, redactUrl, relay } from './lib/bugreport.js'
 import { addClick, clickCapture, clickLine, clickRelease } from './lib/clicks.js'
+import { addKeys, keyHook, keyUnhook } from './lib/keycast.js'
 
 const STATE = 'formrec.recording'
 const PREFS = 'formrec.prefs'
 const LAST = 'formrec.last'
 const ORIGINS = 'formrec.shareOrigins'
 const BUG = 'formrec.bugreport'
-const DEFAULT_PREFS = { mode: 'tab', camera: true, mic: true, bugReport: false }
+const KEYS = 'formrec.keys'
+const DEFAULT_PREFS = { mode: 'tab', camera: true, mic: true, bugReport: false, keystrokes: false }
 
 const session = chrome.storage.session ?? chrome.storage.local
 
@@ -100,6 +102,41 @@ async function sendClicks(recordingId, lines) {
   await x(p, `recordings/${encodeURIComponent(recordingId)}/clicks`, { method: 'POST', body: JSON.stringify({ clicks: lines }) }).catch(() => undefined)
 }
 
+/*
+ * Keystrokes (lib/keycast.js says what is kept and what never is). Shortcuts and named keys of the recorded tab grow in
+ * storage.session; writes go one at a time; at the end of the take they are sent to FormRec with the recording.
+ */
+let keyQueue = Promise.resolve()
+const keyWrite = (change) => (keyQueue = keyQueue.then(async () => {
+  const current = (await session.get(KEYS))[KEYS]
+  if (!current) return
+  const next = change(current)
+  if (next) await session.set({ [KEYS]: next })
+}).catch(() => undefined))
+
+async function startKeys(tabId, startedAt) {
+  const channel = `formrec-keys-${crypto.randomUUID()}`
+  await session.set({ [KEYS]: { tabId, channel, startedAt, keys: [] } })
+  await chrome.scripting.executeScript({ target: { tabId }, func: keyHook, args: [channel] })
+}
+
+/** The take ended: the keys so far (after the last batch), and the hook turned off. */
+async function endKeys() {
+  await new Promise((r) => setTimeout(r, 500)) // the hook's last batch (it sends every 400 ms)
+  await keyQueue
+  const current = (await session.get(KEYS))[KEYS]
+  await session.remove(KEYS)
+  if (!current) return null
+  await chrome.scripting.executeScript({ target: { tabId: current.tabId }, func: keyUnhook, args: [current.channel] }).catch(() => undefined)
+  return current.keys
+}
+
+async function sendKeys(recordingId, keys) {
+  const p = await pairing()
+  if (!p || !keys || keys.length === 0) return
+  await x(p, `recordings/${encodeURIComponent(recordingId)}/keys`, { method: 'POST', body: JSON.stringify({ keys }) }).catch(() => undefined)
+}
+
 async function getState() {
   return (await session.get(STATE))[STATE] ?? null
 }
@@ -151,11 +188,13 @@ async function startTab(tabId, options) {
   }
   const startedAt = typeof reply.startedAt === 'number' ? reply.startedAt : Date.now()
   const bugReport = Boolean(options.bugReport)
-  await setState({ where: 'offscreen', tabId, title, startedAt, composeTab: options.composeTab ?? null, camera: Boolean(options.camera), bugReport })
+  const keystrokes = Boolean(options.keystrokes)
+  await setState({ where: 'offscreen', tabId, title, startedAt, composeTab: options.composeTab ?? null, camera: Boolean(options.camera), bugReport, keystrokes })
   // A page that refuses scripts (the Web Store, chrome:// pages) records without a report; the take goes on.
   if (bugReport) await startBugReport(tabId, startedAt).catch(() => undefined)
   await startClickLog(tabId, startedAt).catch(() => undefined)
-  return { ok: true, bugReport }
+  if (keystrokes) await startKeys(tabId, startedAt).catch(() => undefined)
+  return { ok: true, bugReport, keystrokes }
 }
 
 /** Screen, camera or audio: the recorder window picks the source and records. */
@@ -178,11 +217,13 @@ async function stop() {
   if (state.camera) await hideBubble(state.tabId)
   const report = state.bugReport ? await endBugReport() : null
   const clicks = await endClickLog().catch(() => [])
+  const keys = state.keystrokes ? await endKeys() : null
   const reply = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'stop' })
   await setState(null)
   if (!reply?.ok) return { ok: false, error: reply?.error ?? 'The take did not save.' }
   if (report) await sendBugReport(reply.recording.id, report)
   await sendClicks(reply.recording.id, clicks)
+  if (keys) await sendKeys(reply.recording.id, keys)
   return saved(reply.recording, state.composeTab)
 }
 
@@ -215,7 +256,7 @@ async function quickRecord(tab) {
   if (await getState()) return stop()
   const p = await prefs()
   if (!tab?.id) return { ok: false, error: 'No tab to record.' }
-  if (p.mode === 'tab' && chrome.tabCapture) return startTab(tab.id, { camera: p.camera, mic: p.mic, bugReport: p.bugReport })
+  if (p.mode === 'tab' && chrome.tabCapture) return startTab(tab.id, { camera: p.camera, mic: p.mic, bugReport: p.bugReport, keystrokes: p.keystrokes })
   return openRecorder(p.mode === 'tab' ? 'screen' : p.mode, { camera: p.camera, mic: p.mic })
 }
 
@@ -254,6 +295,11 @@ async function handle(message, sender) {
         const line = current.channel === message.channel && current.tabId === sender.tab?.id ? clickLine(message, current.startedAt) : null
         return line ? { ...current, lines: addClick(current.lines, line) } : null
       })
+      return Promise.resolve({ ok: true })
+    case 'formrec-keys':
+      // Only the tab being recorded, on the channel made for this take, adds keys.
+      keyWrite((current) => (current.channel === message.channel && current.tabId === sender.tab?.id && Array.isArray(message.keys)
+        ? { ...current, keys: addKeys(current.keys, message.keys.slice(0, 100), current.startedAt) } : null))
       return Promise.resolve({ ok: true })
     case 'share-origins':
       return { ok: true, origins: (await chrome.storage.local.get(ORIGINS))[ORIGINS] ?? [] }
@@ -295,6 +341,14 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   void session.get(CLICKS).then((got) => {
     const current = got[CLICKS]
     if (current?.tabId === tabId) void chrome.scripting.executeScript({ target: { tabId }, func: clickCapture, args: [current.channel] }).catch(() => undefined)
+  })
+})
+
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.status !== 'complete') return
+  void session.get(KEYS).then((got) => {
+    const current = got[KEYS]
+    if (current?.tabId === tabId) void chrome.scripting.executeScript({ target: { tabId }, func: keyHook, args: [current.channel] }).catch(() => undefined)
   })
 })
 

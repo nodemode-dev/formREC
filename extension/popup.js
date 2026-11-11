@@ -23,7 +23,7 @@ function say(slot, text, tone = '') {
 }
 
 async function savePrefs() {
-  await chrome.storage.local.set({ [PREFS]: { mode, camera: $('[data-pref="camera"]').checked, mic: $('[data-pref="mic"]').checked, bugReport: $('[data-pref="bugReport"]').checked } })
+  await chrome.storage.local.set({ [PREFS]: { mode, camera: $('[data-pref="camera"]').checked, mic: $('[data-pref="mic"]').checked, bugReport: $('[data-pref="bugReport"]').checked, keystrokes: $('[data-pref="keystrokes"]').checked } })
 }
 
 function showMode(next) {
@@ -32,6 +32,7 @@ function showMode(next) {
   $('[data-pref="camera"]').disabled = mode === 'audio'
   // The console and request hook needs the tab itself; a screen, camera or audio take has no tab to read.
   $('[data-pref="bugReport"]').disabled = mode !== 'tab'
+  $('[data-pref="keystrokes"]').disabled = mode !== 'tab'
 }
 
 async function refresh() {
@@ -88,6 +89,7 @@ async function init() {
     $('[data-pref="camera"]').checked = prefs.camera !== false
     $('[data-pref="mic"]').checked = prefs.mic !== false
     $('[data-pref="bugReport"]').checked = prefs.bugReport === true
+    $('[data-pref="keystrokes"]').checked = prefs.keystrokes === true
   }
   const p = await pairing()
   if (!p) return view('pair')
@@ -131,6 +133,7 @@ $('[data-action="record"]').addEventListener('click', async () => {
   const reply = await chrome.runtime.sendMessage({
     type: 'start', mode, tabId: tab?.id, title: $('[data-record-title]').value.trim(), camera: $('[data-pref="camera"]').checked && mode !== 'audio', mic: $('[data-pref="mic"]').checked,
     bugReport: mode === 'tab' && $('[data-pref="bugReport"]').checked,
+    keystrokes: mode === 'tab' && $('[data-pref="keystrokes"]').checked,
   })
   if (!reply?.ok) return say('[data-record-status]', reply?.error ?? 'Could not start.', 'error')
   if (mode !== 'tab') return window.close()

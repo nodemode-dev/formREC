@@ -9,6 +9,7 @@
  * - read the camera bubble's layout;
  * - attach a bug report (console, failed requests, device) to a recording this browser recorded (bugreport.ts);
  * - attach the recorded tab's click positions to a recording this browser recorded (autozoom/clicks.ts).
+ * - attach the tab's keystrokes (shortcuts and named keys) to a recording this browser recorded (keycast).
  */
 
 export type Scope =
@@ -16,6 +17,7 @@ export type Scope =
   | { kind: 'share'; recording: string }
   | { kind: 'bugreport'; recording: string }
   | { kind: 'clicks'; recording: string }
+  | { kind: 'keys'; recording: string }
   | { kind: 'hello' }
   | { kind: 'bubble' }
   | { kind: 'refused'; status: 403 | 404; reason: string }
@@ -60,7 +62,9 @@ export function scopeOf(method: string, rest: string[]): Scope {
     if (sub === 'bugreport' && rest.length === 3 && method === 'POST') return { kind: 'bugreport', recording: id }
     // Click positions of the recorded tab, for automatic zoom (autozoom/clicks.ts): a recording this browser recorded.
     if (sub === 'clicks' && rest.length === 3 && method === 'POST') return { kind: 'clicks', recording: id }
-    return refused('the extension may list and play recordings, share them and attach a bug report or click positions to its own; nothing else')
+    // Keystrokes: the shortcuts and named keys of the tab, for a recording this browser recorded (keycast/store.ts).
+    if (sub === 'keys' && rest.length === 3 && method === 'POST') return { kind: 'keys', recording: id }
+    return refused('the extension may list and play recordings, share them and attach a bug report, click positions or keystrokes to its own; nothing else')
   }
   return refused('outside what an extension token may do')
 }

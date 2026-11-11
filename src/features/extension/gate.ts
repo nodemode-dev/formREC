@@ -20,6 +20,7 @@ import { Browsers, ExtensionError, PairSchema, type PairedBrowser } from './brow
 import { scopeOf, type Scope } from './scope.js'
 import { BugReportSchema, bugSummary, writeBugReport } from './bugreport.js'
 import { ClicksBodySchema, writeClicks } from '../autozoom/clicks.js'
+import { ExtensionKeysSchema, writeExtensionKeys } from '../keycast/store.js'
 
 const JSON_LIMIT = 1024 * 1024
 const instances = new Map<string, Browsers>()
@@ -208,6 +209,13 @@ async function answer(ctx: FeatureContext, browsers: Browsers, browser: PairedBr
     if (!(await ctx.library.get(scope.recording))) throw new ExtensionError(404, 'no such recording')
     const input = ClicksBodySchema.parse(await readJson(req))
     return send(res, 201, await writeClicks(ctx.library, scope.recording, input.clicks.map((c) => ({ ...(c as object), source: 'extension' }))))
+  }
+  if (scope.kind === 'keys') {
+    if (!(await browsers.owns(browser.id, scope.recording))) throw new ExtensionError(403, 'that recording was not made from this browser')
+    if (!(await ctx.library.exists(scope.recording))) throw new ExtensionError(404, 'no such recording')
+    const input = ExtensionKeysSchema.parse(await readJson(req))
+    const saved = await writeExtensionKeys(ctx.library, scope.recording, input.keys, { id: browser.id, name: browser.name }, ctx.now())
+    return send(res, 201, { saved: true, keys: saved })
   }
   if (scope.session && !(await browsers.owns(browser.id, scope.session))) throw new ExtensionError(403, 'that session was not started from this browser')
   const up = await upstream(ctx, scope.method, chunkPath(scope.path, url), scope.method === 'POST' && !scope.creates ? req : undefined,
