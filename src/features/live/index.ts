@@ -190,11 +190,16 @@ class Live {
     const session = await this.sessions.get(id)
     if (session.state !== 'recording' && session.state !== 'paused') throw new LiveError(409, `the take is ${session.state}; a take streams while it records`)
     const running = this.streams.get(id)
-    if (running?.active) throw new LiveError(409, running.destinationCount === 0 ? 'this take is streaming for its live link only; turn the link off, then start the destinations' : 'this take is already streaming; stop it first')
+    if (running?.active && running.destinationCount > 0) throw new LiveError(409, 'this take is already streaming; stop it first')
     const all = await readDestinations(this.ctx.dataDir)
     const picked: Destination[] = input.destinationIds ? input.destinationIds.map((d) => all.find((x) => x.id === d) ?? fail(404, `no destination ${d}`)) : all.filter((d) => d.enabled)
     if (picked.length === 0) throw new LiveError(409, 'no destination to stream to: add one and turn it on')
     this.errors.delete(id)
+    if (running?.active) {
+      // The feed runs for the live link alone: the destinations join it, the link's picture does not stop.
+      running.addDestinations(picked)
+      return running.status()
+    }
     const stream = await this.ensureStream(id, picked, input.height ?? 720)
     const writer = this.writers.get(id)
     if (writer) stream.addTap(writer)

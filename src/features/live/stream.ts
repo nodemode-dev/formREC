@@ -346,6 +346,18 @@ export class LiveStream {
     return this.senders.length
   }
 
+  /** Send the feed to more destinations from now on (a stream that carried the live link alone, or whose destinations were stopped). */
+  addDestinations(destinations: readonly Destination[]): void {
+    if (this.stopping || this.fatal) return
+    this.deps.destinations.push(...destinations)
+    for (const dest of destinations) {
+      const sender = new Sender(dest, this.deps.destinations, this.deps, () => this.changed())
+      this.senders.push(sender)
+      sender.start()
+    }
+    this.changed()
+  }
+
   /** End every destination and go on composing: the feed stays for the taps (the live link), with one clock. */
   async stopDestinations(): Promise<void> {
     const gone = this.senders.splice(0)

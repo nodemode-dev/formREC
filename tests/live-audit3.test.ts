@@ -291,4 +291,69 @@ maybe('one take with an RTMP destination and a live link at once', () => {
     server.proc.kill('SIGKILL')
     await call(`/api/live/destinations/${dest}`, 'DELETE')
   }, 200_000)
+
+  it('starts the destinations again on a take whose link is on, after stopping them, and the link never stops', async () => {
+    const made = { screen: webm('a3c-screen', 'screen', 60), camera: webm('a3c-camera', 'camera', 60), mic: webm('a3c-mic', 'mic', 60) }
+    const port = await freePort()
+    const first = rtmpServer(port, 'a3-d')
+    const dest = (await call('/api/live/destinations', 'PUT', { name: 'Local3', url: `rtmp://127.0.0.1:${port}/live`, key: KEY, enabled: true })).json.id as string
+    const id = (await call('/api/sessions', 'POST', { title: 'Audit3 restart', mode: 'screen' })).json.id as string
+    const link = await call(`/api/live/${id}/link`, 'POST', { privacy: 'link' })
+    const liveId = link.json.link.liveId as string
+    await call(`/api/sessions/${id}/control`, 'POST', { action: 'start' })
+    const tracks: { id: string; data: Buffer; seq: number }[] = []
+    for (const kind of ['screen', 'camera', 'mic'] as const) {
+      const t = (await call(`/api/sessions/${id}/tracks`, 'POST', { kind, mime: kind === 'mic' ? 'audio/webm' : 'video/webm', startedAt: Date.now() })).json.id as string
+      tracks.push({ id: t, data: made[kind], seq: 0 })
+    }
+    let sent = 0
+    let running = true
+    const player = (async () => {
+      while (running && sent < 60) {
+        for (const t of tracks) {
+          const size = Math.ceil(t.data.length / 60)
+          await call(`/api/sessions/${id}/tracks/${t.id}/chunks?seq=${t.seq}`, 'POST', undefined, t.data.subarray(sent * size, (sent + 1) * size))
+          t.seq += 1
+        }
+        sent += 1
+        await new Promise((r) => setTimeout(r, 1000))
+      }
+    })()
+    const playlist = async (): Promise<string> => (await viewer(`/s-api/${liveId}/live/index.m3u8`)).body
+    await until('the destination live', async () => (await call(`/api/live/${id}`)).json.status?.destinations[0]?.state === 'live', 60_000)
+    await until('the playlist', async () => sequenceOf(await playlist()) >= 1, 60_000)
+    expect((await call(`/api/live/${id}`, 'DELETE')).status).toBe(200)
+    await Promise.race([first.done, new Promise((r) => setTimeout(r, 15_000))])
+    first.proc.kill('SIGKILL')
+    expect((await call(`/api/live/${id}`)).json.status.destinations).toEqual([])
+
+    // Start them again: the same feed goes to a fresh server, and the link's playlist keeps moving.
+    const port2 = await freePort()
+    const second = rtmpServer(port2, 'a3-e')
+    await call('/api/live/destinations', 'PUT', { id: dest, name: 'Local3', url: `rtmp://127.0.0.1:${port2}/live`, enabled: true })
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(second.proc.exitCode, 'the second server listens').toBeNull()
+    const at = sequenceOf(await playlist())
+    const again = await call(`/api/live/${id}`, 'POST', {})
+    expect(again.status, again.text).toBe(202)
+    await until('the destination live again', async () => (await call(`/api/live/${id}`)).json.status?.destinations[0]?.state === 'live', 60_000).catch(async (e: Error) => {
+      throw new Error(`${e.message}: ${JSON.stringify((await call(`/api/live/${id}`)).json)} server exit ${second.proc.exitCode} sent ${sent}`)
+    })
+    expect((await call(`/api/live/${id}`)).json.status.destinations).toHaveLength(1)
+    await until('the link moving on', async () => sequenceOf(await playlist()) > at + 1, 40_000)
+    expect(JSON.parse((await viewer(`/s-api/${liveId}/live/state`)).body).state).toBe('live')
+    // A second start while destinations run still says so.
+    expect((await call(`/api/live/${id}`, 'POST', {})).status).toBe(409)
+    // Stop on the take ends the destination server's stream cleanly with data in its file.
+    running = false
+    await player
+    for (const t of tracks) await call(`/api/sessions/${id}/tracks/${t.id}/end`, 'POST', { durationMs: 20000 })
+    await call(`/api/sessions/${id}/control`, 'POST', { action: 'stop' })
+    await until('no ffmpeg child', () => ffmpegChildren().length === 0, 40_000)
+    await Promise.race([second.done, new Promise((r) => setTimeout(r, 15_000))])
+    second.proc.kill('SIGKILL')
+    const seconds = Math.max(0, ...[...dtsOf(path.join(work, 'a3-e.flv')).values()].map((l) => l.length > 0 ? l[l.length - 1]! : 0))
+    expect(seconds, 'the second server received the feed').toBeGreaterThan(2)
+    await call(`/api/live/destinations/${dest}`, 'DELETE')
+  }, 240_000)
 })
