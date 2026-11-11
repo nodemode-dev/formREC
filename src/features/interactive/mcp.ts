@@ -9,11 +9,15 @@ import { defaultWebDir } from '../../server/http.js'
 import { UPDATES, reply } from '../../mcp/reply.js'
 import type { FeatureMcpDeps } from '../types.js'
 import { runtimeFor } from '../share/index.js'
+import { readEvents } from '../share/store.js'
+import { LANGUAGE } from '../transcripts/schema.js'
 import { buildDemo } from './build.js'
 import { exportDemo } from './export.js'
+import { demoInsights } from './insights.js'
 import { InteractiveError } from './model.js'
 import { buildability, demoLinks } from './routes.js'
 import { readDemo } from './store.js'
+import { translateDemo, translationState } from './translate.js'
 
 export interface InteractiveToolDeps {
   deps: FeatureMcpDeps
@@ -26,15 +30,16 @@ async function recordingOf(t: InteractiveToolDeps, id: string) {
   return rec
 }
 
-export async function demoTool(t: InteractiveToolDeps, input: { id: string; build?: boolean }) {
+export async function demoTool(t: InteractiveToolDeps, input: { id: string; build?: boolean; translate?: string }) {
   const rec = await recordingOf(t, input.id)
   const rt = runtimeFor({ library: t.deps.library, dataDir: t.deps.dataDir, webDir: t.webDir ?? defaultWebDir(), now: () => new Date() })
   let demo = await readDemo(t.deps.library, rec.id).catch(() => undefined)
   if (input.build ?? !demo) {
-    const can = await buildability(rec)
+    const can = await buildability(rec, t.deps.library)
     if (!can.ok) throw new InteractiveError(409, can.reason ?? 'a demo cannot be made from this recording')
     demo = await buildDemo(t.deps.library, rec)
   }
+  if (input.translate && demo) demo = await translateDemo(t.deps.library, t.deps.dataDir, rec.id, input.translate)
   if (!demo) return { id: rec.id, built: false, note: 'No demo yet; call again with build true.' }
   const { links, embed } = await demoLinks(rt, t.deps.library, rec.id)
   return {
@@ -45,6 +50,8 @@ export async function demoTool(t: InteractiveToolDeps, input: { id: string; buil
     picture: demo.picture,
     steps: demo.steps.map((s) => ({ id: s.id, title: s.title, text: s.text, hidden: s.hidden, hotspot: s.hotspot ?? null })),
     endCard: demo.end ? { title: demo.end.title, cta: demo.end.cta ?? null } : null,
+    translation: await translationState(t.deps.library, rec.id, demo),
+    insights: demoInsights(demo, await readEvents(t.deps.library, rec.id)),
     links,
     embed,
     ...(links.length === 0 ? { note: 'Not shared yet, so there is no link. Share the recording (formrec_share) or export the demo (formrec_interactive_export).' } : {}),
@@ -62,8 +69,12 @@ export function registerInteractiveTools(server: McpServer, deps: FeatureMcpDeps
   const id = z.string().describe('recording id from formrec_list')
   server.registerTool('formrec_interactive_demo', {
     title: 'Build or read an interactive demo',
-    description: 'Make a click-through demo from a recording that has steps (a walkthrough): one picture per step, a hotspot over the element the step pointed at, the step\'s words as the callout, Back and Next, and an end card with the recording\'s call to action when it has one. Builds it when there is none (or when build is true; the owner\'s edits are kept), otherwise reads it. Returns the steps (id, title, text, hidden, hotspot in the picture\'s pixels) and the demo links on the share servers (/i/[shareId], and ?embed=1 for an embed), which exist once the recording is shared. Needs FFmpeg.',
-    inputSchema: { id, build: z.boolean().optional().describe('true: make the pictures again; false: only read; left out: build only when there is no demo yet') },
+    description: 'Make a click-through demo from a recording that has steps (a walkthrough): one picture per step, a hotspot over the element the step pointed at, the step\'s words as the callout, Back and Next, and an end card with the recording\'s call to action when it has one. Builds it when there is none (or when build is true; the owner\'s edits are kept), otherwise reads it. A person\'s recording with chapters gets its recorded clicks as hotspots, and one with only clicks gets a step per click. Returns the steps (id, title, text, hidden, hotspot in the picture\'s pixels), the viewers\' insights (views, where they stop, hotspot against Next, call to action, completion; shown steps only), the languages it can be translated into and the demo links on the share servers (/i/[shareId], and ?embed=1 for an embed), which exist once the recording is shared. Needs FFmpeg.',
+    inputSchema: {
+      id,
+      build: z.boolean().optional().describe('true: make the pictures again; false: only read; left out: build only when there is no demo yet'),
+      translate: z.string().regex(LANGUAGE).optional().describe('a language code the recording\'s transcript already has a translation for (see translation.languages): make the demo\'s words in it; needs an AI provider'),
+    },
     annotations: UPDATES,
   }, (input) => reply(() => demoTool(t, input)))
   server.registerTool('formrec_interactive_export', {

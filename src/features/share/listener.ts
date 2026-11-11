@@ -62,6 +62,7 @@ import { appendEvent, checkPassword, findShare, listShares, logoFile, readSettin
 import { handleAuth, safeReturn, signInOptions, viewerFrom, whoOf, type AuthDeps, type SignedInViewer } from './viewer-auth.js'
 import { handleInvite } from './invite.js'
 import { handleAdmin } from './admin.js'
+import { demoEventOk } from '../interactive/insights.js'
 import { readDemo } from '../interactive/store.js'
 import { messagePage, pictureFor, renderPage } from '../interactive/public.js'
 
@@ -471,7 +472,7 @@ async function interactivePage(deps: ListenerDeps, req: IncomingMessage, res: Se
   }
   const demo = await readDemo(deps.library, rec.id).catch(() => undefined)
   if (!demo) return sendHtml(res, 404, messagePage('No demo', 'This recording has no interactive demo.'))
-  return sendHtml(res, 200, renderPage(demo, { embed: mode === 'embed', images: `/s-api/${share.shareId}/interactive/` }))
+  return sendHtml(res, 200, renderPage(demo, { embed: mode === 'embed', images: `/s-api/${share.shareId}/interactive/`, lang: url.searchParams.get('lang'), events: `/s-api/${share.shareId}/events` }))
 }
 
 /** /s-api/<shareId>/interactive/<n>.webp|png: the picture of a step that is shown, after the share's gates. */
@@ -693,6 +694,10 @@ async function events(deps: ListenerDeps, req: IncomingMessage, res: ServerRespo
   const signed = await viewerFrom(deps, req)
   if (gateFor(deps.access, found.share, found.settings, cookies, deps.now(), whoOf(signed), found.recordingId)) return sendJson(res, 403, { error: 'this recording is protected' })
   if (!deps.access.allow(`ev:${input.visit}`, cap(deps, 120)) || (deps.hardened && !deps.access.allow(`evip:${ipOf(deps, req)}`, 240))) return sendJson(res, 429, { error: 'too many events' })
+  if (input.type.startsWith('demo-')) {
+    const demo = await readDemo(deps.library, found.recordingId).catch(() => undefined)
+    if (!demo || !demoEventOk(demo, input)) return sendJson(res, 400, { error: 'not a step of this demo' })
+  }
   const email = signed?.email ?? deps.access.identity(cookies)?.email
   const ok = await appendEvent(deps.library, found.recordingId, { ...input, ts: deps.now().toISOString(), shareId, ...(email ? { email } : {}) })
   return sendJson(res, ok ? 201 : 507, { ok })

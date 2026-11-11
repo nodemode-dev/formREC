@@ -21,6 +21,7 @@ import { getShare, readSettings } from '../share/store.js'
 import { EngageSchema } from '../engage/model.js'
 import { readDemo } from '../interactive/store.js'
 import { DEMO_FILE, visibleSteps } from '../interactive/model.js'
+import { publishable } from '../interactive/public.js'
 import { pushedSidecar } from '../keycast/store.js'
 import { RelayClient, RelayHttpError } from './client.js'
 import { readConnection, readKeys, readPublished, readRelayJson, removeRelayJson, writePublished, writeRelayJson, type Sidecar } from './state.js'
@@ -99,7 +100,7 @@ export async function planFiles(env: Pick<RelayEnv, 'library' | 'dataDir'>, rec:
   const pushedKeys = own.keycast ? await pushedSidecar(env.library, rec.id).catch(() => undefined) : undefined
   if (pushedKeys) out.push({ name: 'keycast.json', data: pushedKeys, size: pushedKeys.length, mtimeMs: 0 })
   if (demo) {
-    const data = Buffer.from(`${JSON.stringify({ ...demo, steps: visibleSteps(demo) })}\n`)
+    const data = Buffer.from(`${JSON.stringify(publishable(demo))}\n`)
     out.push({ name: DEMO_FILE, data, size: data.length, mtimeMs: 0 })
   }
   return out

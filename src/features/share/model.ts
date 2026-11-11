@@ -151,7 +151,7 @@ export type ShareInput = z.infer<typeof ShareInputSchema>
 
 export const IndexSchema = z.object({ shares: z.record(z.string().regex(SHARE_ID), z.string()).default({}) })
 
-export const EVENT_TYPES = ['view', 'play', 'pause', 'seek', 'progress', 'complete', 'speed', 'cta', 'download'] as const
+export const EVENT_TYPES = ['view', 'play', 'pause', 'seek', 'progress', 'complete', 'speed', 'cta', 'download', 'demo-view', 'demo-step', 'demo-cta', 'demo-done'] as const
 export const EventInputSchema = z.object({
   type: z.enum(EVENT_TYPES),
   /** Where on the timeline, in ms. */
@@ -161,6 +161,9 @@ export const EventInputSchema = z.object({
   percent: z.number().min(0).max(100).optional(),
   speed: Speed.optional(),
   label: z.string().max(80).optional(),
+  /** A demo event's step (interactive feature: the step id) and how the viewer got there; checked against the demo before it is kept. */
+  step: z.string().max(80).optional(),
+  via: z.enum(['next', 'hotspot', 'key', 'back', 'jump']).optional(),
   /** The video height being served (360, 720, ...), for the analytics export's quality column. */
   quality: z.number().int().min(100).max(8000).optional(),
 })
