@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.8.0
-Last updated: 2026-11-11 · v0.8.0 beyond Loom: demos, zoom, redaction, live, clips, keystrokes, scenes (#step-box)
+Current build version: v0.9.0
+Last updated: 2026-11-11 · v0.9.0 the live link, variants, guides, bridge scope and MP4 tracks (#track-mp4)
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 

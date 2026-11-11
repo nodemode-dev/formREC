@@ -2,6 +2,42 @@
 
 FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.9.0 · 2026-11-11
+
+- Beyond Loom, each checked against Loom's own pages in `docs/beyond-loom.md`:
+  - A live link: while a take records, viewers watch it at `/l/<liveId>` on this network and through the tunnel, behind a link, a password or a list of people, answered by the same gates as a recording's share page. The picture is HLS with fragmented MP4 segments from the feed the destinations already get, played with a loader of our own and no new dependency. The delay is about 8 to 12 seconds (11.5 measured once on an idle machine). When the take ends the link shows the recording's share page if it is shared with the viewer, else that the live ended. The relay does not carry the live link. Loom's live screen recorder page says Loom does not offer live streaming.
+  - Live streaming, changed: the stream key is no longer in FFmpeg's command line or environment. FFmpeg publishes to a one-use loopback forwarder, and FormRec connects to the real server itself (doing the TLS for rtmps) and puts the real key in the RTMP commands. RTMPS was run through a local TLS front. A paused take no longer stalls the stream: a slate keeps the feed and the link going on one growing clock. No vendor's real ingest was reached.
+  - Demos from a person's recording: a studio or extension recording becomes a click-through demo, with a hotspot at each recorded click and, when there are no chapters, a step for each click.
+  - Demo insights: views, completion, button clicks, hotspot against Next, and for each step how many viewers reached it and stopped there. Loom's analytics are per video and per call to action.
+  - Translated demos: step words, the title and the end card in each language the recording's transcript has, picked by the viewer or `?lang=`.
+  - Variants: a walkthrough that declares `{{variables}}` is recorded once for each row of a JSON or CSV file (`formrec variants`, `formrec_variants`, the Variants panel), each a recording of its own linked to its source; no variable may carry a secret. It is not Loom's personalised video, which made copies with text to speech and whose audio variables Loom's page says are deprecated from 30 September 2026.
+  - Bridge scope: the owner chooses what a remote agent reaching this computer through the bridge is offered: everything (the default), no destructive tools or read only, plus tool names never offered.
+  - Wider redaction: chapter titles and a step's words, comments (also in notifications and the activity log), the captions files exports leave, digits said aloud, and a key split over neighbouring text on a page. The cover on the page has a switch: Settings, Redaction, `formrec record --no-redact` and the record tool's `autoRedact`.
+- Picture guides, parity with Loom's document workflow and further in reach: a recording with steps becomes a guide with a picture for each step, its box drawn in, as a web page, Markdown with an images folder (zip), a PDF, a form.md page with the pictures uploaded, or a Confluence page. The Guide action and `formrec_picture_guide`. Not run against a real Confluence.
+- Proven on this machine and fixed where it failed:
+  - The browser extension with real input: real clicks and key presses in the recorded tab, across a same-site navigation and a service worker stopped twice, arrive, and nothing from a password field is kept (5 of 5 runs).
+  - The desktop shell checked for all four targets, and the Linux AppImage built and run, with the X11 native display feed proved inside the built app.
+  - That run found the Linux app's window had no microphone or camera, so its studio could never get ready: the app now turns on media streams in its webview and allows the microphone and camera for its own page only. Tauri's AppImage step had failed because patchelf was missing; `setup/build_release` now says so before it starts.
+  - It also found that WebKit's recorder (the Linux app's webview, and Safari's) writes only MP4: a track may now be WebM or fragmented MP4, decided by its first chunk, and the recorders fall back to MP4 where WebM is not supported. Recorded replies, video requests and the SDKs still take WebM only.
+- A play the browser refuses leaves the bar and the picture paused, with the reason over the picture, everywhere a player starts.
+- The live viewer page says plainly when a browser cannot play the live picture, and a take's destinations can be stopped and started again while its live link stays on.
+- 121 MCP tools.
+- Fixed:
+  - the bridge returned player links that carried the owner's run token to remote agents (from `formrec_get` and `formrec_open`); it now returns no player link (older than 0.9.0);
+  - `formrec_transcribe`, which can replace a corrected transcript, is marked destructive, and `formrec_profiles`, marked read only, no longer writes on first read;
+  - the recorder browser was reported as not installed with Playwright 1.65, so PDF guides could not run;
+  - a click on a link in a tab the extension records was lost when the page unloaded, and under load the first recorded chunk could be one byte, which saved the take with no video track and no message;
+  - a redacted comment was left in notifications and the activity log;
+  - a variable in the scheme or host of an absolute address could send a variants run to another site, and key-looking and private values appeared in a variant's results and errors;
+  - the key forwarder bounds half-sent commands and ends an attempt when the server answers nothing for 30 seconds;
+  - a picture guide's text could start Markdown structure or carry a control character, its PDF could load remote pictures, and a publish that failed half way did not say so;
+  - drawings made while recording are timed on the take's own clock, so a slow stop no longer ends one after the recording;
+  - the phone page holds a too-short first chunk until it carries the whole header, and a refused first chunk is shown as not sent, with the reason;
+  - stopping a take's destinations also ended its live link;
+  - the caption plate shifted when a cue changed from two lines to one;
+  - `annotate-e2e` and `player-controls-e2e` no longer fail under load;
+  - in the views: a refused variants run lost its message, the demo editor's language rows were cut off at 1190 wide, the Redaction switch looked like a browser checkbox, the live page's note was unreadable in the light theme, and the demo's language picker ran off a phone's screen.
+
 ## v0.8.0 · 2026-11-11
 
 - Beyond Loom, each checked against Loom's own pages in `docs/beyond-loom.md`:

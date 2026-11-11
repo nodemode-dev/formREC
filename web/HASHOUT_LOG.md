@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.8.0
-Last updated: 2026-11-11 · v0.8.0 one player bar and the 0.8.0 views (#player-bar-share)
+Current build version: v0.9.0
+Last updated: 2026-11-11 · v0.9.0 the 0.9.0 views (#views-090)
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
