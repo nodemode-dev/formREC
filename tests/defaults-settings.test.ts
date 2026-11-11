@@ -247,12 +247,13 @@ describe('share reads the recording\'s settings', () => {
     expect(r).toMatchObject({ speed: 1, download: true })
     const plainPage = (await viewer(`/v/${p.shareId}`)).text
     const richPage = (await viewer(`/v/${r.shareId}`)).text
-    expect(plainPage).toContain('<option value="1.5" selected>')
+    // The speed select is the control bar's, drawn by the page's script from the boot data (share-bar-e2e checks the select).
+    expect(plainPage).toMatch(/data-sv-boot>[^<]*"speed":1\.5[,}]/)
     expect(plainPage).not.toContain('Defaults team')
     expect((await viewer(`/s-api/${p.shareId}/brand.css`)).text).toBe('')
     expect((await viewer(`/s-api/${p.shareId}/media/download`)).status).toBe(403)
     expect((await viewer(`/s-api/${p.shareId}/media/gif`)).status).toBe(404)
-    expect(richPage).toContain('<option value="1" selected>')
+    expect(richPage).toMatch(/data-sv-boot>[^<]*"speed":1[,}]/)
     expect(richPage).toContain('Defaults team')
     expect((await viewer(`/s-api/${r.shareId}/brand.css`)).text).toContain('#2255aa')
     expect((await viewer(`/s-api/${r.shareId}/media/download`)).status).toBe(200)
@@ -260,7 +261,7 @@ describe('share reads the recording\'s settings', () => {
     // Saving the share with a speed overrides it for this recording, and the settings panel shows the same value.
     await owner(`/api/share/recordings/${plain}`, 'PUT', { speed: 2 })
     expect((await settingsOf(plain)).speed).toBe(2)
-    expect((await viewer(`/v/${p.shareId}`)).text).toContain('<option value="2" selected>')
+    expect((await viewer(`/v/${p.shareId}`)).text).toMatch(/data-sv-boot>[^<]*"speed":2[,}]/)
     // The workspace's Downloads policy still wins over a recording that allows them.
     await owner('/api/workspace/policy', 'PATCH', { downloads: false })
     expect((await viewer(`/s-api/${r.shareId}/media/download`)).status).toBe(403)
