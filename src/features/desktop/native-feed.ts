@@ -19,6 +19,8 @@ const FLUSH_MS = 1000
 const FIRST_DATA_MS = 15_000
 const QUIT_MS = 8000
 const RETRIES = 4
+/** The take's state is asked every this many flushes (seconds). */
+const WATCH_EVERY = 3
 
 export class FeedError extends Error {
   constructor(readonly status: number, message: string) {
@@ -63,6 +65,8 @@ interface Run {
   /** Set by whoever finishes the run first (stop, or FFmpeg ending by itself), so it is finished once. */
   closing?: boolean
   finishing?: Promise<void>
+  /** A take-state check is in flight. */
+  watching?: boolean
   holes: HoleCollapser
   error?: string
   stderr: string
@@ -70,6 +74,10 @@ interface Run {
 
 export class NativeFeed {
   private readonly runs = new Map<string, Run>()
+  /** Takes whose feed is being started (FFmpeg spawned, first bytes and the track not yet there): a second start for one is refused, and stopAll ends their FFmpegs too. */
+  private readonly starting = new Map<string, ChildProcessWithoutNullStreams | undefined>()
+  /** Counts stopAll calls, so a start that was under way when the app closed ends instead of becoming a run. */
+  private generation = 0
   private readonly clock: () => number
 
   constructor(private readonly opts: FeedOptions) {
@@ -91,11 +99,23 @@ export class NativeFeed {
   /** Start recording `monitor` into the session's screen track; resolves once FFmpeg has produced its first bytes. */
   async start(sessionId: string, monitor: X11Monitor): Promise<FeedStatus> {
     const before = this.runs.get(sessionId)
-    if (before && !before.ended) throw new FeedError(409, 'this take already has a native display feed')
+    if ((before && !before.ended) || this.starting.has(sessionId)) throw new FeedError(409, 'this take already has a native display feed')
+    const generation = this.generation
+    this.starting.set(sessionId, undefined)
+    try {
+      return await this.begin(sessionId, monitor, generation)
+    } finally {
+      this.starting.delete(sessionId)
+    }
+  }
+
+  private async begin(sessionId: string, monitor: X11Monitor, generation: number): Promise<FeedStatus> {
     const session = await this.api<{ session: { state: string } }>('GET', `/api/sessions/${encodeURIComponent(sessionId)}`)
     if (session.session.state !== 'recording' && session.session.state !== 'paused') throw new FeedError(409, `the take is ${session.session.state}; start it first`)
+    if (generation !== this.generation) throw new FeedError(503, 'the app is closing')
     const env = this.opts.env ?? process.env
     const proc = spawn(ffmpegPath(env), captureArgs(monitor, env), { stdio: ['pipe', 'pipe', 'pipe'] })
+    this.starting.set(sessionId, proc)
     const run: Run = {
       sessionId, trackId: '', monitor, proc, startedAt: 0, pausedMs: 0, buffer: [], buffered: 0, seq: 0, bytes: 0, queue: Promise.resolve(), stderr: '', holes: new HoleCollapser(),
       exited: new Promise<void>((resolve) => proc.once('close', () => resolve())),
@@ -116,13 +136,18 @@ export class NativeFeed {
         kind: 'screen', mime: 'video/webm;codecs=vp8', startedAt: run.startedAt, person: 'Host', nonce: `nf${run.startedAt.toString(36)}`,
       })
       run.trackId = track.id
+      if (generation !== this.generation) throw new FeedError(503, 'the app is closing')
     } catch (error) {
       proc.kill('SIGKILL')
       await run.exited
       throw error
     }
     this.runs.set(sessionId, run)
-    run.timer = setInterval(() => this.flush(run, false), FLUSH_MS)
+    let tick = 0
+    run.timer = setInterval(() => {
+      this.flush(run, false)
+      if (++tick % WATCH_EVERY === 0) void this.watch(run)
+    }, FLUSH_MS)
     proc.once('close', () => this.onExit(run))
     return this.status(sessionId)!
   }
@@ -152,33 +177,53 @@ export class NativeFeed {
   async stop(sessionId: string): Promise<{ durationMs: number; bytes: number; trackId: string; error?: string }> {
     const run = this.runs.get(sessionId)
     if (!run) throw new FeedError(404, 'no native display feed for this take')
-    if (!run.closing) {
-      run.closing = true
-      const at = this.clock()
-      if (run.pausedAt !== undefined) {
-        run.pausedMs += at - run.pausedAt
-        run.pausedAt = undefined
-        run.proc.kill('SIGCONT')
-      }
-      const durationMs = Math.max(0, at - run.startedAt - run.pausedMs)
-      run.proc.stdin.end('q\n')
-      const killer = setTimeout(() => run.proc.kill('SIGKILL'), QUIT_MS)
-      run.finishing = run.exited.then(() => clearTimeout(killer)).then(() => this.finish(run, durationMs))
-    }
+    this.close(run)
     await run.finishing
     this.runs.delete(sessionId)
     return { durationMs: run.ended!.durationMs, bytes: run.bytes, trackId: run.trackId, ...(run.error ? { error: run.error } : {}) }
   }
 
+  /** Ask FFmpeg to finish and send what is left, once; the run stays listed until stop() collects its result. */
+  private close(run: Run): void {
+    if (run.closing) return
+    run.closing = true
+    const at = this.clock()
+    if (run.pausedAt !== undefined) {
+      run.pausedMs += at - run.pausedAt
+      run.pausedAt = undefined
+      run.proc.kill('SIGCONT')
+    }
+    const durationMs = Math.max(0, at - run.startedAt - run.pausedMs)
+    run.proc.stdin.end('q\n')
+    const killer = setTimeout(() => run.proc.kill('SIGKILL'), QUIT_MS)
+    run.finishing = run.exited.then(() => clearTimeout(killer)).then(() => this.finish(run, durationMs))
+  }
+
+  /** A take that ended without the panel's stop (the page was closed, the take was paused for good) ends its feed too. */
+  private async watch(run: Run): Promise<void> {
+    if (run.closing || run.watching) return
+    run.watching = true
+    try {
+      const { session } = await this.api<{ session: { state: string } }>('GET', `/api/sessions/${encodeURIComponent(run.sessionId)}`)
+      if (session.state !== 'recording' && session.state !== 'paused') this.close(run)
+    } catch (error) {
+      if (error instanceof FeedError && error.status === 404) this.close(run)
+    } finally {
+      run.watching = false
+    }
+  }
+
   /** The app closes: every FFmpeg stops now; the takes stay as they are for crash recovery. */
   async stopAll(): Promise<void> {
     const all = [...this.runs.values()]
+    this.generation += 1
     this.runs.clear()
     for (const run of all) {
       if (run.timer) clearInterval(run.timer)
       if (run.pausedAt !== undefined) run.proc.kill('SIGCONT')
       run.proc.kill('SIGKILL')
     }
+    for (const proc of this.starting.values()) proc?.kill('SIGKILL')
     await Promise.all(all.map((r) => r.exited))
   }
 

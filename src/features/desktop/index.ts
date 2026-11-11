@@ -195,6 +195,8 @@ function routes(ctx: FeatureContext) {
             const view = await feedView(ctx)
             if (!view.available) throw new FeedError(409, view.reason)
             const choice = await readChoice(ctx.dataDir)
+            // A monitor named in the request must be one RandR lists; only a saved choice that is gone falls back to the primary.
+            if (typeof input.monitor === 'string' && !view.monitors.some((m) => m.id === input.monitor)) throw new FeedError(404, `no monitor ${input.monitor.slice(0, 40)} on this display`)
             const monitor = chooseMonitor(view.monitors, input.monitor === undefined ? choice.monitor : input.monitor)
             if (!monitor) throw new FeedError(404, 'no monitor to record')
             sendJson(res, 200, await running.start(input.sessionId, monitor))
