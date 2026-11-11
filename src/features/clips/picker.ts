@@ -139,7 +139,7 @@ export function snapPick(input: PickInput, pick: { startMs: number; endMs: numbe
   const s = input.sentences
   if (s.length === 0) throw new Error('there are no sentences to cut at: make a transcript first')
   let i = s.findIndex((x) => x.endMs > pick.startMs)
-  if (i < 0) i = s.length - 1
+  if (i < 0) throw new Error(`the span starts at ${Math.round(pick.startMs / 1000)} s, after the last sentence of the recording (${Math.round(input.durationMs / 1000)} s long); nothing to cut there`)
   let j = s.length - 1
   for (let k = i; k < s.length; k++) { if (s[k]!.endMs >= pick.endMs) { j = k; break } }
   const top = opts.maxMs - LEAD_MS - TAIL_MS

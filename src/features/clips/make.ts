@@ -132,11 +132,23 @@ const clock = (ms: number): string => `${Math.floor(ms / 60000)}:${String(Math.f
 
 /** Makes the clips and returns them with how they were picked. One clip per highlight and shape. */
 export async function makeClips(deps: ClipsDeps, id: string, raw: MakeInput = {}, onJob?: (job: Job) => void): Promise<{ clips: ClipRow[]; picked: Picked; notes: string[] }> {
+  // Claimed before anything is awaited, so a second request at the same moment is refused rather than making twice.
+  if (running.has(id)) throw new ClipsError('Clips of this recording are already being made.', 409)
+  running.set(id, { done: 0, total: 0 })
+  try {
+    return await makeClaimed(deps, id, raw, onJob)
+  } finally {
+    running.delete(id)
+  }
+}
+
+async function makeClaimed(deps: ClipsDeps, id: string, raw: MakeInput, onJob?: (job: Job) => void): Promise<{ clips: ClipRow[]; picked: Picked; notes: string[] }> {
   const opts = MakeSchema.parse(raw)
   const rec = await source(deps, id)
   if (!(await ffmpegInfo()).found) throw new ClipsError('Clips need FFmpeg. Install it (https://ffmpeg.org/download.html) or set FORMREC_FFMPEG to its path.', 503)
-  if (!rec.video && (rec.tracks ?? []).length === 0) throw new ClipsError('This recording has no picture to make clips from.', 409)
-  if (running.has(id)) throw new ClipsError('Clips of this recording are already being made.', 409)
+  if (!rec.video && !(rec.tracks ?? []).some((t) => t.kind === 'screen' || t.kind === 'camera')) {
+    throw new ClipsError('This recording has no picture (only sound), and clips are videos in a shape of their own. Record the screen or the camera, or share the audio as it is.', 409)
+  }
   const picked = await pickHighlights(deps, id, raw)
   const { words } = await pickInput(deps, rec)
   const jobs = picked.highlights.flatMap((h) => opts.shapes.map((shape) => ({ h, shape })))
