@@ -41,6 +41,10 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
     // Above the list of steps, which is empty until the demo is built: what sits above it never moves when the rows arrive.
     h('section', { class: 'iv-pane' }, langBox, h('h3', { class: 'ive-sub' }, 'What viewers did'), insights.el, list))
 
+  const names = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : undefined
+  const langName = (code: string): string => {
+    try { return names?.of(code) ?? code } catch { return code }
+  }
   const langRows = new Map<string, { row: HTMLElement; make: HTMLButtonElement; drop: HTMLButtonElement; label: HTMLElement }>()
   const syncLangs = (): void => {
     const t = state.translation
@@ -48,7 +52,8 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
       const r = langRows.get(l.code)
       if (!r) continue
       r.row.dataset['state'] = l.translated ? (l.stale ? 'stale' : 'done') : 'none'
-      r.label.textContent = l.translated ? (l.stale ? `${l.code} (out of date)` : `${l.code} (translated)`) : l.code
+      const name = langName(l.code)
+      r.label.textContent = l.translated ? (l.stale ? `${name} (out of date)` : `${name} (translated)`) : name
       const text = l.translated ? 'Translate again' : 'Translate'
       if (r.make.textContent !== text) r.make.textContent = text
       r.make.toggleAttribute('disabled', !state.demo || !t.translatorReady)
@@ -58,7 +63,7 @@ export async function interactiveView(id: string): Promise<HTMLElement> {
   const buildLangs = (): void => {
     const t = state.translation
     const nodes: HTMLElement[] = t.languages.map((l) => {
-      const label = h('span', {}, l.code)
+      const label = h('span', {}, langName(l.code))
       const make = h('button', { type: 'button', class: 'btn btn-ghost', 'data-ive-translate': l.code }, 'Translate') as HTMLButtonElement
       const drop = h('button', { type: 'button', class: 'btn btn-ghost', 'data-ive-untranslate': l.code }, 'Remove') as HTMLButtonElement
       const row = h('div', { class: 'ive-lang', 'data-ive-lang': l.code, 'data-state': 'none' }, label, make, drop)
