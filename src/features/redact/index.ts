@@ -9,7 +9,9 @@
  *   GET  /api/redact/:id         { transcript: [finding], frames: { tesseract, note?, scannedAt?, frames, suggestions }, scanning, applied }
  *   POST /api/redact/:id         { ids?, what?: "all" | "transcript" | "frames" } apply findings (words, captions, AI outputs) and blurs
  *   POST /api/redact/:id/scan    start the frame scan -> 202 { scanning }; the scan is in GET while it runs
- * A finding is { id, kind, where, label, startMs?, endMs? }; a suggestion is { id, kind, startMs, endMs, box, applied }.
+ *   GET|PUT /api/redact/settings { autoRedact } whether walkthrough recordings cover secrets on the page (default true)
+ * A finding is { id, kind, where, label, startMs?, endMs? } (where: transcript, captions, translation, ai, chapters,
+ * comments or documents); a suggestion is { id, kind, startMs, endMs, box, applied }.
  * MCP: formrec_redact_scan, formrec_redact_apply. Per recording: redact.json (what was replaced, as positions and kinds).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -21,10 +23,13 @@ import { sendJson } from '../../server/http.js'
 import { BadId } from '../../store/library.js'
 import type { Feature, FeatureContext, FeatureMcpDeps } from '../types.js'
 import { applyAll, overview, startScan } from './service.js'
+import { readRedactSettings, RedactSettingsSchema, writeRedactSettings } from './settings.js'
 
 const REC = /^[a-z0-9][a-z0-9-]{0,80}$/
 const IDS = z.array(z.string().regex(/^[a-f0-9]{10}$/)).min(1).max(5000)
 const ApplyBody = z.object({ ids: IDS.optional(), what: z.enum(['all', 'transcript', 'frames']).optional() }).strict()
+
+const SettingsBody = RedactSettingsSchema.partial()
 
 function routes(ctx: FeatureContext) {
   return async (req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<boolean> => {
@@ -33,6 +38,14 @@ function routes(ctx: FeatureContext) {
     const method = req.method ?? 'GET'
     try {
       if (!id) return void sendJson(res, 404, { error: 'which recording?' }), true
+      if (id === 'settings' && parts.length === 3) {
+        if (method === 'GET') return void sendJson(res, 200, await readRedactSettings(ctx.library.dataDir)), true
+        if (method === 'PUT') {
+          const body = SettingsBody.parse(await readJsonBody(req, 4 * 1024).catch(() => ({})))
+          return void sendJson(res, 200, await writeRedactSettings(ctx.library.dataDir, body)), true
+        }
+        return false
+      }
       if (!REC.test(id)) throw new BadId(`not a recording id: ${id}`)
       if (!(await ctx.library.get(id).catch(() => undefined))) return void sendJson(res, 404, { error: 'no such recording' }), true
       if (parts.length === 3 && method === 'GET') return void sendJson(res, 200, await overview(ctx.library, id)), true

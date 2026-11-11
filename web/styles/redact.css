@@ -21,3 +21,6 @@
 .prv-row[data-state="done"] { opacity: 0.6; }
 .prv-empty { display: grid; place-items: center; height: var(--prv-row-h); font-size: var(--fs-12); color: var(--text-muted); }
 .prv-empty[hidden] { display: none; }
+
+/* Settings, Redaction (web/src/redact-settings.ts): a note, one row, and a status line of a fixed height. */
+.prv-setting-status { height: calc(var(--fs-12) * 1.5); margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

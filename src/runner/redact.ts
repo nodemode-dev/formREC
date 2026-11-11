@@ -168,10 +168,64 @@ const BODY = String.raw`
 
   function scanText(node) {
     uncoverNode(node)
+    splitLater(node)
     var text = node.data
     if (!text || text.length < 5) return
     var found = formrecFind(text.length > SCAN_MAX_CHARS ? text.slice(0, SCAN_MAX_CHARS) : text, { phones: false })
     for (var i = 0; i < found.length; i++) coverRange(node, found[i].start, found[i].end)
+  }
+
+  // A key or a card number split over adjacent text nodes (<span>sk-live_</span><span>abc...</span>): the text nodes of
+  // one line of content (the nearest ancestor that is not inline) are joined and looked at together, and a match that
+  // runs over more than one node is covered piece by piece. Done in a microtask, once per container, so it is still
+  // before the next paint and a large insertion is not scanned once per node.
+  var SPLIT_MAX_CHARS = 4000, SPLIT_MAX_NODES = 300
+  var splitCovers = new WeakMap(), splitQueue = [], splitQueued = new WeakSet()
+  function blockOf(node) {
+    try {
+      var el = node.parentElement
+      for (var i = 0; el && i < 8; i++, el = el.parentElement) {
+        var d = getComputedStyle(el).display
+        if (d !== 'inline' && d !== 'contents') return el
+      }
+      return el
+    } catch (e) { return null }
+  }
+  function splitLater(node) {
+    var box = blockOf(node)
+    if (!box || splitQueued.has(box) || box === host) return
+    splitQueued.add(box); splitQueue.push(box)
+    if (splitQueue.length === 1) Promise.resolve().then(splitFlush)
+  }
+  function splitFlush() {
+    var list = splitQueue; splitQueue = []
+    for (var i = 0; i < list.length; i++) { splitQueued.delete(list[i]); try { splitScan(list[i]) } catch (e) {} }
+  }
+  function splitScan(box) {
+    var old = splitCovers.get(box)
+    if (old) { splitCovers.delete(box); for (var o = 0; o < old.length; o++) { var at = covers.indexOf(old[o]); if (at >= 0) drop(at) } }
+    if (!box.isConnected) return
+    var walker = document.createTreeWalker(box, 4), node, nodes = [], starts = [], joined = ''
+    while ((node = walker.nextNode())) {
+      if (nodes.length >= SPLIT_MAX_NODES || joined.length >= SPLIT_MAX_CHARS) break
+      if (skipped(node) || blockOf(node) !== box) continue
+      nodes.push(node); starts.push(joined.length); joined += node.data
+    }
+    if (nodes.length < 2) return
+    var found = formrecFind(joined, { phones: false }), made = []
+    for (var f = 0; f < found.length; f++) {
+      for (var n = 0; n < nodes.length; n++) {
+        var from = Math.max(found[f].start, starts[n]), to = Math.min(found[f].end, starts[n] + nodes[n].data.length)
+        var first = found[f].start >= starts[n] && found[f].start < starts[n] + nodes[n].data.length
+        var last = found[f].end > starts[n] && found[f].end <= starts[n] + nodes[n].data.length
+        if (first && last) break
+        if (to > from) {
+          var c = addCover({ range: true, node: nodes[n], start: from - starts[n], end: to - starts[n], field: false })
+          if (c) made.push(c)
+        }
+      }
+    }
+    if (made.length) splitCovers.set(box, made)
   }
 
   function skipped(node) {

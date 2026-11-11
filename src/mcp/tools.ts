@@ -11,6 +11,7 @@ import { looksSecret, resolveAnchors } from '../anchors/resolve.js'
 import { allowedRoots, codebaseContext, confineRoot } from '../anchors/codebase.js'
 import { BadId, type Library } from '../store/library.js'
 import { recordWalkthrough } from '../runner/headless.js'
+import { autoRedactFor } from '../features/redact/settings.js'
 import { engineRpc, findEngine, openInFormcut } from '../handoff/formcut.js'
 import { saveTemplate } from '../variants/run.js'
 import { withDefaults } from '../variants/substitute.js'
@@ -100,7 +101,7 @@ export interface RecordHooks {
 
 export async function recordTool(
   deps: ToolDeps,
-  input: { walkthrough?: unknown; file?: string; headed?: boolean; baseUrl?: string; maxMinutes?: number },
+  input: { walkthrough?: unknown; file?: string; headed?: boolean; baseUrl?: string; maxMinutes?: number; autoRedact?: boolean },
   hooks: RecordHooks = {},
 ) {
   const loaded = await loadWalkthrough(input, deps.allowedRoots ?? allowedRoots([]))
@@ -111,6 +112,7 @@ export async function recordTool(
   const rec = await record(withDefaults(walk), {
     library: deps.library,
     headed: input.headed,
+    autoRedact: await autoRedactFor(deps.library.dataDir, input.autoRedact),
     allowedRoots: deps.allowedRoots,
     deadlineMs: Math.round(minutes * 60_000),
     signal: hooks.signal,

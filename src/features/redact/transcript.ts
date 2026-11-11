@@ -6,7 +6,11 @@
  * made again), edits the AI outputs in ai.json, and records the replacement in redact.json as a position and a kind.
  */
 import { createHash } from 'node:crypto'
-import type { Library } from '../../store/library.js'
+import { readdir } from 'node:fs/promises'
+import path from 'node:path'
+import { atomicWrite, type Library } from '../../store/library.js'
+import { readText } from '../../store/sealed.js'
+import { EngageStore } from '../engage/store.js'
 import { readSidecar, writeSidecar } from '../store.js'
 import { AiFileSchema, type AiFile } from '../ai/schema.js'
 import { transcriptOf } from '../transcripts/index.js'
@@ -25,12 +29,22 @@ type Edit =
   | { t: 'translation'; lang: string; index: number; s: number; e: number }
   | { t: 'ai'; output: string; field: 'text' | 'item' | 'translation'; index?: number; lang?: string; s: number; e: number }
   | { t: 'own'; field: 'title' | 'summary'; s: number; e: number }
+  | { t: 'chapter'; index: number; field: 'title' | 'say'; s: number; e: number }
+  | { t: 'comment'; commentId: string; s: number; e: number }
+  | { t: 'doc'; file: string; s: number; e: number }
+
+/** Text kept outside the transcript that a recording also shows: chapters, comments (engage) and documents' files. */
+export interface Extras {
+  chapters?: { title: string; say: string; startMs: number }[]
+  comments?: { id: string; text: string; atMs?: number }[]
+  documents?: { file: string; text: string }[]
+}
 
 /** A finding with the edits that remove it; `edits` never leaves this module. */
 interface Planned {
   id: string
   kind: FindingKind
-  where: 'transcript' | 'captions' | 'translation' | 'ai'
+  where: 'transcript' | 'captions' | 'translation' | 'ai' | 'chapters' | 'comments' | 'documents'
   label: string
   startMs?: number
   endMs?: number
@@ -110,8 +124,19 @@ export function derivedSegments(t: Transcript): boolean {
 }
 
 /** Everything that looks secret in the transcript, its captions and the AI outputs. */
-export function plan(t: Transcript | undefined, ai: AiFile | undefined, own?: { title: string; summary: string }): Planned[] {
+export function plan(t: Transcript | undefined, ai: AiFile | undefined, own?: { title: string; summary: string }, extras: Extras = {}): Planned[] {
   const out: Planned[] = []
+  extras.chapters?.forEach((c, index) => {
+    for (const field of ['title', 'say'] as const) {
+      for (const m of findSecrets(c[field], OPTIONS)) out.push({ id: '', kind: m.kind, where: 'chapters', label: field === 'title' ? 'Chapter title' : 'Chapter words', startMs: c.startMs, endMs: c.startMs, edits: [{ t: 'chapter', index, field, s: m.start, e: m.end }] })
+    }
+  })
+  for (const c of extras.comments ?? []) {
+    for (const m of findSecrets(c.text, OPTIONS)) out.push({ id: '', kind: m.kind, where: 'comments', label: 'Comment', ...(c.atMs !== undefined ? { startMs: c.atMs, endMs: c.atMs } : {}), edits: [{ t: 'comment', commentId: c.id, s: m.start, e: m.end }] })
+  }
+  for (const d of extras.documents ?? []) {
+    for (const m of findSecrets(d.text, OPTIONS)) out.push({ id: '', kind: m.kind, where: 'documents', label: 'Exported captions', edits: [{ t: 'doc', file: d.file, s: m.start, e: m.end }] })
+  }
   // The recording's own title and summary (recording.json) are what the tools, the share page and the library show; the
   // AI panel's "use as title or summary" copies an output there, so a secret redacted in ai.json would live on in them.
   for (const field of ['title', 'summary'] as const) {
@@ -151,17 +176,29 @@ export function plan(t: Transcript | undefined, ai: AiFile | undefined, own?: { 
 
 const strip = (f: Planned): Finding => ({ id: f.id, kind: f.kind, where: f.where, label: f.label, ...(f.startMs !== undefined ? { startMs: f.startMs } : {}), ...(f.endMs !== undefined ? { endMs: f.endMs } : {}) })
 
-async function load(library: Library, id: string): Promise<{ t: Transcript | undefined; ai: AiFile | undefined; own: { title: string; summary: string } | undefined }> {
+/** The captions files documents' exports leave in a recording's folder (media.ts FILES). */
+const EXPORT_CAPTIONS = /^documents-export-[a-z0-9]{8}\.srt$/
+
+async function load(library: Library, id: string): Promise<{ t: Transcript | undefined; ai: AiFile | undefined; own: { title: string; summary: string } | undefined; extras: Extras }> {
   const t = await transcriptOf(library, id).catch(() => undefined)
   const ai = await readSidecar(library, id, 'ai', AiFileSchema).catch(() => undefined)
   const rec = await library.get(id).catch(() => undefined)
-  return { t, ai, own: rec ? { title: rec.title, summary: rec.summary } : undefined }
+  // Comments belong to engage: they are read and changed through its store, never from its file.
+  const comments = (await new EngageStore(library, library.dataDir).read(id).catch(() => undefined))?.comments ?? []
+  const files = (await readdir(library.folder(id)).catch(() => [] as string[])).filter((n) => EXPORT_CAPTIONS.test(n)).sort()
+  const documents = await Promise.all(files.map(async (file) => ({ file, text: await readText(path.join(library.folder(id), file)).catch(() => '') })))
+  const extras: Extras = {
+    chapters: rec?.chapters.map((c) => ({ title: c.title, say: c.say, startMs: c.startMs })),
+    comments: comments.map((c) => ({ id: c.id, text: c.text, atMs: c.atMs })),
+    documents,
+  }
+  return { t, ai, own: rec ? { title: rec.title, summary: rec.summary } : undefined, extras }
 }
 
-/** The findings in a recording's transcript, captions, AI outputs, title and summary. */
+/** The findings in a recording's transcript, captions, AI outputs, title, summary, chapters, comments and exported captions. */
 export async function findTranscript(library: Library, id: string): Promise<Finding[]> {
-  const { t, ai, own } = await load(library, id)
-  return plan(t, ai, own).map(strip)
+  const { t, ai, own, extras } = await load(library, id)
+  return plan(t, ai, own, extras).map(strip)
 }
 
 function cut(text: string, s: number, e: number, kind: FindingKind): string {
@@ -205,9 +242,12 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
   return exclusive(`${library.folder(id)}`, async () => {
     const rec = await library.get(id)
     if (!rec) throw new Error(`no recording ${id}`)
-    const { t, ai, own } = await load(library, id)
-    const all = plan(t, ai, own)
+    const { t, ai, own, extras } = await load(library, id)
+    const all = plan(t, ai, own, extras)
     const ownNext = { title: rec.title, summary: rec.summary }
+    const chaptersNext = rec.chapters.map((c) => ({ ...c }))
+    const commentText = new Map((extras.comments ?? []).map((c) => [c.id, c.text]))
+    const docText = new Map((extras.documents ?? []).map((d) => [d.file, d.text]))
     const chosen = ids ? all.filter((f) => ids.includes(f.id)) : all
     const at = now.toISOString()
     const applied: Applied[] = []
@@ -234,6 +274,16 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
         const seg = translations[edit.lang]![edit.index]!
         seg.text = cut(seg.text, edit.s, edit.e, f.kind)
         record('translation', `${edit.lang} segment ${edit.index}`)
+      } else if (edit.t === 'chapter' && chaptersNext[edit.index]) {
+        const chapter = chaptersNext[edit.index]!
+        chapter[edit.field] = cut(chapter[edit.field], edit.s, edit.e, f.kind)
+        record('chapters', `chapter ${edit.index} ${edit.field}`)
+      } else if (edit.t === 'comment' && commentText.has(edit.commentId)) {
+        commentText.set(edit.commentId, cut(commentText.get(edit.commentId)!, edit.s, edit.e, f.kind))
+        record('comments', 'comment')
+      } else if (edit.t === 'doc' && docText.has(edit.file)) {
+        docText.set(edit.file, cut(docText.get(edit.file)!, edit.s, edit.e, f.kind))
+        record('documents', 'export captions')
       } else if (edit.t === 'own') {
         ownNext[edit.field] = cut(ownNext[edit.field], edit.s, edit.e, f.kind)
         record('ai', `recording ${edit.field}`)
@@ -247,7 +297,7 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
       }
     }
     for (const f of chosen) byKind[f.kind] = (byKind[f.kind] ?? 0) + 1
-    if (t && chosen.some((f) => f.edits.some((e) => e.t !== 'ai'))) {
+    if (t && chosen.some((f) => f.edits.some((e) => e.t === 'words' || e.t === 'segment' || e.t === 'translation'))) {
       await writeTranscript(library, id, finish({
         language: t.language,
         engine: t.engine,
@@ -260,7 +310,18 @@ export function applyTranscript(library: Library, id: string, ids: readonly stri
       }))
     }
     if (ai && aiNext && chosen.some((f) => f.edits.some((e) => e.t === 'ai'))) await writeSidecar(library, id, 'ai', AiFileSchema, aiNext)
-    if (chosen.some((f) => f.edits.some((e) => e.t === 'own'))) await library.save({ ...rec, ...ownNext })
+    const touched = (kind: Edit['t']): boolean => chosen.some((f) => f.edits.some((e) => e.t === kind))
+    if (touched('own') || touched('chapter')) await library.save({ ...rec, ...ownNext, chapters: chaptersNext })
+    if (touched('comment')) {
+      const editedAt = now.toISOString()
+      await new EngageStore(library, library.dataDir, () => now).update(id, (v) => ({
+        ...v,
+        comments: v.comments.map((c) => (commentText.get(c.id) !== undefined && commentText.get(c.id) !== c.text ? { ...c, text: commentText.get(c.id)!, editedAt } : c)),
+      }))
+    }
+    for (const file of new Set(chosen.flatMap((f) => f.edits.flatMap((e) => (e.t === 'doc' ? [e.file] : []))))) {
+      await atomicWrite(path.join(library.folder(id), file), docText.get(file)!)
+    }
     if (applied.length > 0) {
       const file = await readRedact(library, id)
       await writeRedact(library, id, { ...file, applied: [...file.applied, ...applied].slice(-20_000) })

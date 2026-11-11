@@ -5,7 +5,7 @@
  */
 export type Kind = 'email' | 'card' | 'phone' | 'key'
 
-export interface Finding { id: string; kind: Kind; where: 'transcript' | 'captions' | 'translation' | 'ai'; label: string; startMs?: number; endMs?: number }
+export interface Finding { id: string; kind: Kind; where: 'transcript' | 'captions' | 'translation' | 'ai' | 'chapters' | 'comments' | 'documents'; label: string; startMs?: number; endMs?: number }
 export interface Suggestion { id: string; kind: Kind; startMs: number; endMs: number; box: { x: number; y: number; w: number; h: number }; applied: boolean }
 export interface Overview {
   transcript: Finding[]

@@ -37,8 +37,8 @@ export type Scan = z.infer<typeof ScanSchema>
 export const AppliedSchema = z.object({
   at: z.string(),
   kind: KindSchema,
-  where: z.enum(['words', 'captions', 'translation', 'ai', 'frames']),
-  /** What was changed: "transcript", "segment 4", "fr segment 2", "ai summary", "blur". */
+  where: z.enum(['words', 'captions', 'translation', 'ai', 'frames', 'chapters', 'comments', 'documents']),
+  /** What was changed: "transcript", "segment 4", "fr segment 2", "ai summary", "chapter 2 title", "comment", "export captions", "blur". */
   unit: z.string().max(60),
   from: z.number().int().min(0),
   to: z.number().int().min(0),

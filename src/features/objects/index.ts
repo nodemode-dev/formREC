@@ -40,7 +40,7 @@ const Part = z.object({ status: z.enum(['ready', 'empty', 'unavailable']), value
 
 const ContentOutput = {
   objects: z.array(z.object({
-    id: z.string(), status: z.enum(['ok', 'not_found']), error: z.string().optional(),
+    id: z.string(), status: z.enum(['ok', 'not_found', 'trashed']), error: z.string().optional(),
     title: z.string().optional(), kind: z.enum(['video', 'meeting']).optional(), via: z.string().optional(), source: z.string().optional(),
     createdAt: z.string().optional(), durationMs: z.number().optional(),
     content: z.record(z.string(), Part).optional().describe('one entry per requested component, each with its own status'),
@@ -79,7 +79,7 @@ export function objectsTools(server: McpServer, deps: FeatureMcpDeps): void {
   }, (input) => reply(() => listObjects(deps, input), { structured: true }))
   server.registerTool('formrec_objects_content', {
     title: 'Get the content of several recordings at once',
-    description: `The content of up to ${MAX_BATCH} recordings (videos or meeting recordings) in one call, one result per id in the order asked, each with its own status (ok or not_found) so one bad id never fails the rest. Ask for components with include (default ${DEFAULT_COMPONENTS.join(', ')}): ${COMPONENTS.join(', ')}. Every component has its own status: ready, empty (nothing made yet, with the reason) or unavailable (it failed, with the reason). transcript is plain text with [m:ss] marks, cut at maxTranscriptChars (default ${TRANSCRIPT_CHARS}); for a longer one use formrec_get_transcript. meeting adds the meeting's attendees, recap and action items; dev_log the console errors and failed requests the browser extension captured; agent_prompt the recording as a task prompt for an agent.`,
+    description: `The content of up to ${MAX_BATCH} recordings (videos or meeting recordings) in one call, one result per id in the order asked, each with its own status (ok, not_found, or trashed for a recording in the Trash, which has no content) so one bad id never fails the rest. Ask for components with include (default ${DEFAULT_COMPONENTS.join(', ')}): ${COMPONENTS.join(', ')}. Every component has its own status: ready, empty (nothing made yet, with the reason) or unavailable (it failed, with the reason). transcript is plain text with [m:ss] marks, cut at maxTranscriptChars (default ${TRANSCRIPT_CHARS}); for a longer one use formrec_get_transcript. meeting adds the meeting's attendees, recap and action items; dev_log the console errors and failed requests the browser extension captured; agent_prompt the recording as a task prompt for an agent.`,
     inputSchema: {
       ids: z.array(z.string().max(100)).min(1).max(MAX_BATCH).describe('recording ids, from formrec_objects_list'),
       include: z.array(z.enum(COMPONENTS)).max(COMPONENTS.length).optional(),

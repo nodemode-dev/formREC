@@ -21,7 +21,7 @@ export interface Match {
 export interface FindOptions {
   /** Find phone numbers (default true). The page redactor turns this off: page numbers and prices are not phones. */
   phones?: boolean
-  /** Find emails said aloud, "name at example dot com" (default false). */
+  /** Find emails said aloud, "name at example dot com", and digit runs said aloud, "four two four two ..." (default false). */
   spoken?: boolean
 }
 
@@ -54,6 +54,42 @@ function formrecIsKey(token) {
   var classes = (/[a-z]/.test(token) ? 1 : 0) + (/[A-Z]/.test(token) ? 1 : 0) + (/[0-9]/.test(token) ? 1 : 0)
   return classes >= 2 && formrecEntropy(token) >= 3.7
 }
+var FORMREC_DIGIT_WORDS = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 }
+var FORMREC_MULTIPLIER = { double: 2, triple: 3 }
+function formrecSpokenRun(run, phones, found) {
+  if (run.words < 3) return
+  var digits = run.digits, counting = true
+  for (var i = 1; i < digits.length; i++) if ((digits.charCodeAt(i) - digits.charCodeAt(i - 1) + 10) % 10 !== 1) { counting = false; break }
+  if (counting) return
+  if (digits.length >= 13 && digits.length <= 19 && formrecLuhn(digits)) found.push({ kind: 'card', start: run.start, end: run.end })
+  else if (phones && digits.length >= 9 && digits.length <= 15) found.push({ kind: 'phone', start: run.start, end: run.end })
+}
+function formrecSpokenDigits(text, phones, found) {
+  var re = /[A-Za-z]+|\d/g, m, run = null, mult = 1, last = 0
+  while ((m = re.exec(text))) {
+    var word = m[0].toLowerCase()
+    var gap = run ? text.slice(last, m.index) : ''
+    if (run && !/^[\s,.\-]*$/.test(gap)) { formrecSpokenRun(run, phones, found); run = null; mult = 1 }
+    var isDigit = FORMREC_DIGIT_WORDS.hasOwnProperty(word) || /^\d$/.test(word)
+    if (isDigit) {
+      var d = /^\d$/.test(word) ? word : String(FORMREC_DIGIT_WORDS[word])
+      if (!run) run = { digits: '', words: 0, start: m.index, end: m.index }
+      var piece = ''
+      for (var k = 0; k < mult; k++) piece += d
+      run.digits += piece; run.words += /^\d$/.test(word) ? 0 : 1; run.end = m.index + m[0].length
+      mult = 1
+    } else if (FORMREC_MULTIPLIER.hasOwnProperty(word) && run) {
+      mult = FORMREC_MULTIPLIER[word]
+    } else if (FORMREC_MULTIPLIER.hasOwnProperty(word)) {
+      run = { digits: '', words: 0, start: m.index, end: m.index }; mult = FORMREC_MULTIPLIER[word]
+    } else {
+      if (run) formrecSpokenRun(run, phones, found)
+      run = null; mult = 1
+    }
+    last = m.index + m[0].length
+  }
+  if (run) formrecSpokenRun(run, phones, found)
+}
 function formrecFind(text, options) {
   var phones = !options || options.phones !== false
   var spoken = !!(options && options.spoken)
@@ -68,6 +104,7 @@ function formrecFind(text, options) {
   if (spoken) {
     re = /\b[a-z0-9][a-z0-9._-]{1,40} at [a-z0-9][a-z0-9-]{1,40}(?: dot [a-z0-9-]{2,24}){1,3}\b/gi
     while ((m = re.exec(text))) found.push({ kind: 'email', start: m.index, end: m.index + m[0].length })
+    formrecSpokenDigits(text, phones, found)
   }
   re = /(?<![\d])\d(?:[ -]?\d){12,18}(?![\d])/g
   while ((m = re.exec(text))) {

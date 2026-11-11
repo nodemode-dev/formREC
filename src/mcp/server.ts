@@ -106,6 +106,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
         ...walkInput,
         headed: z.boolean().optional().describe('show the browser window while recording'),
         baseUrl: z.string().optional().describe("override the walkthrough's baseUrl, for example a dev server's port or a staging site"),
+        autoRedact: z.boolean().optional().describe("cover passwords, card fields and anything that looks like a key, token, card number or email on the page before it is recorded; default: the owner's setting, which is on"),
         maxMinutes: z
           .number()
           .min(0.1)

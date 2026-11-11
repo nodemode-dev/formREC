@@ -135,9 +135,15 @@ export async function objectsContent(deps: FeatureMcpDeps, input: ContentInput) 
   if (input.ids.length > MAX_BATCH) throw new Error(`at most ${MAX_BATCH} recordings per call; got ${input.ids.length}`)
   const include = [...new Set(input.include?.length ? input.include : DEFAULT_COMPONENTS)]
   const ctx = { deps, store: new EngageStore(deps.library, deps.dataDir), max: input.maxTranscriptChars ?? TRANSCRIPT_CHARS, target: input.target ?? 'claude', engine: undefined as AiEngine | undefined }
+  const trashed = (await new LibraryStore(deps.library, deps.dataDir, deps.library.events).org()).placements
   const objects = []
-  for (const id of input.ids) objects.push(await one(ctx, id, include))
+  for (const id of input.ids) objects.push(trashed[id]?.trashedAt ? trashedResult(id) : await one(ctx, id, include))
   return { objects, requested: input.ids.length, found: objects.filter((o) => o.status === 'ok').length, components: include }
+}
+
+/** A recording in the Trash has no content to give: it is reported as trashed, with the way back. */
+function trashedResult(id: string) {
+  return { id, status: 'trashed' as const, error: `${id} is in the Trash; formrec_library_trash with action "restore" brings it back` }
 }
 
 interface Ctx { deps: FeatureMcpDeps; store: EngageStore; max: number; target: 'claude' | 'cursor' | 'codex'; engine: AiEngine | undefined }

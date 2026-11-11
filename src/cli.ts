@@ -25,8 +25,9 @@ or have an agent record a walkthrough of any website over MCP.
                                                            the studio, library and player
                                                            (--desktop: for the FormRec app; prints one JSON line,
                                                            opens no browser, stops when standard input closes)
-  formrec record WALKTHROUGH.json [--headed] [--base-url URL] [--codebase DIR]
+  formrec record WALKTHROUGH.json [--headed] [--no-redact] [--base-url URL] [--codebase DIR]
                                                            play a walkthrough of any website headless and save it
+                                                           (--no-redact: do not cover secrets on the page)
   formrec check WALKTHROUGH.json [--recording ID] [--base-url URL] [--json]
                                                            replay a walkthrough headless without video and compare each
                                                            step with its last recording: same, changed or broken
@@ -192,7 +193,7 @@ async function main(argv: readonly string[]): Promise<void> {
       if (!file) throw new Error('formrec record needs a walkthrough file')
       // The person named this file on the command line, so its folder may be read even when formrec runs from the
       // home folder (where no codebase is allowed by default): a walkthrough of a website needs no codebase.
-      return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url') }))
+      return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url'), ...(args.flags['no-redact'] === true ? { autoRedact: false } : {}) }))
     case 'check': {
       if (!file) throw new Error('formrec check needs a walkthrough file')
       const { checkTool } = await import('./wtdiff/tools.js')
