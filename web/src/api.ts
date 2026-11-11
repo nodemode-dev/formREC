@@ -20,6 +20,8 @@ export interface Recording {
   viewport?: { width: number; height: number }
   /** Keys pressed on screen (a walkthrough's), for the Keys panel: shortcuts, named keys and typed counts. */
   keys?: { atMs: number; label: string }[]
+  /** Set on a short clip: the recording it was cut from, the span of that recording's timeline and the shape. */
+  clipOf?: { id: string; startMs: number; endMs: number; shape: '9:16' | '1:1' | '16:9' }
 }
 export interface SessionTrack { id: string; kind: Kind; person: string; host: boolean; chunks: number; bytes: number; ended: boolean }
 export interface Session {
