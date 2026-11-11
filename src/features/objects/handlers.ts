@@ -284,6 +284,8 @@ export function folderStore(deps: Pick<FeatureMcpDeps, 'library' | 'dataDir'>): 
 
 export async function folderCreate(deps: FeatureMcpDeps, input: { name: string; parent?: string; space?: string; ids?: string[] }) {
   const store = folderStore(deps)
+  // Every recording is checked before the folder exists, so a wrong id leaves nothing behind.
+  for (const id of input.ids ?? []) if (!(await deps.library.exists(id))) throw new Error(`no recording ${id}; formrec_objects_list has the ids`)
   const folder = await store.createFolder(input.name, input.parent, input.space)
   const placed = input.ids?.length ? await store.place(input.ids, { folderId: folder.id, spaceId: folder.spaceId, mode: 'move' }) : {}
   return { folder, moved: Object.keys(placed) }
@@ -292,8 +294,9 @@ export async function folderCreate(deps: FeatureMcpDeps, input: { name: string; 
 export async function folderUpdate(deps: FeatureMcpDeps, input: { id: string; name?: string; parent?: string | null }) {
   if (input.name === undefined && input.parent === undefined) throw new Error('pass a new name, a new parent (null for the top), or both')
   const store = folderStore(deps)
-  let folder = input.name !== undefined ? await store.renameFolder(input.id, input.name) : undefined
-  if (input.parent !== undefined) folder = await store.moveFolder(input.id, input.parent ?? undefined)
+  // The move is the step that can be refused (a cycle, another space), so it goes first; the rename then cannot fail.
+  let folder = input.parent !== undefined ? await store.moveFolder(input.id, input.parent ?? undefined) : undefined
+  if (input.name !== undefined) folder = await store.renameFolder(input.id, input.name)
   return { folder }
 }
 
