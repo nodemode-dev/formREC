@@ -65,7 +65,7 @@ body.iv-body[data-mode="embed"] .iv-head { display: none; }
 .ivi-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .ivi-meta { color: var(--muted); }
 .ive-langs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--ctl-md); margin-bottom: var(--space-3); }
-.ive-lang { display: grid; grid-template-columns: 11rem 8.5rem 6rem; align-items: center; gap: var(--space-1); }
+.ive-lang { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem 6rem; align-items: center; gap: var(--space-1); width: 100%; }
 .ive-lang > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ive-lang .btn { justify-content: center; }
 .ive-sub { margin: 0 0 var(--space-2); font-size: var(--fs-14); }
