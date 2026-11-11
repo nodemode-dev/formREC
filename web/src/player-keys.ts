@@ -1,7 +1,6 @@
 /**
- * The keys and speeds of the app's player and demos (player-controls.ts), the same as the share page's (share-view.ts
- * keeps its own copy, since its pages are served from a fixed set of files; tests/player-controls.test.ts keeps them
- * equal). Pure, so the tests import it.
+ * The keys and speeds of the control bar (player-controls.ts), which the app's player, its demos and the share page all
+ * use: this one file, served by name from the share feature's fixed list. Pure, so the tests import it.
  */
 export const SPEEDS = [0.5, 0.8, 1, 1.2, 1.5, 1.7, 2, 2.5]
 

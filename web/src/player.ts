@@ -87,7 +87,7 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
   }
   const shown = <T extends { demo?: boolean }>(list: readonly T[]): T[] => list.filter((x) => !demo || x.demo === true)
   // The picture and its bar are one frame (what full screen shows), shaped like the recording when its size is known.
-  const frame = h('div', { class: 'rv-player-frame', 'data-player-frame': '' })
+  const frame = h('div', { class: 'rv-player-frame', 'data-player-frame': '', 'data-pc-frame': '' })
   const shape = rec.viewport
   if (shape && shape.width > 0 && shape.height > 0 && shape.width / shape.height >= 0.4 && shape.width / shape.height <= 3) {
     frame.style.setProperty('--stage-ar', `${shape.width} / ${shape.height}`)

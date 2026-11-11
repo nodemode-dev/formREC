@@ -1,0 +1,70 @@
+/* The player's control bar (web/src/player-controls.ts), one stylesheet for every page that has it: the app's player and
+   demos (loaded from index.html) and the share page (/v/, /e/; served by name from share's fixed list). Scoped under
+   [data-pc-frame], the element that holds the picture and the bar and carries the state (data-playing, data-muted,
+   data-full). One row of fixed size under the picture; state is attributes on the frame and custom properties read by
+   transforms, so playing, seeking and hovering move nothing. */
+[data-pc-frame] {
+  /* The tokens the bar needs that app.css does not define for pages outside the views (.rv in views.css defines the same). */
+  --meter-track: rgb(255 255 255 / .16);
+  --shadow-knob: 0 1px 3px rgb(0 0 0 / .4);
+  --line-2: var(--border-light);
+  --surface-raised: color-mix(in srgb, var(--bg-node) 70%, var(--text-primary) 8%);
+  --accent-ink: color-mix(in srgb, var(--accent-color) 80%, var(--text-primary));
+  --z-above: 1;
+}
+[data-pc-frame] .rv-pc { --pc-h: 44px; --pc-played: 0; --pc-loaded: 0; --pc-hover: 0; flex: none; display: flex; align-items: center; gap: 2px; height: var(--pc-h); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); container-type: inline-size; box-sizing: border-box; }
+[data-pc-frame] .rv-pc-btn { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
+[data-pc-frame] .rv-pc .rv-pc-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+[data-pc-frame] .rv-pc-btn > span { display: grid; place-items: center; }
+[data-pc-frame] .rv-pc-btn.tx-cc[aria-pressed="true"] { color: var(--accent-ink); }
+[data-pc-frame] .rv-pc-btn:focus-visible, [data-pc-frame] .rv-pc-seek:focus-visible, [data-pc-frame] .rv-pc-speed:focus-visible, [data-pc-frame] .rv-pc-volume:focus-visible, [data-pc-frame] .rv-pc-bigplay:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+/* Each two-state button holds both icons; the frame's state picks one. */
+[data-pc-frame] .rv-pc-btn > .rv-pc-when-playing, [data-pc-frame] .rv-pc-btn > .rv-pc-when-muted, [data-pc-frame] .rv-pc-btn > .rv-pc-when-full { display: none; }
+[data-pc-frame][data-playing] .rv-pc-when-paused, [data-pc-frame][data-muted] .rv-pc-when-sound, [data-pc-frame][data-full] .rv-pc-when-window { display: none; }
+[data-pc-frame][data-playing] .rv-pc-btn > .rv-pc-when-playing, [data-pc-frame][data-muted] .rv-pc-btn > .rv-pc-when-muted,
+[data-pc-frame][data-full] .rv-pc-btn > .rv-pc-when-full { display: grid; }
+[data-pc-frame] .rv-pc-btn[data-pc-play] { color: var(--text-primary); }
+[data-pc-frame] .rv-pc-clock { flex: none; min-width: calc(var(--pc-clock-ch, 13) * 1ch); padding: 0 var(--space-1); font: 500 var(--fs-12)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text-muted); text-align: center; white-space: nowrap; }
+[data-pc-frame] .rv-pc-now { color: var(--text-primary); }
+[data-pc-frame] .rv-pc-sep { white-space: pre; }
+[data-pc-frame] .rv-pc-group { flex: none; display: flex; align-items: center; gap: 2px; }
+/* The volume: a thin track like the scrubber's, filled to the level (--vol, set by the bar). */
+[data-pc-frame] .rv-pc input.rv-pc-volume { --vol: 100%; -webkit-appearance: none; appearance: none; flex: none; width: 72px; height: var(--ctl-sm); margin: 0 var(--space-2) 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
+[data-pc-frame] .rv-pc input.rv-pc-volume:focus-visible { box-shadow: none; }
+[data-pc-frame] .rv-pc input.rv-pc-volume::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--text-secondary) var(--vol), var(--meter-track) var(--vol)); }
+[data-pc-frame] .rv-pc input.rv-pc-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--text-primary); box-shadow: var(--shadow-knob); }
+[data-pc-frame] .rv-pc input.rv-pc-volume::-moz-range-track { height: 4px; border-radius: var(--radius-pill); background: var(--meter-track); }
+[data-pc-frame] .rv-pc input.rv-pc-volume::-moz-range-progress { height: 4px; border-radius: var(--radius-pill); background: var(--text-secondary); }
+[data-pc-frame] .rv-pc input.rv-pc-volume::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--text-primary); box-shadow: var(--shadow-knob); }
+[data-pc-frame] .rv-pc-speed { flex: none; width: 64px; height: var(--ctl-md); margin: 0 2px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-input); color: var(--text-primary); font: 500 var(--fs-12)/1 var(--mono); cursor: pointer; }
+/* The scrubber: a 4 px track (6.4 px under the pointer) with the chapters marked by gaps; the played part, what has
+   loaded, the time under the pointer, the knob and the tip all move by transforms. */
+[data-pc-frame] .rv-pc-seek { position: relative; flex: 1 1 auto; min-width: 80px; height: var(--ctl); margin: 0 var(--space-2); cursor: pointer; touch-action: none; outline: none; }
+[data-pc-frame] .rv-pc-track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: var(--radius-pill); background: var(--meter-track); overflow: hidden; transition: transform .12s ease; }
+[data-pc-frame] .rv-pc-seek.is-hover .rv-pc-track, [data-pc-frame] .rv-pc-seek:focus-visible .rv-pc-track { transform: scaleY(1.6); }
+[data-pc-frame] .rv-pc-fill { position: absolute; inset: 0; transform-origin: left center; }
+[data-pc-frame] .rv-pc-loaded { background: color-mix(in srgb, var(--text-primary) 16%, transparent); transform: scaleX(var(--pc-loaded)); }
+[data-pc-frame] .rv-pc-hoverfill { background: color-mix(in srgb, var(--text-primary) 14%, transparent); transform: scaleX(var(--pc-hover)); visibility: hidden; }
+[data-pc-frame] .rv-pc-seek.is-hover .rv-pc-hoverfill { visibility: visible; }
+[data-pc-frame] .rv-pc-played { background: var(--accent); transform: scaleX(var(--pc-played)); }
+[data-pc-frame] .rv-pc-marks { position: absolute; inset: 0; }
+[data-pc-frame] .rv-pc-mark { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--panel); }
+[data-pc-frame] .rv-pc-mark:first-child { border-left: 0; }
+[data-pc-frame] .rv-pc-rail { position: absolute; inset: 0; pointer-events: none; transform: translateX(calc(var(--pc-played) * 100%)); }
+[data-pc-frame] .rv-pc-knob { position: absolute; left: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-knob); transform: scale(0); transition: transform .12s ease; }
+[data-pc-frame] .rv-pc-seek.is-hover .rv-pc-knob, [data-pc-frame] .rv-pc-seek:focus-visible .rv-pc-knob { transform: scale(1); }
+[data-pc-frame] .rv-pc-tiprail { transform: translateX(calc(var(--pc-hover) * 100%)); }
+/* Of one size whatever it names, so a longer chapter title moves nothing inside it. */
+[data-pc-frame] .rv-pc-tip { position: absolute; left: 0; bottom: calc(100% + 4px); display: grid; gap: 2px; width: 184px; padding: 4px var(--space-2); text-align: center; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow-sm); color: var(--text-primary); white-space: nowrap; transform: translateX(-50%); visibility: hidden; z-index: var(--z-raised); }
+[data-pc-frame] .rv-pc-seek.is-hover .rv-pc-tip { visibility: visible; }
+[data-pc-frame] .rv-pc-tip-time { font: 600 var(--fs-12)/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+[data-pc-frame] .rv-pc-tip-title { min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-size: var(--fs-11); line-height: 1.2; }
+@container (max-width: 560px) { [data-pc-frame] .rv-pc input.rv-pc-volume { display: none; } }
+@container (max-width: 420px) { [data-pc-frame] .rv-pc-speed { width: 56px; } [data-pc-frame] .rv-pc-seek { margin: 0 var(--space-1); } }
+/* Over the picture: a surface that plays or pauses on a click (features' layers sit above it), and the big play button
+   while paused. */
+[data-pc-frame] .rv-pc-surface { position: absolute; inset: 0; cursor: pointer; }
+[data-pc-frame] .rv-pc-bigplay { position: absolute; left: 50%; top: 50%; z-index: var(--z-above); width: var(--mark-lg); height: var(--mark-lg); margin: calc(var(--mark-lg) / -2) 0 0 calc(var(--mark-lg) / -2); display: grid; place-items: center; padding: 0 0 0 4px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-sm); cursor: pointer; transition: transform .12s ease, opacity .12s ease; }
+[data-pc-frame] .rv-pc-surface ~ .rv-pc-bigplay:hover { background: var(--accent); color: var(--text-on-accent); transform: scale(1.06); }
+[data-pc-frame][data-playing] .rv-pc-bigplay { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { [data-pc-frame] .rv-pc-track, [data-pc-frame] .rv-pc-knob, [data-pc-frame] .rv-pc-bigplay { transition: none; } }

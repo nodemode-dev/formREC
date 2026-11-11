@@ -1,10 +1,12 @@
 /**
- * The control bar of the app's player and demos: one bar under the picture, drawn by FormRec rather than the browser,
- * so it looks and sits the same in Chromium, Firefox and WebKit and can never be cut off by the stage. Play, the time,
- * a scrubber with the chapters marked on it (hover shows the time and the chapter), volume, the controls features add
- * (captions), speed, picture in picture where the browser offers it, and full screen. Over the picture: a big play
- * button while paused and a surface that plays or pauses on a click and goes full screen on a double click. Keys as
- * on the share page (player-keys.ts).
+ * The control bar of the app's player, its demos and the share page (/v/, /e/): one bar under the picture, drawn by
+ * FormRec rather than the browser, so it looks and sits the same in Chromium, Firefox and WebKit and can never be cut
+ * off by the stage. Play, the time, a scrubber with the chapters marked on it (hover shows the time and the chapter),
+ * volume, the controls features add (captions), speed, picture in picture where the browser offers it, and full screen.
+ * Over the picture: a big play button while paused and a surface that plays or pauses on a click and goes full screen
+ * on a double click. Keys in player-keys.ts. The share page serves this file by name (compiled into dist/web) and
+ * hands the bar an empty element the server already drew at its final size (`host`), so nothing is inserted into the
+ * page's layout; its styles are web/styles/player-bar.css.
  *
  * Nothing here is inserted or removed after the first frame: state is attributes on the frame (data-playing,
  * data-muted, data-full) and CSS custom properties read by transforms, so playing, seeking and hovering move nothing.
@@ -16,10 +18,13 @@ import type { Timeline } from './sync.js'
 
 export interface ControlChapter { startMs: number; endMs: number; title: string }
 
+/** What the bar needs of a timeline: the app's Timeline (several tracks) or one video (the share page). */
+export type ControlsClock = Pick<Timeline, 'ms' | 'place' | 'elements'>
+
 export interface ControlsOptions {
   /** The element that leads the timeline (the main video, or the first microphone of an audio recording). */
   lead: HTMLMediaElement
-  timeline: Timeline
+  timeline: ControlsClock
   /** The recording's length, known before the media loads, so the clock has its width from the first frame. */
   durationMs: number
   chapters: readonly ControlChapter[]
@@ -32,6 +37,14 @@ export interface ControlsOptions {
   /** Buttons features add (registry's playerControls), already rendered. */
   extra: readonly HTMLElement[]
   signal: AbortSignal
+  /** An empty element already in the page, at the bar's final size, that becomes the bar (the share page). */
+  host?: HTMLElement
+  /** False leaves the speed control out (the share page's hide_speed). */
+  speed?: boolean
+  /** What the C key does when no control of `extra` carries data-transcripts-cc. */
+  onCaptions?: () => void
+  /** What the T key does (theatre mode); without it the key does nothing. */
+  onTheatre?: () => void
 }
 
 export interface Controls {
@@ -111,6 +124,7 @@ export function controlBar(o: ControlsOptions): Controls {
 
   const speed = h('select', { class: 'rv-pc-speed', 'data-pc-speed': '', 'aria-label': 'Playback speed' },
     ...SPEEDS.map((s) => h('option', { value: String(s), selected: s === 1 }, `${s}x`))) as HTMLSelectElement
+  const showSpeed = o.speed !== false
 
   const pip = pipAvailable(o.video) ? btn({ 'data-pc-pip': '', 'aria-label': 'Picture in picture (P)' }, icon('pip', 18)) : null
   // Firefox lays its own "Pop out this video" toggle over every video, half way down its right edge, which is not where
@@ -122,10 +136,11 @@ export function controlBar(o: ControlsOptions): Controls {
   const full = btn({ 'data-pc-full': '', 'aria-label': 'Full screen (F)' },
     h('span', { class: 'rv-pc-when-window' }, icon('fullscreen', 18)), h('span', { class: 'rv-pc-when-full' }, icon('unfullscreen', 18)))
 
-  const bar = h('div', { class: 'rv-pc', 'data-player-controls': '', role: 'group', 'aria-label': 'Player controls' },
-    play, clockEl, seek,
-    h('span', { class: 'rv-pc-group' }, mute, volume),
-    ...o.extra, speed, pip, full)
+  const kids = [play, clockEl, seek, h('span', { class: 'rv-pc-group' }, mute, volume), ...o.extra, showSpeed ? speed : null, pip, full]
+  const bar = o.host ?? h('div', { class: 'rv-pc' })
+  for (const [k, v] of Object.entries({ 'data-player-controls': '', role: 'group', 'aria-label': 'Player controls' })) bar.setAttribute(k, v)
+  bar.classList.add('rv-pc')
+  bar.append(...kids.filter((k): k is HTMLElement => k !== null))
 
   const bigPlay = h('button', { type: 'button', class: 'rv-pc-bigplay', 'data-pc-bigplay': '', 'aria-label': 'Play' }, icon('play', 30))
   const surface = h('div', { class: 'rv-pc-surface', 'data-pc-surface': '', 'aria-hidden': 'true' })
@@ -151,7 +166,11 @@ export function controlBar(o: ControlsOptions): Controls {
     o.video.removeAttribute('disablepictureinpicture')
     void o.video.requestPictureInPicture().catch(quiet)
   }
-  const captions = (): void => { bar.querySelector<HTMLElement>('[data-transcripts-cc]')?.click() }
+  const captions = (): void => {
+    const button = bar.querySelector<HTMLElement>('[data-transcripts-cc]')
+    if (button) button.click()
+    else o.onCaptions?.()
+  }
 
   play.addEventListener('click', toggle)
   bigPlay.addEventListener('click', toggle)
@@ -283,7 +302,7 @@ export function controlBar(o: ControlsOptions): Controls {
     if (arrows && e.key.startsWith('Arrow') && t && t !== document.body && !frame.contains(t)) return
     const run: Record<string, () => void> = {
       toggle, back: () => by(-STEP_S), forward: () => by(STEP_S), 'step-back': () => by(-FINE_S), 'step-forward': () => by(FINE_S),
-      fullscreen, mute: () => setMuted(!lead.muted), captions, pip: pictureInPicture,
+      fullscreen, mute: () => setMuted(!lead.muted), captions, pip: pictureInPicture, theatre: () => o.onTheatre?.(),
       louder: () => setVolume(lead.volume + 0.1), quieter: () => setVolume(lead.volume - 0.1),
       slower: () => setRate(nextSpeed(lead.playbackRate, -1)), faster: () => setRate(nextSpeed(lead.playbackRate, 1)),
     }
