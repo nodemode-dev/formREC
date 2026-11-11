@@ -36,9 +36,9 @@
 .rv .studio-tool { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); }
 .rv .studio-tool[data-armed="true"], .rv .studio-danger[data-armed="true"] { color: var(--rec); border-color: var(--rec); }
 .rv .studio-tool[aria-pressed="true"] { color: var(--rec); }
-.rv .studio-hidden-hint { visibility: hidden; margin-left: var(--space-2); }
-/* The hint keeps its place while hidden; the status line clips it then (paint only), so no stray ellipsis shows. */
-.rv [data-recbar]:not([data-hide="true"]) .rv-recbar-status { text-overflow: clip; }
+/* The hint sits out of flow at the end of the status line, left of the live indicator's box, so the status text changing length never slides it. */
+.rv .rv-recbar-status { position: relative; }
+.rv .studio-hidden-hint { position: absolute; top: 0; right: calc(var(--live-chip-w, 0px) + var(--space-2)); visibility: hidden; white-space: nowrap; }
 /* Hidden controls (R1-35) keep their space: visibility only, the timer and status stay, and the hint's place is reserved. */
 .rv [data-recbar][data-hide="true"] .rv-recbar-group { visibility: hidden; }
 .rv [data-recbar][data-hide="true"] .studio-hidden-hint { visibility: visible; }
