@@ -76,6 +76,11 @@ const WATCH = `
     // Every shift is kept with its time and whether all its sources are the frame (or inside it); cls() below leaves out
     // the ones of the frame that goes full screen around a fullscreenchange, which necessarily resizes to the screen.
     w.__raw = []; w.__fsTimes = []
+    // The first frame the frame renders. A frame inside an embed iframe is laid out while its stylesheets arrive one by one
+    // under load, before anything is painted (rendering is blocked until the whole body is parsed): the browser reports
+    // that layout as a shift of <body>, but no frame showed the earlier state, so nothing a viewer sees moved.
+    w.__first = Infinity
+    requestAnimationFrame(() => { w.__first = performance.now() })
     document.addEventListener('fullscreenchange', () => { w.__fsTimes.push(performance.now()) })
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -136,9 +141,9 @@ async function moved(f: Frame): Promise<string[]> {
   })
 }
 const cls = (f: Frame) => f.evaluate(() => {
-  const w = window as unknown as { __raw?: { value: number; t: number; inFrame: boolean; desc: string }[]; __fsTimes?: number[] }
+  const w = window as unknown as { __raw?: { value: number; t: number; inFrame: boolean; desc: string }[]; __fsTimes?: number[]; __first?: number }
   const fs = w.__fsTimes ?? []
-  const counted = (w.__raw ?? []).filter((e) => !(e.inFrame && fs.some((t) => e.t > t - 800 && e.t < t + 1500)))
+  const counted = (w.__raw ?? []).filter((e) => e.t >= (w.__first ?? 0) && !(e.inFrame && fs.some((t) => e.t > t - 800 && e.t < t + 1500)))
   return { value: counted.reduce((n, e) => n + e.value, 0), shifts: counted.map((e) => e.desc) }
 })
 const rect = (f: Frame, sel: string) => f.evaluate((s) => {
