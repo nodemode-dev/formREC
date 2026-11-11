@@ -79,6 +79,8 @@ export function variantsPanel(ctx: PlayerContext): HTMLElement {
   let job: Job | null = null
   let timer: number | undefined
   let busy = false
+  /** Why the last Record variants press was refused; shown in place of the run's status until the next press. */
+  let refused = ''
 
   const draw = (): void => {
     if (!summary) return
@@ -106,7 +108,7 @@ export function variantsPanel(ctx: PlayerContext): HTMLElement {
         h('span', { class: 'var-when' }, when(item.createdAt)))
       list.append(row)
     }
-    setText(status, statusLine(job))
+    setText(status, refused || (busy && job?.state !== 'running' ? 'Checking the values...' : statusLine(job)))
     const p = progressOf(job)
     bar.style.setProperty('--p', String(p))
     bar.setAttribute('aria-valuenow', String(Math.round(p * 100)))
@@ -144,12 +146,12 @@ export function variantsPanel(ctx: PlayerContext): HTMLElement {
   values.addEventListener('input', () => { values.dataset['touched'] = '1' })
   run.addEventListener('click', () => {
     busy = true
-    setText(status, 'Checking the values...')
+    refused = ''
     draw()
     void call<Job>(`/api/variants/recordings/${id}/run`, 'POST', { values: values.value }).then((started) => {
       job = started
       poll()
-    }).catch((error: Error) => setText(status, error.message)).finally(() => {
+    }).catch((error: Error) => { refused = error.message }).finally(() => {
       busy = false
       draw()
     })

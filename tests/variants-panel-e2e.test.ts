@@ -137,6 +137,24 @@ describe('the Variants panel', () => {
     await ctx.close()
   }, 300_000)
 
+  it('says why a press of Record variants was refused, and keeps saying it', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    const page = await ctx.newPage()
+    await page.goto(`${base}/?token=${TOKEN}#/f/${sourceId}`)
+    await page.click('[data-player-tab="variants"]')
+    const panel = page.locator('[data-variants-panel]')
+    await poll(() => panel.locator('[data-variants-var]').count()).toBe(3)
+    await panel.locator('[data-variants-values]').fill('name\n"unclosed')
+    await panel.locator('[data-variants-run]').click()
+    await poll(() => panel.locator('[data-variants-run]').isEnabled()).toBe(true)
+    const said = (await panel.locator('[data-variants-status]').textContent()) ?? ''
+    expect(said).not.toBe('')
+    expect(said).not.toMatch(/Checking/)
+    await page.waitForTimeout(1500)
+    expect(await panel.locator('[data-variants-status]').textContent()).toBe(said)
+    await ctx.close()
+  }, 60_000)
+
   it('cancels a run from the panel', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     const page = await ctx.newPage()
