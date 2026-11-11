@@ -204,7 +204,7 @@ export function integrationsSettings(): HTMLElement {
   })
 
   root = h('div', { class: 'ig-settings', 'data-integrations-settings': '' },
-    h('p', { class: 'settings-note' }, 'Tokens and webhook links are kept in your data folder (integrations/connections.json, readable only by you) and are never shown again in full. FormRec opens your mail app to send email; it does not send mail itself (no SMTP).'),
+    h('p', { class: 'settings-note' }, 'Tokens and webhook links are kept in your data folder (integrations/connections.json, readable only by you) and are never shown again in full. Email is set up in Settings, Email.'),
     h('div', { class: 'settings-group' },
       row('Public link base', 'Where you host share pages; links become <base>/<recording>/ when no share link exists.', base)),
     optionsResult,
