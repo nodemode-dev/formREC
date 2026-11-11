@@ -156,7 +156,7 @@ describe.each(ENGINES)('the player in %s', { timeout: 240_000 }, (engine) => {
     await page.locator('h1').click()
     await page.keyboard.press('k')
     await expect.poll(async () => (await state(page)).paused).toBe(true)
-    expect(await frame.getAttribute('data-playing')).toBeNull()
+    await expect.poll(() => frame.getAttribute('data-playing')).toBeNull()
     // A click half way along the scrubber goes there and stays paused.
     const seek = (await page.locator('[data-pc-seek]').boundingBox())!
     await page.mouse.click(seek.x + seek.width / 2, seek.y + seek.height / 2)
@@ -182,7 +182,8 @@ describe.each(ENGINES)('the player in %s', { timeout: 240_000 }, (engine) => {
     await page.locator('h1').click()
     await page.keyboard.press('m')
     await expect.poll(async () => (await state(page)).muted).toBe(true)
-    expect(await page.locator('[data-pc-mute]').getAttribute('aria-pressed')).toBe('true')
+    // The element's muted flag changes at once; the bar draws it when the browser delivers volumechange, a task later.
+    await expect.poll(() => page.locator('[data-pc-mute]').getAttribute('aria-pressed')).toBe('true')
     await page.locator('[data-pc-mute]').click()
     await expect.poll(async () => (await state(page)).muted).toBe(false)
     await page.locator('[data-pc-speed]').selectOption('1.5')

@@ -164,23 +164,33 @@ describe('annotate in a browser', () => {
     const track = await api(`/api/annotate/${savedId}`)
     // Add a zoom on the box and a click ripple, as an agent or the editor would.
     const box = track.items.find((i: { kind: string }) => i.kind === 'box')
+    // The picture's ms 0 is its track's offset on the recording's timeline. On a loaded machine the camera starts
+    // seconds into the take, after the box was drawn: the zoom then goes where the picture is, not where the box began.
+    const rec = await api(`/api/recordings/${savedId}`)
+    const offset = rec.tracks.find((t: { file: string; offsetMs: number }) => t.file === rec.video)?.offsetMs ?? 0
+    const zoomAt = Math.max(box.startMs, offset + 300)
     await fetch(`${base}/api/annotate/${savedId}/items`, {
       method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: [{ id: 'zoom-box', kind: 'zoom', x: box.x + box.w / 2, y: box.y + box.h / 2, scale: 1.6, startMs: box.startMs, endMs: box.startMs + 600, easeMs: 200 }] }),
+      body: JSON.stringify({ items: [{ id: 'zoom-box', kind: 'zoom', x: box.x + box.w / 2, y: box.y + box.h / 2, scale: 1.6, startMs: zoomAt, endMs: zoomAt + 600, easeMs: 200 }] }),
     })
     const page = await newPage()
     shifts['player'] = await shiftOf(page, `/f/${savedId}`, async (p) => {
       await expect.poll(() => p.locator('[data-annotate-layer]').getAttribute('data-items'), { timeout: 60_000 }).toBe('7')
     })
-    // The picture's ms 0 is its track's offset on the recording's timeline: seek the video to timeline ms minus that.
-    const rec = await api(`/api/recordings/${savedId}`)
-    const offset = rec.tracks.find((t: { file: string; offsetMs: number }) => t.file === rec.video)?.offsetMs ?? 0
+    // Seek the video to timeline ms minus the track's offset, and wait until the browser has finished that seek: until
+    // then the layer still shows the frame for the old time (the first picture, at the track's start), which paints
+    // pixels but not the blur, and a loaded machine takes seconds over a seek.
+    const seekTo = async (ms: number): Promise<void> => {
+      await page.evaluate((to) => new Promise<void>((resolve) => {
+        const v = document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!
+        v.pause()
+        const done = (): void => { if (!v.seeking && Math.abs(v.currentTime - Math.min(to / 1000, v.duration)) < 0.05) resolve(); else v.addEventListener('seeked', done, { once: true }) }
+        v.currentTime = to / 1000
+        done()
+      }), ms)
+    }
     const at = Math.max(...track.items.filter((i: { kind: string }) => i.kind !== 'confetti').map((i: { startMs: number }) => i.startMs)) + 50 - offset
-    await page.evaluate((ms) => {
-      const v = document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!
-      v.pause()
-      v.currentTime = ms / 1000
-    }, at)
+    await seekTo(Math.max(0, at))
     const paintedPixels = () => page.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>('[data-annotate-canvas="player"]')!
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
@@ -189,10 +199,10 @@ describe('annotate in a browser', () => {
       return n
     })
     await expect.poll(paintedPixels, { timeout: 30_000, interval: 100 }).toBeGreaterThan(500)
-    expect(await page.locator('[data-annotate-blur]:not([hidden])').count()).toBe(1)
+    await expect.poll(() => page.locator('[data-annotate-blur]:not([hidden])').count(), { timeout: 30_000, interval: 100 }).toBe(1)
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'annotate-player-layer.png') })
     // During the zoom the picture is shown through the zoomed view.
-    await page.evaluate((ms) => { document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!.currentTime = ms / 1000 }, box.startMs + 300 - offset)
+    await seekTo(zoomAt + 300 - offset)
     await expect.poll(() => page.evaluate(() => {
       const v = document.querySelector<HTMLVideoElement>('[data-player-stage] video.main, [data-player-stage] video')!
       return v.style.getPropertyValue('object-view-box') || v.style.transform
