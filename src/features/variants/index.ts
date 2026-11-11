@@ -44,6 +44,8 @@ interface Job {
 
 const jobs = new Map<string, Job>()
 let stopping = false
+/** A run request is being read and checked; a second one meanwhile is refused (the check and the start are not one tick). */
+let starting = false
 
 function view(job: Job) {
   const { abort: _abort, ...rest } = job
@@ -108,28 +110,23 @@ function routes(ctx: FeatureContext) {
         return true
       }
       if (action === 'run' && method === 'POST') {
-        if ([...jobs.values()].some((j) => j.state === 'running')) {
+        if (starting || [...jobs.values()].some((j) => j.state === 'running')) {
           send(res, 409, { error: 'variants are already being recorded; wait or cancel that run' })
           return true
         }
-        const body = RunBody.parse(await readJsonBody(req).catch(() => ({})))
-        const template = await templateOf(ctx.library, id)
-        const sets = valuesFrom(body.values)
-        checkSets(template, sets)
-        const job: Job = { id: randomBytes(8).toString('hex'), source: id, state: 'running', total: sets.length, results: [], current: null, abort: new AbortController() }
-        jobs.set(job.id, job)
-        for (const [old, j] of jobs) if (jobs.size > 20 && j.state !== 'running') jobs.delete(old)
-        void recordVariants(template, sets, { library: ctx.library, sourceId: id, allowedRoots: roots(ctx), signal: job.abort.signal, onProgress: (p) => track(job, p) }).then(
-          (done) => {
-            job.state = done.cancelled ? 'cancelled' : 'done'
-            job.current = null
-          },
-          (error: Error) => {
-            job.state = 'failed'
-            job.error = error.message
-            job.current = null
-          },
-        )
+        starting = true
+        let job: Job
+        try {
+          const body = RunBody.parse(await readJsonBody(req).catch(() => ({})))
+          const template = await templateOf(ctx.library, id)
+          const sets = valuesFrom(body.values)
+          checkSets(template, sets)
+          job = { id: randomBytes(8).toString('hex'), source: id, state: 'running', total: sets.length, results: [], current: null, abort: new AbortController() }
+          jobs.set(job.id, job)
+          void startRun(ctx, job, template, sets)
+        } finally {
+          starting = false
+        }
         send(res, 202, view(job))
         return true
       }
@@ -140,6 +137,21 @@ function routes(ctx: FeatureContext) {
       return true
     }
   }
+}
+
+function startRun(ctx: FeatureContext, job: Job, template: Awaited<ReturnType<typeof templateOf>>, sets: ReturnType<typeof valuesFrom>): void {
+  for (const [old, j] of jobs) if (jobs.size > 20 && j.state !== 'running') jobs.delete(old)
+  void recordVariants(template, sets, { library: ctx.library, sourceId: job.source, allowedRoots: roots(ctx), signal: job.abort.signal, onProgress: (p) => track(job, p) }).then(
+    (done) => {
+      job.state = done.cancelled ? 'cancelled' : 'done'
+      job.current = null
+    },
+    (error: Error) => {
+      job.state = 'failed'
+      job.error = error.message
+      job.current = null
+    },
+  )
 }
 
 export function variantsMcp(server: McpServer, deps: FeatureMcpDeps & { allowedRoots?: readonly string[] }): void {

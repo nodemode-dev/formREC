@@ -163,6 +163,12 @@ function checkAddresses(template: Walkthrough, copy: Walkthrough): void {
     if (copy.baseUrl && relative && HAS_REF.test(written) && resolved.origin !== new URL(copy.baseUrl).origin) {
       throw new VariantError(`step ${s.id} would open ${resolved.origin}, which is not the walkthrough's site ${new URL(copy.baseUrl).origin}`)
     }
+    // An absolute address keeps its site: no variable in the scheme or host part, and the result stays on it.
+    const site = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#\\]*/.exec(written.trim())?.[0]
+    if (!relative && HAS_REF.test(written)) {
+      if (!site || HAS_REF.test(site)) throw new VariantError(`step ${s.id}: a variable cannot be in the scheme or site of an address`)
+      if (resolved.origin !== new URL(site).origin) throw new VariantError(`step ${s.id} would open ${resolved.origin}, which is not ${new URL(site).origin}`)
+    }
   })
 }
 
@@ -173,6 +179,8 @@ export interface Substituted {
   values: ReadonlyMap<string, string>
   /** The values that may be kept and shown: the ones not marked private. */
   publicValues: Record<string, string>
+  /** The private values, to keep out of anything said back (never kept). */
+  privateValues: string[]
 }
 
 /** A copy of walk with the values in. The walkthrough passed in is not changed. */
@@ -195,6 +203,7 @@ export function substitute(walk: Walkthrough, given: Readonly<Record<string, unk
     walkthrough: parsed.walkthrough,
     values,
     publicValues: Object.fromEntries([...values].filter(([name]) => !priv.has(name))),
+    privateValues: [...values].filter(([name]) => priv.has(name)).map(([, value]) => value),
   }
 }
 

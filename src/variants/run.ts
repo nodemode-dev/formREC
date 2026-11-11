@@ -15,6 +15,8 @@ import type { Recording } from '../model/recording.js'
 import { readSidecar, writeSidecar } from '../features/store.js'
 import { recordWalkthrough, type RecordOptions } from '../runner/headless.js'
 import type { Library } from '../store/library.js'
+import { typedSecrets, scrubText } from '../runner/redact.js'
+import { Masker } from '../runner/secrets.js'
 import { savedWalkthrough } from '../wtdiff/rerecord.js'
 import { MAX_VARIANTS, substitute, VariantError, type Substituted } from './substitute.js'
 import type { ValueSet } from './values.js'
@@ -99,6 +101,12 @@ export function checkSets(template: Walkthrough, sets: readonly ValueSet[]): Sub
   })
 }
 
+/** Masks what is said back about a variant: private values, and any value that looks like a key or a card. */
+function replyMasker(one: Substituted): Masker {
+  const looksSecret = [...one.values.values()].filter((v) => scrubText(v) !== v)
+  return new Masker([...typedSecrets(one.walkthrough), ...looksSecret, ...one.privateValues])
+}
+
 export async function recordVariants(template: Walkthrough, sets: readonly ValueSet[], opts: VariantsOptions): Promise<VariantsResult> {
   const prepared = checkSets(template, sets)
   const record = opts.record ?? recordWalkthrough
@@ -118,7 +126,9 @@ export async function recordVariants(template: Walkthrough, sets: readonly Value
       cancelled = true
       break
     }
-    say({ state: 'start', index, total, title: one.walkthrough.title })
+    const masker = replyMasker(one)
+    const shown = masker.json(one.publicValues)
+    say({ state: 'start', index, total, title: masker.text(one.walkthrough.title) })
     try {
       const rec = await record(one.walkthrough, {
         library: opts.library,
@@ -131,15 +141,15 @@ export async function recordVariants(template: Walkthrough, sets: readonly Value
         autoRedact: opts.autoRedact,
         quality: opts.quality,
         signal: opts.signal,
-        onStep: (step: number, steps: number, s: Step) => say({ state: 'step', index, total, step, steps, title: s.title }),
+        onStep: (step: number, steps: number, s: Step) => say({ state: 'step', index, total, step, steps, title: masker.text(s.title) }),
       })
-      const kept = await keepOrigin(opts.library, rec, opts.sourceId, one.publicValues)
+      const kept = await keepOrigin(opts.library, rec, opts.sourceId, shown)
       const result: VariantResult = {
         index,
         ok: true,
         id: kept.id,
-        title: kept.title,
-        values: one.publicValues,
+        title: masker.text(kept.title),
+        values: shown,
         ...(kept.chapters.some((c) => c.error) ? { failedSteps: kept.chapters.filter((c) => c.error).map((c) => c.stepId) } : {}),
       }
       results.push(result)
@@ -149,7 +159,7 @@ export async function recordVariants(template: Walkthrough, sets: readonly Value
         cancelled = true
         break
       }
-      const result: VariantResult = { index, ok: false, values: one.publicValues, error: (error as Error).message }
+      const result: VariantResult = { index, ok: false, values: shown, error: masker.text((error as Error).message) }
       results.push(result)
       say({ state: 'failed', index, total, result })
     }
