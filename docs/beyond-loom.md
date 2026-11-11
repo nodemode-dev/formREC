@@ -42,7 +42,7 @@ How: the player's Privacy panel lists findings by kind and time (never the value
 
 Needs: FFmpeg and Tesseract for layer 3 (Tesseract is optional; without it the scan says so and layers 1 and 2 still work). Layer 1 needs nothing beyond the runner. Layer 1 is a runner option (`autoRedact`, default on) with no switch in the CLI or the MCP tools.
 
-Not verified: non-English OCR, spoken digits ("four one one one"), frames sampled closer than one second, a composed studio layout, a secret a person wrote in a step's `say` text.
+Not verified: non-English OCR, spoken digits ("four one one one"), frames sampled closer than one second, a composed studio layout. What the page script cannot cover: text drawn in a canvas or an image (the frame scan is the layer for those), a key split over several text nodes, the first characters of a key typed into a field before it looks like one (an unprefixed random key), and one frame when an insertion takes longer than 80 ms to scan. Keys and card numbers in a step's words, title, the summary, the goal and a goto address are masked; an email in a step's words is left, since it is often meant to be read. Baselines recorded before 0.8.0 still hold the page text until re-recorded.
 
 Loom: the person picks page elements to blur in the Chrome extension, DOM-based sites only, on Business, Business + AI and Enterprise plans; Google Docs, Notion and Figma are not supported (https://support.atlassian.com/loom/docs/blur-sensitive-information/, opened again for this file). Automatic detection and transcript redaction were not found in Loom's documentation (also https://support.atlassian.com/loom/docs/choose-your-recording-mode/, https://support.atlassian.com/loom/docs/loom-ai-features/). FormRec's manual blur (annotate, R1-49) is the counterpart of Loom's; layers 1 to 3 are the additions.
 
@@ -90,7 +90,7 @@ How: in the AI panel's chapters editor, the "Suggest chapters from screen change
 
 Needs: FFmpeg; Tesseract is optional, for titles. Threshold 0.02 on 5 frames per second at 320 pixels, at least 4 seconds between cuts; measured: cursor and typing at most 0.012, page changes at least 0.027.
 
-Not verified: pauses in a studio take are ignored; the older heuristic chapter split in `heuristic.ts` still uses a 0.35 threshold and is not this feature. One real-walkthrough test failed once under heavy load (a 2.76 second lag), see `tests/scenes-chapters.test.ts`.
+Not verified: pauses in a studio take are ignored; the older heuristic chapter split in `heuristic.ts` still uses a 0.35 threshold and is not this feature. Under heavy load a page can take seconds to load after a step's goto begins, so a scene cut can come up to the feature's 4 second action window after the step's action time; the test checks that window and that the video's length matches the run's clock.
 
 Loom: auto chapters are based on the transcript, need one, and are skipped for recordings under 60 seconds and for mobile recordings (https://support.atlassian.com/loom/docs/how-auto-titles-summaries-and-chapters-work/, https://support.atlassian.com/loom/docs/loom-ai-features/). Chapters from screen changes were not found in Loom's documentation.
 

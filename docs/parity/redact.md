@@ -27,4 +27,6 @@ Tests: `tests/redact-runner.test.ts` (real walkthroughs in Chromium), `tests/red
 
 ## Not verified
 
-Non-English OCR; spoken digits ("four one one one"); frames sampled closer than one second; a studio take with a composed layout; a secret a person wrote in a step's `say` text. There is no CLI or MCP switch for `autoRedact`; it is a runner option, on by default.
+Non-English OCR; spoken digits ("four one one one"); frames sampled closer than one second; a studio take with a composed layout. There is no CLI or MCP switch for `autoRedact`; it is a runner option, on by default.
+
+Limits the 0.8.0 audit named (`tests/redact-audit.test.ts`): a canvas or an image cannot be covered by the page script (the frame scan reads them); a key split over several text nodes is not matched; a key typed into a field shows until it matches a known prefix or the minimum length; an insertion that needs more than 80 ms to scan can show for one frame. Open and closed shadow roots, large insertions, iframes of any origin and pasted values are covered. Keys and cards in a step's words, title, the summary, the goal and a goto address are masked, chapter page addresses are scrubbed, and the staleness baseline keeps scrubbed text.
