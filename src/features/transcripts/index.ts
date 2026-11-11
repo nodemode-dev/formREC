@@ -332,7 +332,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
       language: z.string().optional().describe('a language code such as "en" or "de", or "auto" to detect it (default: the Settings choice)'),
       replace: z.boolean().optional().describe('overwrite a transcript a person corrected'),
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, (input) => reply(async () => {
     const parsed = TranscribeSchema.parse({ language: input.language, replace: input.replace })
     const q = queueFor(library, dataDir)
