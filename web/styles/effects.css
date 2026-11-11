@@ -1,0 +1,127 @@
+/* The effects feature's styles: the camera bubble's layout on the studio and player stages, and the studio panel.
+   Tokens only (app.css :root, views.css .rv); the feature's own tokens are scoped to the roots that use them. */
+.rv [data-effects-bubble], .rv [data-effects-panel] {
+  --fx-frame-thin: 3px; --fx-frame-thick: 6px; --fx-glow: 18px;
+  --fx-radius-rounded: 22%; --fx-radius-portrait: 12% / 9%; --fx-radius-landscape: 6% / 10.667%;
+  --fx-ink: #ffffff;
+  --fx-veil: rgb(0 0 0 / .45);
+  --fx-preview-w: 132px;
+}
+
+/* The bubble: it sits at the stage's top left, sized in percent of the stage and moved only by its transform, so a
+   new place, a new size step or a span never shifts the layout. The doubled class outranks views.css's bubble rule
+   while staying equal to the shape, frame and span rules below, which come later and so win. */
+.rv [data-effects-bubble] .composed .bubble.bubble,
+.rv .fx-preview[data-effects-bubble] .fx-preview-bubble {
+  position: absolute; left: 0; top: 0; right: auto; bottom: auto;
+  width: var(--fx-w); height: var(--fx-h); aspect-ratio: auto;
+  transform: translate(var(--fx-tx), var(--fx-ty));
+  object-fit: cover; border: 0; border-radius: 0; overflow: hidden;
+  z-index: var(--z-raised); pointer-events: none;
+}
+.rv [data-effects-bubble="loading"] .composed .bubble.bubble { opacity: 0; }
+.rv [data-effects-bubble="circle"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="circle"] .fx-preview-bubble { border-radius: 50%; }
+.rv [data-effects-bubble="rounded"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="rounded"] .fx-preview-bubble { border-radius: var(--fx-radius-rounded); }
+.rv [data-effects-bubble="portrait"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="portrait"] .fx-preview-bubble { border-radius: var(--fx-radius-portrait); }
+.rv [data-effects-bubble="landscape"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="landscape"] .fx-preview-bubble { border-radius: var(--fx-radius-landscape); }
+.rv [data-effects-bubble="square"] .composed .bubble.bubble,.rv .fx-preview[data-effects-bubble="square"] .fx-preview-bubble { border-radius: 0; }
+
+/* Frames, drawn with box-shadow so they never change the bubble's box. */
+.rv [data-effects-frame="ring"] .composed .bubble.bubble,.rv .fx-preview[data-effects-frame="ring"] .fx-preview-bubble { box-shadow: 0 0 0 var(--fx-frame-thin) var(--fx-frame-color); }
+.rv [data-effects-frame="thick"] .composed .bubble.bubble,.rv .fx-preview[data-effects-frame="thick"] .fx-preview-bubble { box-shadow: 0 0 0 var(--fx-frame-thick) var(--fx-frame-color); }
+.rv [data-effects-frame="glow"] .composed .bubble.bubble,.rv .fx-preview[data-effects-frame="glow"] .fx-preview-bubble { box-shadow: 0 0 var(--fx-glow) var(--fx-frame-thin) var(--fx-frame-color); }
+.rv [data-effects-frame="double"] .composed .bubble.bubble,.rv .fx-preview[data-effects-frame="double"] .fx-preview-bubble { box-shadow: 0 0 0 var(--fx-frame-thin) var(--fx-frame-color), 0 0 0 calc(var(--fx-frame-thin) * 2) var(--fx-veil), 0 0 0 calc(var(--fx-frame-thin) * 3) var(--fx-frame-color); }
+
+/* Spans: hidden fades the bubble out; fill gives the camera the whole picture. */
+.rv [data-effects-span="hidden"] .composed .bubble.bubble,.rv .fx-preview[data-effects-span="hidden"] .fx-preview-bubble { opacity: 0; }
+.rv [data-effects-span="fill"] .composed .bubble.bubble,.rv .fx-preview[data-effects-span="fill"] .fx-preview-bubble {
+  width: 100%; height: 100%; transform: none; border-radius: 0; box-shadow: none; background: var(--media-bg);
+}
+
+/* The avatar in place of a camera (a recording with no camera track). */
+.rv .composed .fx-avatar { display: block; }
+.rv .composed .fx-avatar-initials { display: grid; place-items: center; background: var(--fx-avatar-color); color: var(--fx-ink); font: 600 var(--fs-20) var(--font); container-type: size; }
+@supports (font-size: 1cqh) { .rv .composed .fx-avatar-initials { font-size: 36cqh; } }
+
+/* The studio stage: a transparent handle over the bubble, for dragging. */
+.rv .fx-stage-layer { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-raised); }
+.rv .fx-handle { position: absolute; left: 0; top: 0; width: var(--fx-w); height: var(--fx-h); transform: translate(var(--fx-tx), var(--fx-ty)); pointer-events: auto; cursor: grab; touch-action: none; border-radius: var(--radius-md); }
+.rv .fx-stage-layer[data-dragging] .fx-handle { cursor: grabbing; box-shadow: inset 0 0 0 2px var(--accent); }
+.rv [data-effects-span="fill"] .fx-handle { width: 100%; height: 100%; transform: none; }
+.rv .rv-stage:not(:has(.composed .bubble)) .fx-handle { display: none; }
+
+/* The panel. */
+.rv [data-effects-panel] .rv-panel-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.rv .fx-preview { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--media-bg); overflow: hidden; }
+.rv .fx-preview-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-12); }
+.rv .fx-preview-empty[hidden] { display: none; }
+.rv .fx-preview-bubble { background: var(--bg-tertiary); }
+.rv .fx-preview-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv .fx-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.rv .fx-row > select { flex: 1 1 auto; }
+.rv .fx-row > input[type="color"] { flex: none; width: var(--ctl-lg); padding: 2px; }
+.rv .fx-row-split { justify-content: space-between; }
+.rv .fx-row-split .fx-status { flex: 1 1 auto; margin: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .fx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.rv .fx-subhead { margin: var(--space-1) 0 0; color: var(--text-secondary); font-size: var(--fs-11); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.rv .fx-row .is-off, .rv .fx-avatar-row.is-off { opacity: .4; pointer-events: none; }
+.rv .fx-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.rv .fx-file-btn { position: relative; flex: none; }
+.rv .fx-avatar-chip { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border-radius: 50%; background: var(--fx-avatar-color, var(--accent)); color: var(--fx-ink); font-size: var(--fs-12); font-weight: 600; }
+.rv .fx-avatar-row { flex-wrap: wrap; }
+.rv .fx-avatar-row > input:not([type="color"]) { flex: 1 1 140px; }
+.rv .fx-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--ctl); color: var(--text); font-size: var(--fs-13); }
+.rv .fx-switch-text { display: flex; flex-direction: column; min-width: 0; }
+.rv .fx-switch-text .rv-hint { margin: 0; font-size: var(--fs-11); }
+.rv .fx-shape-icon { display: block; width: 14px; height: 14px; border: 1.5px solid currentColor; }
+.rv .fx-shape-icon[data-shape="circle"] { border-radius: 50%; }
+.rv .fx-shape-icon[data-shape="rounded"] { border-radius: var(--radius-sm); }
+.rv .fx-shape-icon[data-shape="portrait"] { width: 11px; height: 15px; border-radius: 3px; }
+.rv .fx-shape-icon[data-shape="landscape"] { width: 16px; height: 9px; border-radius: 2px; }
+.rv .fx-corners { display: grid; grid-template-columns: repeat(2, var(--ctl-md)); grid-template-rows: repeat(2, var(--ctl-sm)); gap: 2px; padding: 2px; width: max-content; background: var(--bg-input); border: 1px solid var(--line-2); border-radius: var(--radius-md); }
+.rv .fx-corner { width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; }
+.rv .fx-corner[aria-pressed="true"] { background: var(--accent); }
+.rv [data-effects-spans] > button { flex: 1 1 0; }
+.rv [data-effects-spans] > button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.rv .fx-meter-row { color: var(--text-muted); }
+.rv .fx-meter { flex: 1 1 auto; height: 6px; border-radius: var(--radius-pill); background: var(--bg-input); overflow: hidden; }
+.rv .fx-meter-track { display: block; width: 100%; height: 100%; }
+.rv .fx-meter-fill { display: block; width: 100%; height: 100%; background: var(--ok); transform: scaleX(0); transform-origin: left center; }
+.rv .fx-meter[data-level="loud"] .fx-meter-fill { background: var(--bad); }
+.rv .fx-meter-note { flex: none; width: 15em; font-size: var(--fs-11); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .fx-meter[data-level="loud"] + .fx-meter-note { color: var(--bad); }
+
+/* The noise controls (studio panel): the strength slider and the note keep their size in every mode. */
+.rv .fx-noise { display: flex; flex-direction: column; gap: var(--space-2); }
+.rv .fx-noise-seg { flex-wrap: nowrap; }
+.rv .fx-noise-note { margin: 0; height: 4.2em; overflow: hidden; font-size: var(--fs-11); }
+.rv .fx-noise input[type="range"]:disabled { opacity: .4; }
+
+/* Settings, Effects: outside .rv, so the segmented control and the meters are drawn here, at fixed sizes. */
+[data-effects-settings] .rv-seg { display: flex; align-items: center; gap: 2px; flex: none; width: 300px; padding: 2px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+[data-effects-settings] .rv-seg-item { flex: 1 1 0; min-width: 0; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: var(--fs-12); white-space: nowrap; }
+[data-effects-settings] .rv-seg-item:hover { background: var(--bg-hover); color: var(--text); }
+[data-effects-settings] .rv-seg-item[aria-pressed="true"] { background: var(--bg-secondary); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+[data-effects-settings] input[type="range"] { flex: none; width: 260px; }
+[data-effects-settings] input[type="range"]:disabled { opacity: .4; }
+[data-effects-settings] .fx-noise-note { margin: 0; height: 2.7em; overflow: hidden; font-size: var(--fs-12); color: var(--text-muted); }
+[data-effects-settings] .fx-prev { display: flex; flex-direction: column; gap: var(--space-1); }
+[data-effects-settings] .fx-prev-row { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-sm); }
+[data-effects-settings] .fx-prev-name { flex: none; width: 4.5em; font-size: var(--fs-12); color: var(--text-muted); }
+[data-effects-settings] .fx-prev-status { display: block; height: 1.5em; font-size: var(--fs-12); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-effects-settings] .fx-prev-btn { flex: none; width: 9em; height: var(--ctl); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-12); }
+[data-effects-settings] .fx-prev-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+[data-effects-settings] .fx-meter { flex: 1 1 auto; height: 6px; border-radius: var(--radius-pill); background: var(--bg-input); overflow: hidden; }
+[data-effects-settings] .fx-meter-track { display: block; width: 100%; height: 100%; }
+[data-effects-settings] .fx-meter-fill { display: block; width: 100%; height: 100%; background: var(--ok); transform: scaleX(0); transform-origin: left center; }
+
+/* The player's Noise filter button: the same size pressed or not. */
+.rv .fx-noise-filter[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.rv .fx-noise-filter:disabled { opacity: .6; }
+
+/* #/effects: a stand-in screen under the bubble. */
+.rv .fx-check-screen { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6); background: var(--bg-secondary); }
+.rv .fx-check-bar { display: block; height: var(--ctl); border-radius: var(--radius-md); background: var(--bg-tertiary); }
+.rv .fx-check-line { display: block; width: 70%; height: var(--space-3); border-radius: var(--radius-pill); background: var(--bg-tertiary); }
+.rv .fx-check-line.is-short { width: 40%; }
+.rv [data-effects-check-stage] .composed .bubble.bubble { background: var(--bg-tertiary); }

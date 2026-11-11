@@ -3,12 +3,16 @@
  * Routes (every /api route needs the run's token as a bearer header, or as
  * ?token= for media the <video> element fetches itself):
  *   GET  /                          the client
+ *   GET  /demos/:demo/:file         a demo shipped with the client (fixed ids and file names, no token)
+ *   GET  /brand/:file               the app mark and favicon (a fixed list of names, no token)
+ *   GET  /api/info                      { version, dataDir, cli } (Settings shows the data folder and how to connect MCP)
  *   GET  /api/recordings                list
  *   GET  /api/recordings/:id            one recording
  *   GET  /api/recordings/:id/:file      video.webm, captions.vtt, chapters.vtt
  *   POST /api/uploads            body = webm from the recorder; returns { id }
  *   PUT  /api/uploads/:id        body = PersonRecording JSON; saves the recording
  *   DELETE /api/recordings/:id
+ *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or the run's token)
  * The studio and the guests' admin add theirs through `routes` (studio-routes.ts).
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
@@ -21,12 +25,26 @@ import { PersonRecordingSchema, markSpans, stepIdFor } from '../model/person.js'
 import { newId, type Library } from '../store/library.js'
 import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './files.js'
 import { tokenMatches } from './token.js'
+import { version } from '../version.js'
 
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
 export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
-const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
-const CLIENT_FILE = /^[a-z0-9-]+\.(html|js|css)$/
+const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4))$/
+/** The client's files: top level, or the features' modules and styles one folder down (fixed folder names). */
+const CLIENT_FILE = /^(?:(?:features|styles)\/)?[a-z0-9-]+\.(html|js|css)$/
+const VENDOR_WASM = 'rnnoise.wasm'
+/** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
+export const DEMO_IDS = new Set(['self-tour', 'studio-guest'])
+const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
+/** The official in-app mark at the sizes the shell shows, and the favicon (web/brand). Nothing else is served from there. */
+export const BRAND_FILES = new Set([
+  ...['dark', 'light'].flatMap((tone) => [40, 64, 128, 192].map((size) => `mark-${tone}-${size}.png`)),
+  'icon-dark-32.png',
+  'icon-light-32.png',
+])
+/** The command line this server runs from, shown in Settings so an agent can be connected over MCP. */
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.js')
 
 /** More routes behind the token; returns false when it does not own the path. */
 export type ApiRoutes = (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL) => Promise<boolean>
@@ -38,6 +56,12 @@ export interface ServerOptions {
   codebase?: { root: string; repoUrl?: string }
   webDir?: string
   now?: () => Date
+  /** Per-recording files features add (src/features/index.ts featureFile); checked after the core MEDIA names. */
+  mediaFile?: (name: string) => boolean
+  /** Tried before the token check; each must answer only its own prefix and check its own credential. */
+  gates?: ApiRoutes[]
+  /** MCP over Streamable HTTP at /mcp (src/mcp/http.ts); it checks its own bearer token and Origin. */
+  mcp?: (req: IncomingMessage, res: ServerResponse) => Promise<void>
 }
 
 export function defaultWebDir(): string {
@@ -60,14 +84,20 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
   if (!hostAllowed(req.headers.host)) return sendJson(res, 421, { error: 'formrec answers on loopback names only' })
   const parts = url.pathname.split('/').filter(Boolean)
+  if (parts[0] === 'mcp' && parts.length === 1 && opts.mcp) return opts.mcp(req, res)
   if (parts[0] !== 'api') return serveClient(req, res, webDir, parts)
+  // Doors with their own proof (the browser extension's scoped token), each answering only its own fixed prefix.
+  for (const gate of opts.gates ?? []) {
+    if (await gate(req, res, parts, url)) return
+  }
   if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
+  if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version(), dataDir: opts.library.dataDir, cli: CLI })
   if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
   if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
   if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
-  if (kind === 'recordings' && id && file && method === 'GET' && MEDIA.test(file)) return media(req, res, opts, id, file)
+  if (kind === 'recordings' && id && file && parts.length === 4 && method === 'GET' && (MEDIA.test(file) || opts.mediaFile?.(file) === true)) return media(req, res, opts, id, file)
   if (kind === 'uploads' && !id && method === 'POST') return startRecording(req, res, opts, url)
   if (kind === 'uploads' && id && method === 'PUT') return finishRecording(req, res, opts, id)
   for (const routes of opts.routes ?? []) {
@@ -90,10 +120,33 @@ function authorized(req: IncomingMessage, url: URL, token: string): boolean {
 
 async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
   const name = parts.length === 0 ? 'index.html' : parts.join('/')
+  if (parts[0] === 'demos' && req.method === 'GET') return serveDemo(req, res, webDir, parts)
+  if (parts[0] === 'brand' && req.method === 'GET') return serveBrand(req, res, webDir, parts)
+  // The vendored RNNoise module (web/vendor/rnnoise): one fixed name, read only (the noise suppressor, effects-noise.ts).
+  if (name === VENDOR_WASM && req.method === 'GET') return sendFile(req, res, path.join(webDir, 'vendor', 'rnnoise', 'rnnoise.wasm'), TYPES['.wasm']!)
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
-  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+  // 'wasm-unsafe-eval' lets the page compile the vendored RNNoise WebAssembly module; it does not allow eval of text.
+  // img-src blob: lets the studio draw the slide images a person picks (URL.createObjectURL in studio.ts).
+  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
+}
+
+/** The demos shipped with the client: a fixed list of demos and of the files each may have, read only. */
+async function serveDemo(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
+  const [, demo, file] = parts
+  if (parts.length !== 3 || !demo || !file || !DEMO_IDS.has(demo) || !DEMO_FILE.test(file)) return sendJson(res, 404, { error: 'not found' })
+  res.setHeader('Cache-Control', 'no-cache')
+  const type = file.endsWith('.png') ? 'image/png' : TYPES[path.extname(file)] ?? 'application/octet-stream'
+  return sendFile(req, res, path.join(webDir, 'demos', demo, file), type)
+}
+
+/** The mark and favicon: only names on BRAND_FILES, never a name the request made up. */
+export async function serveBrand(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {
+  const [, file] = parts
+  if (parts.length !== 2 || !file || !BRAND_FILES.has(file)) return sendJson(res, 404, { error: 'not found' })
+  res.setHeader('Cache-Control', 'no-cache')
+  return sendFile(req, res, path.join(webDir, 'brand', file), 'image/png')
 }
 
 async function getRecording(res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {

@@ -1,0 +1,50 @@
+[package]
+name = "formrec-desktop"
+version = "0.9.0"
+description = "FormRec desktop app: a window around formrec serve"
+authors = ["NodeAgentc, Inc."]
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.77.2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# tray-icon: the menu bar / system tray icon with Quick Record (R1-54); it is Tauri's own feature, not a plugin.
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+# deep-link: a second launch with a formrec:// link (or a file to open) hands it to the running app.
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# The formrec:// scheme: registration at install (macOS, Windows, Linux .desktop) and the links the OS sends.
+tauri-plugin-deep-link = "2"
+# Native notifications for the page's formrec:notify events (Notification Center, Windows toasts, libnotify).
+tauri-plugin-notification = "2"
+# System-wide shortcuts (start/stop, pause, cancel, restart, draw, confetti) that work while another app has focus.
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "objc2-core-foundation", "NSColor"] }
+
+# The web view's settings and permission request (src/media.rs): WebKitGTK has media stream off and wry never turns it
+# on. The same crate and version wry already uses (features as wry's), so the lock gains no package.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = false
+
+# Build scripts and procedural macros are left unstripped, as in formcut and form.md: on macOS 27 with rustc 1.97 a
+# stripped procedural macro cannot be loaded ("can't find crate").
+[profile.release.build-override]
+strip = false
+debug = false

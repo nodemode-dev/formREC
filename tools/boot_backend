@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")/.."
+[ -d node_modules ] || { echo "[backend] run ./formrec_oc_install first" >&2; exit 1; }
+export FORMREC_PORT="${FORMREC_PORT:-8770}"
+# The server is TypeScript compiled into dist/src; it serves the client from dist/web, built first when it is missing.
+npx tsc -p tsconfig.json
+[ -f dist/web/index.html ] || node scripts/build-web.mjs
+exec node dist/src/cli.js serve "$@"

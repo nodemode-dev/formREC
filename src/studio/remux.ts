@@ -16,11 +16,15 @@ export function ffmpegPath(env: NodeJS.ProcessEnv = process.env): string {
 
 /** True when the file was rewritten with an index. */
 export async function makeSeekable(file: string, ffmpeg = ffmpegPath()): Promise<boolean> {
-  const out = `${file}.seekable.webm`
+  const mp4 = file.endsWith('.mp4')
+  const out = `${file}.seekable.${mp4 ? 'mp4' : 'webm'}`
   try {
-    // The input came over the network: force the Matroska demuxer and allow
+    // The input came over the network: force the demuxer its extension names and allow
     // only local files, so a crafted file cannot make FFmpeg open anything else.
-    const args = ['-v', 'error', '-y', '-protocol_whitelist', 'file', '-f', 'matroska', '-i', file, '-c', 'copy', '-f', 'webm', out]
+    // A fragmented MP4 (a recorder's) becomes a plain one: the index (moov) first, with the duration.
+    const args = mp4
+      ? ['-v', 'error', '-y', '-protocol_whitelist', 'file', '-f', 'mov', '-i', file, '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', out]
+      : ['-v', 'error', '-y', '-protocol_whitelist', 'file', '-f', 'matroska', '-i', file, '-c', 'copy', '-f', 'webm', out]
     await run(ffmpeg, args, { timeout: 10 * 60_000 })
     if ((await stat(out)).size === 0) throw new Error('empty output')
     await rename(out, file)

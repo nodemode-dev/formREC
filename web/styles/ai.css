@@ -1,0 +1,96 @@
+/* The ai feature's styles: the player's AI panel, the Prompt for agent dialog, #/ask, and Settings, AI.
+   Tokens only (app.css :root, views.css .rv); sizes the feature needs are tokens on its own roots. */
+.ai-panel, .ai-dialog, .ai-ask, .ai-settings {
+  --ai-gap: var(--space-2);
+  --ai-list-h: 220px;
+  --ai-list-short-h: 120px;
+  --ai-answer-h: 168px;
+  --ai-audio-h: var(--ctl);
+  --ai-dialog-w: 760px;
+  --ai-note-h: var(--ctl-sm);
+  --ai-ask-w: 960px;
+  --ai-key-w: 168px;
+  --ai-auto-w: 320px;
+  --ai-state-w: 120px;
+  --ai-hair: 2px;
+}
+.ai-panel { display: flex; flex-direction: column; gap: var(--ai-gap); padding: var(--space-2) var(--space-3) var(--space-3); min-width: 0; }
+.ai-bar { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl); color: var(--accent-ink); }
+.ai-provider { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--fs-12); }
+.ai-tabs { display: flex; gap: var(--ai-hair); height: var(--ctl-md); }
+.rv .ai-tab, .ai-tab { flex: 1 1 0; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font: 600 var(--fs-11)/1 var(--font); cursor: pointer; }
+.rv .ai-tab:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.rv .ai-tab[aria-selected="true"] { background: var(--accent-wash); color: var(--accent-ink); }
+.ai-page { display: flex; flex-direction: column; gap: var(--ai-gap); min-width: 0; }
+.ai-page[hidden] { display: none; }
+.ai-editor { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.ai-editor-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--ctl); min-width: 0; }
+.ai-editor-title { flex: none; font-size: var(--fs-12); color: var(--text-primary); }
+/* Basis 0: the slot's width never follows its text, so filling it moves nothing beside it. */
+.ai-by { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-11); }
+.ai-editor-tools { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
+.rv .ai-select, .ai-select { flex: 0 1 auto; width: auto; max-width: 52%; height: var(--ctl-md); font-size: var(--fs-12); }
+.rv .ai-text, .ai-text { width: 100%; min-height: 0; resize: none; font: var(--fs-12)/1.45 var(--mono); }
+.rv .ai-input, .ai-input { height: var(--ctl); width: 100%; min-width: 0; }
+.rv .ai-iconbtn, .ai-iconbtn { width: var(--ctl-md); height: var(--ctl-md); padding: 0; flex: none; }
+.rv .ai-iconbtn.ai-use { width: auto; padding: 0 var(--space-2); font-size: var(--fs-11); }
+.ai-iconbtn[data-copied="true"] { color: var(--ok); border-color: var(--ok); }
+.rv .ai-btn, .ai-btn { height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); gap: var(--space-1); }
+.rv .ai-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent, var(--cta-text)); }
+.ai-scroll { height: var(--ai-list-short-h); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-1, var(--bg-secondary)); }
+.ai-scroll-tall { height: var(--ai-list-h); }
+.ai-list { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; gap: var(--ai-hair); }
+.ai-row { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--ctl-md); padding: var(--space-1) var(--space-2); border-radius: var(--radius); font-size: var(--fs-12); color: var(--text-secondary); }
+.ai-row[hidden] { display: none; }
+.ai-row:hover { background: var(--bg-hover); }
+.ai-row.is-done .ai-row-text { text-decoration: line-through; color: var(--text-muted); }
+.ai-row-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+a.ai-row-text { color: var(--accent-ink); }
+.rv .ai-time, .ai-time { flex: none; height: auto; padding: 0 var(--space-1); border: 0; background: transparent; color: var(--accent-ink); font: var(--fs-11) var(--mono); font-variant-numeric: tabular-nums; cursor: pointer; }
+.ai-check, .rv .ai-check { flex: none; width: auto; height: auto; padding: 0; margin-top: var(--ai-hair); accent-color: var(--accent); }
+.ai-empty { margin: 0; padding: var(--space-2) var(--space-3); color: var(--text-muted); font-size: var(--fs-12); }
+.ai-empty[hidden] { display: none; }
+.ai-audio { width: 100%; height: var(--ai-audio-h); }
+.ai-note { margin: 0; height: var(--ai-note-h); line-height: var(--ai-note-h); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-11); }
+.ai-action { display: inline-flex; }
+.ai-dialog { width: min(var(--ai-dialog-w), calc(100vw - var(--space-8))); padding: var(--space-4); border: 1px solid var(--line-2, var(--border-light)); border-radius: var(--radius-lg); background: var(--panel); color: var(--text); box-shadow: var(--shadow-menu); }
+.ai-dialog::backdrop { background: var(--bg-scrim); }
+.ai-dialog .ai-text { padding: var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); }
+.ai-dialog .ai-select, .ai-dialog .ai-btn, .ai-dialog .ai-iconbtn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); cursor: pointer; }
+.ai-dialog .ai-by { white-space: normal; }
+/* The Jira row: its two lines are always there at a fixed height; opening the dialog and sending only change attributes and text. */
+.ai-dialog .ai-jira { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); height: calc(var(--ctl-md) + var(--ai-note-h) + var(--space-1)); }
+.ai-dialog .ai-jira-row { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); }
+.ai-dialog .ai-jira-row .ai-select { flex: none; max-width: none; }
+.ai-dialog .ai-jira-row .ai-input { flex: 1 1 0; height: var(--ctl-md); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font-size: var(--fs-12); }
+.ai-dialog .ai-jira-row .ai-btn { flex: none; }
+.ai-dialog .ai-btn[data-ready="false"] { opacity: 0.6; }
+.ai-dialog .ai-jira-out { display: flex; align-items: center; gap: var(--space-2); height: var(--ai-note-h); min-width: 0; }
+.ai-dialog .ai-jira-status { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--fs-11); }
+.ai-dialog .ai-jira-link { flex: none; color: var(--accent-ink); font-size: var(--fs-11); }
+.ai-dialog .ai-jira-link[hidden] { display: none; }
+.ai-ask { display: flex; flex-direction: column; gap: var(--ai-gap); max-width: var(--ai-ask-w); }
+.ai-ask-form { display: flex; gap: var(--space-2); }
+.ai-ask-form .ai-btn { height: var(--ctl); flex: none; }
+.ai-answer { height: var(--ai-answer-h); overflow: auto; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-1, var(--bg-secondary)); color: var(--text-primary); font-size: var(--fs-13); line-height: 1.5; white-space: pre-wrap; }
+.ai-cite-n { flex: none; color: var(--text-muted); font: var(--fs-11) var(--mono); }
+.ai-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.rv .ai-filters .ai-filter { height: var(--ctl); min-width: 0; font-size: var(--fs-12); }
+/* A citation in an answer: a chip that opens the player at the moment. It sits inside the text, so it keeps the text's line height. */
+.ai-chip { display: inline; padding: 0 var(--space-1); border-radius: var(--radius); background: var(--accent-wash); color: var(--accent-ink); font: 600 var(--fs-11) var(--font); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ai-chip:hover, .ai-chip:focus-visible { background: var(--accent); color: var(--text-on-accent, var(--cta-text)); }
+.ai-embed-row { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.ai-settings .ai-embed-row .ai-input { width: var(--ai-key-w); }
+.ai-settings .ai-embed-url { width: calc(var(--ai-key-w) * 1.5); }
+/* A slot of fixed width: whatever the index status says, it ellipsises inside it and moves nothing beside it. */
+.ai-settings .ai-index-state { flex: none; width: calc(var(--ai-key-w) * 2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-settings .ai-keyrow { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.ai-settings .ai-input { width: var(--ai-key-w); height: var(--ctl); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); }
+.ai-settings .ai-set-state { flex: none; width: calc(var(--ai-key-w) * 2); min-width: var(--ai-state-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-auto-row { align-items: flex-start; }
+.ai-auto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-3); flex: none; width: var(--ai-auto-w); font-size: var(--fs-12); color: var(--text-secondary); }
+.ai-auto { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-sm); min-width: 0; }
+.ai-auto input { flex: none; width: auto; height: auto; margin: 0; accent-color: var(--accent); }
+.ai-auto span { flex: 1 1 0; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The AI avatar over the picture is styled by avatar.css. */

@@ -1,0 +1,7 @@
+# FormRec for Codex in this repository (trusted projects only); build first with npm run build.
+# From any folder: formrec agents install codex. The tool timeout is past formrec_record's longest run (15 minutes).
+[mcp_servers.formrec]
+command = "sh"
+args = ["-c", "root=\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\"; exec node \"$root/dist/src/cli.js\" mcp --codebase \"$root\""]
+startup_timeout_sec = 60
+tool_timeout_sec = 1200

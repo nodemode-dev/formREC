@@ -1,0 +1,52 @@
+/* The analytics feature's styles. Tokens only (app.css :root). Scoped to Settings, Analytics export
+   ([data-analytics-settings]). Nothing moves when data arrives: the destinations sit in a box of fixed height whose rows
+   are a fixed height (the box scrolls), the five target panels share one grid cell so the tallest sets the height,
+   and every status line has its line reserved. */
+
+.an-settings {
+  --an-item-h: 76px;
+  --an-list-h: calc(var(--an-item-h) * 3);
+  --an-label-w: 104px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.an-settings [hidden] { display: none; }
+.an-row { min-height: 60px; }
+.an-row > .settings-label { flex: 1 1 0; }
+.an-row > .an-inline:not(.an-grow) { flex: none; }
+.an-inline { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.an-grow { flex: 1 1 0; justify-content: flex-end; }
+.an-btn { min-width: 96px; height: var(--ctl); }
+.an-btn:disabled { opacity: .5; cursor: default; }
+.an-select { width: auto; min-width: 140px; flex: none; height: var(--ctl); }
+.an-settings .settings-row select.an-select { width: 150px; min-width: 0; }
+.an-settings .settings-row select.an-narrow { width: 96px; }
+.an-settings .an-item-controls select.an-schedule { width: 150px; }.an-input { flex: 1 1 0; min-width: 0; width: auto; height: var(--ctl); }
+.an-area { height: calc(var(--ctl) * 2); min-height: 0; resize: none; font-family: var(--mono); font-size: var(--fs-12); }
+.an-message { min-height: calc(var(--fs-12) * 1.5); }
+
+/* Destinations: a box of three rows, scrolling inside itself. */
+.an-head { border-bottom: 1px solid var(--border-color); }
+.an-list { position: relative; height: var(--an-list-h); overflow-y: auto; overscroll-behavior: contain; }
+.an-empty { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: var(--fs-13); color: var(--text-muted); }
+.an-item { display: flex; align-items: center; gap: var(--space-3); height: var(--an-item-h); padding: 0 var(--space-4); box-sizing: border-box; }
+.an-item + .an-item { border-top: 1px solid var(--border-color); }
+.an-item-text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; gap: 2px; }
+.an-item-label { font-size: var(--fs-13); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-item-meta, .an-item-status { height: calc(var(--fs-12) * 1.4); line-height: calc(var(--fs-12) * 1.4); font-size: var(--fs-12); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-item[data-an-state="ok"] .an-item-status { color: var(--ok); }
+.an-item[data-an-state="error"] .an-item-status { color: var(--danger); }
+.an-item[data-an-state="running"] .an-item-status { color: var(--warn); }
+.an-item-controls { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.an-item-controls .an-btn[data-an-remove] { min-width: var(--ctl); width: var(--ctl); padding: 0; }
+
+/* The add form. */
+.an-common { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4) 0; }
+.an-field { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-13); min-width: 0; }
+.an-field > span:first-child { flex: 0 0 var(--an-label-w); color: var(--text-secondary); }
+.an-field > .an-select { flex: 1 1 0; min-width: 0; }
+.an-panels { display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--space-3) var(--space-4); }
+.an-panel { grid-area: 1 / 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-2) var(--space-4); visibility: hidden; min-width: 0; }
+.an-panel[data-active="true"] { visibility: visible; }
+.an-panel .an-field:has(.an-area) { grid-column: 1 / -1; }
+.an-panel-note, .an-panel-text { grid-column: 1 / -1; margin: 0; font-size: var(--fs-12); color: var(--text-muted); min-height: calc(var(--fs-12) * 4.2); }
+.an-foot { min-height: 52px; border-top: 1px solid var(--border-color); }

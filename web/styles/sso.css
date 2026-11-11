@@ -1,0 +1,29 @@
+/* SSO and provisioning (Settings). Tokens only (app.css :root). Every row exists before the relay answers, the domain
+   list is a box of fixed height and the notes have a fixed line height, so filling them in moves nothing. */
+.so-settings {
+  --so-field-w: 280px;
+  --so-list-h: 156px;
+  --so-item-h: 52px;
+  --so-line-h: 20px;
+  --so-area-h: 72px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.so-settings .so-input { height: var(--ctl); min-width: 0; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font: var(--fs-13) var(--font); }
+.so-settings .settings-row .so-input { flex: none; width: var(--so-field-w); }
+.so-settings .so-area { height: var(--so-area-h); padding: var(--space-2); resize: none; font-family: var(--mono); }
+.so-settings .so-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.so-settings .so-input:disabled { color: var(--text-muted); }
+.so-settings .so-check { width: var(--ctl); height: var(--ctl); accent-color: var(--accent); }
+.so-settings .so-mono { font-family: var(--mono); }
+.so-settings .so-subhead { margin: var(--space-3) 0 0; font-size: var(--fs-14); font-weight: 600; }
+.so-settings .so-subhead.so-sub { margin: var(--space-2) 0 0; font-size: var(--fs-13); font-weight: 500; color: var(--text-muted); }
+.so-settings .so-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.so-settings .so-note { min-height: var(--so-line-h); margin: 0; font-size: var(--fs-12); line-height: var(--so-line-h); overflow-wrap: anywhere; }
+.so-settings .so-challenge { height: calc(var(--so-line-h) * 3); margin: 0; font-size: var(--fs-12); line-height: var(--so-line-h); overflow: hidden; overflow-wrap: anywhere; }
+.so-settings .so-list { display: flex; flex-direction: column; height: var(--so-list-h); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.so-settings .so-item { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--so-item-h); padding: var(--space-2) var(--space-4); }
+.so-settings .so-item + .so-item { border-top: 1px solid var(--border-color); }
+.so-settings .so-item[data-picked="true"] { background: var(--bg-input); }
+.so-settings .so-pick { display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: var(--fs-13) var(--font); text-align: left; cursor: pointer; }
+.so-settings .so-pick span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-muted); }
+.so-settings .so-empty { padding: var(--space-3) var(--space-4); font-size: var(--fs-12); color: var(--text-muted); }

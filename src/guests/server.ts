@@ -11,6 +11,8 @@
  *   POST /api/tracks?session=           { kind, mime, startedAt } -> own track
  *   POST /api/tracks/:t/chunks?session=&seq=n
  *   POST /api/tracks/:t/end?session=    { durationMs }
+ *   /phone/...                          "Record from your phone": handed to src/features/phone/handler.ts
+ *                                       (its own fixed files and routes, the same cookie and same-origin rules)
  */
 import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -25,9 +27,11 @@ import { SessionError, type Sessions } from '../store/sessions.js'
 import { deviceCookie, tokenFromCookie, type Devices, type PublicDevice } from './devices.js'
 import { loadTls } from './tls.js'
 import type { Room } from './room.js'
+import { handlePhone } from '../features/phone/handler.js'
+import { attachPhoneHost } from '../features/phone/host.js'
 
 export const DEFAULT_GUEST_PORT = 8771
-const GUEST_FILES = new Set(['guest.js', 'dom.js', 'uploader.js', 'rtc.js', 'capture.js', 'app.css'])
+const GUEST_FILES = new Set(['guest.js', 'dom.js', 'uploader.js', 'rtc.js', 'capture.js', 'app.css', 'views.css', 'styles/phone.css'])
 const PairSchema = z.object({ code: z.string().min(6).max(12), name: z.string().max(60).default('Guest') })
 const SignalSchema = z.object({ data: z.unknown() })
 
@@ -53,7 +57,9 @@ export class GuestListener {
   constructor(
     private readonly deps: GuestDeps,
     private readonly options: { dataDir: string; port?: number; host?: string; addresses?: () => string[] },
-  ) {}
+  ) {
+    attachPhoneHost(options.dataDir, { status: () => this.status(), devices: deps.devices })
+  }
 
   status(): GuestStatus {
     return this.info
@@ -101,6 +107,7 @@ async function handleGuest(deps: GuestDeps, req: IncomingMessage, res: ServerRes
   const url = new URL(req.url ?? '/', 'https://guest.invalid')
   const parts = url.pathname.split('/').filter(Boolean)
   const method = req.method ?? 'GET'
+  if (parts[0] === 'phone') return handlePhone(deps, req, res, parts.slice(1), url)
   if (parts[0] !== 'api') return serveGuestPage(req, res, deps.webDir, parts)
   if (method !== 'GET' && !sameOrigin(req)) return sendJson(res, 403, { error: 'cross-site request refused' })
   if (parts[1] === 'pair' && method === 'POST') return pair(deps, req, res)

@@ -1,66 +1,232 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import { refusalFor, TOOL_SCOPES, type ToolScope } from './scope.js'
 import { GUIDE } from './guide.js'
-import { getTool, listTool, recordTool, validateTool, type ToolDeps } from './tools.js'
+import { demosTool } from './demos.js'
+import {
+  deleteTool,
+  formcutTool,
+  getTool,
+  listPage,
+  RECORD_MAX_MINUTES,
+  recordTool,
+  renameTool,
+  resolvePlayerBase,
+  validateTool,
+  type ToolDeps,
+} from './tools.js'
+import { DESTRUCTIVE, OPEN_WORLD, READ_ONLY, UPDATES, reply } from './reply.js'
+import { DeleteOutput, DemosOutput, FormcutOutput, GetOutput, ListOutput, RecordOutput, RenameOutput, ValidateOutput } from './schemas.js'
+import { FEATURES } from '../features/index.js'
 
 const walkInput = {
   walkthrough: z.record(z.string(), z.unknown()).optional().describe('the walkthrough object (see formrec_guide)'),
-  file: z.string().optional().describe('or a path to a walkthrough JSON file'),
+  file: z.string().optional().describe('or a path to a walkthrough JSON file inside the allowed folders'),
 }
 
-type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
+const recordingId = z.string().min(1).max(81).describe('recording id from formrec_list or formrec_record')
 
-async function reply(work: () => Promise<unknown>): Promise<Result> {
-  try {
-    const value = await work()
-    const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-    return { content: [{ type: 'text', text }] }
-  } catch (error) {
-    return { content: [{ type: 'text', text: (error as Error).message }], isError: true }
-  }
+/** The core tools' names, in the order they are registered; feature tools come after them. */
+export const CORE_TOOLS = [
+  'formrec_guide',
+  'formrec_validate',
+  'formrec_record',
+  'formrec_list',
+  'formrec_get',
+  'formrec_rename',
+  'formrec_delete',
+  'formrec_open_in_formcut',
+  'formrec_demos',
+] as const
+
+/**
+ * Which tools a server offers. Stdio, HTTP inside the app and `formrec mcp --http` offer all of them (no `ToolSet`);
+ * the relay passes the subset a remote agent may use. Names not listed are not registered at all.
+ */
+export interface ToolSet {
+  /** Core tool names (CORE_TOOLS); default all. */
+  core?: readonly string[]
+  /** Feature ids (src/features); default all. */
+  features?: readonly string[]
+  /** What the owner offers (the bridge's choice, from each tool's annotations); default everything. */
+  scope?: ToolScope
+  /** Tool names never offered, whatever the scope. */
+  deny?: readonly string[]
 }
 
-export function buildServer(deps: ToolDeps, version: string): McpServer {
+export { refusalFor, TOOL_SCOPES, type ToolScope }
+
+const built = new WeakMap<McpServer, { names: string[]; refused: Map<string, string> }>()
+
+/** Every tool the server registered, and the reason for each one it does not offer. */
+export function toolReport(server: McpServer): { names: readonly string[]; refused: ReadonlyMap<string, string> } {
+  return built.get(server) ?? { names: [], refused: new Map() }
+}
+
+/** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */
+export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}): McpServer {
   const server = new McpServer({ name: 'formrec', version })
+  const registered = new Map<string, RegisteredTool>()
+  const register = server.registerTool.bind(server)
+  server.registerTool = ((name: string, ...rest: unknown[]) => {
+    const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest)
+    registered.set(name, tool)
+    return tool
+  }) as typeof server.registerTool
   server.registerTool(
     'formrec_guide',
-    { description: 'How to write a recording walkthrough. Read this first.', inputSchema: {} },
+    {
+      title: 'How to record with FormRec',
+      description: 'How to write a walkthrough that records any website or web app (yours or anyone\'s), and what the other tools do. Read this first.',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
     () => reply(async () => GUIDE),
   )
   server.registerTool(
     'formrec_validate',
     {
-      description: 'Check a walkthrough and resolve its code anchors without recording. Fix every problem before formrec_record.',
+      title: 'Check a walkthrough',
+      description:
+        'Parse a walkthrough and resolve its optional code anchors without recording. problems lists every anchor that is not ok; fix them (or drop the anchors) before formrec_record. An invalid walkthrough is an error naming each bad field.',
       inputSchema: walkInput,
+      outputSchema: ValidateOutput,
+      annotations: READ_ONLY,
     },
-    (input) => reply(() => validateTool(deps, input)),
+    (input) => reply(() => validateTool(deps, input), { structured: true }),
   )
   server.registerTool(
     'formrec_record',
     {
-      description: 'Record a walkthrough in a headless browser and save it as a recording: video, captions, chapters linked to UI and code.',
+      title: 'Record a walkthrough',
+      description:
+        'Play a walkthrough in a headless browser on any http(s) website or web app and save it as a recording: video, captions and chapters (with code anchors when the walkthrough names a codebase). Sends a progress notification per step when the request has a progressToken, stops when the request is cancelled (nothing is saved), and stops after maxMinutes. Check failedSteps before reporting.',
       inputSchema: {
         ...walkInput,
         headed: z.boolean().optional().describe('show the browser window while recording'),
-        baseUrl: z.string().optional().describe("override the walkthrough's baseUrl, for example a dev server's port"),
+        baseUrl: z.string().optional().describe("override the walkthrough's baseUrl, for example a dev server's port or a staging site"),
+        autoRedact: z.boolean().optional().describe("cover passwords, card fields and anything that looks like a key, token, card number or email on the page before it is recorded; default: the owner's setting, which is on"),
+        maxMinutes: z
+          .number()
+          .min(0.1)
+          .max(RECORD_MAX_MINUTES)
+          .optional()
+          .describe(`stop and fail the recording after this many minutes (default and most ${RECORD_MAX_MINUTES})`),
       },
+      outputSchema: RecordOutput,
+      annotations: OPEN_WORLD,
     },
-    (input) => reply(() => recordTool(deps, input)),
+    (input, extra) => {
+      const token = extra._meta?.progressToken
+      const progress = (progress: number, total: number, message: string): void => {
+        if (token === undefined) return
+        void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress, total, message } }).catch(() => undefined)
+      }
+      const onStep = token === undefined ? undefined : (i: number, n: number, title: string): void => progress(i, n, `step ${i + 1} of ${n}: ${title}`)
+      return reply(async () => {
+        const done = await recordTool(deps, input, { onStep, signal: extra.signal })
+        progress(done.chapters.length, done.chapters.length, 'saved')
+        return done
+      }, { structured: true })
+    },
   )
   server.registerTool(
     'formrec_list',
-    { description: 'The saved recordings, newest first.', inputSchema: {} },
-    () => reply(() => listTool(deps)),
+    {
+      title: 'List recordings',
+      description: 'The saved recordings, newest first: id, title, who made it (person or agent), mode, length, chapters and tracks. Filter with query (words in the title or summary) and source; cut with limit.',
+      inputSchema: {
+        limit: z.number().int().min(1).max(1000).optional().describe('at most this many (default 100)'),
+        query: z.string().max(200).optional().describe('words that must all be in the title, summary or id'),
+        source: z.enum(['person', 'agent']).optional().describe('only recordings a person made in the studio, or only agent walkthroughs'),
+      },
+      outputSchema: ListOutput,
+      annotations: READ_ONLY,
+    },
+    (input) => reply(() => listPage(deps, input), { structured: true }),
   )
   server.registerTool(
     'formrec_get',
     {
-      description: 'One recording: chapters with timestamps, captions, UI anchors and resolved code (path, line, snippet, commit, link).',
-      inputSchema: { id: z.string().describe('recording id from formrec_list or formrec_record') },
+      title: 'Read a recording',
+      description:
+        'One recording: chapters with timestamps and captions, tracks, UI anchors and resolved code anchors (path, line, snippet, commit, link) when it has any, its files on disk and the player link.',
+      inputSchema: { id: recordingId },
+      outputSchema: GetOutput,
+      annotations: READ_ONLY,
     },
-    (input) => reply(() => getTool(deps, input)),
+    (input) => reply(() => getTool(deps, input), { structured: true }),
   )
+  server.registerTool(
+    'formrec_rename',
+    {
+      title: 'Rename a recording',
+      description: 'Set a recording\'s title and/or summary (what the library, the player and exports show). Nothing else changes.',
+      inputSchema: {
+        id: recordingId,
+        title: z.string().max(200).optional().describe('the new title'),
+        summary: z.string().max(2000).optional().describe('the new summary, empty to clear it'),
+      },
+      outputSchema: RenameOutput,
+      annotations: UPDATES,
+    },
+    (input) => reply(() => renameTool(deps, input), { structured: true }),
+  )
+  server.registerTool(
+    'formrec_delete',
+    {
+      title: 'Delete a recording',
+      description:
+        'Delete a recording and every file in its folder (video, tracks, captions, feature files). It cannot be undone: ask the person first, and pass confirm with the id again.',
+      inputSchema: { id: recordingId, confirm: z.string().describe('the id again, to show the deletion is meant') },
+      outputSchema: DeleteOutput,
+      annotations: DESTRUCTIVE,
+    },
+    (input) => reply(() => deleteTool(deps, input), { structured: true }),
+  )
+  server.registerTool(
+    'formrec_open_in_formcut',
+    {
+      title: 'Open in FormCut',
+      description:
+        'Hand a recording to FormCut, the Form family video editor, as a new project with each track (or the video) on its own timeline track. Needs FormCut running on this computer; the error says so when it is not.',
+      inputSchema: { id: recordingId },
+      outputSchema: FormcutOutput,
+      annotations: OPEN_WORLD,
+    },
+    (input) => reply(() => formcutTool(deps, input), { structured: true }),
+  )
+  server.registerTool(
+    'formrec_demos',
+    {
+      title: 'List the demos',
+      description:
+        'The demos that ship with FormRec: id, title, what each shows, its chapters, and the player link (#/demo/<id> on the running server) to point a person at.',
+      inputSchema: {},
+      outputSchema: DemosOutput,
+      annotations: READ_ONLY,
+    },
+    () => reply(() => demosTool(deps), { structured: true }),
+  )
+  if (tools.core) {
+    for (const [name, tool] of [...registered]) {
+      if (tools.core.includes(name)) continue
+      tool.remove()
+      registered.delete(name)
+    }
+  }
+  // Each feature registers its own tools (src/features/<id>/index.ts `mcp`).
+  const featureDeps = { library: deps.library, dataDir: deps.library.dataDir, playerBase: () => resolvePlayerBase(deps.playerBase) }
+  for (const feature of FEATURES) if (!tools.features || tools.features.includes(feature.id)) feature.mcp?.(server, featureDeps)
+  const refused = new Map<string, string>()
+  for (const [name, tool] of registered) {
+    const why = refusalFor(name, tool.annotations, tools.scope, tools.deny)
+    if (!why) continue
+    refused.set(name, why)
+    tool.disable()
+  }
+  built.set(server, { names: [...registered.keys()], refused })
   return server
 }
 

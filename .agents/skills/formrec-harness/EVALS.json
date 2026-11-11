@@ -1,0 +1,26 @@
+{
+  "skill": "formrec-harness",
+  "purpose": "Making, finding and handling recordings with FormRec through its MCP server or command line, for any website, app or desktop. Not changing FormRec's own code.",
+  "should_trigger": [
+    { "prompt": "Record a two minute product tour of https://example.com with FormRec: home page, pricing, then the sign up form.", "route": "walkthroughs" },
+    { "prompt": "Make an onboarding video of our staging site at https://staging.acme.test, we do not have the code here.", "route": "walkthroughs" },
+    { "prompt": "Record a walkthrough of the settings screen of the app running on localhost:5173 and link each chapter to the component that draws it.", "route": "walkthroughs" },
+    { "prompt": "Which FormRec recordings did an agent make this week? Give me their ids and lengths.", "route": "walkthroughs" },
+    { "prompt": "Rename the recording onboarding-tour to Getting started and give it a one line summary.", "route": "walkthroughs" },
+    { "prompt": "Delete the FormRec recording called test-take-3, I do not need it any more.", "route": "walkthroughs" },
+    { "prompt": "Open my last podcast take in FormCut so I can cut it.", "route": "studio-and-guests" },
+    { "prompt": "How do I record a podcast with a guest on the same Wi-Fi in FormRec?", "route": "studio-and-guests" },
+    { "prompt": "Show me what FormRec makes before I try it.", "route": "demos" },
+    { "prompt": "Connect FormRec to Claude Desktop and VS Code.", "route": "session-and-connection" },
+    { "prompt": "The formrec tools do not show up in Codex.", "route": "session-and-connection" },
+    { "prompt": "Get the transcript of the FormRec recording release-notes and make a share link for it.", "route": "feature-tools" }
+  ],
+  "should_not_trigger": [
+    { "prompt": "Add a new route to FormRec's loopback server and a test for it.", "better_fit": "formrec-skillset" },
+    { "prompt": "Fix the layout shift in FormRec's library view.", "better_fit": "formrec-skillset" },
+    { "prompt": "Add an MCP tool to FormRec that lists folders, and regenerate the tool reference.", "better_fit": "formrec-skillset" },
+    { "prompt": "Colour grade this clip in FormCut and export it as ProRes.", "better_fit": "formcut" },
+    { "prompt": "Remove the background noise from this WAV file in FormWav.", "better_fit": "formwav" },
+    { "prompt": "Write a Playwright end to end test for my React app.", "better_fit": "none" }
+  ]
+}

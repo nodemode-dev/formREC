@@ -1,0 +1,27 @@
+{
+  "uid": "formrec_hubspot_app",
+  "type": "app",
+  "config": {
+    "description": "Shows which FormRec recordings a contact watched, lets you send one, and puts a Watched a FormRec entry on the contact timeline.",
+    "name": "FormRec",
+    "distribution": "private",
+    "auth": {
+      "type": "oauth",
+      "redirectUrls": ["https://relay.example.com/apps/hubspot/callback"],
+      "requiredScopes": ["timeline", "crm.objects.contacts.read", "crm.objects.contacts.write", "crm.objects.deals.read", "crm.objects.deals.write"],
+      "optionalScopes": [],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": {
+      "fetch": ["https://relay.example.com/apps/hubspot/"],
+      "iframe": [],
+      "img": []
+    },
+    "support": {
+      "supportEmail": "support@example.com",
+      "documentationUrl": "https://relay.example.com/",
+      "supportUrl": "https://relay.example.com/",
+      "supportPhone": "+10000000000"
+    }
+  }
+}

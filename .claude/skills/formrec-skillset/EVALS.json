@@ -1,0 +1,21 @@
+{
+  "skill": "formrec-skillset",
+  "purpose": "Changing FormRec's own source code, its feature modules, agent kit, desktop shell, tests and release. Not making recordings with FormRec.",
+  "should_trigger": [
+    { "prompt": "Add a feature module to FormRec that keeps per-recording bookmarks, with a player panel and an MCP tool.", "route": "features" },
+    { "prompt": "Add an outputSchema to FormRec's formrec_get tool and update the tests.", "route": "mcp-and-agents" },
+    { "prompt": "Make formrec agents install write the VS Code workspace .vscode/mcp.json too.", "route": "mcp-and-agents" },
+    { "prompt": "The Settings dialog in FormRec jumps when the Agents page fills in; fix the layout shift.", "route": "client" },
+    { "prompt": "Guests cannot pair on port 8771 after the certificate changed; find the bug in src/guests.", "route": "studio-and-guests" },
+    { "prompt": "Change how the headless runner times out a step in src/runner/headless.ts.", "route": "server-and-store" },
+    { "prompt": "The FormRec desktop app does not find the running server after a restart; fix the Tauri shell.", "route": "desktop-shell" },
+    { "prompt": "Prepare FormRec 0.4.0: move every version site, NOTICE and the HASHOUT logs.", "route": "release" }
+  ],
+  "should_not_trigger": [
+    { "prompt": "Record a walkthrough of https://example.com with FormRec.", "better_fit": "formrec-harness" },
+    { "prompt": "List my FormRec recordings and their chapters.", "better_fit": "formrec-harness" },
+    { "prompt": "Connect FormRec to Cursor for me.", "better_fit": "formrec-harness" },
+    { "prompt": "Change the brush engine in formvis.", "better_fit": "formvis-harness" },
+    { "prompt": "Add a render preset to FormCut's export dialog.", "better_fit": "formcut" }
+  ]
+}

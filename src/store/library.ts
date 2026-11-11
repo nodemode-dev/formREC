@@ -3,11 +3,14 @@
  * recording.json, the video, captions.vtt, chapters.vtt and (for agent-made
  * recordings) the walkthrough it was made from.
  */
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { RecordingSchema, TRACK_ID, type Recording, type RecordingInput } from '../model/recording.js'
+import { EventEmitter } from 'node:events'
+import type { Events, FeatureEvents } from '../features/types.js'
+import { RecordingSchema, TRACK_FILE, TRACK_ID, trackFileName, type Recording, type RecordingInput, type TrackFormat } from '../model/recording.js'
 import { captionsVtt, chaptersVtt } from '../captions/vtt.js'
+import { readText, writeAtomic } from './sealed.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 
@@ -31,6 +34,9 @@ export function newId(title: string, now: Date = new Date()): string {
 }
 
 export class Library {
+  /** Features listen here for recordings saved and removed (src/features/types.ts). */
+  readonly events: Events = new EventEmitter() as Events
+
   constructor(readonly dataDir: string) {}
 
   get root(): string {
@@ -58,13 +64,17 @@ export class Library {
 
   /**
    * Remove folders that never became a recording (an upload whose details never
-   * arrived) once they are older than maxAgeMs. Returns the removed ids.
+   * arrived) once they are older than maxAgeMs. Returns the removed ids. A folder
+   * holding a studio take (session.json or any track file) is never swept: an
+   * unsaved take is recovered or discarded only on request (P-04).
    */
   async sweepOrphans(maxAgeMs: number, now = Date.now()): Promise<string[]> {
     const names = await readdir(this.root).catch(() => [] as string[])
     const removed: string[] = []
     for (const name of names.filter((n) => ID.test(n))) {
       if (await this.exists(name)) continue
+      const inside = await readdir(path.join(this.root, name)).catch(() => [] as string[])
+      if (inside.some((f) => f === 'session.json' || TRACK_FILE.test(f))) continue
       const info = await stat(path.join(this.root, name)).catch(() => undefined)
       if (info && now - info.mtimeMs > maxAgeMs) {
         await this.remove(name)
@@ -81,12 +91,22 @@ export class Library {
     await atomicWrite(path.join(dir, 'captions.vtt'), captionsVtt(valid.chapters))
     await atomicWrite(path.join(dir, 'chapters.vtt'), chaptersVtt(valid.chapters))
     await atomicWrite(path.join(dir, 'recording.json'), `${JSON.stringify(valid, null, 2)}\n`)
+    this.announce('saved', valid)
     return valid
+  }
+
+  /** Listeners are features; one that throws must not fail a save or a removal. */
+  private announce<K extends keyof FeatureEvents>(name: K, ...args: FeatureEvents[K]): void {
+    try {
+      ;(this.events.emit as (event: K, ...rest: FeatureEvents[K]) => boolean)(name, ...args)
+    } catch {
+      // ignored on purpose
+    }
   }
 
   async get(id: string): Promise<Recording | undefined> {
     try {
-      const text = await readFile(path.join(this.folder(id), 'recording.json'), 'utf8')
+      const text = await readText(path.join(this.folder(id), 'recording.json'))
       return RecordingSchema.parse(JSON.parse(text))
     } catch (error) {
       if (isMissing(error)) return undefined
@@ -113,21 +133,22 @@ export class Library {
     return path.join(this.folder(id), name)
   }
 
-  /** A track's file inside a recording's folder; the track id is checked. */
-  trackFile(id: string, trackId: string): string {
+  /** A track's file inside a recording's folder; the track id is checked. WebM unless the track is MP4. */
+  trackFile(id: string, trackId: string, format: TrackFormat = 'webm'): string {
     if (!TRACK_ID.test(trackId)) throw new BadId(`not a track id: ${trackId}`)
-    return path.join(this.folder(id), `track-${trackId}.webm`)
+    return path.join(this.folder(id), trackFileName(trackId, format))
   }
 
   async remove(id: string): Promise<void> {
+    const had = await this.exists(id)
     await rm(this.folder(id), { recursive: true, force: true })
+    if (had) this.announce('removed', id)
   }
 }
 
+/** Write a file whole, atomically and privately; sealed when it sits in a relay's sealed data folder (store/sealed.ts). */
 export async function atomicWrite(file: string, data: string | Uint8Array): Promise<void> {
-  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-  await writeFile(tmp, data, { mode: 0o600 })
-  await rename(tmp, file)
+  await writeAtomic(file, data)
 }
 
 function isMissing(error: unknown): boolean {

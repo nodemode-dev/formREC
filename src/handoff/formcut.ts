@@ -72,7 +72,7 @@ export function trackOrder(rec: Recording): Recording['tracks'] {
 
 export async function openInFormcut(rec: Recording, library: Library, rpc: Rpc): Promise<{ projectId: string; clips: number }> {
   const sources = rec.tracks.length > 0
-    ? trackOrder(rec).map((t) => ({ file: library.trackFile(rec.id, t.id), label: `${t.person} ${t.kind}`, startMs: Math.max(0, t.offsetMs), durationMs: t.durationMs || rec.durationMs }))
+    ? trackOrder(rec).map((t) => ({ file: path.join(library.folder(rec.id), t.file), label: `${t.person} ${t.kind}`, startMs: Math.max(0, t.offsetMs), durationMs: t.durationMs || rec.durationMs }))
     : rec.video
       ? [{ file: path.join(library.folder(rec.id), rec.video), label: rec.title, startMs: 0, durationMs: rec.durationMs }]
       : []

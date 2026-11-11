@@ -1,0 +1,11 @@
+{
+  "uid": "formrec_crm_card",
+  "type": "card",
+  "config": {
+    "name": "FormRec",
+    "description": "Recordings this contact watched, with links to play them, and a way to send a recording.",
+    "entrypoint": "/app/cards/FormRecCard.jsx",
+    "location": "crm.record.tab",
+    "objectTypes": ["contacts", "deals"]
+  }
+}

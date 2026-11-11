@@ -1,0 +1,152 @@
+# Changelog
+
+FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
+
+## v0.9.0 · 2026-11-11
+
+- Beyond Loom, each checked against Loom's own pages in `docs/beyond-loom.md`:
+  - A live link: while a take records, viewers watch it at `/l/<liveId>` on this network and through the tunnel, behind a link, a password or a list of people, answered by the same gates as a recording's share page. The picture is HLS with fragmented MP4 segments from the feed the destinations already get, played with a loader of our own and no new dependency. The delay is about 8 to 12 seconds (11.5 measured once on an idle machine). When the take ends the link shows the recording's share page if it is shared with the viewer, else that the live ended. The relay does not carry the live link. Loom's live screen recorder page says Loom does not offer live streaming.
+  - Live streaming, changed: the stream key is no longer in FFmpeg's command line or environment. FFmpeg publishes to a one-use loopback forwarder, and FormRec connects to the real server itself (doing the TLS for rtmps) and puts the real key in the RTMP commands. RTMPS was run through a local TLS front. A paused take no longer stalls the stream: a slate keeps the feed and the link going on one growing clock. No vendor's real ingest was reached.
+  - Demos from a person's recording: a studio or extension recording becomes a click-through demo, with a hotspot at each recorded click and, when there are no chapters, a step for each click.
+  - Demo insights: views, completion, button clicks, hotspot against Next, and for each step how many viewers reached it and stopped there. Loom's analytics are per video and per call to action.
+  - Translated demos: step words, the title and the end card in each language the recording's transcript has, picked by the viewer or `?lang=`.
+  - Variants: a walkthrough that declares `{{variables}}` is recorded once for each row of a JSON or CSV file (`formrec variants`, `formrec_variants`, the Variants panel), each a recording of its own linked to its source; no variable may carry a secret. It is not Loom's personalised video, which made copies with text to speech and whose audio variables Loom's page says are deprecated from 30 September 2026.
+  - Bridge scope: the owner chooses what a remote agent reaching this computer through the bridge is offered: everything (the default), no destructive tools or read only, plus tool names never offered.
+  - Wider redaction: chapter titles and a step's words, comments (also in notifications and the activity log), the captions files exports leave, digits said aloud, and a key split over neighbouring text on a page. The cover on the page has a switch: Settings, Redaction, `formrec record --no-redact` and the record tool's `autoRedact`.
+- Picture guides, parity with Loom's document workflow and further in reach: a recording with steps becomes a guide with a picture for each step, its box drawn in, as a web page, Markdown with an images folder (zip), a PDF, a form.md page with the pictures uploaded, or a Confluence page. The Guide action and `formrec_picture_guide`. Not run against a real Confluence.
+- Proven on this machine and fixed where it failed:
+  - The browser extension with real input: real clicks and key presses in the recorded tab, across a same-site navigation and a service worker stopped twice, arrive, and nothing from a password field is kept (5 of 5 runs).
+  - The desktop shell checked for all four targets, and the Linux AppImage built and run, with the X11 native display feed proved inside the built app.
+  - That run found the Linux app's window had no microphone or camera, so its studio could never get ready: the app now turns on media streams in its webview and allows the microphone and camera for its own page only. Tauri's AppImage step had failed because patchelf was missing; `setup/build_release` now says so before it starts.
+  - It also found that WebKit's recorder (the Linux app's webview, and Safari's) writes only MP4: a track may now be WebM or fragmented MP4, decided by its first chunk, and the recorders fall back to MP4 where WebM is not supported. Recorded replies, video requests and the SDKs still take WebM only.
+- A play the browser refuses leaves the bar and the picture paused, with the reason over the picture, everywhere a player starts.
+- The live viewer page says plainly when a browser cannot play the live picture, and a take's destinations can be stopped and started again while its live link stays on.
+- 121 MCP tools.
+- Fixed:
+  - the bridge returned player links that carried the owner's run token to remote agents (from `formrec_get` and `formrec_open`); it now returns no player link (older than 0.9.0);
+  - `formrec_transcribe`, which can replace a corrected transcript, is marked destructive, and `formrec_profiles`, marked read only, no longer writes on first read;
+  - the recorder browser was reported as not installed with Playwright 1.65, so PDF guides could not run;
+  - a click on a link in a tab the extension records was lost when the page unloaded, and under load the first recorded chunk could be one byte, which saved the take with no video track and no message;
+  - a redacted comment was left in notifications and the activity log;
+  - a variable in the scheme or host of an absolute address could send a variants run to another site, and key-looking and private values appeared in a variant's results and errors;
+  - the key forwarder bounds half-sent commands and ends an attempt when the server answers nothing for 30 seconds;
+  - a picture guide's text could start Markdown structure or carry a control character, its PDF could load remote pictures, and a publish that failed half way did not say so;
+  - drawings made while recording are timed on the take's own clock, so a slow stop no longer ends one after the recording;
+  - the phone page holds a too-short first chunk until it carries the whole header, and a refused first chunk is shown as not sent, with the reason;
+  - stopping a take's destinations also ended its live link;
+  - the caption plate shifted when a cue changed from two lines to one;
+  - `annotate-e2e` and `player-controls-e2e` no longer fail under load;
+  - in the views: a refused variants run lost its message, the demo editor's language rows were cut off at 1190 wide, the Redaction switch looked like a browser checkbox, the live page's note was unreadable in the light theme, and the demo's language picker ran off a phone's screen.
+
+## v0.8.0 · 2026-11-11
+
+- Beyond Loom, each checked against Loom's own pages in `docs/beyond-loom.md`:
+  - Interactive demos: a walkthrough becomes a click-through demo with a picture per step, a hotspot on what the step clicked, its words as a callout, keys and an end card with the call to action. Edit it in the app, share it at `/i/` behind the video's privacy on this network, a tunnel or the relay, embed it, or export a zip that works offline.
+  - Automatic zoom: suggestions from a walkthrough's clicks and typing and from the clicks the studio's tab and the browser extension recorded, previewed and applied from the player's Zoom tab and drawn by exports. Loom lists auto-zoom as coming soon.
+  - Automatic redaction: the walkthrough recorder covers passwords, card and one-time-code fields and anything that looks like a key, token, card number or email before a frame is captured, in iframes and shadow roots too, plus a `redact` list of targets. The Privacy panel finds and removes secrets in the transcript, captions, AI outputs and the recording's title and summary, and with Tesseract it reads the frames and suggests blurs.
+  - Live streaming: a studio take goes live to YouTube, Twitch, LinkedIn, Facebook or any RTMP or RTMPS server while it records, showing what the player shows. A failing destination retries and never stops the recording; keys are write-only.
+  - Short clips: highlights from the transcript, chapters and viewers become 9:16, 1:1 or 16:9 clips of 15 to 60 seconds with word-timed captions, the screen above the camera when vertical. Each clip is a recording of its own.
+  - Keystrokes on screen: shortcuts and named keys from walkthroughs and, when turned on, from tab recordings in the extension; never the characters typed and never a secret. A player layer, a share-page layer the owner turns on per video, and keycaps in exports.
+  - Scene chapters: chapter suggestions from screen changes, named from the step or the words at the top of the frame.
+- Loom's October 2026 changes, matched: object tools for agents like Loom's MCP V2 (list, the content of up to 20 recordings and meetings in one call, share with people, comment or react, folders), and a prompt for an agent sent to Jira as a work item assigned to an agent or a person. 119 MCP tools.
+- form.md: Settings, Integrations, form.md has a "Video in the page" choice. The video itself puts the recording's MP4 in the page as a video block that plays there, uploaded again only when the recording changed; over form.md's limit, or if the upload fails, the page keeps the card and says why.
+- One player bar: the share page (`/v/`, `/e/`, `?embed=1`) runs the app's own control bar and keys, so the picture and the bar fit the window, the bar fits a phone and a small embed, and full screen keeps the controls. Checked in Chromium and Firefox at 1190 by 628 and 1440 by 900.
+- Linux X11: the desktop app's Display panel records the chosen monitor directly with FFmpeg, started, paused and stopped with the take, with no system picker. Wayland, macOS and Windows keep the picker.
+- Proven again on a build machine: the iOS shared code with Swift 6.4.2 (clean under strict concurrency checking) and the Android app's client and upload worker against a real FormRec.
+- Each walkthrough chapter keeps its action, the action's time and the target's box.
+- Fixed:
+  - the app shell no longer shifts when it is painted before it is fully parsed (the cause of 0.7.0's one layout-shift failure under load);
+  - the Shared list's columns no longer resize when its rows arrive;
+  - a share page's static export now carries every file the page loads;
+  - the password gate's Watch button lines up with its field;
+  - the Integrations note no longer says FormRec sends no mail itself;
+  - the studio's hidden-controls hint no longer slides when the status changes from Ready to Recording;
+  - tests wait on state instead of fixed sleeps in eight suites.
+
+## v0.7.0 · 2026-11-10
+
+- The player's own control bar: the library player and the demos no longer use the browser's controls. Before, a 16:10 recording spilled out of its 16:9 box, which cut off the bottom of the picture and the controls, pushed the captions high and left Firefox's "Pop out this video" toggle in an odd place.
+  - The picture now fits a box of the recording's shape.
+  - One bar sits under it, the same in Chromium, Firefox and WebKit: play, the time, a scrubber with the chapters marked (hover shows the time and the chapter), volume, captions, speed, picture in picture and full screen.
+  - The bar uses the share page's keys (K or Space, J and L, the arrows, M, C, F, P, < and >).
+  - Captions sit low on the picture and scale with it, and the captions button is in the bar, so demos have it too.
+- form.md replaces Notion. form.md is the Form family's workspace for people and agents.
+  - Settings, Integrations, the Apps list, the Send to menu and the MCP tools offer it where Notion was. The connection is form.md's address (this computer, the local network or https), a write-only personal API token, a workspace chosen from form.md's list and an optional parent page.
+  - Publish to form.md makes a page titled by the recording. The page has the share link as a card, the summary, chapters as timestamped links, tasks and, if chosen, the transcript. Sending again updates the same page, and the page link comes back.
+  - Tested against a real form.md server. The Notion page publisher and the Notion Link Preview app are removed.
+- SAML sign-in from the identity provider's app tile (Okta, Entra), off by default per connection, with every check of the sign-in started here. Single logout both ways: signing out ends the session here, then at the provider; a signed logout request from the provider ends the sessions it names.
+- The Form family's launchers, where the rest of the family keeps them, each with a `.bat` twin for Windows:
+  - `formrec`, `formrec_oc_install` and `build_app` at the root;
+  - `web/boot_frontend` and `web/oc_install` for the client;
+  - `tools/boot_backend` and `tools/oc_install` for the server.
+- Checked on a build machine:
+  - the desktop shell compiles and is clippy clean for Windows, both Macs and Linux;
+  - the Linux controls window opens at its 56-pixel height;
+  - the iOS app's shared code builds and is tested on Linux against a real FormRec;
+  - the browser extension recorded a real tab.
+- Fixed:
+  - a tab recorded by the extension kept only its first second;
+  - the iOS shared code had a data race;
+  - SAML sign-in records that cannot be read now pause single sign-on instead of being taken as empty;
+  - a sign-in from an app tile is refused once it is more than five minutes old;
+  - `docs/api.md` shows the Google and form.md routes whole.
+
+## v0.6.0 · 2026-11-10
+
+- Three more Loom rows done the way Loom does them, so the parity table has 269 done, 12 local equivalents (each needing hardware or a vendor's approval this project cannot test with, or not applying to a plan-free app), 8 not applicable and none partial or missing. An independent audit checked every row 0.6.0 moved.
+- SAML 2.0 single sign-on per verified domain on the relay, beside OpenID Connect: IdP metadata from a URL or pasted, SP metadata to copy, up to six signing certificates, signed assertions required, and audience, destination, recipient, InResponseTo and replays checked. Tested against real signed samples and every attack in the contract, also across restarts of a sealed relay.
+- Everything the relay keeps is sealed at rest with the seal key, not only media: settings, people, sign-in, OAuth, SSO and SAML state, SCIM, team spaces, apps, mail, the journal and staged uploads. Plain files are sealed in place at start, and a wrong key is refused. The changes journal compacts instead of failing at 64 MiB, and a computer that fell behind gets a full pull that brings back what it missed, call-to-action clicks included.
+- Switching workspaces is live: the title-bar switcher and Settings, Profiles close the running app completely and open the other workspace on the same port, and the page moves to it in the same window. A recording in progress blocks the switch.
+- Slides: each slide change while recording or paused becomes a chapter named after the image, and PageDown, ArrowRight and Space or PageUp and ArrowLeft step the slides; a Live Rewind that trims off a slide change keeps the right chapter.
+- Exports draw what the player draws: the camera bubble's frame (ring, thick ring, glow, double) and text callouts that fade in and out. A landscape (16:9) camera bubble joins the shapes in the studio, the player, the desktop and extension bubbles and exports.
+- The desktop app was built and run on Linux for the first time, which fixed a staged app that could not start (it was missing `dist/shared`), floating windows that opened at 800 by 600, and AppImage paths leaking into the system programs that hide icons and silence notifications. The Android app was built, linted and its upload client tested against a real FormRec.
+- Fixed: the Library's Zoom meetings filter follows meetings imported while the Library is open; the meetings auto-joiner keeps its list per workspace.
+- New dependency: @node-saml/node-saml 5.2.0 (MIT) with the packages it brings in (NOTICE.md).
+
+## v0.5.0 · 2026-11-10
+
+- The Loom parity table has no Partial or Missing row left: of 289 rows (264 Loom features and 25 Form family gaps), 266 work the way Loom's do, 15 reach Loom's outcome another way or need real hardware or a vendor's approval to prove (each row says which), and 8 do not apply. An independent audit, by agents that had not built the features, read every row against the code and ran its tests; `docs/LOOM_PARITY.md` and `docs/parity/` are remade from it.
+- Public links: `formrec relay`, a share server you deploy (Cloud Run, a VPS, Docker): installs enroll with a one-time code and push only what a share page reads, signed with Ed25519; media can be sealed at rest; views, comments and replies sync home. Or a tunnel with no server (Cloudflare quick or named, Tailscale Funnel, ngrok) to a share-only server on 127.0.0.1:8776. The share dialog shows the public link first.
+- Viewers and accounts: sign-in by an emailed link or any OpenID Connect provider, Loom's privacy levels (Public, Open to workspace, Restricted, Password), owner, admin, creator and viewer roles with seats, invitations and hand-over when someone leaves, workspaces with a switcher, single sign-on per verified domain and SCIM 2.0 on the relay, and team spaces shared through the relay or a synced folder, with conflicted copies instead of lost edits.
+- Mail from your own SMTP, Gmail or Microsoft 365 account, for invitations, sign-in links, notifications and digests.
+- Twelve integration apps, each with its server half and the other product's half in `apps/`: Slack (unfurls that play, /formrec, App Home, one message per view), Google Workspace, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, Notion and Figma. Zoom cloud recordings come in by hand or as they appear, with their transcript and chat.
+- Share pages: quality from 360p to 4K (renditions made by the one exporter), per-video settings owned by the workspace, the AI avatar drawn live over every quality.
+- AI and agents: Ask your recordings by words and by meaning with citations, more whisper models and live captions, MCP over Streamable HTTP (`/mcp` in the app, `formrec mcp --http` on 8775), remote agents on the relay with OAuth 2.1; 100 MCP tools.
+- Recording: RNNoise noise filtering live and in exports, the desktop's display picker, hidden desktop icons and Do Not Disturb with recovery, a meeting notetaker, an installable phone page with an upload queue, native iOS and Android recorders in `apps/`.
+- Beyond Loom: walkthrough freshness (`formrec check`, `formrec rerecord`), analytics export to PostgreSQL, BigQuery and Snowflake, a hosted recorder SDK.
+- Fixed: image slides in the Studio's Slides layout now draw (the page's content policy allowed no `blob:` images); the teleprompter scrolls at the default speed; a Zoom transcript is no longer replaced by automatic transcription; Settings, Privacy and security describes the relay, tunnel, mail, apps and SSO instead of saying nothing leaves the computer.
+- Ports: 8775 MCP over HTTP, 8776 the tunnel's share server and 8780 the relay, beside 8770 to 8774.
+
+## v0.4.0 · 2026-11-10
+
+- Everything Loom does, on your computer, for any app, website or desktop. The feature list was researched from Loom's own Help Center, loom.com and atlassian.com (264 features) plus 25 Form family gaps; `docs/LOOM_PARITY.md` maps all 289 rows to the code and the tests (234 done, 44 done in a local form and said so, 9 not applicable, 2 partial, 0 missing).
+- Record: screen, window, tab, camera and audio layouts, the camera bubble (shapes, sizes, frames, mirror), countdown, pause, Live Rewind, drawing, click ripples, mouse emphasis, spotlight, blur, confetti, a teleprompter, virtual and blurred backgrounds, noise suppression, Bug Report mode, the desktop app's floating controls, tray and global shortcuts, the browser extension, recording from a phone.
+- Edit: trim, cut, split, stitch, speed, crop, blur, zoom, text, music, filler-word and silence removal, edit by transcript, thumbnails, chapters, versions, export to MP4, GIF and audio with every effect drawn in.
+- Transcripts and AI: local transcripts, captions in many languages, auto titles, summaries, chapters, tasks, messages and documents (SOPs, bug reports, pull request text), AI suggestions you can apply, translation, a labelled avatar.
+- Share and engage: share links on a local listener with passwords, expiry, domain lists and one-time codes, embeds, the embed SDK, calls to action, comments with threads and time stamps, reactions, video requests, notifications and digests, view insights and engagement.
+- Library and workspace: folders, spaces, search, tags, Trash, duplicate, import, documents and deep links, people and roles, sharing policy, branding, an activity log, retention, and integrations (rich links, webhooks, calendar, FormCut and FormWav hand-offs).
+- Agents: 84 MCP tools across the features, `formrec agents install|status|sync` for Claude Code, Codex, Cursor, Claude Desktop and VS Code like the rest of the form family, the formrec-harness and formrec-skillset skills, and the Claude Code plugin.
+- Seventeen feature modules on one contract (`src/features/types.ts`, `web/src/features/registry.ts`), each shared thing with one owner. Ports: 8770 command line, 8771 guests, 8772 desktop, 8773 share, 8774 recorder SDK.
+
+## v0.3.0 · 2026-11-10
+
+- The family shell, finished: a title bar with the FormRec, File, View and Help menus and Home, theme and Settings buttons; a sidebar on every view like form.ext's and FormPortal's (Home, Library with its count, Studio; Record; Learn with the demos; Settings and About); a status bar. Home has a greeting, the Start hero with the official mark, the demos, recent recordings and a Settings menu.
+- Settings, after FormVis's Preferences: Appearance (System, Dark, Light, applied before the first paint, so it never flashes), Recording (the default mode), Guests, Library (the data folder), Agents (the lines to connect Claude Code and other clients) and About. Ctrl+, or Cmd+, opens it.
+- The Studio, Library, Player and guest page in the family look: a 16:9 stage and a record bar with a timer, guest tiles, a microphone meter, library cards with thumbnails, a player with a chapters panel and its code anchors, and a guest page made for a phone. Nothing moves when a camera starts or a guest joins (measured 0).
+- The official FormRec icons: the in-app mark with its drop shadow (dark and light) in the window, the tiles for the desktop app and the README.
+- A desktop app for macOS, Windows and Linux: a Tauri 2 window around `formrec serve --desktop` with a bundled Node 22, no white flash, a native menu, one instance. `setup/build_release` builds, signs, notarizes and staples it for FormCompiler, which now lists FormRec (`apps/formrec.json`); FormPortal lists it as in development.
+- Agents: `formrec_demos` lists the demos with player links, the `formrec-harness` and `formrec-skillset` skills, the checkout's MCP configs for Claude Code, Codex and Cursor, and `npm run agents` (install, status, sync with a check in CI).
+- Both demos remade with this interface.
+
+## v0.2.0 · 2026-11-10
+
+- The family shell: the Form family's tokens (dark by default, light with the system), a title bar with the FormRec mark, File and Help menus and the Home, Library and Studio tabs, and a status bar with the version. The shell is in `index.html` from the first frame, so nothing moves when a view fills in.
+- Home: start a screen, camera or audio-only recording (the studio opens with that mode chosen), open a demo, or pick up one of the six latest recordings. The library moves to `#/library`.
+- Two demos open inside the app, from Home and from Help > Demo: a tour of FormRec made by an agent with no person, and a studio take with a guest on the same network. Each is a finished recording under `demos/<id>/`, served read only from a fixed list of demos and files and opened in the player under a Demo bar; it never enters the library. `scripts/make-demos.mjs` remakes both.
+- `GET /api/info` reports the version.
+- The README in the family layout, with the FormRec icon (`assets/app-icon/`) and screenshots.
+- NOTICE.md, this changelog, HASHOUT logs for the client and the server, and a test that every version site agrees.
+
+## v0.1.0 · 2026-11-09
+
+- FormRec (renamed from froom): the studio with a track per source, guests on the local network, Open in FormCut, walkthroughs made by an agent over MCP with chapters linked to the UI and the code.

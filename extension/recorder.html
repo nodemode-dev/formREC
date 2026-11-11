@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>FormRec recorder</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body data-recorder>
+  <header class="fr-head">
+    <img src="icons/icon-32.png" width="20" height="20" alt="">
+    <strong data-recorder-heading>Record</strong>
+  </header>
+  <section class="fr-body">
+    <div class="fr-preview"><video data-recorder-preview autoplay muted playsinline width="640" height="360"></video></div>
+    <label class="fr-field"><span>Title</span><input class="fr-input" data-recorder-title maxlength="200" placeholder="What this recording is"></label>
+    <div class="fr-row">
+      <button class="fr-btn is-primary" type="button" data-recorder="start">Choose and record</button>
+      <button class="fr-btn" type="button" data-recorder="pause" disabled>Pause</button>
+      <button class="fr-btn" type="button" data-recorder="stop" disabled>Stop and save</button>
+    </div>
+    <div class="fr-status" data-recorder-status role="status"></div>
+    <p class="fr-note" data-recorder-note>Each source is uploaded to FormRec on this computer while it records.</p>
+  </section>
+  <script type="module" src="recorder.js"></script>
+</body>
+</html>

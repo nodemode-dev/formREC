@@ -1,0 +1,32 @@
+<template>
+  <lightning-card title="FormRec" icon-name="standard:video">
+    <div class="slds-p-horizontal_medium">
+      <template if:true={failed}>
+        <p class="slds-text-color_error" data-id="error">FormRec engagement could not be loaded. Check the FormRec Relay named credential.</p>
+      </template>
+      <template if:true={showEmpty}>
+        <p class="slds-text-color_weak" data-id="empty">Nobody on this record has watched a FormRec recording yet.</p>
+      </template>
+      <template if:true={hasRecordings}>
+        <dl class="slds-grid slds-gutters slds-m-bottom_small" data-id="stats">
+          <div class="slds-col"><dt class="slds-text-title">Views</dt><dd class="slds-text-heading_small" data-id="views">{totalViews}</dd></div>
+          <div class="slds-col"><dt class="slds-text-title">Completion</dt><dd class="slds-text-heading_small" data-id="completion">{bestCompletion}%</dd></div>
+          <div class="slds-col"><dt class="slds-text-title">Last viewed</dt><dd class="slds-text-body_regular" data-id="last-viewed">{lastViewed}</dd></div>
+        </dl>
+        <template if:true={frameSrc}>
+          <iframe class="player" data-id="player" src={frameSrc} title={selected.title} allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+        </template>
+        <p class="slds-text-heading_small slds-m-top_small" data-id="title">{selected.title}</p>
+        <p class="slds-text-color_weak">{selected.duration}</p>
+        <ul class="slds-m-top_small">
+          <template for:each={recordings} for:item="r">
+            <li key={r.shareId} class="slds-m-bottom_x-small">
+              <a href="#" data-share-id={r.shareId} onclick={handleSelect}>{r.title}</a>
+              <span class="slds-text-color_weak"> {r.email}, {r.views} views, {r.completionPct}%, {r.lastViewed}</span>
+            </li>
+          </template>
+        </ul>
+      </template>
+    </div>
+  </lightning-card>
+</template>

@@ -1,0 +1,66 @@
+{
+  "timeZone": "Etc/UTC",
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/gmail.addons.execute",
+    "https://www.googleapis.com/auth/gmail.addons.current.action.compose",
+    "https://www.googleapis.com/auth/calendar.addons.execute",
+    "https://www.googleapis.com/auth/calendar.addons.current.event.read",
+    "https://www.googleapis.com/auth/workspace.linkpreview"
+  ],
+  "urlFetchWhitelist": ["https://RELAY_HOST/apps/google/"],
+  "addOns": {
+    "common": {
+      "name": "FormRec",
+      "logoUrl": "https://LOGO_HOST/formrec-mark.png",
+      "layoutProperties": { "primaryColor": "#f97316" },
+      "useLocaleFromApp": true,
+      "homepageTrigger": { "runFunction": "onHomepage", "enabled": true },
+      "openLinkUrlPrefixes": ["https://RELAY_HOST/"]
+    },
+    "gmail": {
+      "composeTrigger": {
+        "selectActions": [{ "text": "Insert a FormRec recording", "runFunction": "onGmailCompose" }],
+        "draftAccess": "NONE"
+      }
+    },
+    "calendar": {
+      "currentEventAccess": "READ",
+      "eventOpenTrigger": { "runFunction": "onCalendarEventOpen" }
+    },
+    "docs": {
+      "linkPreviewTriggers": [
+        {
+          "runFunction": "onLinkPreview",
+          "patterns": [{ "hostPattern": "RELAY_HOST", "pathPrefix": "v" }],
+          "labelText": "FormRec recording",
+          "logoUrl": "https://LOGO_HOST/formrec-mark.png"
+        }
+      ]
+    },
+    "sheets": {
+      "linkPreviewTriggers": [
+        {
+          "runFunction": "onLinkPreview",
+          "patterns": [{ "hostPattern": "RELAY_HOST", "pathPrefix": "v" }],
+          "labelText": "FormRec recording",
+          "logoUrl": "https://LOGO_HOST/formrec-mark.png"
+        }
+      ]
+    },
+    "slides": {
+      "linkPreviewTriggers": [
+        {
+          "runFunction": "onLinkPreview",
+          "patterns": [{ "hostPattern": "RELAY_HOST", "pathPrefix": "v" }],
+          "labelText": "FormRec recording",
+          "logoUrl": "https://LOGO_HOST/formrec-mark.png"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+
+usage() {
+  cat << 'EOF'
+usage: ./build_app [--server-only] [--skip-web] [--target TRIPLE] [--yes]
+
+Builds FormRec start to finish: the desktop app for this computer, with the server inside it.
+  1. checks Node 22+ and npm
+  2. installs the packages when they are missing
+  3. builds the server and the client into dist/ (npm run build)
+  4. checks the desktop toolchain (Rust through rustup with the target, WebKitGTK on Linux)
+  5. stages the app (setup/stage_desktop: dist, the production packages and the pinned Node runtime)
+  6. bundles it (setup/build_release): FormRec.app in a zip on macOS, an AppImage in a zip on Linux,
+     the -setup.exe and a portable zip on Windows, in release-dist/
+
+Options:
+  --server-only    stop after step 3 (dist/ alone: run it with ./formrec serve)
+  --skip-web       reuse the client already in dist/web
+  --target TRIPLE  aarch64-apple-darwin, x86_64-apple-darwin, x86_64-pc-windows-msvc or x86_64-unknown-linux-gnu
+                   (default: this computer's)
+  --yes            answer yes to adding the Rust target with rustup
+
+On Windows run build_app.bat. FormCompiler builds releases with setup/build_release on each platform's runner.
+EOF
+}
+
+server_only=0
+skip_web=0
+target=
+yes=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --server-only) server_only=1 ;;
+    --skip-web) skip_web=1 ;;
+    --target)
+      [ $# -ge 2 ] || { printf '[build_app] --target needs a triple\n' >&2; exit 2; }
+      target="$2"; shift ;;
+    --target=*) target="${1#--target=}" ;;
+    --yes|-y) yes=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf '[build_app] unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+say() { printf '[build_app] %s\n' "$*"; }
+die() { printf '[build_app] %s\n' "$*" >&2; exit 1; }
+
+command -v node >/dev/null 2>&1 || die "Node 22 or newer is required: https://nodejs.org/"
+command -v npm >/dev/null 2>&1 || die "npm is required (it comes with Node): https://nodejs.org/"
+node_major="$(node -p 'process.versions.node.split(".")[0]')"
+[ "$node_major" -ge 22 ] || die "Node 22 or newer is required (found $(node -v))"
+
+version="$(node -p 'require("./package.json").version')"
+case "$version" in
+  [0-9]*.[0-9]*.[0-9]*) ;;
+  *) die "package.json carries no x.y.z version" ;;
+esac
+say "FormRec v$version"
+
+if [ ! -d node_modules ]; then
+  say "installing the packages"
+  npm ci --no-audit --no-fund
+fi
+if [ "$skip_web" -eq 1 ]; then
+  [ -f dist/web/index.html ] || die "dist/web/index.html is missing: run without --skip-web"
+  say "building the server (the client in dist/web is kept)"
+  npx tsc -p tsconfig.json
+else
+  say "building the server and the client"
+  npm run build
+fi
+[ "$server_only" -eq 1 ] && { say "done: dist/ (run it with ./formrec serve)"; exit 0; }
+
+[ -x "$HOME/.cargo/bin/rustc" ] && export PATH="$HOME/.cargo/bin:$PATH"
+command -v cargo >/dev/null 2>&1 || die "Rust is needed for the desktop app: install it from https://rustup.rs and run ./build_app again"
+[ -n "$target" ] || target="$(rustc -vV | awk '/^host:/ {print $2}')"
+case "$target" in
+  aarch64-apple-darwin|x86_64-apple-darwin|x86_64-pc-windows-msvc|x86_64-unknown-linux-gnu) ;;
+  *) die "FormRec's desktop app builds for aarch64-apple-darwin, x86_64-apple-darwin, x86_64-pc-windows-msvc or x86_64-unknown-linux-gnu, not $target" ;;
+esac
+if command -v rustup >/dev/null 2>&1 && ! rustup target list --installed | grep -qx "$target"; then
+  if [ "$yes" -eq 1 ]; then
+    say "adding the Rust target $target"
+    rustup target add "$target"
+  else
+    die "the Rust target $target is not installed: run rustup target add $target (or ./build_app --yes)"
+  fi
+fi
+if [ "$(uname -s)" = Linux ]; then
+  command -v pkg-config >/dev/null 2>&1 && pkg-config --exists webkit2gtk-4.1 || {
+    echo "The desktop app needs WebKitGTK 4.1 and Tauri's build packages. On Debian or Ubuntu:" >&2
+    echo "  sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf file zip" >&2
+    exit 1
+  }
+fi
+if [ "$(uname -s)" = Darwin ]; then
+  xcode-select -p >/dev/null 2>&1 || die "the Xcode command line tools are needed: xcode-select --install"
+fi
+
+say "staging and bundling the desktop app for $target"
+setup/build_release --target "$target"
+say "done: release-dist/ ($(ls release-dist 2>/dev/null | tr '\n' ' '))"

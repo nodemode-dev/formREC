@@ -10,12 +10,13 @@ export type Kind = 'screen' | 'camera' | 'mic'
 export type Sources = Partial<Record<Kind, MediaStream>>
 
 export const CHUNK_MS = 2000
-const VIDEO_MIME = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-const AUDIO_MIME = ['audio/webm;codecs=opus', 'audio/webm']
+/** WebM first wherever it is supported; WebKit (Safari, the Linux and macOS desktop webviews) records only MP4, which the server takes as it is. */
+export const VIDEO_MIME = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4']
+export const AUDIO_MIME = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4']
 
-export function pickMime(kind: Kind): string {
+export function pickMime(kind: Kind, supported: (mime: string) => boolean = (m) => MediaRecorder.isTypeSupported(m)): string {
   const list = kind === 'mic' ? AUDIO_MIME : VIDEO_MIME
-  return list.find((m) => MediaRecorder.isTypeSupported(m)) ?? list[list.length - 1]!
+  return list.find(supported) ?? (kind === 'mic' ? 'audio/webm' : 'video/webm')
 }
 
 export async function listDevices(): Promise<{ cameras: MediaDeviceInfo[]; mics: MediaDeviceInfo[] }> {
@@ -29,6 +30,8 @@ export interface Want {
   mic?: boolean
   cameraId?: string
   micId?: string
+  /** The quality preset's camera constraints (studio-logic.ts cameraConstraints), device included. */
+  cameraConstraints?: MediaTrackConstraints
 }
 
 export async function openSources(want: Want): Promise<Sources> {
@@ -41,7 +44,7 @@ export async function openSources(want: Want): Promise<Sources> {
     }
     if (want.camera) {
       sources.camera = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, ...(want.cameraId ? { deviceId: { exact: want.cameraId } } : {}) },
+        video: want.cameraConstraints ?? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, ...(want.cameraId ? { deviceId: { exact: want.cameraId } } : {}) },
       })
       opened.push(sources.camera)
     }
@@ -56,6 +59,17 @@ export async function openSources(want: Want): Promise<Sources> {
     stopSources(opened)
     throw error
   }
+}
+
+/**
+ * The screen, a window or a tab (getDisplayMedia with the studio's hints, studio-logic.ts displayOptions), split into
+ * its picture and, when the person shared it, the computer's sound as a stream of its own (R1-29).
+ */
+export async function openDisplay(options: Record<string, unknown>): Promise<{ video: MediaStream; audio?: MediaStream }> {
+  const shared = await navigator.mediaDevices.getDisplayMedia(options as DisplayMediaStreamOptions)
+  const audio = shared.getAudioTracks()
+  const video = new MediaStream(shared.getVideoTracks())
+  return audio.length ? { video, audio: new MediaStream(audio) } : { video }
 }
 
 export function stopSources(streams: Iterable<MediaStream | undefined>): void {
@@ -77,9 +91,11 @@ export class TrackRecorder {
     stream: MediaStream,
     register: (startedAtLocal: number, mime: string, nonce: string) => Promise<UploadTarget>,
     onState: (s: UploadState) => void,
+    /** The quality preset's video bitrate (R1-39); 6 Mb/s when not given. */
+    videoBits = 6_000_000,
   ) {
     const mime = pickMime(kind)
-    this.recorder = new MediaRecorder(stream, { mimeType: mime, ...(kind === 'mic' ? { audioBitsPerSecond: 192_000 } : { videoBitsPerSecond: 6_000_000 }) })
+    this.recorder = new MediaRecorder(stream, { mimeType: mime, ...(kind === 'mic' ? { audioBitsPerSecond: 192_000 } : { videoBitsPerSecond: videoBits }) })
     let settle: (t: Promise<UploadTarget>) => void = () => undefined
     const target = new Promise<UploadTarget>((resolve, reject) => { settle = (t) => void t.then(resolve, reject) })
     target.catch(() => undefined) // reported through the uploader's state

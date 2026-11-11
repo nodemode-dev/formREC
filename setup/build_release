@@ -1,0 +1,190 @@
+#!/bin/bash
+# Builds FormRec's desktop release for one platform, from the repository root. nodemode-dev/formcompiler runs it on
+# each platform's own runner from a compile_vX.Y.Z branch (apps/formrec.json) and opens the draft release; this
+# repository builds nothing itself.
+#
+#   setup/build_release --target aarch64-apple-darwin      (macOS, Apple Silicon: release-dist/*.zip of FormRec.app)
+#   setup/build_release --target x86_64-apple-darwin       (macOS, Intel, on an Intel runner: the same)
+#   setup/build_release --target x86_64-pc-windows-msvc    (Windows, in Git Bash: NSIS -setup.exe and a portable zip)
+#   setup/build_release --target x86_64-unknown-linux-gnu  (Linux, on Ubuntu 22.04: a zip of the AppImage, glibc 2.35+)
+#
+# Each lands in release-dist/ as formrec-<version>-<os>-<arch>.zip (FormCut's names: macos-arm64, macos-x86_64,
+# windows-x86_64, linux-x86_64), with formrec-<version>-windows-x86_64-setup.exe beside the Windows zip; formcompiler
+# renames them to its own platform names. No Python is needed (zip, ditto or PowerShell make the zips).
+#
+# Steps: setup/stage_desktop (formrec built, its files and production dependencies in src-tauri/app, the pinned Node
+# runtime as the formrec-node sidecar), the Mach-O files signed on macOS, the Tauri build, the stapling retry, the
+# release files in release-dist/, and on macOS a check of the app as a person downloads it.
+#
+# macOS: with formcompiler's Developer ID (APPLE_SIGNING_IDENTITY, in a keychain on the search list) the build turns
+# hardened runtime on, so Tauri signs formrec-desktop and the formrec-node sidecar with src-tauri/entitlements.plist
+# (V8 needs allow-jit) and notarizes when APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID are set. Tauri does not sign
+# resources, so any Mach-O file among the bundled node_modules is signed here first (today there is none: the
+# production dependencies are plain JavaScript; the scan keeps it true). Tauri staples once and goes on when Apple's
+# ticket service lags, so stapling is retried here every 30 s, up to 10 times, until stapler validate passes
+# (FormCut 2.15.1). Without the identity the app is signed ad hoc (tauri.conf.json signingIdentity "-") and the
+# check requires Signature=adhoc.
+# Windows: formcompiler signs formrec-desktop.exe, formrec-node.exe and the installer through the
+# tauri.windows.conf.json it writes before the build, and whatever is still unsigned in the zip after it.
+#
+# The caller provides: Node 22 with npm, a Rust toolchain with the target, network access to nodejs.org and the npm
+# registry, on Linux Tauri's apt packages (libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+# file), on Windows Git Bash with PowerShell.
+set -euo pipefail
+
+say() { printf '\n== %s ==\n' "$1"; }
+
+TARGET=
+case "${1:-}" in
+  --target) TARGET="${2:-}" ;;
+esac
+case "$TARGET" in
+  aarch64-apple-darwin) OS=macos; ARCH=arm64; BUNDLES="--bundles app" ;;
+  x86_64-apple-darwin) OS=macos; ARCH=x86_64; BUNDLES="--bundles app" ;;
+  x86_64-pc-windows-msvc) OS=windows; ARCH=x86_64; BUNDLES="--bundles nsis" ;;
+  x86_64-unknown-linux-gnu) OS=linux; ARCH=x86_64; BUNDLES="--bundles appimage" ;;
+  *) echo "usage: setup/build_release --target aarch64-apple-darwin|x86_64-apple-darwin|x86_64-pc-windows-msvc|x86_64-unknown-linux-gnu"; exit 1 ;;
+esac
+
+cd "$(dirname "$0")/.."
+
+json_field() { node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]))' "$1" "$2"; }
+VERSION=$(json_field src-tauri/tauri.conf.json version)
+PRODUCT=$(json_field src-tauri/tauri.conf.json productName)
+BINARY=$(json_field src-tauri/tauri.conf.json mainBinaryName)
+NAME="formrec-$VERSION-$OS-$ARCH"
+RELEASE="${CARGO_TARGET_DIR:-src-tauri/target}/$TARGET/release"
+
+if [ "$OS" = macos ] && [ -z "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
+  MACOSX_DEPLOYMENT_TARGET=$(node -e 'process.stdout.write(require("./src-tauri/tauri.conf.json").bundle.macOS.minimumSystemVersion)')
+  export MACOSX_DEPLOYMENT_TARGET
+fi
+
+if [ "$OS" = linux ]; then
+  # Tauri's linuxdeploy runs the gtk and gstreamer plugins; the gstreamer one stops with "patchelf not found" (Tauri only
+  # reports "failed to run linuxdeploy"), so say it here, before the long build.
+  for tool in patchelf file; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "$tool is missing (apt install patchelf file): Tauri's linuxdeploy needs it to bundle GTK and GStreamer"; exit 1; }
+  done
+fi
+
+setup/stage_desktop --target "$TARGET"
+
+HARDENED=
+if [ "$OS" = macos ]; then
+  say "sign the Mach-O files among the bundled resources"
+  identity="${APPLE_SIGNING_IDENTITY:--}"
+  entitlements="$PWD/src-tauri/entitlements.plist"
+  found=0
+  while IFS= read -r -d '' part; do
+    if file -b "$part" | grep -q Mach-O; then
+      found=$((found + 1))
+      if file -b "$part" | grep -q 'dynamically linked shared library\|bundle'; then
+        codesign --force --timestamp --options runtime --sign "$identity" "$part"
+      else
+        codesign --force --timestamp --options runtime --entitlements "$entitlements" --sign "$identity" "$part"
+      fi
+      codesign --verify --strict "$part"
+    fi
+  done < <(find src-tauri/app -type f -print0)
+  echo "$found Mach-O file(s) in the resources signed with ${APPLE_SIGNING_IDENTITY:+the Developer ID}${APPLE_SIGNING_IDENTITY:-an ad hoc signature}"
+  if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    HARDENED='{"bundle":{"macOS":{"hardenedRuntime":true}}}'
+  fi
+fi
+
+say "build the app"
+# FORMCOMPILER_CONFIG_ARG is formcompiler's --config file (updater settings, or the ad hoc identity on macOS when it
+# has no Apple identity), empty otherwise. linuxdeploy is an AppImage; extracting it lets it run without FUSE.
+# shellcheck disable=SC2086
+APPIMAGE_EXTRACT_AND_RUN=1 npx --yes @tauri-apps/cli@2 build --target "$TARGET" $BUNDLES ${FORMCOMPILER_CONFIG_ARG:-} ${HARDENED:+--config "$HARDENED"}
+
+APP_BUNDLE="$RELEASE/bundle/macos/$PRODUCT.app"
+if [ "$OS" = macos ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+  say "staple the notarization ticket"
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if xcrun stapler validate "$APP_BUNDLE" >/dev/null 2>&1 || { xcrun stapler staple "$APP_BUNDLE" && xcrun stapler validate "$APP_BUNDLE"; }; then
+      echo "stapled (attempt $attempt)"
+      break
+    fi
+    if [ "$attempt" = 10 ]; then echo "Apple did not serve the notarization ticket for $APP_BUNDLE after 10 attempts"; exit 1; fi
+    sleep 30
+  done
+fi
+
+say "the release files in release-dist"
+rm -rf release-dist
+mkdir -p release-dist
+case "$OS" in
+  macos)
+    test -x "$APP_BUNDLE/Contents/MacOS/formrec-node" || { echo "formrec-node is missing from $APP_BUNDLE"; exit 1; }
+    test -f "$APP_BUNDLE/Contents/Resources/app/dist/src/cli.js" || { echo "the app's files are missing from $APP_BUNDLE"; exit 1; }
+    ditto -c -k --keepParent "$APP_BUNDLE" "release-dist/$NAME.zip"
+    ;;
+  windows)
+    installer=$(ls "$RELEASE"/bundle/nsis/*-setup.exe 2>/dev/null | head -n 1 || true)
+    if [ -z "$installer" ]; then echo "the NSIS installer was not built"; exit 1; fi
+    cp "$installer" "release-dist/$NAME-setup.exe"
+    # The portable zip: the installer's layout, the sidecar and the app's files beside formrec-desktop.exe, which
+    # is where Tauri looks for them; unzip and run it.
+    stage="release-dist/$NAME/$PRODUCT"
+    mkdir -p "$stage"
+    cp "$RELEASE/$BINARY.exe" "$stage/"
+    cp "src-tauri/binaries/formrec-node-$TARGET.exe" "$stage/formrec-node.exe"
+    cp -R src-tauri/app "$stage/app"
+    cp LICENSE "$stage/"
+    powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")' -DestinationPath '$(cygpath -w "release-dist/$NAME.zip")' -CompressionLevel Optimal"
+    rm -rf "release-dist/$NAME"
+    ;;
+  linux)
+    image=$(ls "$RELEASE"/bundle/appimage/*.AppImage 2>/dev/null | head -n 1 || true)
+    if [ -z "$image" ]; then echo "the AppImage was not built"; exit 1; fi
+    # As FormCut: the AppImage, one self-contained file, inside the platform's zip (unzip and run it).
+    stage="release-dist/$NAME"
+    mkdir -p "$stage"
+    cp "$image" "$stage/$PRODUCT.AppImage"
+    chmod +x "$stage/$PRODUCT.AppImage"
+    if command -v zip >/dev/null 2>&1; then
+      (cd "$stage" && zip -q -9 "../$NAME.zip" "$PRODUCT.AppImage")
+    else
+      (cd "$stage" && python3 -I -m zipfile -c "../$NAME.zip" "$PRODUCT.AppImage")
+    fi
+    rm -rf "$stage"
+    ;;
+esac
+ls -la release-dist
+
+# The app as a person gets it: unzipped from the release zip, then checked as Gatekeeper checks it. A signature that
+# does not seal the bundle is what macOS reports as damaged, so it stops the release here.
+if [ "$OS" = macos ]; then
+  say "the downloaded macOS app is sealed"
+  unpacked=$(mktemp -d)
+  ditto -x -k "release-dist/$NAME.zip" "$unpacked"
+  app="$unpacked/$PRODUCT.app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+  node_bin="$app/Contents/MacOS/formrec-node"
+  if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    for code in "$app" "$app/Contents/MacOS/$BINARY" "$node_bin"; do
+      details=$(codesign -dv --verbose=4 "$code" 2>&1)
+      echo "$details" >&2
+      case "$details" in *"Authority=Developer ID Application:"*) ;; *) echo "$code is not signed with a Developer ID"; exit 1 ;; esac
+      case "$details" in *"TeamIdentifier=not set"*) echo "$code has no team identifier"; exit 1 ;; esac
+      case "$details" in *"(runtime)"*) ;; *) echo "$code was signed without hardened runtime"; exit 1 ;; esac
+    done
+    # Under the hardened runtime V8 cannot start without JIT pages: the sidecar must carry the entitlement.
+    codesign -d --entitlements - "$node_bin" 2>/dev/null | grep -q 'com.apple.security.cs.allow-jit' \
+      || { echo "formrec-node was signed without com.apple.security.cs.allow-jit"; exit 1; }
+    if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+      xcrun stapler validate "$app"
+      spctl --assess --type execute --verbose=2 "$app"
+    fi
+  else
+    codesign -dv "$app" 2>&1 | tee /dev/stderr | grep -q "Signature=adhoc"
+  fi
+  codesign --verify --strict "$node_bin"
+  # The sidecar as signed runs the bundled app.
+  ran=$("$node_bin" "$app/Contents/Resources/app/dist/src/cli.js" version)
+  if [ "$ran" != "$VERSION" ]; then echo "the signed formrec-node reports $ran, not $VERSION"; exit 1; fi
+  echo "the signed formrec-node runs FormRec $ran"
+  rm -rf "$unpacked"
+fi

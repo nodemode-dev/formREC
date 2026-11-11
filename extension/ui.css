@@ -1,0 +1,69 @@
+/* The extension's pages (popup, recorder, player): FormRec's dark tokens, light when the system is light. */
+:root {
+  --fr-bg: #121316;
+  --fr-panel: #1b1d22;
+  --fr-raised: #24272e;
+  --fr-line: #30343c;
+  --fr-text: #e9eaee;
+  --fr-dim: #9aa0ab;
+  --fr-accent: #f97316;
+  --fr-accent-text: #000000;
+  --fr-ok: #3fb67a;
+  --fr-focus: #7aa7ff;
+  --fr-radius: 8px;
+  --fr-radius-sm: 6px;
+  --fr-gap: 10px;
+  --fr-gap-sm: 6px;
+  --fr-pad: 14px;
+  --fr-font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fr-font-sm: 12px;
+  --fr-row: 34px;
+  --fr-status: 36px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --fr-bg: #f6f6f8;
+    --fr-panel: #ffffff;
+    --fr-raised: #eef0f3;
+    --fr-line: #d9dce2;
+    --fr-text: #1b1d22;
+    --fr-dim: #5f6570;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fr-bg); color: var(--fr-text); font: var(--fr-font); }
+.ic { width: 16px; height: 16px; flex: none; }
+.fr-head { display: flex; align-items: center; gap: var(--fr-gap-sm); height: 44px; padding: 0 var(--fr-pad); border-bottom: 1px solid var(--fr-line); }
+.fr-head img { width: 20px; height: 20px; }
+.fr-head strong { flex: 1; font-size: 14px; }
+.fr-body { padding: var(--fr-pad); display: grid; gap: var(--fr-gap); }
+.fr-field { display: grid; gap: var(--fr-gap-sm); }
+.fr-field span { color: var(--fr-dim); font-size: var(--fr-font-sm); }
+.fr-input { height: var(--fr-row); padding: 0 10px; border-radius: var(--fr-radius-sm); border: 1px solid var(--fr-line); background: var(--fr-panel); color: var(--fr-text); font: inherit; width: 100%; }
+.fr-input:focus-visible, .fr-btn:focus-visible, .fr-seg button:focus-visible { outline: 2px solid var(--fr-focus); outline-offset: 1px; }
+.fr-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--fr-gap-sm); height: var(--fr-row); padding: 0 12px; border-radius: var(--fr-radius-sm); border: 1px solid var(--fr-line); background: var(--fr-raised); color: var(--fr-text); font: inherit; cursor: pointer; }
+.fr-btn:disabled { opacity: .5; cursor: default; }
+.fr-btn.is-primary { background: var(--fr-accent); border-color: var(--fr-accent); color: var(--fr-accent-text); font-weight: 600; }
+.fr-btn.is-wide { width: 100%; height: 40px; }
+.fr-row { display: flex; gap: var(--fr-gap-sm); align-items: center; }
+.fr-row > .fr-btn { flex: 1; }
+.fr-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: var(--fr-radius); background: var(--fr-panel); border: 1px solid var(--fr-line); }
+.fr-seg button { display: grid; justify-items: center; gap: 2px; padding: 6px 0; border: 0; border-radius: var(--fr-radius-sm); background: transparent; color: var(--fr-dim); font: inherit; font-size: var(--fr-font-sm); cursor: pointer; }
+.fr-seg button[aria-pressed="true"] { background: var(--fr-raised); color: var(--fr-text); }
+.fr-seg button:disabled { opacity: .4; cursor: default; }
+.fr-toggle { display: flex; align-items: center; gap: var(--fr-gap-sm); height: 28px; color: var(--fr-text); }
+.fr-status { min-height: var(--fr-status); height: var(--fr-status); display: flex; align-items: center; color: var(--fr-dim); font-size: var(--fr-font-sm); overflow: hidden; }
+.fr-status[data-tone="error"] { color: var(--fr-accent); }
+.fr-status[data-tone="ok"] { color: var(--fr-ok); }
+.fr-note { margin: 0; color: var(--fr-dim); font-size: var(--fr-font-sm); }
+.fr-link { display: flex; gap: var(--fr-gap-sm); align-items: center; height: var(--fr-row); padding: 0 8px; border-radius: var(--fr-radius-sm); background: var(--fr-panel); border: 1px solid var(--fr-line); overflow: hidden; }
+.fr-link code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fr-font-sm); }
+.fr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; height: calc(3 * 30px + 8px); overflow: auto; }
+.fr-list li { height: 30px; display: flex; align-items: center; gap: var(--fr-gap-sm); padding: 0 8px; border-radius: var(--fr-radius-sm); background: var(--fr-panel); }
+.fr-list li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-list a { color: var(--fr-focus); }
+.fr-preview { position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: var(--fr-radius); background: #000; overflow: hidden; }
+.fr-preview video { width: 100%; height: 100%; object-fit: contain; display: block; }
+[hidden] { display: none !important; }

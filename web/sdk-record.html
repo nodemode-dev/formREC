@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>FormRec recorder</title>
+<link rel="stylesheet" href="/sdk/record.css">
+</head>
+<body data-screen="setup">
+<main class="rec" data-rec>
+  <header class="rec-head">
+    <strong data-title>Record with FormRec</strong>
+    <button class="rec-x" type="button" data-act="close" aria-label="Close the recorder">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+  <p class="rec-error" data-error role="alert"></p>
+  <section class="rec-panel" data-panel="setup">
+    <div class="rec-kinds" role="group" aria-label="What to record">
+      <button type="button" class="rec-kind" data-kind="screen-camera" aria-pressed="true">Screen and camera</button>
+      <button type="button" class="rec-kind" data-kind="screen" aria-pressed="false">Screen only</button>
+      <button type="button" class="rec-kind" data-kind="camera" aria-pressed="false">Camera only</button>
+    </div>
+    <label class="rec-opt"><input type="checkbox" data-opt="microphone" checked> <span>Microphone</span></label>
+    <label class="rec-opt"><input type="checkbox" data-opt="tabAudio" checked> <span>Tab or system audio</span></label>
+    <p class="rec-note" data-limits></p>
+    <button type="button" class="rec-btn rec-primary" data-act="start" disabled>Start recording</button>
+  </section>
+  <section class="rec-panel" data-panel="recording">
+    <video class="rec-preview" data-preview muted playsinline></video>
+    <div class="rec-bar">
+      <span class="rec-timer" data-timer>0:00</span>
+      <span class="rec-state" data-state>Recording</span>
+    </div>
+    <div class="rec-actions">
+      <button type="button" class="rec-btn" data-act="pause">Pause</button>
+      <button type="button" class="rec-btn" data-act="restart">Restart</button>
+      <button type="button" class="rec-btn rec-primary" data-act="stop">Stop</button>
+    </div>
+  </section>
+  <section class="rec-panel" data-panel="uploading">
+    <p class="rec-wait">Finishing the upload.</p>
+  </section>
+  <section class="rec-panel" data-panel="done">
+    <p class="rec-wait">Your recording is ready.</p>
+    <input class="rec-link" data-link readonly aria-label="Link to the recording">
+    <div class="rec-actions">
+      <button type="button" class="rec-btn" data-act="copy">Copy link</button>
+      <button type="button" class="rec-btn" data-act="insert" hidden>Insert</button>
+      <button type="button" class="rec-btn rec-primary" data-act="done">Done</button>
+    </div>
+  </section>
+</main>
+<script src="/sdk/formrec-record-sdk.js"></script>
+<script src="/sdk/record.js"></script>
+</body>
+</html>

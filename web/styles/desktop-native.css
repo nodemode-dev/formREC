@@ -1,0 +1,20 @@
+/* The native display feed's section of the studio's Display panel (web/src/desktop-native.ts, R1-10 on Linux X11).
+   Everything has its size before the server has answered: the switch row holds a label and two lines of hint, the
+   select has a fixed height and the status holds two lines; state changes are attributes and text, never new boxes. */
+[data-desktop-native] {
+  --desktop-native-hint-h: calc(var(--fs-12) * 1.5 * 3);
+  --desktop-native-status-h: calc(var(--fs-12) * 1.5 * 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-light);
+}
+[data-desktop-native] .desktop-native-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+[data-desktop-native] .desktop-native-label { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-13); }
+[data-desktop-native] .desktop-native-hint { min-height: var(--desktop-native-hint-h); font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-native] select { width: 100%; height: var(--ctl-md); min-width: 0; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius); background: var(--bg-input); color: var(--text); font-size: var(--fs-12); }
+[data-desktop-native] select:disabled { opacity: 0.5; }
+[data-desktop-native] .desktop-native-status { margin: 0; min-height: var(--desktop-native-status-h); font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-native="unavailable"] .desktop-native-label strong { color: var(--text-muted); }

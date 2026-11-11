@@ -1,0 +1,16 @@
+/* The live link's page (/l/<liveId>): the share page's frame, picture and bar (share.css, player-bar.css) with a note over
+   the picture. Every note is in the first frame; the page's data-lv attribute shows one, so a change moves nothing. */
+.lv .sv-meta { display: flex; align-items: center; }
+.lv-badge { display: inline-flex; align-items: center; gap: var(--space-2); height: calc(var(--fs-12) * 1.5); font: 700 var(--fs-12)/1 var(--mono); letter-spacing: .06em; color: var(--text-muted); }
+.lv-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+.lv[data-lv="live"] .lv-dot, .lv[data-lv="paused"] .lv-dot { background: var(--bad); }
+.lv[data-lv="live"] .lv-badge, .lv[data-lv="paused"] .lv-badge { color: var(--text-primary); }
+.lv-badge-ended { display: none; }
+.lv[data-lv="ended"] .lv-badge-live { display: none; }
+.lv[data-lv="ended"] .lv-badge-ended { display: inline; }
+.lv .lv-note { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-4); text-align: center; background: color-mix(in srgb, var(--media-bg) 72%, transparent); color: #fff; font-size: var(--fs-16); pointer-events: none; z-index: var(--z-raised); }
+.lv .lv-say { display: none; grid-area: 1 / 1; }
+.lv[data-lv="waiting"] .lv-say[data-lv-say="waiting"], .lv[data-lv="connecting"] .lv-say[data-lv-say="connecting"],
+.lv[data-lv="ended"] .lv-say[data-lv-say="ended"], .lv[data-lv="unsupported"] .lv-say[data-lv-say="unsupported"] { display: block; max-width: 36ch; }
+.lv[data-lv="live"] .lv-note, .lv[data-lv="paused"] .lv-note { visibility: hidden; }
+.lv[data-lv="waiting"] .rv-pc-bigplay, .lv[data-lv="ended"] .rv-pc-bigplay, .lv[data-lv="connecting"] .rv-pc-bigplay, .lv[data-lv="unsupported"] .rv-pc-bigplay { visibility: hidden; }

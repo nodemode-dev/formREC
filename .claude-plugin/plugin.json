@@ -1,0 +1,16 @@
+{
+  "name": "formrec",
+  "description": "Record any app, website or desktop with FormRec, a local Loom alternative: the formrec MCP server (agent walkthroughs of any website, the library, rename, delete, hand-offs and the feature tools) and the skills that drive it and that change its code.",
+  "author": { "name": "nodemode-ai", "email": "mackin@nodemode.ai" },
+  "homepage": "https://github.com/nodemode-dev/formREC",
+  "repository": "https://github.com/nodemode-dev/formREC",
+  "license": "Apache-2.0",
+  "keywords": ["screen recording", "loom alternative", "walkthrough", "product tour", "podcast", "mcp"],
+  "skills": ["./.claude/skills/formrec-harness", "./.claude/skills/formrec-skillset"],
+  "mcpServers": {
+    "formrec": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/src/cli.js", "mcp"]
+    }
+  }
+}

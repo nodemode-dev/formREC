@@ -1,0 +1,136 @@
+import { api, authHeaders, type Recording } from './api.js'
+import { thumb } from './library-poster.js'
+import { recentOrder } from './library-model.js'
+import { DEMOS, demoFile } from './demos.js'
+import { h } from './dom.js'
+import { when } from './view-kit.js'
+import { themeMode, type ThemeMode } from './theme.js'
+import { phoneCard } from './features/phone.js'
+
+const SVG = 'http://www.w3.org/2000/svg'
+
+/** An inline currentColor icon from a list of SVG shapes. */
+function glyph(shapes: [string, Record<string, string>][]): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg')
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '22', height: '22', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v)
+  for (const [tag, attrs] of shapes) {
+    const el = document.createElementNS(SVG, tag)
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+    svg.append(el)
+  }
+  return svg
+}
+
+const START = [
+  { mode: 'screen', title: 'Screen recording', line: 'Screen, camera and microphone, each on its own track.', icon: glyph([['rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' }], ['path', { d: 'M8 20h8M12 16v4' }], ['circle', { cx: '12', cy: '10', r: '2.5' }]]) },
+  { mode: 'camera', title: 'Camera and microphone', line: 'A talking head, a corporate message or an interview.', icon: glyph([['rect', { x: '3', y: '6', width: '13', height: '12', rx: '2' }], ['path', { d: 'M16 10l5-3v10l-5-3z' }]]) },
+  { mode: 'audio', title: 'Audio only', line: 'A podcast: every microphone, and guests on this network.', icon: glyph([['rect', { x: '9', y: '3', width: '6', height: '11', rx: '3' }], ['path', { d: 'M5 11a7 7 0 0 0 14 0M12 18v3' }]]) },
+]
+
+const GEAR: [string, Record<string, string>][] = [['circle', { cx: '12', cy: '12', r: '3' }], ['path', { d: 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' }]]
+
+function greeting(): string {
+  const hour = new Date().getHours()
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+}
+
+/** Home's settings menu (the family's Home settings, after FormVis): the theme at hand, and each Settings section. */
+function settingsMenu(): HTMLElement {
+  const mode = themeMode()
+  const theme = (set: ThemeMode, label: string): HTMLElement =>
+    h('button', { class: 'menu-item', role: 'menuitemradio', type: 'button', 'aria-checked': String(set === mode), 'data-theme-set': set }, label)
+  const open = (section: string, label: string): HTMLElement =>
+    h('button', { class: 'menu-item', role: 'menuitem', type: 'button', 'data-settings-open': section }, label)
+  const icon = glyph(GEAR)
+  icon.setAttribute('width', '16')
+  icon.setAttribute('height', '16')
+  return h('div', { class: 'menu home-menu', 'data-menu': 'home-settings' },
+    h('button', { class: 'menu-button btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-home-settings': '' }, icon, h('span', {}, 'Settings')),
+    h('div', { class: 'menu-list menu-list-end', role: 'menu', hidden: true },
+      h('div', { class: 'menu-label' }, 'Theme'),
+      theme('system', 'Match the System'), theme('dark', 'Dark'), theme('light', 'Light'),
+      h('div', { class: 'menu-sep', role: 'separator' }),
+      open('appearance', 'Settings...'),
+      open('recording', 'Recording Defaults...'),
+      open('guests', 'Guests...'),
+      open('library', 'Library Folder...'),
+      open('agents', 'Connect an Agent...'),
+      h('div', { class: 'menu-sep', role: 'separator' }),
+      open('about', 'About FormRec'),
+    ),
+  )
+}
+
+function mark(size: number, src: number): HTMLElement[] {
+  return ['dark', 'light'].map((tone) => h('img', { class: `mark mark-${tone}`, src: `/brand/mark-${tone}-${src}.png`, width: String(size), height: String(size), alt: '' }))
+}
+
+async function getJson<T>(path: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(path, { headers: authHeaders() })
+    return res.ok ? ((await res.json()) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function recentCard(f: Recording, poster: number | undefined): HTMLElement {
+  return h('a', { class: 'card recent-card', href: `#/f/${f.id}`, 'data-recent': f.id },
+    thumb(f, poster),
+    h('span', { class: 'recent-body' },
+      h('strong', { class: 'recent-title' }, f.title),
+      // The length is on the picture; the date, then who made it and the chapters, each on a line that fits.
+      h('span', { class: 'muted recent-meta' }, when(f.createdAt)),
+      h('span', { class: 'recent-foot' },
+        h('span', { class: 'tag' }, f.source === 'agent' ? 'made by an agent' : 'recorded'),
+        h('span', { class: 'muted recent-chapters' }, `${f.chapters.length} ${f.chapters.length === 1 ? 'chapter' : 'chapters'}`)),
+    ),
+  )
+}
+
+export function homeView(): HTMLElement {
+  const recent = h('div', { class: 'recent', 'data-home-recent': '' })
+  void Promise.all([api.list(), getJson<{ items: { id: string; exists?: boolean }[] }>('/api/documents/recent', { items: [] })]).then(async ([all, opened]) => {
+    const shown = recentOrder(opened.items, all)
+    const { posters } = shown.length > 0
+      ? await getJson<{ posters: Record<string, number> }>(`/api/library/posters?ids=${encodeURIComponent(shown.map((r) => r.id).join(','))}`, { posters: {} })
+      : { posters: {} as Record<string, number> }
+    const cards = shown.map((f) => recentCard(f, posters[f.id]))
+    recent.replaceChildren(...(cards.length > 0 ? cards : [h('p', { class: 'muted recent-empty' }, 'No recordings yet. Start one above, or open a demo.')]))
+  }, (error: unknown) => recent.replaceChildren(h('p', { class: 'error' }, (error as Error).message)))
+  return h('section', { class: 'home' },
+    h('div', { class: 'home-head' },
+      h('div', {},
+        h('h1', { class: 'home-title' }, greeting()),
+        h('p', { class: 'home-sub' }, 'Record a screen, a camera or a podcast with every source on its own track, or watch a demo first.'),
+      ),
+      settingsMenu(),
+    ),
+    h('div', { class: 'home-hero' },
+      h('span', { class: 'hero-mark' }, ...mark(96, 192)),
+      h('div', { class: 'hero-text' },
+        h('h2', { class: 'hero-title' }, 'Start a recording'),
+        h('p', { class: 'muted' }, 'Record any app, website or your whole screen, with camera and microphone on their own tracks. Guests on this network record themselves, and agents record walkthroughs of any website.'),
+        h('div', { class: 'hero-tags' }, h('span', { class: 'hero-tag' }, 'Track per source'), h('span', { class: 'hero-tag' }, 'Local network guests'), h('span', { class: 'hero-tag' }, 'Agents over MCP')),
+      ),
+      h('div', { class: 'hero-actions' }, ...START.map((s, i) =>
+        h('a', { class: `home-action${i === 0 ? ' is-primary' : ''}`, href: `#/record?mode=${s.mode}`, 'data-start': s.mode },
+          s.icon, h('span', { class: 'home-action-text' }, h('strong', {}, s.title), h('span', {}, s.line))),
+      )),
+    ),
+    h('section', { class: 'home-section', 'data-home-section': 'phone' }, phoneCard('home')),
+    h('section', { class: 'home-section', 'data-home-section': 'demos' },
+      h('div', { class: 'home-section-head' }, h('h2', {}, 'Demos'), h('span', { class: 'muted small' }, 'Finished recordings that ship with FormRec. Nothing of yours is changed.')),
+      h('div', { class: 'demo-grid' }, ...DEMOS.map((d) =>
+        h('a', { class: 'demo-card', href: `#/demo/${d.id}`, 'data-demo-open': d.id },
+          h('img', { src: demoFile(d.id, 'poster.png'), alt: '', width: '640', height: '360', loading: 'lazy' }),
+          h('span', { class: 'demo-text' }, h('strong', {}, d.title), h('span', { class: 'muted' }, d.line)),
+        ),
+      )),
+    ),
+    h('section', { class: 'home-section', 'data-home-section': 'recent' },
+      h('div', { class: 'home-section-head' }, h('h2', {}, 'Recent recordings'), h('a', { href: '#/library', class: 'btn btn-ghost', 'data-home-link': 'library' }, 'See all')),
+      recent,
+    ),
+  )
+}

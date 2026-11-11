@@ -1,0 +1,11 @@
+---
+description: Record walkthroughs of any website or web app, list and read recordings, and change FormRec's own code, with the formrec MCP server and the FormRec skills.
+alwaysApply: false
+---
+
+FormRec records any app, website or desktop, like Loom; an agent records walkthroughs of any http(s) site over MCP.
+
+- To record, list, read, rename, delete or hand off recordings: follow `.agents/skills/formrec-harness/SKILL.md`. Call `formrec_guide` first, `formrec_validate` until `problems` is empty, then `formrec_record`; check `failedSteps` and read the result with `formrec_get`. Code anchors are optional: a website with no code is a normal walkthrough.
+- Tools that remove or reach outside FormRec (`formrec_delete`, `formrec_open_in_formcut`, feature tools marked so in `references/feature-tools.md`) need the person's go-ahead first.
+- To change FormRec's code: follow `.agents/skills/formrec-skillset/SKILL.md` and `CLAUDE.md`; after changing a tool or a skill run `npm run agents:sync`.
+- The server is set in `.cursor/mcp.json` and needs `npm run build`; `formrec agents install cursor` sets it up for the user account.

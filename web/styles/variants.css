@@ -1,0 +1,24 @@
+/* The variants feature's styles: the player's Variants panel (web/src/variants-panel.ts).
+   Tokens only (app.css :root, views.css .rv). Every box has a fixed size and scrolls inside itself, so data arriving moves nothing. */
+.var-panel { --var-line-h: 36px; --var-vars-h: 82px; --var-values-h: 120px; --var-bar-h: 6px; --var-status-h: 36px; --var-list-h: 168px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
+.var-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); color: var(--text); }
+.var-line, .var-status { margin: 0; flex: none; font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: auto; overflow-wrap: anywhere; }
+.var-line { height: var(--var-line-h); }
+.var-status { height: var(--var-status-h); color: var(--text-muted); }
+.var-vars { list-style: none; margin: 0; padding: 0; flex: none; height: var(--var-vars-h); overflow: auto; box-sizing: border-box; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.var-var { display: flex; align-items: baseline; gap: var(--space-3); padding: var(--space-1) var(--space-3); font-size: var(--fs-12); color: var(--text-secondary); }
+.var-var code { color: var(--text); }
+.var-default { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.var-priv { margin-left: auto; font-size: var(--fs-11); color: var(--warn); }
+.rv .var-values { flex: none; box-sizing: border-box; width: 100%; height: var(--var-values-h); resize: none; font-family: var(--font-mono, monospace); font-size: var(--fs-12); }
+.var-actions { display: flex; gap: var(--space-2); flex: none; }
+.rv .var-actions button { height: var(--ctl-md); font-size: var(--fs-12); }
+.var-bar { flex: none; height: var(--var-bar-h); border-radius: var(--radius-pill); background: var(--bg-input); overflow: hidden; --p: 0; }
+.var-fill { display: block; width: 100%; height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(var(--p)); transition: transform .2s ease; }
+.var-bar[data-state="failed"] .var-fill, .var-bar[data-state="cancelled"] .var-fill { background: var(--warn); }
+.var-list { list-style: none; margin: 0; padding: 0; flex: none; height: var(--var-list-h); box-sizing: border-box; overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.var-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--fs-12); }
+.var-item + .var-item { border-top: 1px solid var(--border-color); }
+.var-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.var-when { color: var(--text-muted); white-space: nowrap; }
+.var-vals { grid-column: 1 / -1; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

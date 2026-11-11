@@ -1,0 +1,9 @@
+{
+  "name": "formrec-hubspot-card",
+  "version": "0.5.0",
+  "private": true,
+  "dependencies": {
+    "@hubspot/ui-extensions": "latest",
+    "react": "^18.2.0"
+  }
+}

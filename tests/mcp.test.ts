@@ -4,7 +4,10 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { buildServer } from '../src/mcp/server.js'
+import { readFileSync } from 'node:fs'
+import { buildServer, CORE_TOOLS } from '../src/mcp/server.js'
+import { DEMOS, demosTool } from '../src/mcp/demos.js'
+import { DEMO_IDS } from '../src/server/http.js'
 import { loadWalkthrough, validateTool, type ToolDeps } from '../src/mcp/tools.js'
 import { Library } from '../src/store/library.js'
 import type { Recording } from '../src/model/recording.js'
@@ -25,8 +28,46 @@ describe('mcp server', () => {
   it('lists the tools', async () => {
     const client = await connect({ library: new Library(await tempDir()) })
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['formrec_get', 'formrec_guide', 'formrec_list', 'formrec_record', 'formrec_validate'])
+    const names = tools.map((t) => t.name)
+    expect(names.slice(0, CORE_TOOLS.length)).toEqual([...CORE_TOOLS])
+    expect(names.every((n) => /^formrec_[a-z0-9_]+$/.test(n))).toBe(true)
     expect(text(await client.callTool({ name: 'formrec_guide', arguments: {} }))).toContain('"formrec": 1')
+  })
+
+  const ROOT = path.resolve(import.meta.dirname, '..')
+
+  it('lists every shipped demo with its player link and chapters', async () => {
+    const client = await connect({ library: new Library(await tempDir()), playerBase: 'http://127.0.0.1:8770/?token=x', demosDir: path.join(ROOT, 'demos') })
+    const result = JSON.parse(text(await client.callTool({ name: 'formrec_demos', arguments: {} })))
+    expect(result.demos.map((d: { id: string }) => d.id).sort()).toEqual([...DEMO_IDS].sort())
+    const tour = result.demos.find((d: { id: string }) => d.id === 'self-tour')
+    expect(tour).toMatchObject({ kind: 'walkthrough', route: '#/demo/self-tour', player: 'http://127.0.0.1:8770/?token=x#/demo/self-tour' })
+    expect(tour.chapters[0]).toMatchObject({ id: 'home', startMs: 0 })
+    expect(tour.durationMs).toBeGreaterThan(0)
+    const take = result.demos.find((d: { id: string }) => d.id === 'studio-guest')
+    expect(take).toMatchObject({ kind: 'studio' })
+    expect(take.tracks).toBeGreaterThan(1)
+    expect(result.note).toContain('formrec serve')
+  })
+
+  it('still lists the demos without a server or their files', async () => {
+    const result = await demosTool({ demosDir: await tempDir() })
+    expect(result.demos).toHaveLength(DEMOS.length)
+    for (const d of result.demos) {
+      expect(d.player).toBeUndefined()
+      expect(d.route).toBe(`#/demo/${d.id}`)
+      expect(d.chapters).toBeUndefined()
+    }
+  })
+
+  it('names the demos in the guide and matches the client and the server', async () => {
+    const client = await connect({ library: new Library(await tempDir()) })
+    const guide = text(await client.callTool({ name: 'formrec_guide', arguments: {} }))
+    for (const d of DEMOS) expect(guide).toContain(`- ${d.id}: ${d.title}`)
+    expect(guide).toContain('#/demo/<id>')
+    const web = readFileSync(path.join(ROOT, 'web/src/demos.ts'), 'utf8')
+    for (const d of DEMOS) expect(web).toContain(`{ id: '${d.id}', title: '${d.title}'`)
+    expect(DEMOS.map((d) => d.id).sort()).toEqual([...DEMO_IDS].sort())
   })
 
   it('validates and reports anchor problems', async () => {
@@ -52,7 +93,7 @@ describe('mcp server', () => {
     expect(recorded).toMatchObject({ id: 'tour-1', failedSteps: ['one'], player: 'http://127.0.0.1:8770/?token=x#/f/tour-1' })
     expect(recorded.chapters[0].code).toEqual(['a.ts:3 ok'])
     const list = JSON.parse(text(await client.callTool({ name: 'formrec_list', arguments: {} })))
-    expect(list).toEqual([expect.objectContaining({ id: 'tour-1', chapters: 1 })])
+    expect(list.recordings).toEqual([expect.objectContaining({ id: 'tour-1', chapters: 1 })])
     const got = JSON.parse(text(await client.callTool({ name: 'formrec_get', arguments: { id: 'tour-1' } })))
     expect(got.files.video).toBe(path.join(library.folder('tour-1'), 'video.webm'))
     const missing = (await client.callTool({ name: 'formrec_get', arguments: { id: 'nope' } })) as Text

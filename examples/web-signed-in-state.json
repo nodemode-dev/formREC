@@ -1,0 +1,14 @@
+{
+  "formrec": 1,
+  "title": "Your GitHub notifications, signed in",
+  "goal": "Show where GitHub notifications are, recorded as the signed-in person",
+  "summary": "Before recording, the person runs: formrec login https://github.com/login --name github, signs in in the window that opens, and closes it. The walkthrough names the saved state; no password or cookie is in it.",
+  "baseUrl": "https://github.com",
+  "auth": { "state": "github" },
+  "page": { "colorScheme": "dark", "deviceScaleFactor": 2 },
+  "steps": [
+    { "id": "home", "title": "Your dashboard", "say": "Signed in, GitHub opens on your dashboard.", "action": { "kind": "goto", "url": "/" } },
+    { "id": "inbox", "title": "Notifications", "say": "The bell opens your notifications.", "action": { "kind": "goto", "url": "/notifications" } },
+    { "id": "filters", "title": "Filters", "say": "Filters on the left narrow the list.", "action": { "kind": "waitFor", "networkIdle": true } }
+  ]
+}

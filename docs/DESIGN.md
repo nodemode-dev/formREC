@@ -16,7 +16,7 @@ Both write the same `recording.json`.
 
 ## Headless versus a real screen
 
-The agent path records the page only, not the desktop: it is reproducible, needs no permission and runs on a server. Desktop apps in the family are web views, so their UI can be toured the same way through their dev server. A native-window path (Tauri shell capturing a window) is a later option.
+The agent path records a web page only, not the desktop: it is reproducible, needs no permission and runs on a server. It works on any http(s) site or web app, public or signed in, whoever built it; code anchors are an option for the ones whose code the agent has. Native apps and the whole desktop are recorded by a person through the studio's screen capture (any screen, window or app), like Loom. A native-window path for agents (the Tauri shell capturing a window) is a later option.
 
 ## Next
 
@@ -48,7 +48,7 @@ FormRec should orchestrate these, not rebuild them.
 
 ### Phases
 
-Phases 1 and 2 were built on 2026-11-09 (local network only). Greg's direction the same day: FormRec is a simplified UI over the other form apps, so editing, transcripts and clean-up stay in FormCut and FormWav.
+Phases 1 and 2 were built on 2026-11-09 (local network only). The direction then was to leave editing, transcripts and clean-up to FormCut and FormWav. 0.4.0 changes that: FormRec is a general recorder for any app, website or desktop with every Loom feature built in as feature modules (`src/features/`), and FormCut and FormWav stay one hand-off away for a full edit.
 
 
 1. **Studio: local tracks (built).** Record the screen, the camera and every microphone as separate tracks (not one mixed WebM), plus a camera bubble in the composed view. Pause and resume. Seekable output. Audio-only mode for podcasts.

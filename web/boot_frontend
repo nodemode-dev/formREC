@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")/.."
+[ -d node_modules ] || { echo "[frontend] run ./formrec_oc_install first" >&2; exit 1; }
+# The client is plain TypeScript compiled into dist/web, which the server serves: build it, then again on each change
+# to web/ or shared/.
+exec node --watch-path=web --watch-path=shared --watch-preserve-output scripts/build-web.mjs

@@ -1,0 +1,106 @@
+#!/bin/bash
+# Lays out what the FormRec desktop app carries, for one target, from the repository root:
+#
+#   setup/stage_desktop --target aarch64-apple-darwin
+#
+# - src-tauri/binaries/formrec-node-<triple>[.exe]: the Node runtime (the formrec-node sidecar), the official
+#   nodejs.org build of NODE_VERSION, checked against setup/node-runtime.sha256 (copied from nodejs.org's
+#   SHASUMS256.txt). FORMREC_NODE=<path to a node binary> uses that one instead (a local build without network).
+# - src-tauri/app/: formrec's JavaScript, which the sidecar runs (dist/src/cli.js serve --desktop):
+#   dist/src, dist/web and dist/shared (the pure modules both compile) from `npm run build`, package.json (version() reads it), the production dependencies
+#   from package-lock.json installed without scripts, and the licences. Playwright comes without browsers: the
+#   headless recorder's Chromium is downloaded on first use (Help > Install the Recorder Browser).
+#
+# Why a Node runtime and not one executable: formrec is ES modules over Playwright, which reads its own package files
+# at run time, so Node's single-executable mode (CommonJS, one bundled script) would need a bundler and patches to
+# Playwright. A pinned official runtime runs the same files the tests run.
+set -euo pipefail
+
+NODE_VERSION=22.23.4
+
+say() { printf '\n== %s ==\n' "$1"; }
+
+TARGET=
+case "${1:-}" in
+  --target) TARGET="${2:-}" ;;
+esac
+EXE=
+case "$TARGET" in
+  aarch64-apple-darwin) NODE_DIST="darwin-arm64"; NODE_EXT=tar.gz ;;
+  x86_64-apple-darwin) NODE_DIST="darwin-x64"; NODE_EXT=tar.gz ;;
+  x86_64-unknown-linux-gnu) NODE_DIST="linux-x64"; NODE_EXT=tar.xz ;;
+  aarch64-unknown-linux-gnu) NODE_DIST="linux-arm64"; NODE_EXT=tar.xz ;;
+  x86_64-pc-windows-msvc) NODE_DIST="win-x64"; NODE_EXT=zip; EXE=.exe ;;
+  aarch64-pc-windows-msvc) NODE_DIST="win-arm64"; NODE_EXT=zip; EXE=.exe ;;
+  *) echo "usage: setup/stage_desktop --target <one of the triples in setup/build_release>"; exit 1 ;;
+esac
+
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+
+json_field() { node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]))' "$1" "$2"; }
+
+say "the version sites agree"
+pkg_version=$(json_field package.json version)
+conf_version=$(json_field src-tauri/tauri.conf.json version)
+cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)
+if [ "$pkg_version" != "$conf_version" ] || [ "$pkg_version" != "$cargo_version" ]; then
+  echo "package.json $pkg_version, tauri.conf.json $conf_version and Cargo.toml $cargo_version differ"
+  exit 1
+fi
+echo "FormRec $pkg_version"
+
+say "build formrec"
+if [ ! -d node_modules ]; then npm ci --no-audit --no-fund; fi
+npm run build
+
+say "stage the app's files in src-tauri/app"
+APP=src-tauri/app
+rm -rf "$APP"
+mkdir -p "$APP/dist"
+cp -R dist/src dist/web dist/shared "$APP/dist/"
+cp package.json package-lock.json LICENSE NOTICE.md "$APP/"
+(
+  cd "$APP"
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+)
+# What only a compiler or a debugger reads: source maps and type declarations.
+find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
+rm -f "$APP/package-lock.json" "$APP/node_modules/.package-lock.json"
+
+say "the Node runtime"
+mkdir -p src-tauri/binaries
+sidecar="src-tauri/binaries/formrec-node-$TARGET$EXE"
+rm -f src-tauri/binaries/formrec-node-*
+if [ -n "${FORMREC_NODE:-}" ]; then
+  version=$("$FORMREC_NODE" --version)
+  case "$version" in v22.*) ;; *) echo "FORMREC_NODE is Node $version; FormRec ships Node 22"; exit 1 ;; esac
+  cp "$FORMREC_NODE" "$sidecar"
+  node_license="$(dirname "$FORMREC_NODE")/../LICENSE"
+  if [ -f "$node_license" ]; then cp "$node_license" "$APP/NODE_LICENSE"; else echo "warning: no Node LICENSE beside FORMREC_NODE"; fi
+  echo "using FORMREC_NODE ($version), not the pinned v$NODE_VERSION"
+else
+  archive="node-v$NODE_VERSION-$NODE_DIST.$NODE_EXT"
+  expected=$(awk -v name="$archive" '$2 == name { print $1 }' setup/node-runtime.sha256)
+  if [ -z "$expected" ]; then echo "setup/node-runtime.sha256 has no line for $archive"; exit 1; fi
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  curl -fsSL --retry 3 -o "$work/$archive" "https://nodejs.org/dist/v$NODE_VERSION/$archive"
+  if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$work/$archive" | cut -d' ' -f1); else got=$(shasum -a 256 "$work/$archive" | cut -d' ' -f1); fi
+  if [ "$got" != "$expected" ]; then echo "$archive has SHA-256 $got, expected $expected"; exit 1; fi
+  echo "$archive matches setup/node-runtime.sha256"
+  base="node-v$NODE_VERSION-$NODE_DIST"
+  case "$NODE_EXT" in
+    zip) (cd "$work" && unzip -q "$archive" "$base/node.exe" "$base/LICENSE") ; cp "$work/$base/node.exe" "$sidecar" ;;
+    *) tar -xf "$work/$archive" -C "$work" "$base/bin/node" "$base/LICENSE" ; cp "$work/$base/bin/node" "$sidecar" ;;
+  esac
+  cp "$work/$base/LICENSE" "$APP/NODE_LICENSE"
+fi
+chmod +x "$sidecar"
+
+say "the staged app starts"
+# The sidecar runs on the machine that builds it (each target builds on its own runner).
+staged_version=$("$sidecar" "$APP/dist/src/cli.js" version)
+if [ "$staged_version" != "$pkg_version" ]; then echo "the staged app reports $staged_version, not $pkg_version"; exit 1; fi
+echo "formrec-node runs the staged app: $staged_version"
+du -sh "$APP" "$sidecar"

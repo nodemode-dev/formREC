@@ -4,11 +4,13 @@
  * survives a restart and becomes a recording when it is saved.
  */
 import { createWriteStream } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { EventEmitter } from 'node:events'
 import { pipeline } from 'node:stream/promises'
 import { Transform, type Readable } from 'node:stream'
 import { SessionSchema, type Session, type SessionTrack, type StudioMode } from '../model/session.js'
+import type { TrackFormat } from '../model/recording.js'
 import { atomicWrite, newId, type Library } from './library.js'
 
 export const CHUNK_LIMIT = 16 * 1024 * 1024
@@ -23,6 +25,17 @@ export const HOST_RESERVED = 6
 export const TRACK_LIMIT = 16 * 1024 * 1024 * 1024
 export const MAX_TRACKS = 48
 
+/**
+ * What happens to takes, for features that follow a take while it records (live streaming): a take was started,
+ * paused, resumed or stopped, and a chunk was stored. Listeners must not throw and never slow a write: they only note.
+ * `root` is the library folder the take lives in, so an app listens only to its own takes.
+ */
+export interface TakeEvents {
+  control: [event: { root: string; id: string; action: 'start' | 'pause' | 'resume' | 'stop' }]
+  chunk: [event: { root: string; id: string; trackId: string }]
+}
+export const takeEvents = new EventEmitter<TakeEvents>()
+
 export class SessionError extends Error {
   constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) {
     super(message)
@@ -36,6 +49,33 @@ export function takeTime(take: NonNullable<Session['take']>, at: number): number
 }
 
 export type ChunkResult = { accepted: boolean; next: number; bytes: number }
+
+/** A take written to within this long may still be live in an open studio. */
+export const LIVE_MS = 2 * 60 * 1000
+
+/** An unsaved take, as the recovery list shows it. */
+export interface UnsavedTake {
+  id: string
+  title: string
+  mode: StudioMode
+  createdAt: string
+  state: Session['state']
+  tracks: { id: string; kind: SessionTrack['kind']; person: string; bytes: number; ended: boolean }[]
+  bytes: number
+  durationMs: number
+  touchedAt: number
+  live: boolean
+  recoverable: boolean
+}
+
+/** How long a take ran, up to its last write when it never stopped. */
+export function estimateDuration(session: Session, touchedAt: number): number {
+  const take = session.take
+  if (!take) return 0
+  const end = take.stoppedAt ?? Math.max(take.startedAt, touchedAt)
+  const paused = take.pausedMs + (take.pausedAt !== undefined && take.stoppedAt === undefined ? Math.max(0, end - take.pausedAt) : 0)
+  return Math.max(0, end - take.startedAt - paused)
+}
 
 export class Sessions {
   /** Writes to one track are serialised so chunks land in order. */
@@ -65,6 +105,12 @@ export class Sessions {
 
   /** Start, pause, resume or stop the take. */
   async control(id: string, action: 'start' | 'pause' | 'resume' | 'stop'): Promise<Session> {
+    const changed = await this.change(id, action)
+    takeEvents.emit('control', { root: this.library.root, id, action })
+    return changed
+  }
+
+  private async change(id: string, action: 'start' | 'pause' | 'resume' | 'stop'): Promise<Session> {
     return this.update(id, (s) => {
       const now = this.clock()
       if (action === 'start') {
@@ -93,7 +139,8 @@ export class Sessions {
    * second recording of the same source (a guest who reloaded mid-take) gets
    * its own track (-2, -3, ...) rather than being appended to the first.
    */
-  async addTrack(id: string, track: Omit<SessionTrack, 'chunks' | 'bytes' | 'ended' | 'takeOffsetMs'>): Promise<SessionTrack> {
+  async addTrack(id: string, input: Omit<SessionTrack, 'chunks' | 'bytes' | 'ended' | 'takeOffsetMs' | 'format'>): Promise<SessionTrack> {
+    const track = { ...input, format: formatOfMime(input.mime) }
     let added: SessionTrack | undefined
     await this.update(id, (s) => {
       if (s.state !== 'recording' && s.state !== 'paused') throw new SessionError(409, 'the take is not recording')
@@ -170,12 +217,13 @@ export class Sessions {
       const ownerBytes = session.tracks.filter((t) => t.owner === owner).reduce((n, t) => n + t.bytes, 0)
       const room = owner === 'host' ? TRACK_LIMIT - track.bytes : Math.min(TRACK_LIMIT - track.bytes, GUEST_LIMIT - ownerBytes)
       if (room <= 0) throw new SessionError(413, 'this track has reached its size limit')
-      const written = await appendLimited(body, this.library.trackFile(id, trackId), Math.min(CHUNK_LIMIT, room), track.bytes === 0)
+      const written = await appendLimited(body, (format) => this.library.trackFile(id, trackId, format), track.format, Math.min(CHUNK_LIMIT, room), track.bytes === 0)
       const updated = await this.update(id, (s) => ({
         ...s,
-        tracks: s.tracks.map((t) => (t.id === trackId ? { ...t, chunks: t.chunks + 1, bytes: t.bytes + written } : t)),
+        tracks: s.tracks.map((t) => (t.id === trackId ? { ...t, format: written.format, chunks: t.chunks + 1, bytes: t.bytes + written.size } : t)),
       }))
       const now = updated.tracks.find((t) => t.id === trackId)!
+      takeEvents.emit('chunk', { root: this.library.root, id, trackId })
       return { accepted: true, next: now.chunks, bytes: now.bytes }
     }).finally(done)
   }
@@ -196,6 +244,80 @@ export class Sessions {
 
   async markSaved(id: string): Promise<Session> {
     return this.update(id, (s) => ({ ...s, state: 'saved' }))
+  }
+
+  /**
+   * Every take that never became a recording (crash recovery, P-04): a folder with a session.json, no recording.json,
+   * and a state other than saved. Newest first. `live` is true while the take was touched in the last LIVE_MS (it may
+   * still be recording in an open studio); `recoverable` is true when at least one track holds bytes.
+   */
+  async list(): Promise<UnsavedTake[]> {
+    const names = await readdir(this.library.root).catch(() => [] as string[])
+    const takes: UnsavedTake[] = []
+    for (const name of names) {
+      let session: Session
+      try {
+        if (await this.library.exists(name)) continue
+        session = await this.get(name)
+      } catch {
+        continue
+      }
+      if (session.state === 'saved') continue
+      const touched = await this.touchedAt(session)
+      const bytes = session.tracks.reduce((n, t) => n + t.bytes, 0)
+      takes.push({
+        id: session.id,
+        title: session.title,
+        mode: session.mode,
+        createdAt: session.createdAt,
+        state: session.state,
+        tracks: session.tracks.filter((t) => t.bytes > 0).map((t) => ({ id: t.id, kind: t.kind, person: t.person, bytes: t.bytes, ended: t.ended })),
+        bytes,
+        durationMs: estimateDuration(session, touched),
+        touchedAt: touched,
+        live: this.clock() - touched < LIVE_MS && (session.state === 'recording' || session.state === 'paused' || session.state === 'ready'),
+        recoverable: bytes > 0,
+      })
+    }
+    return takes.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+  /**
+   * A take left recording, paused or half saved by a crash is closed: stopped at the last moment anything was written,
+   * every unended track given the length it reached. Tracks stay `ended: false`, so the recording marks them incomplete.
+   */
+  async closeForRecovery(id: string): Promise<Session> {
+    const current = await this.get(id)
+    if (await this.library.exists(id)) throw new SessionError(409, 'this take is already a saved recording')
+    if (current.state === 'saved') throw new SessionError(409, 'this take is already saved')
+    const touched = await this.touchedAt(current)
+    if ((current.state === 'recording' || current.state === 'paused') && this.clock() - touched < LIVE_MS) {
+      throw new SessionError(409, 'this take is still recording in the studio; stop it there first')
+    }
+    if (!current.take || current.tracks.every((t) => t.bytes === 0)) throw new SessionError(409, 'this take has nothing recorded to recover')
+    return this.update(id, (s) => {
+      const take = s.take!
+      const stoppedAt = take.stoppedAt ?? Math.max(take.startedAt, touched)
+      const pausedMs = take.pausedMs + (take.pausedAt !== undefined && take.stoppedAt === undefined ? Math.max(0, stoppedAt - take.pausedAt) : 0)
+      const closed = { startedAt: take.startedAt, stoppedAt, pausedMs, pauses: take.pauses }
+      const tracks = s.tracks.map((t) => (t.durationMs !== undefined ? t : { ...t, durationMs: Math.max(0, stoppedAt - t.startedAt - pausedMs) }))
+      return { ...s, state: 'stopped', take: closed, tracks }
+    })
+  }
+
+  /** Remove an unsaved take and its tracks, on an explicit request only. A saved recording is never removed here. */
+  async discard(id: string): Promise<void> {
+    const session = await this.get(id)
+    if (await this.library.exists(id)) throw new SessionError(409, 'this take is a saved recording; delete it from the library instead')
+    if (session.state === 'saving') throw new SessionError(409, 'this take is being saved')
+    await this.library.remove(id)
+  }
+
+  /** The last moment anything of the take was written: session.json or a track file. */
+  private async touchedAt(session: Session): Promise<number> {
+    const files = [this.file(session.id), ...session.tracks.map((t) => this.library.trackFile(session.id, t.id, t.format))]
+    const times = await Promise.all(files.map((f) => stat(f).then((s) => s.mtimeMs, () => 0)))
+    return Math.round(Math.max(...times, Date.parse(session.createdAt) || 0))
   }
 
   private ownTrack(session: Session, trackId: string, owner: string): SessionTrack {
@@ -251,8 +373,26 @@ function writable(session: Session): void {
 /** Every WebM (Matroska) file starts with the EBML magic. */
 export const EBML_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3])
 
-/** Append body to file, refusing more than limit bytes (nothing is appended then). */
-async function appendLimited(body: Readable, file: string, limit: number, first: boolean): Promise<number> {
+/** A fragmented MP4 (what WebKit's MediaRecorder writes) starts with an ftyp box: size, then the type. */
+export const FTYP = Buffer.from('ftyp')
+
+/** The format a first chunk is in, or undefined when it is neither WebM nor MP4. */
+export function sniffFormat(head: Buffer): TrackFormat | undefined {
+  if (head.length >= 4 && head.subarray(0, 4).equals(EBML_MAGIC)) return 'webm'
+  if (head.length >= 8 && head.subarray(4, 8).equals(FTYP)) return 'mp4'
+  return undefined
+}
+
+/** The format a recorder's mime type announces; the first chunk has the last word. */
+export function formatOfMime(mime: string): TrackFormat {
+  return /^(video|audio)\/mp4/i.test(mime) ? 'mp4' : 'webm'
+}
+
+/**
+ * Append body to the track's file, refusing more than limit bytes (nothing is appended then). The first chunk fixes the
+ * track's format (WebM or MP4) and so its file name; every later chunk is appended to that file as it is.
+ */
+async function appendLimited(body: Readable, fileOf: (format: TrackFormat) => string, known: TrackFormat, limit: number, first: boolean): Promise<{ size: number; format: TrackFormat }> {
   const chunks: Buffer[] = []
   let size = 0
   const counter = new Transform({
@@ -264,13 +404,14 @@ async function appendLimited(body: Readable, file: string, limit: number, first:
     },
   })
   await pipeline(body, counter)
-  if (size === 0) return 0
+  if (size === 0) return { size: 0, format: known }
   const data = Buffer.concat(chunks)
-  if (first && !data.subarray(0, 4).equals(EBML_MAGIC)) throw new SessionError(415, 'a track must be WebM')
+  const format = first ? sniffFormat(data) : known
+  if (!format) throw new SessionError(415, 'a track must be WebM or MP4')
   await new Promise<void>((resolve, reject) => {
-    const out = createWriteStream(file, { flags: 'a', mode: 0o600 })
+    const out = createWriteStream(fileOf(format), { flags: 'a', mode: 0o600 })
     out.on('error', reject)
     out.end(data, resolve)
   })
-  return size
+  return { size, format }
 }

@@ -1,0 +1,77 @@
+/*
+ * The AI avatar (web/src/avatar-layer.ts for the player, web/src/avatar-share.ts for share pages and embeds, the studio
+ * plugin in web/src/features/ai.ts). One box over the picture where the camera bubble would be, the size and place of
+ * effects' bubble (the --fx-* custom properties, set with the CSSOM so the page's CSP never sees a style attribute),
+ * labelled "AI avatar" inside its bottom edge. The box is absolutely placed in the stage, in the first frame, so drawing
+ * the face never moves anything (layout shift 0).
+ *
+ * Colour tokens: a face colour is a role (--avatar-<role>) set once per look here. They are the same values as PALETTES
+ * in web/src/avatar-draw.ts, which the exporter draws with (tests/avatar-photo.test.ts keeps the two equal).
+ */
+[data-avatar-look="classic"] {
+  --avatar-bg: #1e2a3a; --avatar-skin: #f2c9a5; --avatar-shade: #d9a982; --avatar-ink: #2b2118; --avatar-white: #fbfbfb;
+  --avatar-cavity: #5a1d27; --avatar-lip: #c4574f; --avatar-teeth: #fbfbf5; --avatar-accent: #f97316;
+}
+[data-avatar-look="minimal"] {
+  --avatar-bg: #f4f1ea; --avatar-skin: #ffffff; --avatar-shade: #d8d3c8; --avatar-ink: #22201c; --avatar-white: #ffffff;
+  --avatar-cavity: #22201c; --avatar-lip: #22201c; --avatar-teeth: #ffffff; --avatar-accent: #f97316;
+}
+[data-avatar-look="robot"] {
+  --avatar-bg: #10151c; --avatar-skin: #9fb3c8; --avatar-shade: #6f869d; --avatar-ink: #0b1118; --avatar-white: #d9f3ff;
+  --avatar-cavity: #0b1118; --avatar-lip: #4f6479; --avatar-teeth: #d9f3ff; --avatar-accent: #37c8ff;
+}
+[data-avatar-look="photo"] { --avatar-bg: #1e2a3a; }
+
+.avatar-layer {
+  --avatar-label-fg: #ffffff; --avatar-label-bg: #000000b8;
+  /* The default bubble: a circle, size step 3 (20% of the picture's width), bottom right. */
+  --fx-w: 20%; --fx-h: 35.556%; --fx-tx: 387.5%; --fx-ty: 168.75%;
+  position: absolute; left: 0; top: 0; width: var(--fx-w); height: var(--fx-h);
+  transform: translate(var(--fx-tx), var(--fx-ty));
+  z-index: var(--z-raised); pointer-events: none; container-type: inline-size;
+}
+.avatar-layer[hidden] { display: none; }
+.avatar-face { position: absolute; inset: 0; overflow: hidden; background: var(--avatar-bg); box-shadow: var(--shadow-sm); border-radius: var(--radius-pill); }
+.avatar-layer[data-avatar-shape="rounded"] .avatar-face { border-radius: 22%; }
+.avatar-layer[data-avatar-shape="square"] .avatar-face { border-radius: 0; }
+.avatar-layer[data-avatar-shape="portrait"] .avatar-face { border-radius: 12%; }
+.avatar-layer[data-avatar-shape="landscape"] .avatar-face { border-radius: 6% / 10.667%; }
+.avatar-face svg, .avatar-face canvas { display: block; width: 100%; height: 100%; }
+.avatar-face .avatar-svg [data-role="bg"] { fill: var(--avatar-bg); }
+.avatar-face .avatar-svg [data-role="skin"] { fill: var(--avatar-skin); }
+.avatar-face .avatar-svg [data-role="shade"] { fill: var(--avatar-shade); }
+.avatar-face .avatar-svg [data-role="ink"] { fill: var(--avatar-ink); }
+.avatar-face .avatar-svg [data-role="white"] { fill: var(--avatar-white); }
+.avatar-face .avatar-svg [data-role="cavity"] { fill: var(--avatar-cavity); }
+.avatar-face .avatar-svg [data-role="lip"] { fill: var(--avatar-lip); }
+.avatar-face .avatar-svg [data-role="teeth"] { fill: var(--avatar-teeth); }
+.avatar-face .avatar-svg [data-role="accent"] { fill: var(--avatar-accent); }
+.avatar-label {
+  position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); max-width: 64%;
+  padding: 1px 6px; border-radius: var(--radius-pill); white-space: nowrap; overflow: hidden; text-overflow: clip;
+  background: var(--avatar-label-bg); color: var(--avatar-label-fg); font-size: clamp(8px, 9cqw, var(--fs-12)); font-weight: 600; line-height: 1.5; letter-spacing: .02em;
+}
+.avatar-layer audio { display: none; }
+/* A recording whose camera track is the avatar (the studio's avatar in place of the camera): only the label sits over the bubble. */
+.avatar-layer[data-avatar-mode="track"] .avatar-face { background: transparent; box-shadow: none; }
+
+/* Settings, AI avatar and voice (web/src/avatar-settings.ts): a preview box of fixed size, markers dragged over it for a photo. */
+.av-settings { --av-preview: 160px; --av-marker: 14px; }
+.av-settings .av-row { min-height: calc(var(--av-preview) + var(--space-4)); }
+.av-settings .av-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); flex: none; }
+.av-frame { position: relative; width: var(--av-preview); height: var(--av-preview); border-radius: var(--radius-lg); overflow: hidden; background: var(--avatar-bg, var(--bg-input)); }
+.av-preview { position: absolute; inset: 0; }
+.av-preview svg, .av-preview canvas { display: block; width: 100%; height: 100%; }
+.av-preview .avatar-svg [data-role="bg"] { fill: var(--avatar-bg); }
+.av-preview .avatar-svg [data-role="skin"] { fill: var(--avatar-skin); }
+.av-preview .avatar-svg [data-role="shade"] { fill: var(--avatar-shade); }
+.av-preview .avatar-svg [data-role="ink"] { fill: var(--avatar-ink); }
+.av-preview .avatar-svg [data-role="white"] { fill: var(--avatar-white); }
+.av-preview .avatar-svg [data-role="cavity"] { fill: var(--avatar-cavity); }
+.av-preview .avatar-svg [data-role="lip"] { fill: var(--avatar-lip); }
+.av-preview .avatar-svg [data-role="teeth"] { fill: var(--avatar-teeth); }
+.av-preview .avatar-svg [data-role="accent"] { fill: var(--avatar-accent); }
+.av-markers { position: absolute; inset: 0; }
+.av-markers[hidden] { display: none; }
+.av-marker { position: absolute; left: var(--av-x, 50%); top: var(--av-y, 50%); width: var(--av-marker); height: var(--av-marker); margin: calc(var(--av-marker) / -2) 0 0 calc(var(--av-marker) / -2); padding: 0; border-radius: var(--radius-pill); border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); cursor: grab; touch-action: none; }
+.av-marker[data-avatar-marker="mouth"] { border-radius: var(--radius-sm); width: calc(var(--av-marker) * 1.6); margin-left: calc(var(--av-marker) * -0.8); }

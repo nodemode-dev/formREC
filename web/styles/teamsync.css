@@ -1,0 +1,29 @@
+/* The team library's styles. Tokens only (app.css :root). Scoped under .tm-view (Team, the team player) and
+   .tm-settings (Settings). Every card has one fixed shape and the grid and frame reserve their space before data arrives. */
+.tm-view, .tm-settings {
+  --tm-card-w: 280px;
+  --tm-grid-h: 320px;
+  --tm-chips-h: 36px;
+  --tm-line-h: 20px;
+  --tm-row-h: 52px;
+  --tm-frame-max: 960px;
+}
+.tm-view .tm-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); min-height: var(--tm-chips-h); align-items: center; }
+.tm-view .tm-chip { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); font-size: var(--fs-12); color: var(--text-secondary); }
+.tm-view .tm-gridbox { min-height: var(--tm-grid-h); }
+.tm-view .tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tm-card-w), 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.tm-view .tm-card { display: grid; grid-template-rows: auto var(--tm-line-h) var(--tm-line-h) auto; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.tm-view .tm-poster { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-input); }
+.tm-view .tm-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tm-view .tm-title, .tm-view .tm-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--tm-line-h); }
+.tm-view .tm-title { font-size: var(--fs-13); }
+.tm-view .tm-meta { font-size: var(--fs-12); color: var(--text-muted); }
+.tm-actions { display: flex; gap: var(--space-2); }
+.tm-view .tm-empty, .tm-view .tm-note, .tm-settings .tm-note { min-height: var(--tm-line-h); margin: 0; line-height: var(--tm-line-h); }
+.tm-view .tm-conflicts, .tm-settings .tm-conflicts, .tm-settings .tm-follow-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.tm-conflict, .tm-follow { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tm-row-h); padding: var(--space-2) 0; }
+.tm-conflict + .tm-conflict, .tm-follow + .tm-follow { border-top: 1px solid var(--border-color); }
+.tm-conflict-main, .tm-follow-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: var(--fs-13); }
+.tm-conflict-main span, .tm-follow-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-muted); }
+.tm-player .tm-framebox { aspect-ratio: 16 / 9; max-width: var(--tm-frame-max); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-input); }
+.tm-player .tm-frame { display: block; width: 100%; height: 100%; border: 0; }

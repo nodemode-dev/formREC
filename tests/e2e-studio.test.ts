@@ -73,7 +73,7 @@ async function takeUntilSaved(page: Page, title: string, recordMs: number, guest
 describe('studio in a browser', () => {
   it('records the host camera and microphone to their own tracks and plays them back', async () => {
     const page = await hostPage()
-    await page.locator('select').first().selectOption('camera')
+    await page.locator('[data-mode="camera"]').click()
     await page.getByRole('button', { name: 'Get ready' }).click()
     await page.getByText('Ready. Guests can join now.').waitFor()
     const rec = await takeUntilSaved(page, 'Solo camera', 5000)
@@ -82,14 +82,14 @@ describe('studio in a browser', () => {
     for (const t of rec.tracks) expect(t.bytes).toBeGreaterThan(1000)
     expect(rec.video).toBe('track-host-camera.webm')
     expect(rec.chapters.length).toBeGreaterThanOrEqual(1)
-    await page.locator('video.main').waitFor()
+    await page.locator('[data-view="player"] video.main').waitFor()
     await page.getByRole('button', { name: 'Open in FormCut' }).waitFor()
     await page.context().close()
   }, 90_000)
 
   it('records an audio-only take with a guest who pairs over HTTPS and joins the call', async () => {
     const host = await hostPage()
-    await host.locator('select').first().selectOption('audio')
+    await host.locator('[data-mode="audio"]').click()
     await host.getByRole('button', { name: 'Get ready' }).click()
     await host.getByText('Ready. Guests can join now.').waitFor()
     await host.getByText('Let guests join on this network').click()
@@ -130,7 +130,7 @@ describe('studio in a browser', () => {
 
   it('records screen, camera and a guest camera, with the camera as a bubble in the player', async () => {
     const host = await hostPage()
-    await host.locator('select').first().selectOption('screen')
+    await host.locator('[data-mode="screen"]').click()
     await host.getByRole('button', { name: 'Get ready' }).click()
     await host.getByText('Ready. Guests can join now.').waitFor({ timeout: 15_000 })
     await host.locator('.composed video.bubble').waitFor()
@@ -149,8 +149,10 @@ describe('studio in a browser', () => {
     const kinds = rec.tracks.map((t: any) => `${t.host ? 'host' : 'guest'}-${t.kind}`).sort()
     expect(kinds).toEqual(['guest-camera', 'guest-mic', 'host-camera', 'host-mic', 'host-screen'])
     expect(rec.video).toBe('track-host-screen.webm')
-    await host.locator('.composed video.bubble').waitFor()
-    expect(await host.locator('.tiles video').count()).toBe(1)
+    // The studio (with its own preview bubble) stays mounted until the player has fetched the recording: wait on the player view.
+    const player = host.locator('[data-view="player"]')
+    await player.locator('.composed video.bubble').waitFor()
+    expect(await player.locator('.tiles video').count()).toBe(1)
     await guestContext.close()
     await host.context().close()
   }, 120_000)

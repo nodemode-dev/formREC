@@ -1,0 +1,4 @@
+/* The popup keeps one size whatever it shows, so switching between pairing and recording never resizes it. */
+:root { --fr-popup-w: 340px; --fr-popup-h: 560px; }
+body[data-popup] { width: var(--fr-popup-w); height: var(--fr-popup-h); overflow: hidden; }
+[data-popup-server] { font-size: var(--fr-font-sm); }

@@ -1,0 +1,201 @@
+/* The share feature's styles. Tokens only (app.css :root, views.css .rv). Two scopes:
+   .sv-*  the share page (web/share.html, served by the share listener or written by an export), under [data-share-view] or .sv-gate
+   .sh-*  the owner's Share modal, the Shared list and Settings, Sharing */
+
+.sv-body, .sh-modal, .sh-shared, .sh-settings {
+  --sv-max: 1280px;
+  --sv-side-w: 320px;
+  --sv-bar-h: 44px;
+  --sv-logo: 28px;
+  --sv-mount-h: 56px;
+  --sv-mount-tall-h: 240px;
+  --sv-message-h: 96px;
+  --sv-quality-w: 112px;
+  --sh-modal-w: 760px;
+  --sh-code-h: 72px;
+  --sh-port-w: 110px;
+  --sv-cue-fg: #ffffff;
+}
+
+/* ---- the share page ---- */
+html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
+.sv-body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-14)/1.5 var(--font); }
+.sv-ic { flex: none; display: block; }
+.sv { max-width: var(--sv-max); margin: 0 auto; padding: var(--space-5) var(--space-5) var(--space-8); }
+.sv[hidden], .sv-gate[hidden] { display: none; }
+.sv.is-embed { max-width: none; padding: 0; }
+.sv-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-4); min-height: var(--ctl-xl); margin-bottom: var(--space-4); }
+.sv-brand { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.sv-logo { width: var(--sv-logo); height: var(--sv-logo); border-radius: var(--radius-sm); object-fit: contain; }
+.sv-brand-name { font-weight: 600; color: var(--muted); font-size: var(--fs-13); }
+.sv-titles { min-width: 0; }
+.sv-title { margin: 0; font-size: var(--fs-20); line-height: 1.3; min-height: calc(var(--fs-20) * 1.3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-meta { margin: 0; color: var(--muted); font-size: var(--fs-12); min-height: calc(var(--fs-12) * 1.5); }
+.sv-head-actions { display: flex; gap: var(--space-2); }
+.sv-btn { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--ctl); padding: 0 var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-13); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.sv-btn:hover { border-color: var(--accent-line); }
+.sv-btn[hidden] { display: none; }
+.sv-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+[data-sv-later] { min-width: 150px; justify-content: center; }
+[data-sv-later][aria-pressed="true"] { border-color: var(--accent-line); color: var(--accent); }
+.sv-message { margin: 0 0 var(--space-4); max-height: var(--sv-message-h); overflow-y: auto; box-sizing: border-box; padding: var(--space-3) var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--accent-tint); }
+.sv-message[hidden] { display: none; }
+.sv-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--sv-side-w); gap: var(--space-5); align-items: start; }
+.sv.is-embed .sv-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.sv.is-embed .sv-side, .sv.is-embed .sv-summary, .sv.is-embed .sv-ctas, .sv.is-embed .sv-foot, .sv.is-embed .sv-mount { display: none; }
+.sv.is-embed .sv-head { padding: var(--space-2) var(--space-3); margin: 0; }
+.sv.is-theatre .sv-grid { grid-template-columns: minmax(0, 1fr); }
+.sv.is-theatre { max-width: none; }
+.sv-main { min-width: 0; }
+.sv-stage { position: relative; aspect-ratio: 16 / 9; background: var(--media-bg); border-radius: var(--radius-lg); overflow: hidden; }
+.sv.is-embed .sv-stage { border-radius: 0; }
+.sv-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--media-bg); border: 0; }
+.sv-cue { position: absolute; left: 10%; right: 10%; bottom: max(var(--space-3), 5%); height: calc(var(--fs-18) * 1.4 * 2); display: flex; flex-direction: column; justify-content: flex-end; text-align: center; white-space: pre-line; font-size: var(--fs-18); line-height: 1.4; color: var(--sv-cue-fg); text-shadow: 0 1px 3px var(--media-bg), 0 0 8px var(--media-bg); pointer-events: none; z-index: var(--z-raised); }
+/* A recording with captions: a bottom keycap sits above the two caption lines, not over the words. Fixed offsets, so the
+   cap's place is the same whether or not a caption shows (nothing moves). */
+.sv-stage:has([data-sv-track]) .kc-layer[data-kc-position^="bottom"] .kc-cap { bottom: calc(max(var(--space-3), 5%) + var(--fs-18) * 2.8 + var(--space-2)); }
+/* The picture and the control bar are one frame (what full screen shows), as wide as the window's height lets the whole
+   of it be: the picture at 16:9 plus the bar and what sits above it (--sv-room). The bar is the app player's
+   (player-controls.ts, styles/player-bar.css), drawn into the empty element the server rendered at its final size. */
+.sv-slot { --sv-room: calc(var(--space-5) + var(--ctl-xl) + var(--space-4) + var(--sv-bar-h) + var(--space-2) + var(--space-1)); display: grid; width: min(100%, calc((100vh - var(--sv-room)) * 1.7778)); min-width: min(100%, 320px); }
+/* The slot keeps the frame's room in the page while the frame is full screen (a full screen element leaves the flow),
+   so going full screen and back moves nothing: the spacer is the frame's size, hidden, in the same cell. */
+.sv-slot > * { grid-area: 1 / 1; }
+.sv-spacer { visibility: hidden; width: 100%; aspect-ratio: 16 / 9; margin-bottom: calc(var(--sv-bar-h) + var(--space-2)); }
+.sv-frame { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.sv.is-embed .sv-slot { --sv-room: calc(var(--ctl-xl) + var(--space-4) + var(--sv-bar-h) + var(--space-1)); margin-inline: auto; }
+.sv.is-embed:not(:has([data-sv-head])) .sv-slot { --sv-room: calc(var(--sv-bar-h) + var(--space-1)); }
+.sv.is-embed .sv-frame { gap: 0; }
+.sv.is-embed .sv-spacer { margin-bottom: var(--sv-bar-h); }
+.sv.is-embed .rv-pc { border-radius: 0; }
+.sv.is-embed .sv-signin-note { display: none; }
+.sv.is-theatre .sv-slot { margin-inline: auto; }
+.sv:has([data-sv-message]:not([hidden])) .sv-slot { --sv-room: calc(var(--space-5) + var(--ctl-xl) + var(--space-4) + var(--sv-message-h) + var(--space-4) + var(--sv-bar-h) + var(--space-2) + var(--space-1)); }
+.sv-frame:fullscreen { width: 100%; height: 100%; min-width: 0; padding: var(--space-3); box-sizing: border-box; background: var(--media-bg); }
+.sv-frame:fullscreen .sv-stage { flex: 1 1 auto; min-height: 0; aspect-ratio: auto; border-radius: 0; }
+/* The CC control's mark, the same as the app player's. */
+.sv-cc-mark { display: inline-grid; place-items: center; height: var(--ctl-xs); padding: 0 3px; border: 1.5px solid currentColor; border-radius: var(--radius-sm); font: 700 var(--fs-11)/1 var(--font); }
+/* The quality control sits in the bar with a fixed width, so "Auto (720p)" becoming "Auto (360p)" moves nothing. */
+[data-pc-frame] .rv-pc-speed.sv-quality { width: var(--sv-quality-w); }
+[data-pc-frame] [data-sv-theatre][aria-pressed="true"] { color: var(--accent-ink); }
+/* A narrow bar (a phone, a small embed) drops what it has no room for, the way the app's bar drops the volume: theatre
+   and picture in picture first, then the quality (Auto stays), then the mute (the device has its own). */
+@container (max-width: 480px) { [data-pc-frame] .rv-pc [data-sv-theatre], [data-pc-frame] .rv-pc [data-pc-pip], [data-pc-frame] .rv-pc .sv-quality { display: none; } }
+@container (max-width: 360px) { [data-pc-frame] .rv-pc [data-pc-mute] { display: none; } [data-pc-frame] .rv-pc .rv-pc-seek { min-width: 48px; margin: 0 var(--space-1); } }
+/* The last frame, held over the picture while a new quality loads; placed absolutely, so it never moves anything. */
+.sv-hold { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.sv-summary { margin: var(--space-4) 0 0; color: var(--muted); white-space: pre-wrap; }
+.sv-summary[hidden], .sv-ctas[hidden] { display: none; }
+.sv-ctas { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.sv-cta { display: inline-flex; align-items: center; height: var(--ctl-lg); padding: 0 var(--space-4); border-radius: var(--radius-md); background: var(--accent); color: var(--text-on-accent); font-weight: 600; text-decoration: none; }
+.sv-cta[data-sv-cta-off] { visibility: hidden; pointer-events: none; }
+.sv-mount { min-height: var(--sv-mount-h); margin-top: var(--space-4); }
+.sv-mount-tall { min-height: var(--sv-mount-tall-h); }
+.sv-side { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; aspect-ratio: 9 / 10; display: flex; flex-direction: column; }
+.sv.is-theatre .sv-side { aspect-ratio: auto; height: calc(var(--sv-side-w) * 1.2); }
+.sv-tabs { display: flex; gap: var(--space-1); padding: var(--space-2); border-bottom: 1px solid var(--line); flex: none; }
+.sv-tab { flex: 1; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font-size: var(--fs-13); }
+.sv-tab[aria-selected="true"] { background: var(--bg-tertiary); color: var(--text); }
+.sv-list { list-style: none; margin: 0; padding: var(--space-1); overflow-y: auto; flex: 1; min-height: 0; }
+.sv-list[hidden], .sv-empty[hidden] { display: none; }
+.sv-row { display: flex; gap: var(--space-3); align-items: baseline; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--text); text-align: left; text-decoration: none; font-size: var(--fs-13); }
+.sv-row:hover { background: var(--bg-hover); }
+.sv-row.is-now { background: var(--accent-tint); color: var(--accent); }
+.sv-time { flex: none; font: var(--fs-12) var(--mono); color: var(--muted); }
+.sv-row-text { min-width: 0; overflow-wrap: anywhere; }
+.sv-empty { margin: 0; padding: var(--space-4); color: var(--muted); }
+.sv-foot { margin-top: var(--space-6); color: var(--text-muted); font-size: var(--fs-12); text-align: center; }
+.sv-foot[hidden] { display: none; }
+.sv-section { margin-top: var(--space-6); }
+.sv-h2 { margin: 0 0 var(--space-2); font-size: var(--fs-14); }
+.sv-box { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); min-height: var(--ctl-xl); }
+.sv-later-row { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-2); }
+.sv-gate { min-height: 100vh; display: grid; place-items: center; padding: var(--space-5); }
+.sv-gate-card { width: 100%; max-width: 420px; padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--panel); box-shadow: var(--shadow-sm); }
+.sv-gate-icon { display: inline-grid; place-items: center; width: var(--ctl-xl); height: var(--ctl-xl); border-radius: var(--radius-pill); background: var(--accent-tint); color: var(--accent); }
+.sv-gate-title { margin: var(--space-3) 0 var(--space-2); font-size: var(--fs-18); }
+.sv-gate-text { margin: 0 0 var(--space-4); color: var(--muted); }
+.sv-gate-note { margin: var(--space-3) 0 0; min-height: calc(var(--fs-13) * 1.5); font-size: var(--fs-13); color: var(--muted); }
+.sv-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-3); }
+.sv-label { flex: 1 1 200px; margin: 0; display: grid; gap: var(--space-1); font-size: var(--fs-12); color: var(--muted); }
+.sv-input { height: var(--ctl); }
+/* viewer sign-in: provider buttons, the account line on the front page, the note under the player */
+.sv-providers { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.sv-provider { flex: 1 1 160px; justify-content: center; text-decoration: none; }
+/* The answer to "Email me a link" fills the note in place: its room is reserved (four lines) so nothing moves. */
+.sv-gate-card:has([data-sv-form="signin-email"]) .sv-gate-note, .sv-account .sv-gate-note { min-height: calc(var(--fs-13) * 1.5 * 4); }
+.sv-account { margin-bottom: var(--space-3); }
+.sv-account .sv-meta { margin: 0 0 var(--space-2); }
+.sv-signin-note { margin: var(--space-2) 0 0; font-size: var(--fs-13); color: var(--muted); }
+.sv-link { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 900px) {
+  .sv-grid { grid-template-columns: minmax(0, 1fr); }
+  .sv-side { aspect-ratio: auto; height: calc(var(--sv-side-w) * 1.2); }
+  .sv-head { grid-template-columns: 1fr; }
+}
+
+/* ---- the owner's side ---- */
+.sh-modal { width: min(var(--sh-modal-w), calc(100vw - var(--space-8))); max-height: calc(100vh - var(--space-8)); padding: 0; border: 1px solid var(--border-light); border-radius: var(--radius-xl); background: var(--panel); color: var(--text); box-shadow: var(--shadow-window); z-index: var(--z-dialog); }
+.sh-modal::backdrop { background: var(--bg-scrim); }
+.sh-frame { display: flex; flex-direction: column; max-height: calc(100vh - var(--space-8)); }
+.sh-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.sh-title { display: flex; align-items: center; gap: var(--space-2); margin: 0 auto 0 0; font-size: var(--fs-16); }
+.sh-x { width: var(--ctl); height: var(--ctl); padding: 0; border: 0; background: transparent; font-size: var(--fs-20); color: var(--muted); }
+.sh-body { overflow-y: auto; padding: var(--space-2) var(--space-4) var(--space-4); }
+.sh-section { padding: var(--space-3) 0; border-bottom: 1px solid var(--border-soft); }
+.sh-section:last-child { border-bottom: 0; }
+.sh-h3 { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-2) 0; font-size: var(--fs-13); }
+.sh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.sh-grid .is-wide { grid-column: 1 / -1; }
+.sh-field { display: grid; gap: var(--space-1); min-width: 0; }
+.sh-label { font-size: var(--fs-12); color: var(--muted); }
+.sh-input { width: 100%; min-width: 0; height: var(--ctl); padding: 0 var(--space-3); font-size: var(--fs-13); }
+textarea.sh-input { height: auto; padding: var(--space-2) var(--space-3); resize: vertical; }
+.sh-code { height: var(--sh-code-h); font-size: var(--fs-11); resize: none; }
+.sh-auto { width: auto; }
+.sh-mono { font-family: var(--mono); }
+.sh-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.sh-row > .sh-input { flex: 1 1 240px; }
+.sh-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.sh-check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); }
+.sh-check input { width: auto; }
+.sh-btn { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--ctl); padding: 0 var(--space-3); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-13); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.sh-btn[hidden] { display: none; }
+.sh-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.sh-btn.is-danger { color: var(--bad); }
+.sh-btn.is-small { height: var(--ctl-sm); padding: 0 var(--space-2); font-size: var(--fs-12); }
+.sh-btn[data-copied] { border-color: var(--ok); color: var(--ok); }
+.sh-btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.sh-pill { display: inline-flex; align-items: center; height: var(--ctl-sm); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-pill); color: var(--muted); font-size: var(--fs-11); white-space: nowrap; }
+.sh-note { margin: 0; padding: var(--space-2) var(--space-4); min-height: calc(var(--fs-12) * 1.5 + var(--space-4)); color: var(--muted); font-size: var(--fs-12); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.sh-section .sh-note { border-top: 0; padding: var(--space-1) 0; }
+.sh-hint { margin: 0; color: var(--muted); font-size: var(--fs-12); }
+/* One line is always reserved for the qualities, so "Preparing qualities: 720p 40%" arrives without moving the dialog. */
+.sh-quality { min-height: calc(var(--fs-12) * 1.5); margin-top: var(--space-2); }
+.sh-codes { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.sh-code-row { display: flex; justify-content: space-between; padding: var(--space-1) var(--space-2); border-radius: var(--radius); background: var(--bg-tertiary); }
+.sh-shared .rv-viewhead { display: flex; align-items: center; gap: var(--space-4); }
+.sh-shared .rv-viewhead .sh-input { max-width: 320px; margin-left: auto; }
+.sh-shared > .sh-hint { margin: var(--space-2) 0 var(--space-3); min-height: calc(var(--fs-12) * 1.5); }
+.sh-table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.sh-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
+.sh-table th, .sh-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: middle; }
+.sh-table th { color: var(--muted); font-weight: 500; font-size: var(--fs-12); }
+/* The Shared list's columns are fixed: the header is laid out before any row arrives, and auto columns would be
+   resized by the rows (the five header cells moved by 0.0025 under load). Recording takes the rest of the width. */
+.sh-table[data-shared-table] { table-layout: fixed; }
+.sh-table[data-shared-table] th:nth-child(2) { width: 12.5rem; }
+.sh-table[data-shared-table] th:nth-child(3) { width: 8rem; }
+.sh-table[data-shared-table] th:nth-child(4) { width: 7.5rem; }
+.sh-table[data-shared-table] th:nth-child(5) { width: 6.5rem; }
+.sh-table[data-shared-table] th:nth-child(6) { width: 5.5rem; }
+.sh-table[data-shared-table] td { overflow: hidden; text-overflow: ellipsis; }
+.sh-table tr:last-child td { border-bottom: 0; }
+.sh-subhead { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-13); color: var(--muted); }
+.sh-set-text { max-width: 260px; }
+.sh-providers { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.sh-viewers { min-height: calc(var(--ctl) * 3); }
+.sh-port { max-width: var(--sh-port-w); }
+.sh-toggle { width: auto; }
+.sh-file { max-width: 220px; padding: var(--space-1); font-size: var(--fs-12); }

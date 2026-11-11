@@ -1,0 +1,99 @@
+/*
+ * Interactive demos: the player (.iv, web/src/interactive-view.ts), the standalone page around it (body.iv-body, the
+ * share page and the exported demo.html) and the app's editor ([data-interactive-view]). Tokens only (app.css).
+ * Nothing here changes size when a picture or a step arrives: the stage keeps the picture's shape from its spacer
+ * svg, the callout and the bar have fixed heights, and every state is an attribute read by opacity, visibility or
+ * a transform.
+ */
+.iv { --iv-callout-h: 9rem; display: grid; grid-template-rows: auto var(--iv-callout-h) var(--ctl-xl); gap: var(--space-3); width: 100%; max-width: 1100px; margin-inline: auto; outline: none; }
+.iv-stage { position: relative; overflow: hidden; background: var(--media-bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.iv-ratio { display: block; width: 100%; height: auto; }
+.iv-images, .iv-over { position: absolute; inset: 0; width: 100%; height: 100%; }
+.iv-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; visibility: hidden; user-select: none; }
+.iv-img[data-active] { opacity: 1; visibility: visible; }
+.iv-over { pointer-events: none; }
+.iv-hot { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: all; cursor: pointer; transform-box: fill-box; transform-origin: center; animation: iv-pulse 1.8s ease-in-out infinite; }
+.iv-hot[data-iv-has="false"], .iv-grip[data-iv-has="false"] { display: none; }
+.iv-grip { fill: var(--accent); stroke: var(--bg); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: all; cursor: nwse-resize; }
+[data-interactive-view] .iv-hot { cursor: move; animation: none; }
+@keyframes iv-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .iv-hot { animation: none; } }
+.iv-end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); text-align: center; background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.iv-end[hidden] { display: none; }
+.iv-end-title { margin: 0; font-size: var(--fs-20); }
+.iv-end-text { margin: 0; max-width: 60ch; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.iv-cta { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); text-decoration: none; }
+.iv-cta[hidden] { display: none; }
+.iv-callout { min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.iv-callout-title { margin: 0 0 var(--space-1); font-size: var(--fs-16); }
+.iv-callout-text { margin: 0; color: var(--muted); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
+.iv-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) 5.5rem auto; align-items: center; gap: var(--space-3); }
+.iv-bar[data-iv-langs] { grid-template-columns: auto minmax(0, 1fr) 5.5rem auto minmax(6rem, 9rem); }
+@media (max-width: 480px) {
+  .iv-bar { grid-template-columns: auto minmax(0, 1fr) 3.5rem auto; gap: var(--space-2); }
+  .iv-bar[data-iv-langs] { grid-template-columns: auto minmax(0, 1fr) 3.5rem auto 5.5rem; }
+}
+.iv-lang { width: 100%; height: var(--ctl-lg); padding: 0 var(--space-2); background: var(--bg-input); color: var(--text); border: 1px solid var(--border-light); border-radius: var(--radius-sm); font: inherit; }
+.iv-btn { min-width: 6rem; height: var(--ctl-lg); }
+@media (max-width: 480px) { .iv-btn { min-width: 4.5rem; } }
+.iv-btn[disabled] { opacity: .45; cursor: default; }
+.iv-next:not([disabled]) { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.iv-progress { height: 6px; overflow: hidden; background: var(--bg-tertiary); border-radius: var(--radius-pill); }
+.iv-fill { display: block; width: 100%; height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(var(--iv-p, 0)); transition: transform .2s ease; }
+@media (prefers-reduced-motion: reduce) { .iv-fill { transition: none; } }
+.iv-count { text-align: right; font: var(--fs-12)/1 var(--mono); color: var(--muted); }
+
+/* The standalone page (share page and exported demo.html). */
+body.iv-body { height: auto; min-height: 100%; display: grid; grid-template-rows: var(--ctl-xl) auto; align-content: start; gap: var(--space-3); padding: var(--space-5); }
+.iv-head { display: flex; align-items: center; min-width: 0; max-width: 1100px; width: 100%; margin-inline: auto; }
+.iv-title { margin: 0; font-size: var(--fs-18); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The whole player (picture, words, bar) fits the window: the spacer svg carries the picture's size as width and height
+   attributes (a shape the browser knows before any script), is never taller than what is left below the heading, and
+   the stage shrinks to it, so the words and the bar stay on screen. */
+body.iv-body .iv { --iv-room: calc(var(--space-5) * 2 + var(--ctl-xl) + var(--space-3) * 4 + var(--iv-callout-h) + var(--ctl-xl) + 2px); }
+body.iv-body[data-mode="embed"] .iv { --iv-room: calc(var(--space-2) * 2 + var(--space-3) * 2 + var(--iv-callout-h) + var(--ctl-xl) + 2px); }
+body.iv-body .iv { width: fit-content; min-width: min(100%, 320px); max-width: min(1100px, 100%); grid-template-columns: minmax(0, 1fr); }
+body.iv-body .iv-callout, body.iv-body .iv-bar { width: 0; min-width: 100%; box-sizing: border-box; }
+body.iv-body .iv-ratio { width: auto; max-width: 100%; max-height: max(200px, calc(100vh - var(--iv-room))); margin-inline: auto; }
+body.iv-body[data-mode="embed"] { grid-template-rows: auto; padding: var(--space-2); }
+body.iv-body[data-mode="embed"] .iv-head { display: none; }
+
+/* Demo insights (the editor and the player's panel): four tiles and a list of a fixed height. */
+.ivi { display: grid; grid-template-rows: auto var(--ctl-lg) 12rem; gap: var(--space-2); }
+.ivi-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.ivi-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--muted); font-size: var(--fs-12); }
+.ivi-v { color: var(--text); font-size: var(--fs-18); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ivi-note { margin: 0; color: var(--muted); font-size: var(--fs-12); overflow: hidden; }
+.ivi:not([data-ivi-empty]) .ivi-note { visibility: hidden; }
+.ivi-steps { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-1); }
+.ivi-step { display: flex; flex-direction: column; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--fs-12); }
+.ivi-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.ivi-meta { color: var(--muted); }
+.ive-langs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--ctl-md); margin-bottom: var(--space-3); }
+.ive-lang { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem 6rem; align-items: center; gap: var(--space-1); width: 100%; }
+.ive-lang > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ive-lang .btn { justify-content: center; }
+.ive-panel { padding: var(--space-4); }
+.ive-sub { margin: 0 0 var(--space-2); font-size: var(--fs-14); }
+.ive-steps { margin-top: var(--space-3); }
+.ive-hint { color: var(--muted); font-size: var(--fs-12); }
+.ive-lang[data-state="stale"] > span { color: var(--bad); }
+
+/* The app's editor. */
+[data-interactive-view] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: var(--space-5); align-items: start; }
+@media (max-width: 1000px) { [data-interactive-view] { grid-template-columns: minmax(0, 1fr); } }
+[data-interactive-view] .iv-pane { min-width: 0; }
+.ive-steps { display: flex; flex-direction: column; gap: var(--space-2); max-height: 70vh; overflow: auto; }
+.ive-step { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.ive-step[data-active] { border-color: var(--accent-line); }
+.ive-step[data-hidden="true"] { opacity: .6; }
+.ive-step input, .ive-step textarea { width: 100%; padding: var(--space-1) var(--space-2); background: var(--bg-input); color: var(--text); border: 1px solid var(--border-light); border-radius: var(--radius-sm); font: inherit; }
+.ive-step textarea { height: 6rem; resize: none; }
+.ive-step-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.ive-step-side { display: flex; flex-direction: column; gap: var(--space-1); }
+/* Build becomes Rebuild: the button keeps the width of the longer word, so Export zip and the link do not move. */
+.btn[data-ive-build] { min-width: 7rem; justify-content: flex-start; }
+.ive-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.ive-status { min-height: var(--ctl-md); font-size: var(--fs-12); color: var(--muted); }
+.ive-status[data-state="error"] { color: var(--bad); }
+.ive-empty { padding: var(--space-5); color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-lg); }

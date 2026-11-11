@@ -1,0 +1,41 @@
+/* The wtdiff feature's styles: the library card's badge and the player's Freshness panel (web/src/wtdiff-panel.ts).
+   Tokens only (app.css :root, views.css .rv). Every box has a fixed size, so the data arriving moves nothing. */
+
+/* The library card's badge: over the picture, out of the flow, absent until a check says the recording is out of date. */
+.lib .lib-fresh { position: absolute; top: var(--space-2); left: calc(var(--space-3) + var(--ctl-sm)); z-index: var(--z-raised); max-width: calc(100% - var(--space-8) * 2); padding: 1px var(--space-2); border-radius: var(--radius-pill); font-size: var(--fs-11); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--warn); color: var(--text-on-accent); pointer-events: none; }
+.lib .lib-fresh[data-fresh=""] { display: none; }
+.lib .lib-fresh[data-fresh="broken"] { background: var(--bad); color: var(--text-primary); }
+
+/* The Freshness panel */
+.wtd-panel { --wtd-shot-w: 160px; --wtd-shot-h: 100px; --wtd-line-h: 36px; --wtd-state-w: 96px; --wtd-chip-w: 64px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
+.wtd-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); color: var(--text); }
+.wtd-state { margin-left: auto; box-sizing: border-box; width: var(--wtd-state-w); padding: 1px var(--space-2); border: 1px solid var(--border-color); border-radius: var(--radius-pill); font-size: var(--fs-12); text-align: center; color: var(--text-secondary); }
+.wtd-state[data-wtdiff-state="fresh"] { color: var(--ok); border-color: var(--ok); }
+.wtd-state[data-wtdiff-state="stale"] { color: var(--warn); border-color: var(--warn); }
+.wtd-state[data-wtdiff-state="broken"] { color: var(--bad); border-color: var(--bad); }
+.wtd-line, .wtd-status { margin: 0; flex: none; font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: auto; overflow-wrap: anywhere; }
+.wtd-line { height: var(--wtd-line-h); }
+.wtd-status { height: calc(var(--fs-12) * 1.5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.wtd-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: none; }
+.rv .wtd-actions button { height: var(--ctl-md); font-size: var(--fs-12); }
+.wtd-sched { display: flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--fs-12); color: var(--text-secondary); }
+.rv .wtd-sched select { width: auto; height: var(--ctl-md); font-size: var(--fs-12); }
+.wtd-list { list-style: none; margin: 0; padding: 0; flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.wtd-row { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); font-size: var(--fs-12); }
+.wtd-row + .wtd-row { border-top: 1px solid var(--border-color); }
+.wtd-info { display: grid; grid-template-columns: minmax(0, 1fr) var(--wtd-chip-w); gap: var(--space-1) var(--space-2); align-items: baseline; }
+.wtd-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wtd-chip { text-align: right; font-weight: 600; color: var(--text-muted); }
+.wtd-row[data-status="same"] .wtd-chip { color: var(--ok); }
+.wtd-row[data-status="changed"] .wtd-chip { color: var(--warn); }
+.wtd-row[data-status="broken"] .wtd-chip { color: var(--bad); }
+.wtd-why { grid-column: 1 / -1; height: calc(var(--fs-12) * 1.4 * 2); line-height: 1.4; color: var(--text-muted); overflow: hidden; overflow-wrap: anywhere; }
+.wtd-shots { display: flex; gap: var(--space-3); }
+.wtd-shot { margin: 0; flex: none; width: var(--wtd-shot-w); }
+.wtd-shot figcaption { margin-top: var(--space-1); font-size: var(--fs-11); color: var(--text-muted); }
+.wtd-frame { position: relative; box-sizing: border-box; width: var(--wtd-shot-w); height: var(--wtd-shot-h); border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-input); overflow: hidden; }
+.wtd-img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.wtd-img[hidden] { display: none; }
+.wtd-none { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-2); text-align: center; font-size: var(--fs-11); color: var(--text-muted); }
+.wtd-row[data-status="changed"] [data-wtdiff-shot="now"] .wtd-frame { border-color: var(--warn); }
+.wtd-row[data-status="broken"] [data-wtdiff-shot="now"] .wtd-frame { border-color: var(--bad); }

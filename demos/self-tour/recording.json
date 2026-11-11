@@ -1,0 +1,309 @@
+{
+  "formrec": 1,
+  "id": "self-tour",
+  "title": "A tour of FormRec, made by FormRec",
+  "summary": "Home, the library, the studio and the player, each linked to the code that draws it. Record from the repo root with: formrec record examples/formrec-self-tour.json --base-url \"$(formrec url)\"",
+  "source": "agent",
+  "createdAt": "2026-11-11T09:35:55.576Z",
+  "mode": "walkthrough",
+  "video": "video.webm",
+  "tracks": [],
+  "pauses": [],
+  "durationMs": 76411,
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "codebase": {
+    "repoUrl": "https://github.com/nodemode-dev/formrec"
+  },
+  "chapters": [
+    {
+      "stepId": "home",
+      "title": "Home",
+      "say": "Home starts a screen, camera or audio recording, opens the demos that ship with FormRec, and lists the latest recordings.",
+      "startMs": 0,
+      "endMs": 9997,
+      "ui": {
+        "route": "#/",
+        "label": "Home"
+      },
+      "pageUrl": "http://127.0.0.1:34275/",
+      "code": [
+        {
+          "path": "web/src/home.ts",
+          "line": 91,
+          "endLine": 91,
+          "symbol": "homeView",
+          "status": "ok",
+          "snippet": "89  }\n90  \n91  export function homeView(): HTMLElement {\n92    const recent = h('div', { class: 'recent', 'data-home-recent': '' })\n93    void Promise.all([api.list(), getJson<{ items: { id: string; exists?: boolean }[] }>('/api/documents/recent', { items: [] })]).then(async ([all, opened]) => {",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        },
+        {
+          "path": "web/src/demos.ts",
+          "line": 8,
+          "endLine": 8,
+          "symbol": "DEMOS",
+          "status": "ok",
+          "snippet": " 6  }\n 7  \n 8  export const DEMOS: Demo[] = [\n 9    { id: 'self-tour', title: 'A tour of FormRec', line: 'A walkthrough an agent made with no person: chapters linked to the UI and the code.' },\n10    { id: 'studio-guest', title: 'A studio take with a guest', line: 'The host and a guest on this network, every camera and microphone on its own track.' },",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "goto",
+      "actionMs": 175
+    },
+    {
+      "stepId": "library",
+      "title": "The library",
+      "say": "Every recording lands in the library, newest first, whether a person recorded it or an agent made it.",
+      "startMs": 9997,
+      "endMs": 18722,
+      "ui": {
+        "route": "#/library",
+        "label": "Library"
+      },
+      "pageUrl": "http://127.0.0.1:34275/#/library",
+      "code": [
+        {
+          "path": "web/src/library.ts",
+          "line": 143,
+          "endLine": 143,
+          "symbol": "libraryView",
+          "status": "ok",
+          "snippet": "141  }\n142  \n143  export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLElement> {\n144    const [list, first, zoomIds] = await Promise.all([api.list(), libraryApi.overview().catch(() => emptyOverview()), libraryApi.zoomIds()])\n145    let ov = first",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        },
+        {
+          "path": "src/store/library.ts",
+          "line": 118,
+          "endLine": 118,
+          "symbol": "list",
+          "note": "unreadable folders are skipped",
+          "status": "ok",
+          "snippet": "116  \n117    /** Every readable rec, newest first. Unreadable folders are skipped. */\n118    async list(): Promise<Recording[]> {\n119      const names = await readdir(this.root).catch((error: unknown) => {\n120        if (isMissing(error)) return [] as string[]",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "click",
+      "actionMs": 17931,
+      "box": {
+        "x": 12,
+        "y": 147,
+        "width": 207,
+        "height": 36
+      }
+    },
+    {
+      "stepId": "record",
+      "title": "The studio",
+      "say": "The studio records the screen, the camera and every microphone to their own tracks, uploading as it goes.",
+      "startMs": 18722,
+      "endMs": 27543,
+      "ui": {
+        "route": "#/record",
+        "label": "Studio"
+      },
+      "pageUrl": "http://127.0.0.1:34275/#/record",
+      "code": [
+        {
+          "path": "web/src/studio.ts",
+          "line": 73,
+          "endLine": 73,
+          "symbol": "studioView",
+          "status": "ok",
+          "snippet": "71  }\n72  \n73  export function studioView(preset?: Mode | Layout): HTMLElement {\n74    const life = new AbortController()\n75    let sources: Sources = {}",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        },
+        {
+          "path": "src/store/sessions.ts",
+          "line": 191,
+          "endLine": 191,
+          "symbol": "appendChunk",
+          "note": "chunks land in order",
+          "status": "ok",
+          "snippet": "189     * is refused with the number expected.\n190     */\n191    appendChunk(id: string, trackId: string, owner: string, seq: number, body: Readable): Promise<ChunkResult> {\n192      const key = writeKey(id, trackId, owner)\n193      const waiting = this.waiting.get(key) ?? 0",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "click",
+      "actionMs": 26624,
+      "box": {
+        "x": 12,
+        "y": 185,
+        "width": 207,
+        "height": 36
+      }
+    },
+    {
+      "stepId": "code-field",
+      "title": "Marks carry code",
+      "say": "Each mark can point at code: a path, a line range or a symbol. formrec checks them against the codebase when you save.",
+      "startMs": 27543,
+      "endMs": 38535,
+      "pageUrl": "http://127.0.0.1:34275/#/record",
+      "code": [
+        {
+          "path": "src/model/anchor-text.ts",
+          "line": 7,
+          "endLine": 7,
+          "symbol": "parseAnchorText",
+          "status": "ok",
+          "snippet": "5   * \"path#symbol\", optionally followed by \" -- note\".\n6   */\n7  export function parseAnchorText(text: string): CodeAnchor | undefined {\n8    const [ref = '', ...noteParts] = text.trim().split(/\\s+--\\s+/)\n9    const note = noteParts.join(' -- ').trim() || undefined",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        },
+        {
+          "path": "src/server/http.ts",
+          "line": 191,
+          "endLine": 191,
+          "symbol": "finishRecording",
+          "status": "ok",
+          "snippet": "189  }\n190  \n191  async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: ServerOptions, id: string): Promise<void> {\n192    let dir: string\n193    try {",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "click",
+      "actionMs": 37927,
+      "box": {
+        "x": 287,
+        "y": 734,
+        "width": 139,
+        "height": 17
+      }
+    },
+    {
+      "stepId": "code-anchor",
+      "title": "A mark with code",
+      "say": "Type a path, a line range or a symbol; the chapter links to it when you save.",
+      "startMs": 38535,
+      "endMs": 48520,
+      "pageUrl": "http://127.0.0.1:34275/#/record",
+      "code": [
+        {
+          "path": "web/src/marks.ts",
+          "line": 16,
+          "endLine": 16,
+          "symbol": "marksPanel",
+          "status": "ok",
+          "snippet": "14  }\n15  \n16  export function marksPanel(now: () => number | undefined, signal: AbortSignal): MarksPanel {\n17    let marks: MarkInput[] = []\n18    const title = h('input', { placeholder: 'Step or topic' }) as HTMLInputElement",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "fill",
+      "actionMs": 46192,
+      "box": {
+        "x": 265,
+        "y": 969,
+        "width": 611,
+        "height": 72
+      }
+    },
+    {
+      "stepId": "guests",
+      "title": "Guests on this network",
+      "say": "Guests on the same Wi-Fi join over HTTPS with a one-time code and record themselves at full quality.",
+      "startMs": 48520,
+      "endMs": 57066,
+      "pageUrl": "http://127.0.0.1:34275/#/record",
+      "code": [
+        {
+          "path": "src/guests/server.ts",
+          "line": 53,
+          "endLine": 53,
+          "symbol": "GuestListener",
+          "status": "ok",
+          "snippet": "51  }\n52  \n53  export class GuestListener {\n54    private server: https.Server | undefined\n55    private info: GuestStatus = { enabled: false, addresses: [], links: [] }",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        },
+        {
+          "path": "web/src/rtc.ts",
+          "line": 92,
+          "endLine": 92,
+          "symbol": "HostCall",
+          "note": "mix-minus",
+          "status": "ok",
+          "snippet": "90  }\n91  \n92  export class HostCall {\n93    private peers = new Map<string, Peer>()\n94    private readonly ctx = new AudioContext()",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "box": {
+        "x": 918,
+        "y": 240,
+        "width": 192,
+        "height": 20
+      }
+    },
+    {
+      "stepId": "agents",
+      "title": "Made by an agent",
+      "say": "This video had no person behind it. An agent wrote a walkthrough and formrec played it in a headless browser.",
+      "startMs": 57066,
+      "endMs": 66442,
+      "pageUrl": "http://127.0.0.1:34275/#/library",
+      "code": [
+        {
+          "path": "src/runner/headless.ts",
+          "line": 89,
+          "endLine": 89,
+          "symbol": "recordWalkthrough",
+          "status": "ok",
+          "snippet": "87  }\n88  \n89  export async function recordWalkthrough(walk: Walkthrough, opts: RecordOptions): Promise<Recording> {\n90    const createdAt = (opts.now ?? (() => new Date()))()\n91    const id = opts.reuse?.id ?? newId(walk.title, createdAt)",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        },
+        {
+          "path": "src/mcp/server.ts",
+          "line": 68,
+          "endLine": 68,
+          "symbol": "buildServer",
+          "status": "ok",
+          "snippet": "66  \n67  /** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */\n68  export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}): McpServer {\n69    const server = new McpServer({ name: 'formrec', version })\n70    const registered = new Map<string, RegisteredTool>()",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "click",
+      "actionMs": 65782,
+      "box": {
+        "x": 12,
+        "y": 147,
+        "width": 207,
+        "height": 36
+      }
+    },
+    {
+      "stepId": "player",
+      "title": "The player",
+      "say": "Open a recording: chapters on the right, captions on the video, and the code for each chapter one click away.",
+      "startMs": 66443,
+      "endMs": 76207,
+      "ui": {
+        "route": "#/f/:id",
+        "label": "Player"
+      },
+      "pageUrl": "http://127.0.0.1:34275/#/f/[redacted-key]",
+      "code": [
+        {
+          "path": "web/src/player.ts",
+          "line": 12,
+          "endLine": 12,
+          "symbol": "playerView",
+          "status": "ok",
+          "snippet": "10  type Src = (file: string) => string\n11  \n12  export async function playerView(id: string): Promise<HTMLElement> {\n13    const rec = await api.get(id)\n14    const remove = button('Delete', 'trash', {",
+          "commit": "5a677ae0260695371bbe54696105e9c6d6627311"
+        }
+      ],
+      "action": "click",
+      "actionMs": 75187,
+      "box": {
+        "x": 488,
+        "y": 325,
+        "width": 371,
+        "height": 329
+      }
+    }
+  ],
+  "keys": [
+    {
+      "atMs": 46275,
+      "label": "typed 34 characters"
+    }
+  ]
+}

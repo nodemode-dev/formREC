@@ -1,0 +1,10 @@
+/* The inline player card's inside: a 16:9 stage and a one-line bar of fixed height, so the card never changes size. */
+:root { --pl-bar: 32px; }
+html, body { height: 100%; overflow: hidden; }
+body[data-player] { display: grid; grid-template-rows: 1fr var(--pl-bar); background: var(--fr-panel); }
+.pl-stage { position: relative; background: #000; min-height: 0; }
+.pl-stage video, .pl-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; }
+.pl-msg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: var(--fr-pad); color: #fff; text-align: center; font-size: var(--fr-font-sm); }
+.pl-bar { display: flex; align-items: center; gap: var(--fr-gap-sm); padding: 0 10px; border-top: 1px solid var(--fr-line); }
+.pl-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pl-open { color: var(--fr-focus); font-size: var(--fr-font-sm); }

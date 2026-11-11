@@ -1,0 +1,113 @@
+#!/bin/bash
+# Checks the desktop shell (src-tauri/) for every target it ships on: `cargo check` and `cargo clippy --all-targets
+# -- -D warnings`, from the repository root:
+#
+#   setup/check_targets [--target <triple>]... [--list]
+#
+# Targets: x86_64-unknown-linux-gnu (the host), x86_64-pc-windows-msvc, aarch64-apple-darwin, x86_64-apple-darwin.
+# Without --target every target whose Rust standard library is installed (rustup target add <triple>) is checked and
+# the others are reported as skipped. Exit status 0 when every checked target is clean, 1 when one has an error or a
+# warning, 2 when no requested target is installed.
+#
+# What this can and cannot check on Linux (nothing here changes what ships):
+# - Windows: FormRec's code and every dependency are type-checked; the build scripts that run need no Windows SDK.
+# - macOS: FormRec's objc2 code is type-checked against objc2-app-kit. Two dependencies compile Objective-C in their
+#   build scripts, objc2-exception-helper (needs no headers; compiled by clang for the target) and
+#   mac-notification-sys (imports Cocoa/Cocoa.h, which only the macOS SDK has). For this check only, the C compiler
+#   for the macOS targets is a small shim (written to a temporary folder) that runs clang and, when the SDK headers
+#   are missing, writes an empty object instead; cargo check and clippy never link, so only the C half of
+#   mac-notification-sys stays unchecked, and its Rust half is checked. Linking, signing and running are not done.
+# - Linux: everything, including the GTK/WebKit system libraries (libwebkit2gtk-4.1-dev and friends must be installed).
+# src-tauri/binaries/formrec-node-<triple> and src-tauri/app/ are bundle inputs tauri-build requires to exist; empty
+# placeholders are made for the run when absent and removed afterwards (both are gitignored).
+#
+# CARGO_TARGET_DIR is respected (use one shared directory; each target adds roughly 200 MB to 2 GB). When
+# FORMREC_BUILD_WRAPPER names a command (one that takes a lock on a shared build machine, say), the cargo commands run
+# through it.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ALL=(x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin)
+WANT=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target) WANT+=("${2:-}"); shift 2 ;;
+    --list) printf '%s\n' "${ALL[@]}"; exit 0 ;;
+    *) echo "usage: setup/check_targets [--target <triple>]... [--list]" >&2; exit 64 ;;
+  esac
+done
+[ ${#WANT[@]} -gt 0 ] || WANT=("${ALL[@]}")
+
+command -v cargo >/dev/null || { echo "check_targets: cargo is not installed" >&2; exit 2; }
+INSTALLED="$(rustup target list --installed 2>/dev/null || true)"
+HOST="$(rustc -vV | sed -n 's/^host: //p')"
+HEAVY=()
+[ -n "${FORMREC_BUILD_WRAPPER:-}" ] && HEAVY=("$FORMREC_BUILD_WRAPPER")
+
+SCRATCH="$(mktemp -d)"
+MADE=()
+cleanup() {
+  for f in "${MADE[@]}"; do rm -rf "$f"; done
+  rm -rf "$SCRATCH"
+}
+trap cleanup EXIT
+
+placeholder() { # path kind
+  [ -e "$1" ] && return 0
+  if [ "$2" = dir ]; then mkdir -p "$1" && touch "$1/.keep"; MADE+=("$1"); else : > "$1"; MADE+=("$1"); fi
+}
+mkdir -p "$ROOT/src-tauri/binaries"
+placeholder "$ROOT/src-tauri/app" dir
+
+# The clang shim for the macOS targets (see the header).
+shim() { # triple clang-target
+  local f="$SCRATCH/cc-$1"
+  cat > "$f" <<EOF
+#!/usr/bin/env bash
+if clang "\$@" 2>/dev/null; then exit 0; fi
+out=""; prev=""
+for a in "\$@"; do [ "\$prev" = "-o" ] && out="\$a"; prev="\$a"; done
+[ -n "\$out" ] || exit 1
+echo "check shim: macOS SDK headers missing for \$*" >&2
+printf '' | clang --target=$2 -x c - -c -o "\$out"
+EOF
+  chmod +x "$f"
+  echo "$f"
+}
+
+status=0
+checked=0
+for t in "${WANT[@]}"; do
+  if [ "$t" != "$HOST" ] && ! grep -qx "$t" <<<"$INSTALLED"; then
+    echo "SKIP  $t: not installed (rustup target add $t)"
+    continue
+  fi
+  exe=""; [[ "$t" == *windows* ]] && exe=".exe"
+  placeholder "$ROOT/src-tauri/binaries/formrec-node-$t$exe" file
+  env_args=(CARGO_INCREMENTAL=0)
+  case "$t" in
+    aarch64-apple-darwin) env_args+=("CC_aarch64_apple_darwin=$(shim aarch64 arm64-apple-macos11)" "CFLAGS_aarch64_apple_darwin=--target=arm64-apple-macos11") ;;
+    x86_64-apple-darwin) env_args+=("CC_x86_64_apple_darwin=$(shim x86_64 x86_64-apple-macos10.13)" "CFLAGS_x86_64_apple_darwin=--target=x86_64-apple-macos10.13") ;;
+  esac
+  checked=$((checked + 1))
+  ok=1
+  for sub in "check --all-targets" "clippy --all-targets"; do
+    log="$SCRATCH/$t.log"
+    extra=()
+    [ "${sub%% *}" = clippy ] && extra=(-- -D warnings)
+    # shellcheck disable=SC2086
+    (cd "$ROOT/src-tauri" && env "${env_args[@]}" "${HEAVY[@]}" cargo $sub --locked --target "$t" "${extra[@]}") >"$log" 2>&1
+    rc=$?
+    # A warning from FormRec's own crate fails even where -D warnings would not apply (cargo check).
+    if [ $rc -ne 0 ] || grep -q -E '^\s+--> src/' "$log"; then
+      ok=0
+      echo "FAIL  $t: cargo $sub"
+      grep -E -B1 -A8 '^(warning|error)' "$log" | grep -v -E '^\s+(Compiling|Checking)' | head -60
+      break
+    fi
+  done
+  if [ $ok -eq 1 ]; then echo "PASS  $t: cargo check and cargo clippy --all-targets -D warnings"; else status=1; fi
+done
+
+[ $checked -gt 0 ] || { echo "check_targets: none of the requested targets is installed" >&2; exit 2; }
+exit $status

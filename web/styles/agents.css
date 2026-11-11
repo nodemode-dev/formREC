@@ -1,0 +1,41 @@
+/* The agents feature's styles. Tokens only (app.css :root, views.css .rv). Settings > Agents: every block has its final
+   size before the server answers (fixed state width, fixed result and tool list heights), so filling it moves nothing. */
+[data-settings-page="agents"] {
+  --agents-state-w: 112px;
+  --agents-result-h: calc(var(--fs-12) * 1.5 * 3);
+  --agents-tools-h: calc(var(--fs-12) * 1.5 * 3);
+}
+[data-settings-page="agents"] .agents-actions { display: flex; align-items: center; gap: var(--space-2); }
+[data-settings-page="agents"] .agents-state {
+  display: inline-block; width: var(--agents-state-w); text-align: right; font-size: var(--fs-12); color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-settings-page="agents"] .agents-state[data-state="connected"] { color: var(--ok); }
+[data-settings-page="agents"] .agents-state[data-state="different"] { color: var(--warn); }
+[data-settings-page="agents"] .agents-connect { width: 104px; }
+[data-settings-page="agents"] .agents-connect[aria-busy="true"] { opacity: 0.6; }
+[data-settings-page="agents"] .agents-spacer { flex: none; width: 104px; }
+[data-settings-page="agents"] [data-agents-http] .settings-value { flex: none; width: min(46ch, 50%); }
+[data-settings-page="agents"] [data-agents-http] .agents-state { flex: none; margin-left: auto; }
+[data-settings-page="agents"] .agents-result {
+  margin: 0; height: var(--agents-result-h); overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere;
+  font: var(--fs-12)/1.5 var(--mono); color: var(--text-secondary);
+}
+[data-settings-page="agents"] .agents-result[data-error] { color: var(--bad); }
+/* Through the relay: the address, four client rows, the bridge switch and the owner's address, then six fixed slots for
+   the connected agents (a slot without an agent keeps its height and is only hidden), so filling any of it moves nothing. */
+[data-settings-page="agents"] [data-agents-relay] .settings-value { flex: none; width: min(28ch, 36%); white-space: normal; overflow-wrap: anywhere; }
+[data-settings-page="agents"] [data-agents-relay] .agents-state { flex: none; margin-left: auto; }
+[data-settings-page="agents"] [data-agents-relay] select { flex: none; width: 160px; margin-left: auto; }
+[data-settings-page="agents"] [data-agents-relay] .agents-deny-note {
+  display: block; height: calc(var(--fs-12) * 1.35); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--warn);
+}
+[data-settings-page="agents"] .agents-input { flex: none; width: min(30ch, 40%); margin-left: auto; }
+[data-settings-page="agents"] [data-agents-remote-row][data-empty] { visibility: hidden; }
+[data-settings-page="agents"] [data-agents-remote] .settings-label { min-width: 0; flex: 1; }
+[data-settings-page="agents"] [data-agents-remote] .settings-label span,
+[data-settings-page="agents"] [data-agents-relay] .settings-label span { overflow-wrap: anywhere; }
+[data-settings-page="agents"] .agents-tools { display: grid; gap: var(--space-1); }
+[data-settings-page="agents"] .agents-tool-list {
+  margin: 0; height: var(--agents-tools-h); overflow-y: auto; font: var(--fs-12)/1.5 var(--mono); color: var(--text-secondary); overflow-wrap: anywhere;
+}

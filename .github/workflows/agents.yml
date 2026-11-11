@@ -1,0 +1,34 @@
+name: agents
+
+# The agent kit stays in step with the MCP server: the formrec-harness tool references (core and feature tools)
+# are regenerated from the built server's tools/list and formrec_demos, .agents/skills mirrors .claude/skills,
+# and the skills, their EVALS.json and .claude-plugin pass the family's limits (formrec agents sync --check).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: agents-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  sync-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run agents:check
+      - run: node dist/src/cli.js agents status

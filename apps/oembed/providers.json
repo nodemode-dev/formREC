@@ -1,0 +1,17 @@
+[
+  {
+    "provider_name": "FormRec",
+    "provider_url": "https://share.example.com",
+    "endpoints": [
+      {
+        "schemes": [
+          "https://share.example.com/v/*",
+          "https://share.example.com/e/*"
+        ],
+        "url": "https://share.example.com/oembed",
+        "discovery": true,
+        "formats": ["json", "xml"]
+      }
+    ]
+  }
+]

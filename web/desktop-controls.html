@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-desktop-page="controls">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FormRec: controls</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/styles/desktop.css">
+  <script type="module" src="/desktop-controls.js"></script>
+</head>
+<body>
+  <div class="desktop-controls" data-desktop-controls data-state="recording" role="toolbar" aria-label="Recording controls">
+    <span class="desktop-grip" data-desktop-grip data-desktop-icon="grip" aria-hidden="true"></span>
+    <span class="desktop-dot" aria-hidden="true"></span>
+    <span class="desktop-timer mono" data-desktop-timer>0:00</span>
+    <button type="button" class="desktop-tool" data-desktop-action="toggle-pause" aria-label="Pause or resume">
+      <span class="desktop-when-live" data-desktop-icon="pause"></span><span class="desktop-when-paused" data-desktop-icon="resume"></span>
+    </button>
+    <button type="button" class="desktop-tool desktop-stop" data-desktop-action="stop" aria-label="Stop and save"><span data-desktop-icon="stop"></span></button>
+    <button type="button" class="desktop-tool" data-desktop-action="restart" aria-label="Restart"><span data-desktop-icon="restart"></span></button>
+    <button type="button" class="desktop-tool" data-desktop-action="cancel" aria-label="Cancel"><span data-desktop-icon="cancel"></span></button>
+    <span class="desktop-sep" aria-hidden="true"></span>
+    <button type="button" class="desktop-tool" data-desktop-action="draw" aria-pressed="false" aria-label="Draw"><span data-desktop-icon="draw"></span></button>
+    <button type="button" class="desktop-tool" data-desktop-action="confetti" aria-label="Confetti"><span data-desktop-icon="confetti"></span></button>
+  </div>
+</body>
+</html>

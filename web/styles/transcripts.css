@@ -1,0 +1,116 @@
+/* The transcripts feature's styles. Tokens only (app.css :root, views.css .rv); its own tokens on its roots. */
+.rv .tx, .rv .tx-cap {
+  /* Fixed by the window, never by the content, so filling it moves nothing. */
+  --tx-body-h: max(200px, calc(100vh - 480px));
+  --tx-row-h: var(--ctl);
+  --tx-status-h: 30px;
+  --tx-cap-w: 86%;
+  --tx-cap-h: 3.4em;
+  /* Sized by the picture's height (the stage is a size container), not the window's width, so a small player has small
+     captions and full screen has large ones. */
+  --tx-cap-fs: clamp(12px, 4.2cqh, 36px);
+  --tx-cap-fs-large: clamp(14px, 5.8cqh, 48px);
+  --tx-cap-ink: var(--veil-ink);
+  --tx-cap-bg: var(--veil);
+  --tx-cap-now: var(--accent-color);
+  --tx-hit: color-mix(in srgb, var(--warning) 32%, transparent);
+  --tx-now: var(--accent-wash);
+  --tx-pick: var(--accent-line);
+}
+
+/* The panel: fixed rows, then a status line and a scrolling body of fixed height. */
+.rv .tx { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); min-height: 0; flex: 1 1 auto; }
+.rv .tx-row { display: flex; align-items: center; gap: var(--space-2); height: var(--tx-row-h); min-width: 0; flex: none; }
+.rv .tx-row > select, .rv .tx-sel { flex: 1 1 0; min-width: 0; height: var(--tx-row-h); }
+.rv .tx-search { flex: 1 1 auto; }
+.rv .tx-count { margin-left: 0; flex: none; }
+.rv .tx-skip { display: inline-flex; align-items: center; gap: var(--space-2); flex: 1 1 0; min-width: 0; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; cursor: pointer; }
+.rv .tx-small { height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); flex: none; }
+.rv .tx-fix { flex: 1 1 auto; height: var(--ctl-md); }
+.rv .tx-dl { position: relative; flex: none; }
+.rv .tx-dl > summary { list-style: none; cursor: pointer; }
+.rv .tx-dl > summary::-webkit-details-marker { display: none; }
+.rv .tx-dl .rv-menu { right: 0; left: auto; }
+.rv .tx-dl .rv-menu-item { display: flex; align-items: center; text-decoration: none; }
+.rv [data-transcripts-copy][data-copied] { color: var(--ok); }
+.rv .tx-status { margin: 0; height: var(--tx-status-h); flex: none; overflow: hidden; color: var(--text-muted); font-size: var(--fs-12); line-height: var(--tx-status-h); white-space: nowrap; text-overflow: ellipsis; }
+.rv .tx-body { height: var(--tx-body-h); flex: none; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.rv .tx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.rv .tx-seg { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
+.rv .tx-time { height: auto; padding: 1px 6px; border: 0; border-radius: var(--radius-sm); font: 500 var(--fs-11)/1.4 var(--mono); cursor: pointer; }
+.rv .tx-text { margin: 0; font-size: var(--fs-13); line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.rv .tx-who { color: var(--text-secondary); font-weight: 600; }
+.rv .tx-w { border-radius: var(--radius-sm); cursor: pointer; }
+.rv .tx-w:hover { background: var(--bg-hover); }
+.rv .tx-w.is-filler { color: var(--text-muted); font-style: italic; }
+.rv .tx-w.is-hit { background: var(--tx-hit); }
+.rv .tx-w.is-now { background: var(--tx-now); color: var(--accent-ink); }
+.rv .tx.is-editing .tx-w { text-decoration: underline dotted var(--line-3); }
+.rv .tx-w.is-picked { outline: 2px solid var(--tx-pick); }
+.rv .tx-empty { display: flex; flex-direction: column; gap: var(--space-2); }
+.rv .tx-empty textarea { min-height: 96px; }
+.rv .tx-import { position: relative; overflow: hidden; }
+.rv .tx-file { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* The CC action in the header. */
+.rv .tx-cc-mark { display: inline-grid; place-items: center; height: var(--ctl-xs); padding: 0 3px; border: 1.5px solid currentColor; border-radius: var(--radius-sm); font: 700 var(--fs-11)/1 var(--font); }
+.rv .tx-cc[aria-pressed="true"] { color: var(--accent-ink); border-color: var(--accent-line); }
+
+/* Captions over the picture: a box of fixed size centred on the chosen point; only the lines inside change. */
+.rv .tx-cap {
+  position: absolute; z-index: var(--z-above);
+  left: var(--tx-x, 50%); top: var(--tx-y, 88%);
+  width: var(--tx-cap-w); height: var(--tx-cap-h);
+  transform: translate(-50%, -50%);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font: 600 var(--tx-cap-fs)/1.35 var(--font); color: var(--tx-cap-ink);
+  cursor: grab; user-select: none; touch-action: none; pointer-events: auto;
+}
+.rv .tx-cap.is-dragging { cursor: grabbing; }
+/* Centered by a transform from a fixed anchor, not by the flex box: a caption that changes size (two lines to one) keeps
+   its layout origin, so playing through cues moves nothing (a flex-centered plate moved its top left corner each time). */
+.rv .tx-cap-line { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 100%; padding: 2px var(--space-2); border-radius: var(--radius-sm); box-decoration-break: clone; -webkit-box-decoration-break: clone; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rv .tx-cap-line:empty { padding: 0; }
+.rv .tx-cap[data-style="classic"] .tx-cap-line, .rv .tx-cap[data-style="large"] .tx-cap-line, .rv .tx-cap[data-style="color"] .tx-cap-line { background: var(--tx-cap-bg); }
+.rv .tx-cap[data-style="outline"] .tx-cap-line { text-shadow: 0 0 3px var(--media-bg), 0 0 2px var(--media-bg), 0 1px 1px var(--media-bg); }
+.rv .tx-cap[data-style="large"] { --tx-cap-h: 3.2em; font-size: var(--tx-cap-fs-large); }
+.rv .tx-cap[data-style="color"] .tx-cap-word.is-now { color: var(--tx-cap-now); }
+.rv .tx-cap-who { opacity: .75; }
+
+/* Settings, Transcripts. */
+.tx-set-pair { display: flex; align-items: center; gap: var(--space-3); flex: none; max-width: 60%; }
+.tx-set-pair .settings-value { max-width: 100%; }
+
+/* Settings, Transcripts: the model list reserves its eleven rows before the status arrives. */
+.tx-models-group { --tx-models-n: 11; --tx-model-h: 64px; }
+.tx-models { list-style: none; margin: 0; padding: 0; min-height: calc(var(--tx-models-n) * var(--tx-model-h)); }
+.tx-model { display: flex; align-items: center; gap: var(--space-3); height: var(--tx-model-h); padding: var(--space-2) var(--space-4); }
+.tx-model + .tx-model { border-top: 1px solid var(--border-color); }
+.tx-model-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; font-size: var(--fs-12); color: var(--text-muted); }
+.tx-model-text strong { color: var(--text-primary); font-size: var(--fs-13); }
+.tx-model-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-model-side { display: flex; flex-direction: column; gap: 4px; flex: none; width: 150px; font-size: var(--fs-12); color: var(--text-secondary); }
+.tx-model-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 1.3em; }
+.tx-model-bar { width: 100%; height: 4px; appearance: none; border: 0; border-radius: var(--radius-pill); background: var(--bg-hover); overflow: hidden; }
+.tx-model-bar::-webkit-progress-bar { background: var(--bg-hover); }
+.tx-model-bar::-webkit-progress-value { background: var(--accent-color); }
+.tx-model-bar::-moz-progress-bar { background: var(--accent-color); }
+.tx-model > .btn { flex: none; min-width: 84px; }
+.settings-row input[type="number"] { flex: none; width: 260px; }
+
+/* Live captions in the studio: a strip of fixed size over the bottom of the preview, above the level meter. It is part of
+   the page only (the recorded picture is made from the tracks), and showing text changes nothing but its text. */
+.rv .tx-live {
+  --tx-live-h: 3.2em;
+  position: absolute; z-index: var(--z-above);
+  left: 10%; right: 10%; bottom: calc(var(--space-3) + var(--ctl-sm) + var(--space-2));
+  height: var(--tx-live-h);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font: 600 clamp(var(--fs-13), 1.9vw, var(--fs-18))/1.35 var(--font);
+  color: var(--veil-ink); pointer-events: none; visibility: hidden;
+}
+.rv .tx-live[data-shown="true"] { visibility: visible; }
+.rv .tx-live-text { max-width: 100%; padding: 2px var(--space-2); border-radius: var(--radius-sm); background: var(--veil); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rv .tx-live-text:empty { padding: 0; background: transparent; }
+.rv .tx-live[data-state="unavailable"] .tx-live-text { font-weight: 500; font-size: var(--fs-13); }
+.rv .tx-live-note { margin: 0; min-height: 3.6em; font-size: var(--fs-12); line-height: 1.5; color: var(--text-muted); }

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>FormRec</title>
+  <style>
+    :root {
+      --splash-ground: #111111; --splash-edge: rgba(255, 255, 255, 0.09); --splash-text: #a8a8b8; --splash-track: #1f1f26;
+      --splash-radius: 16px; --splash-mark: 72px; --splash-bar-w: 180px; --splash-bar-h: 3px; --splash-bar-radius: 2px;
+      --splash-gap: 18px; --splash-line: 16px; --splash-font: 13px;
+      --splash-fill: linear-gradient(90deg, #3A7BFF, #9A5CFF 30%, #FF4F7A 62%, #FFAE2B);
+    }
+    html { height: 100%; background: transparent; }
+    body { margin: 0; height: 100%; box-sizing: border-box; background: var(--splash-ground); border: 1px solid var(--splash-edge); border-radius: var(--splash-radius); overflow: hidden; color: var(--splash-text); font: var(--splash-font) -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: calc(50vh - 64px); gap: var(--splash-gap); }
+    img { display: block; }
+    p { margin: 0; height: var(--splash-line); line-height: var(--splash-line); letter-spacing: 0.2px; }
+    .bar { width: var(--splash-bar-w); height: var(--splash-bar-h); border-radius: var(--splash-bar-radius); background: var(--splash-track); overflow: hidden; }
+    .fill { width: 100%; height: 100%; border-radius: var(--splash-bar-radius); background: var(--splash-fill); transform-origin: 0 50%; transform: scaleX(0.04); animation: load 2.6s cubic-bezier(0.25, 0.6, 0.35, 1) forwards; }
+    .fill.done { animation: none; transform: scaleX(1); transition: transform 0.2s ease-out; }
+    @keyframes load { to { transform: scaleX(0.92); } }
+  </style>
+</head>
+<body data-splash><img src="icon.png" width="72" height="72" alt="FormRec"><p>Starting FormRec</p><div class="bar" role="progressbar" aria-label="Starting FormRec"><div class="fill" data-splash-fill></div></div><script>
+window.formrecSplashDone = function () {
+  var fill = document.querySelector('[data-splash-fill]');
+  fill.style.transform = getComputedStyle(fill).transform;
+  fill.classList.add('done');
+  requestAnimationFrame(function () { fill.style.transform = ''; });
+};
+</script></body>
+</html>

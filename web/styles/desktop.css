@@ -1,0 +1,91 @@
+/* The desktop feature's styles. Tokens only (app.css :root, views.css .rv).
+   Two scopes: the Settings section ([data-desktop-settings]) and the floating windows' pages
+   (html[data-desktop-page], web/desktop-*.html), whose ground is transparent so only what they draw shows. */
+
+[data-desktop-page] {
+  --desktop-ground: transparent;
+  --desktop-pen: var(--accent-color);
+  --desktop-pen-width: 4;
+  --desktop-click: #ffd400;
+  --desktop-confetti: #f97316 #10b981 #3b82f6 #eab308 #ec4899;
+  --desktop-bar: color-mix(in srgb, var(--bg-node) 92%, transparent);
+  --desktop-bar-h: 44px;
+  --desktop-tool: 32px;
+  --desktop-dot: 8px;
+  --desktop-bubble-ring: 3px;
+  --desktop-rec: var(--danger);
+  --desktop-z-canvas: var(--z-base);
+}
+[data-desktop-page], [data-desktop-page] body { background: var(--desktop-ground); overflow: hidden; }
+[data-desktop-page] body { user-select: none; -webkit-user-select: none; }
+
+/* The camera bubble: fills its window; the window's size is the bubble's. */
+.desktop-bubble { position: fixed; inset: 0; overflow: hidden; background: var(--media-bg); border: var(--desktop-bubble-ring) solid var(--accent-color); cursor: grab; }
+.desktop-bubble[data-shape="circle"] { border-radius: var(--radius-pill); }
+.desktop-bubble[data-shape="rounded"] { border-radius: var(--radius-2xl); }
+.desktop-bubble[data-shape="square"] { border-radius: var(--radius-sm); }
+.desktop-bubble[data-shape="landscape"] { inset: 21.875% 0; border-radius: 6% / 10.667%; }
+.desktop-bubble[data-fill="true"] { inset: 0; border-radius: 0; border-width: 0; cursor: default; }
+.desktop-bubble[data-camera="off"] { background: var(--bg-tertiary); }
+.desktop-bubble-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.desktop-bubble[data-mirror="true"] .desktop-bubble-video { transform: scaleX(-1); }
+
+/* The floating controls: one bar of fixed-size tools; the timer's width is reserved so it never moves them. */
+[data-desktop-page="controls"] body { opacity: 0; }
+[data-desktop-page="controls"] body[data-ready="true"] { opacity: 1; }
+.desktop-controls { position: fixed; inset: var(--space-1); display: flex; align-items: center; gap: var(--space-1); height: var(--desktop-bar-h); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-pill); background: var(--desktop-bar); box-shadow: var(--shadow-sm); color: var(--text); }
+.desktop-grip { display: inline-flex; width: var(--space-4); color: var(--text-muted); cursor: grab; }
+.desktop-dot { width: var(--desktop-dot); height: var(--desktop-dot); border-radius: var(--radius-pill); background: var(--desktop-rec); }
+.desktop-controls[data-state="paused"] .desktop-dot { background: var(--warning); }
+.desktop-timer { width: 7ch; font-size: var(--fs-13); font-variant-numeric: tabular-nums; text-align: left; }
+.desktop-tool { display: inline-flex; align-items: center; justify-content: center; width: var(--desktop-tool); height: var(--desktop-tool); padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text); cursor: pointer; }
+.desktop-tool:hover { background: var(--bg-hover); }
+.desktop-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.desktop-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.desktop-stop { color: var(--desktop-rec); }
+.desktop-tool > span { display: inline-flex; width: var(--fs-16); height: var(--fs-16); }
+.desktop-tool > .desktop-when-paused { display: none; }
+.desktop-controls[data-state="paused"] .desktop-tool > .desktop-when-live { display: none; }
+.desktop-controls[data-state="paused"] .desktop-tool > .desktop-when-paused { display: inline-flex; }
+.desktop-sep { width: 1px; height: var(--space-5); margin: 0 var(--space-1); background: var(--border-light); }
+
+/* The overlay: a canvas over the display; it takes the pointer only while drawing. */
+.desktop-canvas { position: fixed; inset: 0; z-index: var(--desktop-z-canvas); width: 100%; height: 100%; pointer-events: none; }
+body[data-drawing="true"] .desktop-canvas { pointer-events: auto; cursor: crosshair; }
+
+/* Settings, Desktop app. */
+[data-desktop-settings] { display: flex; flex-direction: column; gap: var(--space-4); }
+[data-desktop-settings] .desktop-note { margin: 0; min-height: 1.5em; font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-settings] .desktop-shortcut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: 0 var(--space-4) var(--space-4); }
+[data-desktop-settings] .desktop-shortcut { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-13); }
+[data-desktop-settings] .desktop-shortcut input { width: 150px; height: var(--ctl-md); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius); background: var(--bg-input); color: var(--text); font-size: var(--fs-12); }
+[data-desktop-settings] .desktop-shortcut input[aria-invalid="true"] { border-color: var(--danger); }
+[data-desktop-settings] .settings-row .btn { flex: none; }
+[data-desktop-settings] .settings-row select { flex: none; width: 260px; }
+
+/* The studio's Display picker and Distractions panels (web/src/desktop-panels.ts). Every size is reserved: rows have a
+   fixed height, the list shows three and scrolls, and the status lines hold their lines before any text arrives. */
+[data-desktop-panel] {
+  --desktop-row-h: 52px;
+  --desktop-thumb-w: 64px;
+  --desktop-thumb-h: 36px;
+  --desktop-status-h: calc(var(--fs-12) * 1.5 * 3);
+}
+[data-desktop-panel] .desktop-display-list { display: flex; flex-direction: column; gap: var(--space-1); height: calc(var(--desktop-row-h) * 3 + var(--space-1) * 2); overflow-y: auto; }
+[data-desktop-panel] .desktop-display-row { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; height: var(--desktop-row-h); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-tertiary); color: var(--text); text-align: left; cursor: pointer; }
+[data-desktop-panel] .desktop-display-row:hover { background: var(--bg-hover); }
+[data-desktop-panel] .desktop-display-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[data-desktop-panel] .desktop-display-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+[data-desktop-panel] .desktop-display-thumb { flex: none; width: var(--desktop-thumb-w); height: var(--desktop-thumb-h); border-radius: var(--radius-sm); background: var(--media-bg) center / cover no-repeat; }
+[data-desktop-panel] .desktop-display-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-13); }
+[data-desktop-panel] .desktop-display-text strong, [data-desktop-panel] .desktop-display-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-desktop-panel] .desktop-display-where { font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-panel] .desktop-display-status, [data-desktop-panel] .desktop-distraction-status { margin: var(--space-2) 0 0; min-height: var(--desktop-status-h); font-size: var(--fs-12); color: var(--text-muted); }
+[data-desktop-panel] .desktop-display-status[data-verdict="other"], [data-desktop-panel] .desktop-display-status[data-verdict="not-a-screen"] { color: var(--danger); }
+[data-desktop-panel] .desktop-panel-actions { display: flex; gap: var(--space-2); min-height: var(--ctl-md); }
+[data-desktop-panel] .desktop-panel-actions .btn { flex: none; }
+[data-desktop-panel] [data-empty] { visibility: hidden; }
+[data-desktop-panel] .desktop-distraction { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
+[data-desktop-panel] .desktop-distraction-label { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-13); }
+[data-desktop-panel] .desktop-distraction-hint, [data-desktop-panel] .desktop-distraction-more { font-size: var(--fs-12); color: var(--text-muted); min-height: calc(var(--fs-12) * 1.5 * 2); }
+[data-desktop-panel] .desktop-distraction-more { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

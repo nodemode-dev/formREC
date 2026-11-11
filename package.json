@@ -1,6 +1,6 @@
 {
   "name": "formrec",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "Recording for walkthroughs, podcasts, corporate messages and live feeds, by a person or by an agent over MCP; walkthrough steps link to the UI and the code behind them.",
   "license": "Apache-2.0",
   "type": "module",
@@ -17,10 +17,14 @@
     "check": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "npm run build && vitest run",
     "coverage": "npm run build && vitest run --coverage",
-    "mcp": "node dist/src/cli.js mcp"
+    "mcp": "node dist/src/cli.js mcp",
+    "agents": "node scripts/agents.mjs",
+    "agents:sync": "npm run build && node scripts/agents.mjs sync",
+    "agents:check": "node scripts/agents.mjs sync --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@node-saml/node-saml": "5.2.0",
     "playwright": "1.65.0",
     "selfsigned": "5.5.0",
     "zod": "4.6.7"

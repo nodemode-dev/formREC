@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FormRec",
+  "mainBinaryName": "formrec-desktop",
+  "version": "0.9.0",
+  "identifier": "ai.nodemode.formrec",
+  "build": { "frontendDist": "splash" },
+  "app": {
+    "windows": [
+      {
+        "label": "splash",
+        "title": "FormRec",
+        "url": "index.html",
+        "width": 360,
+        "height": 200,
+        "resizable": false,
+        "decorations": false,
+        "center": true,
+        "transparent": true,
+        "shadow": false,
+        "visible": false
+      }
+    ],
+    "macOSPrivateApi": true,
+    "security": { "csp": null }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["formrec"] } }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Video",
+    "shortDescription": "Recording for walkthroughs, podcasts and messages",
+    "longDescription": "FormRec records each source to its own track, brings guests in from the local network, and makes walkthroughs an agent writes over MCP. The desktop app runs a private formrec server on this computer and keeps recordings in the formrec folder in your home folder.",
+    "publisher": "NodeAgentc, Inc.",
+    "copyright": "Copyright 2026 NodeAgentc, Inc. Apache-2.0",
+    "license": "Apache-2.0",
+    "licenseFile": "../LICENSE",
+    "externalBin": ["binaries/formrec-node"],
+    "resources": { "app/": "app/" },
+    "fileAssociations": [
+      {
+        "ext": ["frec"],
+        "name": "FormRec Recording",
+        "description": "A FormRec recording package",
+        "role": "Editor",
+        "mimeType": "application/x-formrec",
+        "exportedType": { "identifier": "ai.nodemode.formrec.frec", "conformsTo": ["public.data", "public.archive"] }
+      },
+      {
+        "ext": ["webm", "mp4", "mov", "m4v", "mkv"],
+        "name": "Video",
+        "description": "A video FormRec can import",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico", "icons/icon.png"],
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "entitlements": "./entitlements.plist"
+    },
+    "linux": {
+      "appimage": { "bundleMediaFramework": true }
+    },
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

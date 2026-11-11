@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+
+missing=0
+if ! command -v node >/dev/null; then
+  echo "Node 22 or newer is required: https://nodejs.org"
+  missing=1
+elif [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
+  echo "Node 22 or newer is required (found $(node -v)): https://nodejs.org"
+  missing=1
+fi
+[ "$missing" = "0" ] || exit 1
+
+./tools/oc_install "$@"
+./web/oc_install
+
+command -v ffmpeg >/dev/null || echo "Optional: FFmpeg gives tracks a seek index and makes exports, GIFs and share renditions (https://ffmpeg.org)."
+echo
+echo "FormRec is ready to run from source. Start it with: ./formrec"
+echo "Agents (Claude Code, Codex, Cursor) reach it through ./formrec mcp, or connect them with ./formrec agents install."
+echo "The desktop app: ./build_app (needs Rust from https://rustup.rs)."

@@ -1,0 +1,88 @@
+/* The integrations feature's styles. Tokens only (app.css :root, views.css .rv). Scoped under .ig-settings,
+   [data-integrations-send] and .ig-meetings-view. */
+.ig-settings {
+  --ig-field-w: 220px;
+  --ig-list-h: 180px;
+  --ig-result-h: 18px;
+  --ig-chip-h: 20px;
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.ig-settings .ig-subhead { margin: var(--space-3) 0 0; font-size: var(--fs-14); font-weight: 600; }
+.ig-settings .ig-pad { padding: var(--space-3) var(--space-4); gap: var(--space-3); }
+.ig-settings .ig-input { height: var(--ctl); min-width: 0; width: 100%; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text); font: var(--fs-13) var(--font); }
+.ig-settings .settings-row .ig-input { flex: none; width: 260px; }
+.ig-settings .settings-row .ig-port { width: 120px; }
+.ig-settings .ig-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ig-settings .ig-switch { display: inline-flex; flex: none; background: transparent; }
+.ig-settings .ig-service > .ig-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; padding: 0 var(--space-4); cursor: pointer; list-style: none; font-size: var(--fs-13); }
+.ig-settings .ig-service > .ig-summary::-webkit-details-marker { display: none; }
+.ig-settings .ig-name { font-weight: 600; }
+.ig-settings .ig-chip { display: inline-flex; align-items: center; height: var(--ig-chip-h); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--bg-tertiary); color: var(--text-muted); font-size: var(--fs-11); white-space: nowrap; }
+.ig-settings .ig-chip[data-on="true"] { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.ig-settings .ig-chip[data-failed="true"] { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+.ig-settings .ig-body { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); border-top: 1px solid var(--border-color); padding-top: var(--space-3); }
+.ig-settings .ig-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ig-field-w), 1fr)); gap: var(--space-2) var(--space-3); }
+.ig-settings .ig-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--fs-11); color: var(--text-secondary); }
+.ig-settings .ig-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ig-settings .ig-quiet { color: var(--text-muted); }
+.ig-settings .ig-check { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-12); color: var(--text-secondary); }
+.ig-settings .ig-check input { flex: none; width: auto; padding: 0; }
+.ig-settings .ig-result { min-height: var(--ig-result-h); margin: 0; font-size: var(--fs-12); line-height: var(--ig-result-h); color: var(--text-muted); overflow-wrap: anywhere; }
+.ig-settings .ig-result[data-tone="ok"] { color: var(--ok); }
+.ig-settings .ig-result[data-tone="bad"] { color: var(--bad); }
+.ig-settings .ig-secret { font-family: var(--mono); }
+.ig-settings .ig-list { display: flex; flex-direction: column; height: var(--ig-list-h); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.ig-settings .ig-item { display: flex; align-items: center; gap: var(--space-2); min-height: 52px; padding: var(--space-2) var(--space-4); }
+.ig-settings .ig-item + .ig-item { border-top: 1px solid var(--border-color); }
+.ig-settings .ig-item-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: var(--fs-13); }
+.ig-settings .ig-item-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-muted); }
+.ig-settings .ig-item-state { font-size: var(--fs-12); color: var(--text-muted); }
+.ig-settings .ig-empty { padding: var(--space-3) var(--space-4); font-size: var(--fs-12); color: var(--text-muted); }
+
+/* The player's Send to menu. */
+[data-integrations-send] {
+  --ig-menu-w: 280px;
+  --ig-menu-h: 560px;
+  --ig-status-h: 34px;
+}
+[data-integrations-send] > summary { list-style: none; }
+[data-integrations-send] .rv-menu.ig-send-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; width: calc(var(--ig-menu-w) * 1.6); max-height: var(--ig-menu-h); overflow-y: auto; }
+[data-integrations-send] .ig-send-status { grid-column: 1 / -1; }
+[data-integrations-send] .ig-send-item { justify-content: flex-start; width: 100%; }
+[data-integrations-send] .ig-send-group { display: flex; flex-direction: column; padding-bottom: var(--space-1); }
+[data-integrations-send] .ig-send-head { padding: var(--space-2) var(--space-3) var(--space-1); font-size: var(--fs-11); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+[data-integrations-send] .ig-send-item[data-ready="false"] { color: var(--text-muted); }
+[data-integrations-send] .ig-send-status { min-height: var(--ig-status-h); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line-2); font-size: var(--fs-12); line-height: 1.4; color: var(--text-secondary); overflow-wrap: anywhere; }
+
+/* #/meetings */
+.ig-meetings-view {
+  --ig-when-w: 96px;
+  --ig-row-h: 64px;
+}
+.ig-meetings-view .rv-actions { display: flex; gap: var(--space-2); }
+.ig-meetings-view .ig-meetings { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--bg-node); }
+.ig-meetings-view .ig-meetings:empty { display: none; }
+.ig-meetings-view .ig-meeting { display: flex; align-items: center; gap: var(--space-4); min-height: var(--ig-row-h); padding: var(--space-2) var(--space-4); }
+.ig-meetings-view .ig-meeting + .ig-meeting { border-top: 1px solid var(--line-2); }
+.ig-meetings-view .ig-meeting-when { display: flex; flex-direction: column; flex: none; width: var(--ig-when-w); font-size: var(--fs-13); }
+.ig-meetings-view .ig-meeting-when span, .ig-meetings-view .ig-meeting-meta { font-size: var(--fs-12); color: var(--text-muted); }
+.ig-meetings-view .ig-meeting-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 2px; }
+.ig-meetings-view .ig-meeting-title, .ig-meetings-view .ig-meeting-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-meetings-view .ig-meeting-soon { font-size: var(--fs-12); color: var(--accent-ink); }
+.ig-meetings-view .ig-meeting-actions { display: flex; flex: none; gap: var(--space-2); }
+.ig-meetings-view a.rv-btn { text-decoration: none; }
+
+/* Settings, Integrations, Apps: rows exist before the details arrive, so every part has a reserved size. */
+.ig-settings .ig-apps { --ig-app-chip-w: 168px; --ig-app-body-h: 220px; --ig-app-line-h: 20px; display: flex; flex-direction: column; gap: var(--space-3); }
+.ig-settings .ig-apps-base, .ig-settings .ig-apps-note { min-height: var(--ig-app-line-h); margin: 0; font-size: var(--fs-12); line-height: var(--ig-app-line-h); color: var(--text-muted); overflow-wrap: anywhere; }
+.ig-settings .ig-apps-base { color: var(--text-secondary); }
+.ig-settings .ig-app .ig-chip { box-sizing: border-box; justify-content: center; min-width: var(--ig-app-chip-w); }
+.ig-settings .ig-app .ig-app-body { display: flex; flex-direction: column; gap: var(--space-3); min-height: var(--ig-app-body-h); }
+.ig-settings .ig-input.ig-multiline { height: auto; padding: var(--space-2); resize: vertical; font-family: var(--mono); }
+.ig-settings .ig-install { margin: 0; font-size: var(--fs-12); color: var(--text-secondary); }
+.ig-settings .ig-install code { font-family: var(--mono); }
+.ig-settings .ig-field-note { display: block; min-height: var(--ig-app-line-h); font-size: var(--fs-11); line-height: 1.3; color: var(--text-muted); }
+@media (max-width: 760px) {
+  .ig-meetings-view .ig-meeting { flex-wrap: wrap; }
+  .ig-settings .settings-row .ig-input { width: 100%; }
+}

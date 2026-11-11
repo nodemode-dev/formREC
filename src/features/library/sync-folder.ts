@@ -1,0 +1,427 @@
+/**
+ * A team space synced through a folder two or more computers share (Dropbox, iCloud, a network share), without ever
+ * losing a version (R4-05). A shared folder cannot lock, so no two computers ever write the same file:
+ *
+ *   <folder>/.formrec-sync/<device>.json   each computer's own list: per recording a version vector, a content hash,
+ *                                          the file hashes and where this computer put its files
+ *   <folder>/<id>/                         the files of the first computer to publish a recording (the layout older
+ *                                          FormRec versions wrote and read)
+ *   <folder>/<id>/.by-<device>/            the files of a computer that changed a recording it did not first publish
+ *
+ * Each computer remembers, per recording, the version it last agreed on (a vector and a hash, in <data>/teamsync/).
+ * A pass publishes this computer's change as a new version (its own vector plus one), then reads every other computer's
+ * list: a version that is ahead of ours is taken (fast-forward); one we are ahead of is ignored; one made without
+ * seeing ours (concurrent vectors, different content) is brought in as a "conflicted copy": a second recording in the
+ * library, titled with a marker, sitting in the same space but outside the sync. The person keeps one (resolveConflict)
+ * and the choice becomes a new version that is ahead of both, so every other computer follows. Files are verified by
+ * hash before they are used, so a file Dropbox is still writing is picked up on the next pass.
+ */
+import { createHash, randomBytes } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { hostname } from 'node:os'
+import path from 'node:path'
+import { z } from 'zod'
+import { RecordingSchema, type Recording } from '../../model/recording.js'
+import { atomicWrite, newId } from '../../store/library.js'
+import { readFeatureJson, readSidecar, removeSidecar, writeFeatureJson, writeSidecar } from '../store.js'
+import { ConflictSchema, DeviceSchema, FEATURE_ID, LinkSchema, VectorSchema, type Conflict, type Vector } from '../teamsync/model.js'
+import { REC_ID, type Space } from './model.js'
+import { checkDirectory, LibraryError, trash, type LibraryStore } from './store.js'
+
+const SYNC_DIR = '.formrec-sync'
+/** What stays on the computer that made it: shares, relay state, comments, per-video view settings, the link record. */
+const LOCAL_ONLY = /^(share|relay|teamsync|engage|workspace)\.json$|^relay-manifest\.json$|^share-events\.jsonl$|\.(part|tmp|chunk)$/
+
+const EntrySchema = z.object({
+  vector: VectorSchema,
+  hash: z.string(),
+  files: z.record(z.string().max(120), z.string()),
+  dir: z.string().max(80),
+  updatedAt: z.string(),
+  title: z.string().max(300),
+})
+type Entry = z.infer<typeof EntrySchema>
+const DeviceFileSchema = z.object({ formrecSync: z.literal(1), device: z.string().max(40), name: z.string().max(80), updatedAt: z.string(), recordings: z.record(z.string(), EntrySchema) })
+type DeviceFile = z.infer<typeof DeviceFileSchema>
+
+const FileCacheSchema = z.record(z.string(), z.object({ size: z.number(), mtimeMs: z.number(), sha: z.string() }))
+const StateSchema = z.object({
+  /** Per recording, the version this computer last agreed on. An empty hash forces the next pass to publish a new version. */
+  known: z.record(z.string(), z.object({ vector: VectorSchema, hash: z.string() })).default({}),
+  /** Per recording, the other computers' versions already brought in as conflicted copies (device id to hash). */
+  seen: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  cache: z.record(z.string(), FileCacheSchema).default({}),
+})
+type State = z.infer<typeof StateSchema>
+
+export interface FolderSync {
+  pushed: string[]
+  pulled: string[]
+  conflicts?: string[]
+}
+
+// Identity ---------------------------------------------------------------------------------------------------------
+
+/** This computer as the shared folder knows it: a random id kept in <data>/teamsync/device.json and a readable name. */
+export async function deviceIdentity(dataDir: string): Promise<{ id: string; name: string }> {
+  const have = await readFeatureJson(dataDir, FEATURE_ID, 'device', DeviceSchema).catch(() => undefined)
+  if (have) return have
+  const made = { id: `d-${randomBytes(4).toString('hex')}`, name: hostname().slice(0, 80) || 'This computer' }
+  return writeFeatureJson(dataDir, FEATURE_ID, 'device', DeviceSchema, made)
+}
+
+// Vectors ----------------------------------------------------------------------------------------------------------
+
+type Order = 'equal' | 'before' | 'after' | 'concurrent'
+
+/** How `a` stands against `b`: before (a is older), after (a is newer), equal, or made without seeing each other. */
+export function compareVectors(a: Vector, b: Vector): Order {
+  let less = false
+  let more = false
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[k] ?? 0
+    const y = b[k] ?? 0
+    if (x < y) less = true
+    if (x > y) more = true
+  }
+  return less && more ? 'concurrent' : less ? 'before' : more ? 'after' : 'equal'
+}
+
+export function mergeVectors(a: Vector, b: Vector): Vector {
+  const out: Vector = { ...a }
+  for (const [k, v] of Object.entries(b)) out[k] = Math.max(out[k] ?? 0, v)
+  return out
+}
+
+const bump = (v: Vector, device: string): Vector => ({ ...v, [device]: (v[device] ?? 0) + 1 })
+const total = (v: Vector): number => Object.values(v).reduce((n, x) => n + x, 0)
+
+// Files ------------------------------------------------------------------------------------------------------------
+
+async function shaOf(file: string): Promise<string> {
+  const h = createHash('sha256')
+  for await (const part of createReadStream(file)) h.update(part as Buffer)
+  return h.digest('hex')
+}
+
+/** The syncable regular files of a folder (symlinks are never followed). */
+async function syncFiles(dir: string): Promise<string[]> {
+  const out: string[] = []
+  for (const name of await readdir(dir).catch(() => [] as string[])) {
+    if (LOCAL_ONLY.test(name) || name.startsWith('.')) continue
+    if ((await lstat(path.join(dir, name)).catch(() => undefined))?.isFile()) out.push(name)
+  }
+  return out.sort()
+}
+
+/** File name to SHA-256 for a recording folder, using the cache for files whose size and time have not changed. */
+async function hashFolder(dir: string, cache: z.infer<typeof FileCacheSchema>): Promise<{ files: Record<string, string>; cache: z.infer<typeof FileCacheSchema> }> {
+  const files: Record<string, string> = {}
+  const next: z.infer<typeof FileCacheSchema> = {}
+  for (const name of await syncFiles(dir)) {
+    const info = await stat(path.join(dir, name))
+    const c = cache[name]
+    const sha = c && c.size === info.size && c.mtimeMs === info.mtimeMs ? c.sha : await shaOf(path.join(dir, name))
+    files[name] = sha
+    next[name] = { size: info.size, mtimeMs: info.mtimeMs, sha }
+  }
+  return { files, cache: next }
+}
+
+const contentHash = (files: Record<string, string>): string => createHash('sha256').update(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([n, s]) => `${n}\0${s}\n`).join('')).digest('hex')
+
+/** Copy files from `from` into `to`, skipping any already there with the same hash; each lands by rename, so a reader never sees half a file. */
+async function copyVerified(from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
+  await mkdir(to, { recursive: true, mode: 0o700 })
+  for (const [name, sha] of Object.entries(files)) {
+    if (have[name] === sha) continue
+    const tmp = path.join(to, `.${name}.tmp`)
+    try {
+      await cp(path.join(from, name), tmp)
+      if ((await shaOf(tmp)) !== sha) throw new Error(`${name} is not complete yet`)
+      await rename(tmp, path.join(to, name))
+    } catch {
+      await rm(tmp, { force: true })
+      return false
+    }
+  }
+  return true
+}
+
+// State ------------------------------------------------------------------------------------------------------------
+
+const stateName = (spaceId: string): string => `folder-${spaceId}`
+
+async function readState(dataDir: string, spaceId: string): Promise<State> {
+  return (await readFeatureJson(dataDir, FEATURE_ID, stateName(spaceId), StateSchema).catch(() => undefined)) ?? StateSchema.parse({})
+}
+
+async function readDevices(root: string, self: string): Promise<DeviceFile[]> {
+  const out: DeviceFile[] = []
+  for (const name of await readdir(path.join(root, SYNC_DIR)).catch(() => [] as string[])) {
+    if (!name.endsWith('.json')) continue
+    try {
+      const f = DeviceFileSchema.parse(JSON.parse(await readFile(path.join(root, SYNC_DIR, name), 'utf8')))
+      if (f.device !== self && name === `${f.device}.json`) out.push(f)
+    } catch { /* a file still being written, or not ours: the next pass reads it */ }
+  }
+  return out
+}
+
+async function writeDeviceFile(root: string, file: DeviceFile): Promise<void> {
+  await mkdir(path.join(root, SYNC_DIR), { recursive: true, mode: 0o700 })
+  await atomicWrite(path.join(root, SYNC_DIR, `${file.device}.json`), `${JSON.stringify(file, null, 2)}\n`)
+}
+
+// Remote versions --------------------------------------------------------------------------------------------------
+
+interface Remote { device: string; name: string; entry: Entry; dir: string }
+
+async function readOutside(dir: string, name: string): Promise<Recording | undefined> {
+  if (!REC_ID.test(name)) return undefined
+  if (!(await lstat(path.join(dir, name)).catch(() => undefined))?.isDirectory()) return undefined
+  try {
+    const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(dir, name, 'recording.json'), 'utf8')))
+    return rec.id === name ? rec : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Every other computer's versions by recording id, plus folders older FormRec versions (or a person) put there. */
+async function remotesOf(root: string, devices: DeviceFile[], ownHeads: Iterable<string>): Promise<Map<string, Remote[]>> {
+  const out = new Map<string, Remote[]>()
+  const add = (id: string, r: Remote): void => { out.set(id, [...(out.get(id) ?? []), r]) }
+  const headOwned = new Set<string>(ownHeads)
+  for (const d of devices) for (const [id, entry] of Object.entries(d.recordings)) {
+    if (!REC_ID.test(id)) continue
+    if (entry.dir === '.') headOwned.add(id)
+    add(id, { device: d.device, name: d.name, entry, dir: path.join(root, id, entry.dir) })
+  }
+  for (const name of await readdir(root).catch(() => [] as string[])) {
+    if (name.startsWith('.') || headOwned.has(name)) continue
+    const rec = await readOutside(root, name)
+    if (!rec) continue
+    const folder = path.join(root, name)
+    const { files } = await hashFolder(folder, {})
+    add(name, { device: 'legacy', name: 'a teammate', dir: folder, entry: { vector: { legacy: 1 }, hash: contentHash(files), files, dir: '.', updatedAt: rec.createdAt, title: rec.title } })
+  }
+  return out
+}
+
+// One pass ---------------------------------------------------------------------------------------------------------
+
+/** Bring a remote version's files into a recording folder, removing syncable files it does not have. */
+async function applyRemote(from: Remote, folder: string): Promise<boolean> {
+  const here = (await hashFolder(folder, {})).files
+  if (!(await copyVerified(from.dir, folder, from.entry.files, here))) return false
+  for (const name of Object.keys(here)) if (!(name in from.entry.files)) await rm(path.join(folder, name), { force: true })
+  return true
+}
+
+/**
+ * Write recording.json and announce the save, without Library.save: save regenerates captions.vtt and chapters.vtt from
+ * the chapters, which would overwrite edited captions that arrived byte for byte from another computer.
+ */
+async function writeRecording(store: LibraryStore, rec: Recording): Promise<void> {
+  const valid = RecordingSchema.parse(rec)
+  await atomicWrite(path.join(store.library.folder(valid.id), 'recording.json'), `${JSON.stringify(valid, null, 2)}\n`)
+  try { store.library.events.emit('saved', valid) } catch { /* listeners must not fail a sync */ }
+}
+
+async function conflictCopy(store: LibraryStore, space: Space, id: string, from: Remote, now: Date): Promise<string | undefined> {
+  const staging = path.join(store.dataDir, 'teamsync', `incoming-${randomBytes(4).toString('hex')}`)
+  try {
+    if (!(await copyVerified(from.dir, staging, from.entry.files))) return undefined
+    const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
+    const copyId = newId(rec.title, now)
+    const folder = await store.library.prepare(copyId)
+    for (const name of Object.keys(from.entry.files)) await rename(path.join(staging, name), path.join(folder, name))
+    const next: Recording = { ...rec, id: copyId, title: `${rec.title} (conflicted copy from ${from.name})` }
+    delete next.owner
+    await writeRecording(store, next)
+    const conflict: Conflict = { of: id, spaceId: space.id, device: from.device, deviceName: from.name, title: rec.title, at: now.toISOString(), remoteVector: from.entry.vector, remoteHash: from.entry.hash }
+    await writeSidecar(store.library, copyId, FEATURE_ID, LinkSchema, { teamsync: 1, conflict })
+    await store.place([copyId], { spaceId: space.id, mode: 'add' })
+    return copyId
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
+}
+
+/** The recordings that take part in a space's sync: placed in it, here, not in the Trash and not conflicted copies. */
+async function localIds(store: LibraryStore, space: Space): Promise<string[]> {
+  const org = await store.org()
+  const out: string[] = []
+  for (const [id, p] of Object.entries(org.placements)) {
+    if (!p.spaces.includes(space.id) || p.trashedAt || !(await store.library.exists(id))) continue
+    const link = await readSidecar(store.library, id, FEATURE_ID, LinkSchema).catch(() => undefined)
+    if (!link?.conflict) out.push(id)
+  }
+  return out
+}
+
+/**
+ * Sync a team space with its folder: publish this computer's changes as new versions, take versions that are ahead of
+ * ours, and keep concurrent ones as conflicted copies. Never overwrites a version it has not seen.
+ */
+export async function syncFolder(store: LibraryStore, space: Space): Promise<FolderSync> {
+  if (space.kind !== 'synced' || !space.syncPath) throw new LibraryError(409, `${space.name} is not a synced space`)
+  const root = await checkDirectory(space.syncPath)
+  const me = await deviceIdentity(store.dataDir)
+  const now = store.now()
+  const state = await readState(store.dataDir, space.id)
+  const mineFile: DeviceFile = (await readFile(path.join(root, SYNC_DIR, `${me.id}.json`), 'utf8').then((t) => DeviceFileSchema.parse(JSON.parse(t))).catch(() => undefined))
+    ?? { formrecSync: 1, device: me.id, name: me.name, updatedAt: now.toISOString(), recordings: {} }
+  const ownHeads = Object.entries(mineFile.recordings).filter(([, e]) => e.dir === '.').map(([id]) => id)
+  const remotes = await remotesOf(root, await readDevices(root, me.id), ownHeads)
+  const org = await store.org()
+  const result: FolderSync = { pushed: [], pulled: [], conflicts: [] }
+  let mineChanged = mineFile.name !== me.name
+  const ids = new Set([...(await localIds(store, space)), ...remotes.keys()])
+  for (const id of [...ids].sort()) {
+    const folder = store.library.folder(id)
+    const placed = org.placements[id]
+    if (placed?.trashedAt) continue
+    let exists = await store.library.exists(id)
+    const link = exists ? await readSidecar(store.library, id, FEATURE_ID, LinkSchema).catch(() => undefined) : undefined
+    if (link?.conflict) continue
+    // A recording that is here but not in this space is not this space's to overwrite.
+    if (exists && !placed?.spaces.includes(space.id) && !state.known[id]) continue
+    const others = (remotes.get(id) ?? []).sort((a, b) => total(b.entry.vector) - total(a.entry.vector) || b.entry.updatedAt.localeCompare(a.entry.updatedAt))
+    let known = state.known[id]
+    let files: Record<string, string> = {}
+    if (exists) {
+      const hashed = await hashFolder(folder, state.cache[id] ?? {})
+      files = hashed.files
+      state.cache[id] = hashed.cache
+    }
+    const hash = exists ? contentHash(files) : ''
+    // Publish what changed here as this computer's next version.
+    if (exists && (!known || known.hash !== hash)) {
+      const same = !known ? others.find((o) => o.entry.hash === hash) : undefined
+      if (same) {
+        known = { vector: same.entry.vector, hash }
+      } else {
+        const vector = bump(known?.vector ?? {}, me.id)
+        const dir = mineFile.recordings[id]?.dir ?? (others.some((o) => o.dir === path.join(root, id)) || (await readOutside(root, id)) ? `.by-${me.id}` : '.')
+        const target = dir === '.' ? path.join(root, id) : path.join(root, id, dir)
+        const have = (await hashFolder(target, {})).files
+        if (!(await copyVerified(folder, target, files, have))) continue
+        for (const name of Object.keys(have)) if (!(name in files)) await rm(path.join(target, name), { force: true })
+        const title = (await store.library.get(id).catch(() => undefined))?.title ?? id
+        mineFile.recordings[id] = { vector, hash, files, dir, updatedAt: now.toISOString(), title }
+        mineChanged = true
+        known = { vector, hash }
+        result.pushed.push(id)
+      }
+    }
+    // Then look at everyone else's versions of it.
+    for (const other of others) {
+      if (other.device === me.id) continue
+      const relation = known ? compareVectors(other.entry.vector, known.vector) : 'after'
+      if (relation === 'equal' || relation === 'before') continue
+      if (relation === 'after' && !exists) {
+        const staging = path.join(store.dataDir, 'teamsync', `incoming-${randomBytes(4).toString('hex')}`)
+        try {
+          if (!(await copyVerified(other.dir, staging, other.entry.files))) continue
+          const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
+          if (rec.id !== id) continue
+          const into = await store.library.prepare(id)
+          for (const name of Object.keys(other.entry.files)) await rename(path.join(staging, name), path.join(into, name))
+          try { store.library.events.emit('saved', rec) } catch { /* listeners must not fail a sync */ }
+        } finally {
+          await rm(staging, { recursive: true, force: true })
+        }
+        exists = true
+        const after = await hashFolder(folder, {})
+        state.cache[id] = after.cache
+        known = { vector: other.entry.vector, hash: contentHash(after.files) }
+        result.pulled.push(id)
+        await store.place([id], { spaceId: space.id, mode: 'add' })
+      } else if (relation === 'after') {
+        if (other.entry.hash === known!.hash) {
+          known = { vector: mergeVectors(known!.vector, other.entry.vector), hash: known!.hash }
+          continue
+        }
+        if (!(await applyRemote(other, folder))) continue
+        const after = await hashFolder(folder, {})
+        state.cache[id] = after.cache
+        known = { vector: other.entry.vector, hash: contentHash(after.files) }
+        const rec = await store.library.get(id).catch(() => undefined)
+        if (rec) store.library.events.emit('saved', rec)
+        result.pulled.push(id)
+      } else if (other.entry.hash === known!.hash) {
+        known = { vector: mergeVectors(known!.vector, other.entry.vector), hash: known!.hash }
+      } else if (state.seen[id]?.[other.device] !== other.entry.hash) {
+        const copy = await conflictCopy(store, space, id, other, now)
+        if (!copy) continue
+        state.seen[id] = { ...state.seen[id], [other.device]: other.entry.hash }
+        result.conflicts!.push(copy)
+      }
+    }
+    if (known) state.known[id] = known
+  }
+  if (mineChanged) {
+    mineFile.name = me.name
+    mineFile.updatedAt = now.toISOString()
+    await writeDeviceFile(root, mineFile)
+  }
+  await writeFeatureJson(store.dataDir, FEATURE_ID, stateName(space.id), StateSchema, state)
+  await store.noteSynced(space.id, now.toISOString())
+  if (result.conflicts!.length === 0) delete result.conflicts
+  return result
+}
+
+// Conflicts --------------------------------------------------------------------------------------------------------
+
+export interface ConflictItem { id: string; of: string; ofTitle: string; title: string; spaceId: string; device: string; deviceName: string; at: string }
+
+/** The conflicted copies waiting for the person to pick a version. */
+export async function listConflicts(store: LibraryStore): Promise<ConflictItem[]> {
+  const out: ConflictItem[] = []
+  for (const rec of await store.library.list()) {
+    const link = await readSidecar(store.library, rec.id, FEATURE_ID, LinkSchema).catch(() => undefined)
+    if (!link?.conflict) continue
+    const original = await store.library.get(link.conflict.of).catch(() => undefined)
+    out.push({ id: rec.id, of: link.conflict.of, ofTitle: original?.title ?? link.conflict.title, title: rec.title, spaceId: link.conflict.spaceId, device: link.conflict.device, deviceName: link.conflict.deviceName, at: link.conflict.at })
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at))
+}
+
+/**
+ * Pick a version. 'mine' keeps what this computer has; 'theirs' puts the conflicted copy's files in its place. Either
+ * way the other version goes to the Trash (restorable, never deleted here), and the choice is published on the next
+ * pass as a version ahead of both, so every computer follows it. Returns the recording that stays.
+ */
+export async function resolveConflict(store: LibraryStore, conflictId: string, keep: 'mine' | 'theirs'): Promise<{ kept: string }> {
+  const link = await readSidecar(store.library, conflictId, FEATURE_ID, LinkSchema).catch(() => undefined)
+  const conflict = link?.conflict ? ConflictSchema.parse(link.conflict) : undefined
+  if (!conflict) throw new LibraryError(404, `${conflictId} is not a conflicted copy`)
+  const space = (await store.org()).spaces.find((s) => s.id === conflict.spaceId)
+  const state = await readState(store.dataDir, conflict.spaceId)
+  const known = state.known[conflict.of]
+  const original = await store.library.exists(conflict.of)
+  if (keep === 'theirs') {
+    if (!original) throw new LibraryError(404, `the recording this was a conflict of is gone`)
+    const from = store.library.folder(conflictId)
+    const into = store.library.folder(conflict.of)
+    const theirs = (await hashFolder(from, {})).files
+    const mine = (await hashFolder(into, {})).files
+    if (!(await copyVerified(from, into, theirs, mine))) throw new LibraryError(409, 'the conflicted copy could not be read')
+    for (const name of Object.keys(mine)) if (!(name in theirs)) await rm(path.join(into, name), { force: true })
+    const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(into, 'recording.json'), 'utf8')))
+    await writeRecording(store, { ...rec, id: conflict.of, title: conflict.title })
+  }
+  // The choice supersedes both versions: merge their vectors and force the next pass to publish a new one.
+  state.known[conflict.of] = { vector: mergeVectors(known?.vector ?? {}, conflict.remoteVector), hash: '' }
+  await writeFeatureJson(store.dataDir, FEATURE_ID, stateName(conflict.spaceId), StateSchema, state)
+  await removeSidecar(store.library, conflictId, FEATURE_ID)
+  await trash(store.library, store.dataDir, [conflictId], store.now, { actor: 'me', action: 'trashed', detail: `conflicted copy, ${keep === 'mine' ? 'kept the version on this computer' : 'kept the other version'}` })
+  if (space?.kind === 'synced' && space.syncPath) await syncFolder(store, space).catch(() => undefined)
+  return { kept: conflict.of }
+}
+
+/** Where a team folder's own bookkeeping sits, for tests and for people who wonder. */
+export const SYNC_FOLDER = SYNC_DIR

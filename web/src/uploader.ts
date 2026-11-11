@@ -14,9 +14,13 @@ export interface UploadState {
   bytes: number
   pending: number
   error?: string
+  /** The upload gave up (the host refused a chunk, or the retries ran out): the error is final, not a retry in progress. */
+  failed?: boolean
 }
 
 const RETRIES = 8
+/** The first chunk holds at least this much, so it carries the whole WebM header. */
+export const HEAD_BYTES = 1024
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 export class ChunkUploader {
@@ -25,11 +29,31 @@ export class ChunkUploader {
   private bytes = 0
   private running: Promise<void> | undefined
   private error: string | undefined
+  private failed = false
+  private head: Blob[] = []
+  private headSent = false
+
+  private flushHead(): void {
+    if (this.headSent) return
+    this.headSent = true
+    if (this.head.length) this.queue = [new Blob(this.head, { type: this.head[0]!.type }), ...this.queue]
+    this.head = []
+    this.report()
+    this.kick()
+  }
 
   constructor(private readonly target: Promise<UploadTarget>, private readonly onChange: (s: UploadState) => void = () => undefined) {}
 
   push(blob: Blob): void {
     if (blob.size === 0) return
+    // Chrome can hand over the first moment of a recording as a blob of a byte or two; the server checks that a
+    // track starts with WebM's header, so the first chunk waits until it holds at least HEAD_BYTES.
+    if (!this.headSent) {
+      this.head = [...this.head, blob]
+      if (this.head.reduce((n, b) => n + b.size, 0) < HEAD_BYTES) return
+      this.flushHead()
+      return
+    }
     this.queue = [...this.queue, blob]
     this.report()
     this.kick()
@@ -40,6 +64,7 @@ export class ChunkUploader {
     this.running = this.drain()
       .catch((error: unknown) => {
         this.error = (error as Error).message
+        this.failed = true
         this.report()
       })
       .finally(() => {
@@ -49,11 +74,12 @@ export class ChunkUploader {
   }
 
   state(): UploadState {
-    return { sent: this.seq, bytes: this.bytes, pending: this.queue.length, ...(this.error ? { error: this.error } : {}) }
+    return { sent: this.seq, bytes: this.bytes, pending: this.queue.length, ...(this.error ? { error: this.error } : {}), ...(this.failed ? { failed: true } : {}) }
   }
 
   /** Wait for every chunk, then tell the server the track has ended. */
   async finish(durationMs: number): Promise<void> {
+    this.flushHead()
     this.kick()
     while (this.running) await this.running
     if (this.queue.length > 0) throw new Error(this.error ?? `${this.queue.length} chunks were not sent`)
