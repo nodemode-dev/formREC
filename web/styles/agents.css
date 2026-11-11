@@ -24,7 +24,7 @@
 [data-settings-page="agents"] .agents-result[data-error] { color: var(--bad); }
 /* Through the relay: the address, four client rows, the bridge switch and the owner's address, then six fixed slots for
    the connected agents (a slot without an agent keeps its height and is only hidden), so filling any of it moves nothing. */
-[data-settings-page="agents"] [data-agents-relay] .settings-value { flex: none; width: min(46ch, 50%); }
+[data-settings-page="agents"] [data-agents-relay] .settings-value { flex: none; width: min(28ch, 36%); white-space: normal; overflow-wrap: anywhere; }
 [data-settings-page="agents"] [data-agents-relay] .agents-state { flex: none; margin-left: auto; }
 [data-settings-page="agents"] [data-agents-relay] select { flex: none; width: 160px; margin-left: auto; }
 [data-settings-page="agents"] [data-agents-relay] .agents-deny-note {
