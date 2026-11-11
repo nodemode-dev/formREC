@@ -89,7 +89,8 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
       picks: z.array(HighlightSchema).min(1).max(8).optional().describe('spans of the recording to use instead of picking'),
       picker: z.enum(['auto', 'heuristic']).optional().describe('heuristic never calls an AI provider'),
     },
-    annotations: WRITES,
+    // The picker sends the transcript to the Anthropic API when that is the provider in Settings, AI: open world.
+    annotations: { ...WRITES, openWorldHint: true },
   }, (input) => reply(async () => {
     const { id, ...rest } = input
     const made = await makeClips(clipsDeps(), id, rest as { shapes?: Shape[] })
@@ -99,7 +100,7 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'List the clips of a recording',
     description: 'The clips made from a recording: id, title, the span of the source (ms), shape (9:16, 1:1, 16:9), length and player link. With highlights true, also the highlights that would be picked now, without making anything.',
     inputSchema: { ...idInput, highlights: z.boolean().optional().describe('also show the picks (heuristic or AI) without making clips') },
-    annotations: READ_ONLY,
+    annotations: { ...READ_ONLY, openWorldHint: true },
   }, (input) => reply(async () => ({
     clips: await listClips(clipsDeps(), input.id),
     ...(input.highlights ? { picked: await pickHighlights(clipsDeps(), input.id) } : {}),

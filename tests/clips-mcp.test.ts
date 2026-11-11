@@ -40,8 +40,8 @@ describe('clips MCP tools', () => {
     const { tools } = await client.listTools()
     const mine = tools.filter((t) => t.name.endsWith('_clips'))
     expect(mine.map((t) => t.name).sort()).toEqual(['formrec_list_clips', 'formrec_make_clips'])
-    expect(mine.find((t) => t.name === 'formrec_list_clips')?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false })
-    expect(mine.find((t) => t.name === 'formrec_make_clips')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
+    expect(mine.find((t) => t.name === 'formrec_list_clips')?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: true })
+    expect(mine.find((t) => t.name === 'formrec_make_clips')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true })
     for (const t of mine) expect(t.title).toBeTruthy()
   })
 
