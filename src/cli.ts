@@ -34,7 +34,12 @@ or have an agent record a walkthrough of any website over MCP.
   formrec rerecord ID [--steps a,b | --all]                  make a new version of a recording, keeping the old one: the
                                                            steps the last check found changed or broken (or the ones
                                                            named, or --all) are recorded again and spliced in
-  formrec login URL [--name NAME]                            sign in to a site in a window and save the signed-in
+  formrec variants WALKTHROUGH.json --values FILE [--recording ID] [--headed]
+                                                           record the walkthrough once for each set of values in a JSON
+                                                           or CSV file (its {{variables}}), one recording each, linked
+                                                           to the source (at most 50; --recording ID uses the walkthrough
+                                                           kept with that recording instead of a file)
+  formrec login URL [--name NAME]                          sign in to a site in a window and save the signed-in
                                                            state NAME for walkthroughs ("auth": {"state": NAME})
   formrec validate WALKTHROUGH.json [--codebase DIR]         check the steps (and code anchors, when there are any)
   formrec list                                               saved recordings
@@ -203,6 +208,23 @@ async function main(argv: readonly string[]): Promise<void> {
       const named = stringFlag(args, 'steps')
       const done = await rerecordTool({ library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : undefined }, { recording: file, steps: args.flags.all === true ? 'all' : named ? named.split(',').map((s) => s.trim()).filter(Boolean) : undefined })
       return print({ id: done.recording.id, version: done.version, rerecorded: done.steps, kept: done.kept, durationMs: done.recording.durationMs, chapters: done.recording.chapters.length, player: done.player })
+    }
+    case 'variants': {
+      const recording = stringFlag(args, 'recording')
+      const valuesFile = stringFlag(args, 'values')
+      if (!file && !recording) throw new Error('formrec variants needs a walkthrough file (or --recording ID)')
+      if (!valuesFile) throw new Error('formrec variants needs --values FILE (JSON or CSV)')
+      const { variantsTool } = await import('./variants/tools.js')
+      // The person named these files on the command line, so their folders may be read (as for record).
+      const named = [file, valuesFile].filter((f): f is string => Boolean(f)).map((f) => path.dirname(path.resolve(f)))
+      const done = await variantsTool(
+        { library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : [...new Set(named)] },
+        { file: file || undefined, recording, valuesFile, headed: args.flags.headed === true },
+        { onProgress: (p) => { if (p.state === 'start') process.stderr.write(`formrec: variant ${p.index + 1} of ${p.total}: ${p.title}\n`) } },
+      )
+      print(done)
+      process.exitCode = done.cancelled || done.results.some((r) => !r.ok) ? 1 : 0
+      return
     }
     case 'login': {
       if (!file) throw new Error('formrec login needs the address of the sign-in page')
