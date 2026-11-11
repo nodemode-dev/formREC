@@ -67,7 +67,7 @@ describe('the switch and the owner', () => {
 
     const on = await w.app.owner('/api/relay/remote/bridge', 'PUT', { bridge: true, ownerEmail: OWNER_EMAIL })
     expect(on.status).toBe(200)
-    expect(on.body.settings).toEqual({ bridge: true, ownerEmail: OWNER_EMAIL })
+    expect(on.body.settings).toEqual({ bridge: true, ownerEmail: OWNER_EMAIL, scope: 'all', deny: [] })
     const stranger = await authorizeAndExchange(base, await w.session('alice@example.com'), { clientId, resource: bridge })
     expect(stranger.tokens).toBeUndefined()
     expect(stranger.reply.status).toBe(403)

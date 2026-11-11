@@ -7,7 +7,8 @@ import { z } from 'zod'
 import { clientFor, type RelayEnv } from './publish.js'
 import { RelayHttpError } from './client.js'
 import { readConnection } from './state.js'
-import { readRemote, writeRemote, type BridgeRuntime, type RemoteSettings } from './bridge.js'
+import { TOOL_SCOPES } from '../../mcp/scope.js'
+import { DenyListSchema, readRemote, writeRemote, type BridgeRuntime, type RemoteSettings } from './bridge.js'
 
 export interface ConnectedAgent {
   grantId: string
@@ -25,20 +26,27 @@ export interface RemoteStatus {
   mcpUrl?: string
   bridgeUrl?: string
   settings: RemoteSettings
+  /** Names in the deny list that no tool has. */
+  unknownDeny: string[]
   bridge: { running: boolean; online?: boolean; lastCallAt?: string; lastError?: { at: string; message: string } }
   agents: ConnectedAgent[]
   /** Why the relay could not be asked, when it could not. */
   relayError?: string
 }
 
-export const BridgeInput = z.object({ bridge: z.boolean(), ownerEmail: z.string().trim().toLowerCase().max(254).optional() })
+export const BridgeInput = z.object({
+  bridge: z.boolean(),
+  ownerEmail: z.string().trim().toLowerCase().max(254).optional(),
+  scope: z.enum(TOOL_SCOPES).optional(),
+  deny: DenyListSchema.optional(),
+})
 
 export async function remoteStatus(env: Pick<RelayEnv, 'dataDir' | 'now' | 'fetch'>, bridge: BridgeRuntime): Promise<RemoteStatus> {
   const conn = await readConnection(env.dataDir)
   const settings = await readRemote(env.dataDir)
   const own = bridge.status()
-  if (!conn) return { connected: false, owner: false, settings, bridge: { running: false }, agents: [] }
-  const base: RemoteStatus = { connected: true, owner: conn.owner, mcpUrl: `${conn.url}/mcp`, bridgeUrl: `${conn.url}/mcp/bridge`, settings, bridge: { ...own }, agents: [] }
+  if (!conn) return { connected: false, owner: false, settings, unknownDeny: [], bridge: { running: false }, agents: [] }
+  const base: RemoteStatus = { connected: true, owner: conn.owner, mcpUrl: `${conn.url}/mcp`, bridgeUrl: `${conn.url}/mcp/bridge`, settings, unknownDeny: await bridge.unknownDeny(settings.deny), bridge: { ...own }, agents: [] }
   if (!conn.owner) return base
   try {
     const { client } = await clientFor(env)
@@ -62,7 +70,7 @@ export async function setBridge(env: Pick<RelayEnv, 'dataDir' | 'now' | 'fetch'>
   if (input.bridge && ownerEmail === '') throw new RelayHttpError(400, 'give the email address you sign in with on the relay; only that account may reach this computer')
   const { client } = await clientFor(env)
   await client.json('PUT', '/relay-api/bridge', { enabled: input.bridge, ownerEmail })
-  const saved = await writeRemote(env.dataDir, { bridge: input.bridge, ownerEmail })
+  const saved = await writeRemote(env.dataDir, { bridge: input.bridge, ownerEmail, scope: input.scope ?? old.scope, deny: input.deny ?? old.deny })
   bridge.poke()
   return saved
 }

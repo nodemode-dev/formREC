@@ -2,8 +2,10 @@
  * The owner's bridge, this computer's half (R2-40, R4-84): while FormRec is running, the bridge switch is on and this
  * install holds the relay's owner key, it keeps one outbound long poll open to the relay (POST /relay-api/bridge/poll,
  * signed with the install's Ed25519 key like every relay call) and runs the JSON-RPC messages the relay forwards from the
- * owner's signed-in agent through the same buildServer the stdio and loopback HTTP servers use, so the agent gets the full
- * local tool set. Nothing listens for an inbound connection: the computer only ever calls out. The answer goes back with
+ * owner's signed-in agent through the same buildServer the stdio and loopback HTTP servers use, so the agent gets the local tool set the owner
+ * chose: everything (the default), no destructive tools, or read only tools, less a deny list (RemoteSettings scope and
+ * deny, read on every call so a change reaches a live session at once; a call to a tool not offered answers with a tool
+ * error that says why). Nothing listens for an inbound connection: the computer only ever calls out. The answer goes back with
  * POST /relay-api/bridge/reply. One MCP server per remote session (the relay mints the session id); sessions idle for 30
  * minutes are closed. Settings, Agents holds the switch and the owner's address (<data>/relay/remote.json); the relay keeps
  * its own copy of both (bridge.json there) so it can refuse anyone else.
@@ -12,7 +14,8 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { buildServer } from '../../mcp/server.js'
+import { buildServer, toolReport } from '../../mcp/server.js'
+import { TOOL_SCOPES } from '../../mcp/scope.js'
 import type { ToolDeps } from '../../mcp/tools.js'
 import { version } from '../../version.js'
 import type { BridgeCall } from '../../relay/bridge.js'
@@ -22,11 +25,18 @@ import { RelayHttpError, type RelayClient } from './client.js'
 import { clientFor } from './publish.js'
 import { readConnection } from './state.js'
 
+/** Tool names as typed, each once. */
+export const DenyListSchema = z.array(z.string().trim().regex(/^[a-z][a-z0-9_]{0,79}$/, 'not a tool name')).max(100).transform((names) => [...new Set(names)])
+
 export const RemoteSettingsSchema = z.object({
   /** The bridge switch: while on (and connected as the owner), the owner's agent may use this computer through the relay. */
   bridge: z.boolean().default(false),
   /** The address the owner signs in with on the relay. */
   ownerEmail: z.string().trim().toLowerCase().max(254).default(''),
+  /** What the bridge offers a remote agent: everything (the default), no destructive tools, or read only tools. */
+  scope: z.enum(TOOL_SCOPES).default('all'),
+  /** Tool names never offered, whatever the scope. */
+  deny: DenyListSchema.default([]),
 })
 export type RemoteSettings = z.infer<typeof RemoteSettingsSchema>
 
@@ -72,7 +82,15 @@ export class RpcTransport implements Transport {
   }
 }
 
-interface Session { server: McpServer; transport: RpcTransport; seen: number }
+interface Session { server: McpServer; transport: RpcTransport; seen: number; policy: string }
+
+/** What the owner offers, as one comparable string: a session built under another one is rebuilt before it answers. */
+const policyKey = (s: Pick<RemoteSettings, 'scope' | 'deny'>): string => JSON.stringify([s.scope, [...s.deny].sort()])
+
+/** The JSON-RPC answer for a call to a tool the owner does not offer: a tool error the agent can read, not a protocol failure. */
+function refusedAnswer(message: JSONRPCMessage, why: string): JSONRPCMessage {
+  return { jsonrpc: '2.0', id: (message as { id: string | number }).id, result: { content: [{ type: 'text', text: why }], isError: true } }
+}
 
 export interface BridgeStatus {
   /** The loop is running (the switch is on and this install is the owner key). */
@@ -167,16 +185,31 @@ export class BridgeRuntime {
     await s?.server.close().catch(() => undefined)
   }
 
-  private async session(id: string, first: boolean): Promise<Session | undefined> {
-    const have = this.sessions.get(id)
-    if (have) return have
-    if (!first || this.sessions.size >= MAX_SESSIONS) return undefined
-    const server = buildServer(this.deps(), version())
+  private async make(settings: RemoteSettings): Promise<Session> {
+    const server = buildServer(this.deps(), version(), { scope: settings.scope, deny: settings.deny })
     const transport = new RpcTransport()
     await server.connect(transport)
-    const made: Session = { server, transport, seen: Date.now() }
+    return { server, transport, seen: Date.now(), policy: policyKey(settings) }
+  }
+
+  /** The session for a call, built under what the owner offers now: a changed choice reaches a live session on its next call. */
+  private async session(id: string, first: boolean, settings: RemoteSettings): Promise<Session | undefined> {
+    const have = this.sessions.get(id)
+    if (have && have.policy === policyKey(settings)) return have
+    if (!have && (!first || this.sessions.size >= MAX_SESSIONS)) return undefined
+    const made = await this.make(settings)
     this.sessions.set(id, made)
+    if (have) await have.server.close().catch(() => undefined)
     return made
+  }
+
+  /** Names in the deny list that no tool has (a typo would otherwise offer the tool it meant to hide). */
+  async unknownDeny(deny: readonly string[]): Promise<string[]> {
+    if (deny.length === 0) return []
+    const probe = buildServer(this.deps(), version())
+    const names = new Set(toolReport(probe).names)
+    await probe.close().catch(() => undefined)
+    return deny.filter((n) => !names.has(n))
   }
 
   /** Run one forwarded call and send the relay its answer. */
@@ -200,9 +233,18 @@ export class BridgeRuntime {
     }
     const message = call.message as JSONRPCMessage
     const first = 'method' in message && message.method === 'initialize'
-    const session = await this.session(call.session, first)
+    const session = await this.session(call.session, first, await readRemote(this.ctx.dataDir))
     if (!session) return { status: first ? 503 : 404, error: first ? 'too many remote sessions are open on this computer' : 'unknown or expired session' }
     session.seen = Date.now()
+    const why = this.refusal(session, message)
+    if (why) return { response: refusedAnswer(message, why) }
     return { response: await session.transport.deliver(message) }
+  }
+
+  /** A tools/call for a tool this session does not offer: the owner's reason, said plainly. */
+  private refusal(session: Session, message: JSONRPCMessage): string | undefined {
+    if (!('method' in message) || message.method !== 'tools/call' || !('id' in message) || message.id === undefined) return undefined
+    const name = (message.params as { name?: unknown } | undefined)?.name
+    return typeof name === 'string' ? toolReport(session.server).refused.get(name) : undefined
   }
 }

@@ -27,6 +27,9 @@
 [data-settings-page="agents"] [data-agents-relay] .settings-value { flex: none; width: min(46ch, 50%); }
 [data-settings-page="agents"] [data-agents-relay] .agents-state { flex: none; margin-left: auto; }
 [data-settings-page="agents"] [data-agents-relay] select { flex: none; width: 160px; margin-left: auto; }
+[data-settings-page="agents"] [data-agents-relay] .agents-deny-note {
+  display: block; height: calc(var(--fs-12) * 1.35); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--warn);
+}
 [data-settings-page="agents"] .agents-input { flex: none; width: min(30ch, 40%); margin-left: auto; }
 [data-settings-page="agents"] [data-agents-remote-row][data-empty] { visibility: hidden; }
 [data-settings-page="agents"] [data-agents-remote] .settings-label { min-width: 0; flex: 1; }

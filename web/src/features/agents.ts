@@ -35,12 +35,26 @@ export interface AgentsInfo {
   relay?: RelayAgents
 }
 
+export type BridgeScope = 'all' | 'no-destructive' | 'read-only'
+
+/** The deny list as typed: names separated by commas or spaces, each once. */
+export function parseDeny(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))]
+}
+
+/** What the deny note says under the field: nothing, or the names that are not tools (a typo would offer the tool it meant to hide). */
+export function denyNote(unknown: readonly string[]): string {
+  return unknown.length === 0 ? '' : `Not a tool name: ${unknown.join(', ')}`
+}
+
 /** GET /api/relay/remote: the bridge switch and the agents connected through the relay. */
 export interface RemoteInfo {
   connected: boolean
   owner: boolean
   bridgeUrl?: string
-  settings: { bridge: boolean; ownerEmail: string }
+  settings: { bridge: boolean; ownerEmail: string; scope: BridgeScope; deny: string[] }
+  /** Names in the deny list that no tool has. */
+  unknownDeny: string[]
   bridge: { running: boolean; online?: boolean; lastCallAt?: string; lastError?: { at: string; message: string } }
   agents: { grantId: string; clientName: string; email: string; scope: string[]; createdAt: string; lastUsedAt?: string }[]
   relayError?: string
@@ -116,6 +130,18 @@ function paintRemote(root: ParentNode, remote: RemoteInfo): void {
   const email = root.querySelector<HTMLInputElement>('[data-agents-owner-email]')
   if (email && document.activeElement !== email && email.value !== remote.settings.ownerEmail) email.value = remote.settings.ownerEmail
   if (email) email.disabled = !remote.connected || !remote.owner
+  const scope = root.querySelector<HTMLSelectElement>('[data-agents-scope]')
+  if (scope) {
+    if (scope.value !== remote.settings.scope) scope.value = remote.settings.scope
+    scope.disabled = !remote.connected || !remote.owner
+  }
+  const deny = root.querySelector<HTMLInputElement>('[data-agents-deny]')
+  if (deny) {
+    const text = remote.settings.deny.join(', ')
+    if (document.activeElement !== deny && deny.value !== text) deny.value = text
+    deny.disabled = !remote.connected || !remote.owner
+  }
+  setText(root.querySelector('[data-agents-deny-note]'), denyNote(remote.unknownDeny))
   const save = root.querySelector<HTMLButtonElement>('[data-agents-bridge-save]')
   if (save) save.disabled = !remote.connected || !remote.owner
   setText(root.querySelector('[data-agents-bridge-note]'), bridgeNote(remote))
@@ -186,7 +212,9 @@ async function saveBridge(root: ParentNode, button: HTMLElement): Promise<void> 
   const select = root.querySelector<HTMLSelectElement>('[data-agents-bridge]')
   const email = root.querySelector<HTMLInputElement>('[data-agents-owner-email]')
   try {
-    const done = await api.json<RemoteInfo>('/api/relay/remote/bridge', 'PUT', { bridge: select?.value === 'on', ownerEmail: email?.value.trim() ?? '' })
+    const scope = root.querySelector<HTMLSelectElement>('[data-agents-scope]')
+    const deny = root.querySelector<HTMLInputElement>('[data-agents-deny]')
+    const done = await api.json<RemoteInfo>('/api/relay/remote/bridge', 'PUT', { bridge: select?.value === 'on', ownerEmail: email?.value.trim() ?? '', scope: scope?.value ?? 'all', deny: parseDeny(deny?.value ?? '') })
     paintRemote(root, done)
     report(root, undefined, done.settings.bridge ? `The bridge is on. Add ${done.bridgeUrl ?? 'the relay\'s /mcp/bridge address'} to an agent as an MCP server and sign in as ${done.settings.ownerEmail}.` : 'The bridge is off.')
   } catch (error) {

@@ -1,6 +1,7 @@
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import { refusalFor, TOOL_SCOPES, type ToolScope } from './scope.js'
 import { GUIDE } from './guide.js'
 import { demosTool } from './demos.js'
 import {
@@ -48,6 +49,19 @@ export interface ToolSet {
   core?: readonly string[]
   /** Feature ids (src/features); default all. */
   features?: readonly string[]
+  /** What the owner offers (the bridge's choice, from each tool's annotations); default everything. */
+  scope?: ToolScope
+  /** Tool names never offered, whatever the scope. */
+  deny?: readonly string[]
+}
+
+export { refusalFor, TOOL_SCOPES, type ToolScope }
+
+const built = new WeakMap<McpServer, { names: string[]; refused: Map<string, string> }>()
+
+/** Every tool the server registered, and the reason for each one it does not offer. */
+export function toolReport(server: McpServer): { names: readonly string[]; refused: ReadonlyMap<string, string> } {
+  return built.get(server) ?? { names: [], refused: new Map() }
 }
 
 /** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */
@@ -194,10 +208,24 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
     },
     () => reply(() => demosTool(deps), { structured: true }),
   )
-  if (tools.core) for (const [name, tool] of registered) if (!tools.core.includes(name)) tool.remove()
+  if (tools.core) {
+    for (const [name, tool] of [...registered]) {
+      if (tools.core.includes(name)) continue
+      tool.remove()
+      registered.delete(name)
+    }
+  }
   // Each feature registers its own tools (src/features/<id>/index.ts `mcp`).
   const featureDeps = { library: deps.library, dataDir: deps.library.dataDir, playerBase: () => resolvePlayerBase(deps.playerBase) }
   for (const feature of FEATURES) if (!tools.features || tools.features.includes(feature.id)) feature.mcp?.(server, featureDeps)
+  const refused = new Map<string, string>()
+  for (const [name, tool] of registered) {
+    const why = refusalFor(name, tool.annotations, tools.scope, tools.deny)
+    if (!why) continue
+    refused.set(name, why)
+    tool.disable()
+  }
+  built.set(server, { names: [...registered.keys()], refused })
   return server
 }
 
