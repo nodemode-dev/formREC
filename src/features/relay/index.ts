@@ -38,7 +38,8 @@ export function bridgeFor(ctx: FeatureContext): BridgeRuntime {
   if (!b) {
     b = new BridgeRuntime(ctx, () => ({
       library: ctx.library,
-      playerBase: async () => `http://127.0.0.1:${ctx.port() ?? 8770}/?token=${ctx.token}`,
+      // No player link: it would carry the owner's token, and a remote agent holding it could drive the app's own Settings.
+      playerBase: async () => undefined,
       allowedRoots: ctx.codebase ? [ctx.codebase.root] : undefined,
     }))
     bridges.set(ctx, b)
