@@ -18,6 +18,9 @@
  *   POST   /api/documents/export/:id           { format, layout, captions } start an export job
  *   GET    /api/documents/jobs/:job            the job: state, progress, file
  *   GET    /api/documents/exports/:id          the exports a recording has
+ *   GET    /api/documents/guide/:id            what a picture guide would hold { steps, hidden, built, canBuild, pdf, ffmpeg, formmd, confluence }
+ *   GET    /api/documents/guide/:id?format=    the guide as a download (html, markdown = a zip with images/, pdf)
+ *   POST   /api/documents/guide/:id            { format: html|markdown|pdf|formmd|confluence, rebuild } make it, or publish it (guide.ts)
  *   POST   /api/documents/poster/:id           the poster (edit-thumb.png), made by edit now when there is none
  */
 import { rm } from 'node:fs/promises'
@@ -39,6 +42,10 @@ import {
   recentList, RenameSchema, reveal, startExport, stopJobs, touchRecent,
 } from './service.js'
 import { registerTools } from './tools.js'
+import { DOWNLOAD_EXT, DOWNLOAD_TYPE, GuideError, guideState, guideTools, type GuideFormat } from './guide.js'
+import { GuideRequestSchema, runGuide } from './guide-run.js'
+import { readConnections, service } from '../integrations/connections.js'
+import { OutgoingError } from '../integrations/outgoing.js'
 import { logActivity } from '../workspace/activity.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
@@ -47,6 +54,14 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 function fail(res: ServerResponse, error: unknown): void {
   if (error instanceof LibraryError || error instanceof RenameError) {
     sendJson(res, error.status, { error: error.message })
+    return
+  }
+  if (error instanceof GuideError) {
+    sendJson(res, error.status, { error: error.message })
+    return
+  }
+  if (error instanceof OutgoingError) {
+    sendJson(res, 502, { error: error.message })
     return
   }
   const status = error instanceof UploadTooLarge ? 413 : error instanceof PackageError || error instanceof z.ZodError ? 400 : 500
@@ -172,6 +187,30 @@ function routes(ctx: FeatureContext): FeatureRoutes {
       return answer(async () => {
         if (!(await known(library, arg))) return sendJson(res, 404, { error: `no recording ${arg}` })
         sendJson(res, 200, { files: await exportsOf(library, arg) })
+      })
+    }
+    if (what === 'guide' && arg) {
+      if (method !== 'GET' && method !== 'POST') return answer(async () => sendJson(res, 405, { error: 'GET or POST' }))
+      return answer(async () => {
+        const rec = ID.test(arg) ? await library.get(arg).catch(() => undefined) : undefined
+        if (!rec) return sendJson(res, 404, { error: `no recording ${arg}` })
+        const asked = url.searchParams.get('format')
+        if (method === 'GET' && !asked) {
+          const connections = await readConnections(ctx.dataDir)
+          return sendJson(res, 200, { ...(await guideState(library, rec)), ...(await guideTools()), formmd: Boolean(service(connections, 'formmd')), confluence: Boolean(service(connections, 'confluence')) })
+        }
+        if (method === 'GET') {
+          const format = z.enum(['html', 'markdown', 'pdf']).parse(asked) satisfies GuideFormat
+          const made = await runGuide(library, arg, { format, rebuild: false }, ctx.now())
+          if (made.kind !== 'file') return sendJson(res, 500, { error: 'not a file' })
+          await log('exported', arg, `guide ${format}`)
+          res.setHeader('Content-Disposition', `attachment; filename="${slugify(rec.title)}-guide.${DOWNLOAD_EXT[format]}"`)
+          return sendFile(req, res, made.file, DOWNLOAD_TYPE[format])
+        }
+        const request = GuideRequestSchema.parse(await readJsonBody(req).catch(() => ({})))
+        const made = await runGuide(library, arg, request, ctx.now())
+        await log('exported', arg, `guide ${request.format}`)
+        sendJson(res, 200, made)
       })
     }
     if (what === 'poster' && arg && method === 'POST') {

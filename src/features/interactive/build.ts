@@ -156,6 +156,20 @@ async function takeFrame(video: string, atMs: number, out: string, format: 'webp
   return r.code === 0 && (await stat(out).then((s) => s.size > 0, () => false))
 }
 
+/**
+ * A copy of a step's picture with its hotspot drawn in (FFmpeg drawbox: a faint fill and an outline in the accent
+ * colour), for pictures that leave the player, like a guide's. `out` is another file; the demo's own pictures are never
+ * touched. False when FFmpeg could not write it.
+ */
+export async function drawHotspot(src: string, out: string, hotspot: Hotspot, format: 'webp' | 'png'): Promise<boolean> {
+  const box = `x=${Math.floor(hotspot.x)}:y=${Math.floor(hotspot.y)}:w=${Math.max(1, Math.ceil(hotspot.width))}:h=${Math.max(1, Math.ceil(hotspot.height))}`
+  // In RGB, so the faint fill blends the way it looks (blending in a video's YUV planes shifts the colour).
+  const filter = `format=rgba,drawbox=${box}:color=0xf97316@0.18:t=fill,drawbox=${box}:color=0xf97316@1:t=max(3\\,round(iw/320)),format=rgb24`
+  const codec = format === 'webp' ? ['-c:v', 'libwebp', '-quality', '82', '-compression_level', '4'] : ['-c:v', 'png']
+  const r = await runFfmpeg(['-v', 'error', '-y', '-i', src, '-frames:v', '1', '-vf', filter, ...codec, out], { timeoutMs: 120_000 })
+  return r.code === 0 && (await stat(out).then((s) => s.size > 0, () => false))
+}
+
 const inflight = new Map<string, Promise<Demo>>()
 
 /** Builds (or rebuilds) a recording's demo and stores it. One build per recording at a time. */

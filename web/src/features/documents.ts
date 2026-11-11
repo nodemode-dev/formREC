@@ -255,6 +255,74 @@ export async function downloadPackage(id: string, title: string): Promise<void> 
   }
 }
 
+interface GuideInfo { steps: number; hidden: number; built: boolean; canBuild: boolean; reason?: string; ffmpeg: boolean; pdf: boolean; formmd: boolean; confluence: boolean }
+interface GuideMade { kind: 'file' | 'page'; file?: string; bytes?: number; url?: string; steps: number; hidden: number; updated?: boolean }
+
+/** The summary line, written before the dialog opens so it is complete in its first frame. */
+function guideSummary(info: GuideInfo): string {
+  if (!info.canBuild) return info.reason ?? 'A guide cannot be made from this recording.'
+  if (!info.built) return 'The pictures are taken from the recording when you make the guide (needs FFmpeg).'
+  return `${info.steps} step${info.steps === 1 ? '' : 's'}${info.hidden > 0 ? `, ${info.hidden} hidden in the interactive demo and left out` : ''}.`
+}
+
+/** Guide: the recording's steps as numbered pictures with their words, as a file or a page in form.md or Confluence. */
+export async function guideDialog(id: string): Promise<void> {
+  const [rec, info] = await Promise.all([recording(id), call<GuideInfo>(`/api/documents/guide/${encodeURIComponent(id)}`)])
+  const options: [string, string, boolean][] = [
+    ['html', 'Web page (one HTML file)', true],
+    ['markdown', 'Markdown with pictures (zip)', true],
+    ['pdf', info.pdf ? 'PDF' : 'PDF (needs the recorder browser)', info.pdf],
+    ['formmd', info.formmd ? 'Page in form.md' : 'Page in form.md (not connected)', info.formmd],
+    ['confluence', info.confluence ? 'Page in Confluence' : 'Page in Confluence (not connected)', info.confluence],
+  ]
+  const format = h('select', { class: 'documents-select', name: 'format', 'data-documents-field': 'format' },
+    ...options.map(([v, l, on]) => h('option', { value: v, disabled: !on }, l))) as HTMLSelectElement
+  const status = h('p', { class: 'documents-status', 'data-documents-status': '', role: 'status' }, guideSummary(info))
+  const links = h('div', { class: 'documents-links', 'data-documents-links': '' })
+  const ok = info.canBuild && (info.built || info.ffmpeg)
+  const start = h('button', { type: 'button', class: 'btn documents-primary', 'data-documents-start': '', disabled: !ok }, 'Make guide') as HTMLButtonElement
+  if (!ok && info.canBuild) status.textContent = 'A guide needs FFmpeg on this computer (FORMREC_FFMPEG or the PATH) to take the pictures.'
+  const box = dialog('guide', `Guide for "${rec.title}"`, [row('Format', format), status, links], [h('span', { class: 'documents-grow' }), start])
+  start.addEventListener('click', async () => {
+    start.disabled = true
+    status.textContent = 'Making the guide...'
+    links.replaceChildren()
+    try {
+      const made = await post<GuideMade>(`/api/documents/guide/${encodeURIComponent(id)}`, { format: format.value })
+      const left = made.hidden > 0 ? `, ${made.hidden} hidden step${made.hidden === 1 ? '' : 's'} left out` : ''
+      if (made.kind === 'page' && made.url) {
+        status.textContent = `${made.updated ? 'Updated' : 'Published'}: ${made.steps} steps${left}.`
+        links.replaceChildren(h('a', { class: 'btn', href: made.url, target: '_blank', rel: 'noopener', 'data-documents-guide-page': '' }, 'Open the page'))
+      } else {
+        status.textContent = `Done: ${made.steps} steps${left}. A copy is kept in documents/guides in the data folder.`
+        links.replaceChildren(h('button', { type: 'button', class: 'btn', 'data-documents-guide-download': format.value }, icon('download', 14), 'Download'))
+        links.firstElementChild?.addEventListener('click', () => void downloadGuide(id, rec.title, format.value))
+      }
+    } catch (error) {
+      status.textContent = (error as Error).message
+    } finally {
+      if (box.open) start.disabled = false
+    }
+  })
+}
+
+/** Download the guide through fetch (the route needs the bearer token), then hand it to the browser as a file. */
+async function downloadGuide(id: string, title: string, format: string): Promise<void> {
+  try {
+    const res = await fetch(`/api/documents/guide/${encodeURIComponent(id)}?format=${encodeURIComponent(format)}`, { headers: authHeaders() })
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText)
+    const url = URL.createObjectURL(await res.blob())
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? `${title}-guide`
+    const a = h('a', { href: url, download: name, hidden: true })
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
+  } catch (error) {
+    say(`Could not download the guide: ${(error as Error).message}`, 6000)
+  }
+}
+
 export async function renameDialog(id: string): Promise<void> {
   const rec = await recording(id)
   const input = h('input', { class: 'documents-input', type: 'text', value: rec.title, maxlength: '200', required: true, 'data-documents-field': 'title' }) as HTMLInputElement
@@ -329,6 +397,13 @@ recordingActions.add({
   order: 40,
   row: (rec) => exportOptions(rec, 'card', (file) => mediaUrl(rec.id, file)),
   run: (rec) => exportDialog(rec.id),
+})
+recordingActions.add({
+  id: 'documents-guide',
+  label: 'Guide...',
+  order: 41,
+  when: (rec) => rec.chapters.length > 0 && Boolean(rec.video ?? rec.tracks?.some((t) => t.kind === 'screen')),
+  run: (rec) => guideDialog(rec.id),
 })
 recordingActions.add({ id: 'documents-rename', label: 'Rename...', order: 42, run: (rec) => renameDialog(rec.id) })
 recordingActions.add({ id: 'documents-reveal', label: revealLabel(), order: 43, run: (rec) => revealRecording(rec.id) })

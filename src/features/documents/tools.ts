@@ -9,6 +9,7 @@ import { exportPackage } from './package.js'
 import {
   agentRoots, checkExportPath, checkOpenPath, ExportSchema, recentList, startExport, touchRecent,
 } from './service.js'
+import { GuideRequestSchema, runGuide } from './guide-run.js'
 import { makePoster } from './media.js'
 import { noteOpened, openAny } from './open.js'
 
@@ -89,6 +90,21 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     (input) => reply(async () => ({ items: await recentList(deps.library, input.limit ?? 20) })),
+  )
+  server.registerTool(
+    'formrec_picture_guide',
+    {
+      title: 'Make a picture guide from a recording',
+      description:
+        "Turn a recording with steps (a walkthrough) into a picture guide: numbered steps, each with its picture (the interactive demo's step picture with the hotspot drawn in), title and words. Hidden demo steps are left out. Builds the demo first when there is none (needs FFmpeg). format: html (one self-contained page), markdown (a zip with guide.md and images/), pdf (printed by the recorder's Chromium), formmd (a page in form.md with the pictures uploaded; publishing again replaces the page) or confluence (a new page with the pictures attached). Files are written under the data folder's documents/guides/<id>/ and their path is returned; pages return their link. formmd and confluence need the connection set up in Settings, Integrations.",
+      inputSchema: {
+        id,
+        format: z.enum(['html', 'markdown', 'pdf', 'formmd', 'confluence']).optional().describe('default html'),
+        rebuild: z.boolean().optional().describe('take the step pictures again from the recording (edits to words and hotspots are kept)'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    (input) => reply(() => runGuide(deps.library, input.id, GuideRequestSchema.parse({ format: input.format, rebuild: input.rebuild }))),
   )
   server.registerTool(
     'formrec_export',
