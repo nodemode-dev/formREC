@@ -64,6 +64,9 @@ export async function fileStillThere(base: string, headers: Record<string, strin
 
 export interface Uploaded { fileId: string }
 
+/** What form.md's file ids look like (letters, digits, - and _); the id goes into a URL path and into Markdown, so nothing else is used. */
+export const FILE_ID = /^[A-Za-z0-9_-]{1,80}$/
+
 /**
  * POST /api/files with the MP4 attached to the page. A 4xx (too large, not allowed, no permission) is returned as a
  * reason in form.md's own words; anything else (form.md down, a 5xx) is thrown like any other failed call.
@@ -79,6 +82,7 @@ export async function uploadVideo(base: string, headers: Record<string, string>,
   if (reply.ok) {
     const id = (reply.json as { file?: { id?: unknown } } | undefined)?.file?.id
     if (typeof id !== 'string' || !id) throw new OutgoingError('form.md did not return the uploaded file')
+    if (!FILE_ID.test(id)) return { reason: 'form.md returned a file id this client will not put in a page' }
     return { fileId: id }
   }
   if (reply.status >= 400 && reply.status < 500) {

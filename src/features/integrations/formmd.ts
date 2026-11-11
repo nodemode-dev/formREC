@@ -26,7 +26,7 @@ import { timeParam } from '../share/model.js'
 import { readTranscript } from '../transcripts/store.js'
 import type { Connections, ServiceConfig } from './connections.js'
 import { service } from './connections.js'
-import { fileStillThere, uploadVideo, videoSource } from './formmd-video.js'
+import { FILE_ID, fileStillThere, uploadVideo, videoSource } from './formmd-video.js'
 import { OutgoingError, send, sendOk } from './outgoing.js'
 import type { Subject } from './subject.js'
 import { clock } from './subject.js'
@@ -40,7 +40,7 @@ const MAX_BODY = 1_500_000
 /** `video`: the MP4 last uploaded to the page (its sha-256 and form.md's id for the file), so an unchanged one is not sent again. */
 const PublishedSchema = z.object({
   formmd: z.literal(1), pageId: z.string(), workspaceId: z.string(), address: z.string(), at: z.string(),
-  video: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/), fileId: z.string().min(1).max(80) }).optional(),
+  video: z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/), fileId: z.string().regex(FILE_ID) }).optional(),
 })
 type Published = z.infer<typeof PublishedSchema>
 
@@ -177,7 +177,11 @@ async function pageVideo(library: Library, cfg: Formmd, s: Subject, pageId: stri
     throw error
   }
   if (kept && kept.sha256 === src.sha256 && await fileStillThere(base, headers, kept.fileId)) return { video: kept, state: 'unchanged' }
-  const sent = await uploadVideo(base, headers, { workspaceId: cfg.workspaceId, pageId }, `${slug(s.title)}.mp4`, src)
+  // A cut connection or a 5xx during the upload is a reason too: the page still gets written, with the card.
+  const sent = await uploadVideo(base, headers, { workspaceId: cfg.workspaceId, pageId }, `${slug(s.title)}.mp4`, src).catch((error: unknown) => {
+    if (error instanceof OutgoingError) return { reason: `the video was not put in the page: ${error.message}` }
+    throw error
+  })
   return 'reason' in sent ? sent : { video: { sha256: src.sha256, fileId: sent.fileId }, state: 'uploaded' }
 }
 
