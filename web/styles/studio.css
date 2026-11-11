@@ -36,10 +36,10 @@
 .rv .studio-tool { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-md); padding: 0 var(--space-2); font-size: var(--fs-12); }
 .rv .studio-tool[data-armed="true"], .rv .studio-danger[data-armed="true"] { color: var(--rec); border-color: var(--rec); }
 .rv .studio-tool[aria-pressed="true"] { color: var(--rec); }
-.rv .studio-hidden-hint { visibility: hidden; margin-left: var(--space-2); }
+.rv .studio-hidden-hint { display: none; visibility: hidden; margin-left: var(--space-2); }
 /* Hidden controls (R1-35) keep their space: visibility only, the timer and status stay, and the hint's place is reserved. */
 .rv [data-recbar][data-hide="true"] .rv-recbar-group { visibility: hidden; }
-.rv [data-recbar][data-hide="true"] .studio-hidden-hint { visibility: visible; }
+.rv [data-recbar][data-hide="true"] .studio-hidden-hint { display: inline; visibility: visible; }
 
 /* Stage overlays: absolutely positioned in the stage, shown with visibility. */
 .rv .studio-overlay { position: absolute; z-index: var(--studio-z-overlay); visibility: hidden; }
