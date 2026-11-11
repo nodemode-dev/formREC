@@ -9,7 +9,7 @@
  * Text is set with textContent; nothing is parsed as HTML.
  */
 import { h } from './dom.js'
-import { controlBar, type ControlChapter, type ControlsClock } from './player-controls.js'
+import { controlBar, startPlay, type ControlChapter, type ControlsClock } from './player-controls.js'
 import { SPEEDS } from './player-keys.js'
 import { icon } from './view-kit.js'
 
@@ -411,7 +411,7 @@ function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, sw
       if (video.readyState < 2 || Math.abs(video.currentTime - at) > 1) return
       cleanup()
       release()
-      if (playing) void video.play().catch(() => undefined)
+      if (playing) void startPlay(video)
     }
     video.addEventListener('loadedmetadata', () => {
       if (mine !== token) return
@@ -551,7 +551,7 @@ function wireViewer(boot: Boot): void {
     for (let i = 0; i < starts.length; i++) if (starts[i]! <= ms) now = i
     rows.forEach((r, i) => { if (r.classList.contains('is-now') !== (i === now)) r.classList.toggle('is-now', i === now) })
   }
-  const toggle = (): void => { if (video.paused) void video.play().catch(() => undefined); else video.pause() }
+  const toggle = (): void => { if (video.paused) void startPlay(video); else video.pause() }
   // Captions are drawn in the page's own box over the picture (absolutely placed, so nothing moves), from the track's
   // active cues; the browser's own caption rendering is never used.
   const cueBox = $('[data-sv-cue-box]')
@@ -589,7 +589,7 @@ function wireViewer(boot: Boot): void {
     const seek = target.closest<HTMLElement>('[data-sv-seek]')
     if (seek) {
       video.currentTime = Number(seek.dataset['svSeek']) / 1000
-      void video.play().catch(() => undefined)
+      void startPlay(video)
       return
     }
     const tab = target.closest<HTMLElement>('[data-sv-tab]')?.dataset['svTab']
@@ -630,7 +630,7 @@ function wireViewer(boot: Boot): void {
   if (boot.autoplay) {
     void video.play().catch(() => {
       video.muted = true
-      return video.play().catch(() => undefined)
+      return startPlay(video)
     })
   }
   // The recording's Noise filter (effects, R2-15): loaded only when it is on; the page has no switch, the owner chose.

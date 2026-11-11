@@ -4,7 +4,7 @@ import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
 import { button, icon, length, panel, when } from './view-kit.js'
 import { playerActions, playerControls, playerLayers, playerPanels, recordingActions, type PlayerContext, type RecordingAction } from './features/registry.js'
-import { controlBar } from './player-controls.js'
+import { controlBar, startPlay } from './player-controls.js'
 
 /** Where a recording's files come from: the library (with the token) or a demo shipped with the app. */
 type Src = (file: string) => string
@@ -76,7 +76,7 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
     rec, demo, src,
     now: () => timeline.ms,
     seek: (ms) => timeline.seek(ms),
-    play: () => { void lead.play().catch(() => undefined) },
+    play: () => { void startPlay(lead) },
     pause: () => { lead.pause() },
     onTime: (listener) => timeline.onTime(listener),
     video: box.querySelector<HTMLVideoElement>('video'),

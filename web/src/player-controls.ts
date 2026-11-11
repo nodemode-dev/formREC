@@ -54,6 +54,22 @@ export interface Controls {
   bigPlay: HTMLElement
 }
 
+/**
+ * Start playing `el` the way the bar and the share page do. A play the browser refuses (the autoplay policy, a source
+ * it cannot play) must not leave a bar saying "playing" over a picture that is not: the element is paused, and a
+ * `playrefused` event (detail: the error's name) makes every bar on it draw that, with the reason on its frame as
+ * data-play-error. A play cut short by a load or a pause (AbortError) is already drawn by the events that cut it.
+ * Resolves true when it plays.
+ */
+export function startPlay(el: HTMLMediaElement): Promise<boolean> {
+  return el.play().then(() => true, (err: unknown) => {
+    const name = err instanceof DOMException ? err.name : 'Error'
+    if (name !== 'AbortError') el.pause()
+    el.dispatchEvent(new CustomEvent('playrefused', { detail: name }))
+    return false
+  })
+}
+
 const STEP_S = 6
 const FINE_S = 1
 const KEY_STEP_S = 5
@@ -146,7 +162,7 @@ export function controlBar(o: ControlsOptions): Controls {
   const surface = h('div', { class: 'rv-pc-surface', 'data-pc-surface': '', 'aria-hidden': 'true' })
 
   // ---- actions ----
-  const toggle = (): void => { if (lead.paused || lead.ended) void lead.play().catch(() => undefined); else lead.pause() }
+  const toggle = (): void => { if (lead.paused || lead.ended) void startPlay(lead); else lead.pause() }
   const placeAt = (ms: number): void => timeline.place(Math.max(0, Math.min(totalMs(), ms)))
   const by = (s: number): void => placeAt(timeline.ms + s * 1000)
   const setMuted = (m: boolean): void => { for (const el of timeline.elements) el.muted = m }
@@ -222,7 +238,7 @@ export function controlBar(o: ControlsOptions): Controls {
     seek.classList.remove('is-dragging')
     if (!seek.matches(':hover')) seek.classList.remove('is-hover')
     if (seek.hasPointerCapture(e.pointerId)) seek.releasePointerCapture(e.pointerId)
-    if (wasPlaying) void lead.play().catch(() => undefined)
+    if (wasPlaying) void startPlay(lead)
   }
   seek.addEventListener('pointerup', release)
   seek.addEventListener('pointercancel', release)
@@ -275,9 +291,11 @@ export function controlBar(o: ControlsOptions): Controls {
   // While playing, the scrubber follows every frame (timeupdate alone moves it four times a second).
   let raf = 0
   const loop = (): void => { draw(); raf = lead.paused ? 0 : requestAnimationFrame(loop) }
-  const on = (type: string, fn: () => void): void => lead.addEventListener(type, fn, { signal })
+  const on = (type: string, fn: (e: Event) => void): void => lead.addEventListener(type, fn, { signal })
   on('play', () => { drawState(); if (!raf) raf = requestAnimationFrame(loop) })
   on('pause', () => { drawState(); draw() })
+  on('playrefused', (e) => { drawState(); frame.setAttribute('data-play-error', String((e as CustomEvent<string>).detail)) })
+  on('playing', () => { if (!lead.paused) frame.removeAttribute('data-play-error') })
   on('ended', () => { drawState(); draw() })
   on('timeupdate', draw)
   on('seeked', draw)
