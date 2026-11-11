@@ -1,33 +1,33 @@
 WEBVTT
 
 home
-00:00:00.000 --> 00:00:09.453
+00:00:00.000 --> 00:00:09.803
 Home starts a screen, camera or audio recording, opens the demos that ship with FormRec, and lists the latest recordings.
 
 library
-00:00:09.453 --> 00:00:18.087
+00:00:09.803 --> 00:00:18.463
 Every recording lands in the library, newest first, whether a person recorded it or an agent made it.
 
 record
-00:00:18.087 --> 00:00:26.857
+00:00:18.463 --> 00:00:27.318
 The studio records the screen, the camera and every microphone to their own tracks, uploading as it goes.
 
 code-field
-00:00:26.857 --> 00:00:37.478
+00:00:27.318 --> 00:00:38.148
 Each mark can point at code: a path, a line range or a symbol. formrec checks them against the codebase when you save.
 
 code-anchor
-00:00:37.478 --> 00:00:47.338
+00:00:38.148 --> 00:00:51.956
 Type a path, a line range or a symbol; the chapter links to it when you save.
 
 guests
-00:00:47.338 --> 00:00:55.781
+00:00:51.956 --> 00:01:01.183
 Guests on the same Wi-Fi join over HTTPS with a one-time code and record themselves at full quality.
 
 agents
-00:00:55.781 --> 00:01:05.161
+00:01:01.183 --> 00:01:11.381
 This video had no person behind it. An agent wrote a walkthrough and formrec played it in a headless browser.
 
 player
-00:01:05.161 --> 00:01:14.651
+00:01:11.381 --> 00:01:20.948
 Open a recording: chapters on the right, captions on the video, and the code for each chapter one click away.
