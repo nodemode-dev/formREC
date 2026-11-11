@@ -26,6 +26,7 @@
 .ig-settings .ig-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ig-settings .ig-quiet { color: var(--text-muted); }
 .ig-settings .ig-check { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-12); color: var(--text-secondary); }
+.ig-settings .ig-check input { flex: none; width: auto; padding: 0; }
 .ig-settings .ig-result { min-height: var(--ig-result-h); margin: 0; font-size: var(--fs-12); line-height: var(--ig-result-h); color: var(--text-muted); overflow-wrap: anywhere; }
 .ig-settings .ig-result[data-tone="ok"] { color: var(--ok); }
 .ig-settings .ig-result[data-tone="bad"] { color: var(--bad); }
