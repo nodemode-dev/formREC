@@ -232,11 +232,16 @@ describe.each(ENGINES)('the share page in %s', { timeout: 300_000 }, (engine) =>
       // Keys: the app player's, on the share page.
       await page.mouse.move(size.width / 2, 2)
       const key = async (k: string): Promise<void> => { await page.keyboard.press(k); await page.waitForTimeout(250) }
+      // A key toggles the play state; the check waits on the state it asked for, not on a fixed pause after the key.
+      const paused = (want: boolean): Promise<unknown> => f.waitForFunction((w) => (document.querySelector('[data-sv-video]') as HTMLVideoElement).paused === w, want, { timeout: 10_000 })
       await key('k')
+      await paused(true)
       expect((await video(f)).paused).toBe(true)
       await key('k')
+      await paused(false)
       expect((await video(f)).paused).toBe(false)
       await key('k')
+      await paused(true)
       const before = (await video(f)).t
       await key('l')
       expect((await video(f)).t).toBeGreaterThan(before + 5)
