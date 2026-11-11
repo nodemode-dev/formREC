@@ -254,3 +254,80 @@ An agent that had not built 0.7.0 attacked SAML and the extension gate with what
 - logged: v0.7.0 · 2026-11-10
 
 form.md is the Form family's workspace, made to replace Notion, so the Notion connection, its page publisher and the Notion Link Preview app are gone and form.md takes their place. A recording is published through form.md's REST API with a personal API token as the Bearer: `POST /api/pages` makes the page, then `PUT /api/pages/{id}/markdown` with mode replace writes the body. The body has the share link alone on its first line (form.md makes that a bookmark card, filled from the share page's Open Graph tags), the length and date, the summary, chapters as links with `?t=`, the tasks and, when chosen, the transcript. The page id is kept in the recording's `formmd.json` with the address and workspace, and saved before the body is written, so a failed write is retried on the same page and publishing again updates that page. A page in the trash (409) or deleted (404) gets a new one. Run against the real form.md 0.52.2, its Markdown reader keeps backslashes and entities as typed, so the writer escapes nothing and strips the characters that would change structure. form.md is usually on this computer or the local network: `lanUrl` allows https anywhere and http only to loopback, private and link-local addresses and local names, and the address is stored as scheme, host and port. A bare link line shows as a bookmark card, not a player, because FormRec's `/e/` page is not one of form.md's embed providers. form.md's unfurler reaches only public addresses unless it runs with FORMMD_FETCH_PRIVATE=1, and its `frameable` check is true for `/e/`, so a person can still choose Embed in its editor. The form.md app half serves `/apps/formmd/card` and `/apps/formmd/markdown` for a share link, and both respect the share's privacy.
+
+## v0.8.0 · what a walkthrough step touched {#step-box}
+
+- refers-to: model/recording.ts `ChapterSchema` (`action`, `actionMs`, `box`), runner/headless.ts `playStep` `perform` `StepSeen`; ../tests/headless.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+Interactive demos, automatic zoom, keystrokes and redaction all need to know what each walkthrough step did, so the runner records it once, as a contract committed before the 0.8.0 builders started. Each chapter keeps the step's action kind, the time the action began on the timeline, and the box of the element the step pointed at, in the viewport's CSS pixels just before the action (the recording's `viewport`), rounded to whole pixels. A step whose element was never found has no box, and one that failed before acting has no action time. The fields are optional, so recordings made before 0.8.0 read as before.
+
+## v0.8.0 · form.md video in the page {#formmd-video}
+
+- refers-to: features/integrations/formmd-video.ts `videoSource` `uploadVideo` `fileStillThere`, formmd.ts `publishToFormmd`, connections.ts (formmd `video`), outgoing.ts (`form`); ../tests/apps-formmd-real.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+form.md makes a playable video block only from its own files, so "Video in the page: the video itself" uploads the share's MP4 with `POST /api/files` and writes `![title](f:<id>)` (form.md writes it back as `/files/<id>`). The MP4 is what share already makes: the default rendition at or below 720, else `share-download.mp4` when it is newer than the recording, else share's `makeMp4` through edit, so there is no second encoder. The multipart fields go before the file because form.md reads them in order, and the file streams from disk. form.md exposes no upload limit, so the upload is tried and any 4xx becomes the card plus form.md's own reason. form.md deletes no files through its API, so a changed video is a new upload and a rewritten block, and form.md's sweep removes the old file. The sha-256 and file id are kept in `formmd.json`; a one-byte range read checks the file is still there. The default stays the card.
+
+## v0.8.0 · interactive demos {#interactive-demos}
+
+- refers-to: features/interactive/ (model.ts, build.ts, store.ts, public.ts, export.ts, routes.ts, mcp.ts), features/share/listener.ts (`/i/`, `withAnonEmail`, STATIC), share/viewer-auth.ts `safeReturn`, relay/allow.ts, features/relay/publish.ts `planFiles`; ../tests/interactive-build.test.ts, interactive-e2e.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+One picture per step comes from the main picture at the step's action time (a goto mid-chapter, because its action moment still shows the page being left), through edit's FFmpeg helpers, WebP with a PNG fallback, written under a temporary name and renamed, one build at a time per recording. The hotspot is the step's box scaled to the picture and clipped; a step without a box has a picture and no hotspot. A rebuild keeps the owner's edits (words, hotspots, hidden steps, end card). A hidden step is dropped before anything leaves: the viewer's view, the picture route, the relay push (a sanitised `interactive.json`) and the zip. `/i/:shareId` passes the same gates as `/v/` through `handleShareRequest`, so the LAN listener, the tunnel and the relay serve it alike, and pictures are served by fixed names only. The end card exists only when the recording has a call to action.
+
+## v0.8.0 · automatic zoom {#autozoom}
+
+- refers-to: features/autozoom/ (plan.ts, sources.ts, clicks.ts, service.ts, index.ts), edit/service.ts `applyZooms`, edit/adapters.ts, features/extension/scope.ts and gate.ts (`clicks`); ../extension/lib/clicks.js; ../tests/autozoom-*.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+Edit has no zoom operation of its own: annotate's zoom item is what the player and edit's one exporter already draw, with the same easing. So an applied suggestion is annotate zoom items added through `EditService.applyZooms`, and nothing renders twice. Suggestions are recomputed every time with ids made from their content, so applying twice replaces, and clearing leaves the person's own zooms. The scale makes the merged box fill half the frame, within 1.3x and 2.5x, and the centre keeps the whole box in view; an action inside the previous zoom's hold gets no zoom of its own. Clicks come from `clicks.jsonl` (the studio's own tab and the extension's injected pointerdown reporter, accepted only for a recording that browser made), then the desktop log, then click ripples. A screen or window take in the browser studio sees only clicks inside FormRec's own tab.
+
+## v0.8.0 · keystrokes on screen {#keycast}
+
+- refers-to: features/keycast/ (store.ts, index.ts, export.ts), ../shared/keycast-math.ts, model/recording.ts `keys`, runner/headless.ts `act`, edit/adapters.ts (keycaps after annotate), workspace/policy.ts and video-settings.ts (`keycast`), share/page.ts and listener.ts; ../extension/lib/keycast.js; ../tests/keycast-*.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+A label is a shortcut, a named key or a count, never a character. A plain character, Space, or Shift with a character is a count in the runner (`typed N characters`) and is dropped by the extension and again on the server (`isShortcutLabel`); a secret fill records nothing. AltGr and Ctrl+Alt are not recorded by the extension, because on Windows they type characters. Runner keys live in `recording.json`, the extension's in `keycast.json` with the prefs. The share page shows keys only when the workspace's per-video `keycast` setting is on (off by default). Keycaps are drawn after annotate's graph, so a zoom does not move them, and share renditions leave them out (as they leave out the avatar), so the share page's live layer never doubles them. The desktop app has no key hook: it would need a new native dependency.
+
+## v0.8.0 · automatic redaction {#redact-080}
+
+- refers-to: runner/redact.ts, features/redact/ (finder.ts, transcript.ts, ocr.ts, scan.ts, service.ts, index.ts), model/walkthrough.ts `redact`, runner/headless.ts `autoRedact`, wtdiff/replay.ts; ../tests/redact-*.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+The finder is one JavaScript source string used in the page and on the server, so the two cannot drift. In a walkthrough it runs before the page's own scripts in every frame and covers matches with boxes in a closed shadow root, keeping the page's DOM so locators still work; a MutationObserver, a time budget per pass and a cap of 300 covers keep it from failing a step. A typed value is covered as soon as it starts like a key, because waiting for a full match would show its first characters, and plain typed values that look secret join the masker so captions and chapters never hold them. In transcripts, captions made from words are grown again from the cleaned words, because a secret spoken across two captions escapes per-caption matching. Frame blurs found with Tesseract are annotate blur items, so the source video is never changed. `redact.json` and every reply hold kinds, places, times and boxes, never a value. Tesseract and FFmpeg are found at run time and are optional.
+
+## v0.8.0 · live streaming {#live-080}
+
+- refers-to: features/live/ (destinations.ts, compose.ts, stream.ts, index.ts), store/sessions.ts `takeEvents`, edit/media.ts `buildGraph`; ../tests/live-*.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+The picture is composed once with edit's own filter graph, with its file inputs swapped for pipes, encoded once to MPEG-TS and handed to one stream-copy FFmpeg per destination, so one failing destination never touches another or the feed. Tracks are read from their files as chunks arrive, not from the upload requests, so the recording path is unchanged and a restarted feed resumes from the WebM header plus the next cluster. Each destination backs off from 1 to 30 seconds, shows failed after six tries and keeps trying; a slow destination drops pieces rather than holding the feed back. Keys live only in a 0600 file and every message passes through `redact`. Guests are not in the feed, the layout is read when the feed starts, and a pause stalls the stream until the take resumes.
+
+## v0.8.0 · short clips {#clips-080}
+
+- refers-to: features/clips/ (schema.ts, picker.ts, captions.ts, make.ts, index.ts), edit/service.ts (`span`, `into`, heights 1280 and 1920), edit/media.ts (`stack`, `cover`, `captionStyle`, `mainBox`), model/recording.ts `clipOf`; ../tests/clips-*.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+A clip is a recording of its own and `clipOf` is its only link, so nothing is written into the source and the list is found by reading the library. Clips go through edit's one exporter, which gained a span of the recording's own timeline, a stacked layout (the screen at its own shape above the camera), a cover crop, caption cues and a style, and an output folder, so the source folder is never used. Highlights are runs of whole sentences of 15 to 60 seconds, scored by a stated rule (viewers 35 percent, a chapter start 25, speech density 20, near 30 seconds 10, ending a sentence 10) or picked by the Anthropic provider when it has a key, whose answer is checked and snapped to sentences. Engagement is read without writing anything. A cover crop leaves annotate's drawings out and says so in the job notes.
+
+## v0.8.0 · scene chapters {#scenes-080}
+
+- refers-to: features/ai/scenes.ts `sceneChapters` `mergeScenes` `looksPrivate`, ai/engine.ts, ai/index.ts (`/api/ai/:id/scenes`, `formrec_scene_chapters`); ../tests/scenes-chapters.test.ts, scenes-browser.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+Chapters from the picture are a suggestion that saves nothing until the person accepts it in the chapters editor. Detection samples 5 frames a second at 320 pixels wide, where a cursor or typing scores at most 0.012 and a page change 0.027 or more on real recordings, so the threshold is 0.02 with a 4 second minimum gap. A transcript or step chapter within 2 seconds of a cut moves to it, and a walkthrough step's action time is the anchor because the cut follows the action. Cuts alone become chapters only when there is no other source or in 8 seconds of silence. Titles come from the step, then the largest confident line Tesseract reads in the top of the frame (filtered so emails, long numbers and token-like strings fall back), then "Scene N". Results are cached 0600 by picture size and time.
+
+## v0.8.0 · object tools and the Jira hand-off {#loomoct-objects-jira}
+
+- refers-to: features/objects/ (index.ts, handlers.ts), features/integrations/agent-work-item.ts, features/ai/prompt-text.ts, integrations/index.ts (`/api/integrations/agent-work-item/:recording`, `formrec_agent_prompt_to_jira`); ../tests/objects-mcp.test.ts, agent-work-item.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+Loom's MCP moved to one object-based tool set on 2026-10-23. In FormRec an object is a recording, and a meeting is a recording with a meetings or Zoom sidecar, so there is one tool set and no second store; the new tools wrap the existing engage, share and library handlers. A batch returns one result per id with a status for each part and never fails as a whole, with transcripts cut at a stated length and at most 20 ids. Sharing with people makes a people share and leaves the invitation mail to the running app. The Jira hand-off uses the saved Jira connection and two documented REST v3 calls: Find users matches a name or email by account type (app for an agent, atlassian for a person) and an unclear match is an error naming the candidates; an account id is used as given; the prompt is cut at 30,000 characters.
+
+## v0.8.0 · native display feed on X11 {#native-display-feed}
+
+- refers-to: features/desktop/x11.ts, native-feed.ts, webm-holes.ts, desktop/index.ts (`/api/desktop/native-feed`); ../tests/desktop-x11-feed.test.ts, desktop-x11-studio.test.ts, desktop-webm-holes.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+FormRec records an X11 display itself through its own track routes, so `sessions.ts` stays the one writer and the take's offsets, limits and crash recovery apply unchanged. It is offered only with DISPLAY set, no WAYLAND_DISPLAY (an X grab sees black under XWayland), xrandr answering and FFmpeg listing x11grab. Pause freezes FFmpeg with SIGSTOP; x11grab stamps frames with the wall clock, so `webm-holes.ts` takes the hole out of later timestamps in place, changing timestamp fields and never a length. Frame-count timestamps were rejected because a loaded computer would play the picture fast. Clusters are 200 ms so a pause holds back little of the Live Rewind preview. There is no system audio, so such takes keep the picker.

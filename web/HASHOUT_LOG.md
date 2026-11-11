@@ -106,3 +106,24 @@ The owner's report, in Firefox at 1190 by 628: the demo's controls were cut off,
 - logged: v0.7.0 · 2026-11-10
 
 Settings, Integrations has a form.md block in Notion's place: the address (http://127.0.0.1:8750 as the placeholder), a write-only personal API token, Load workspaces filling a select of fixed size, a parent page, the transcript checkbox, and Save, Test and Disconnect. It is built once before the first paint, and the result line has a fixed size. The Send to menu offers Publish to form.md, with or without the transcript, and its status line says Created or Updated and gives the page's link. An app with no fields (form.md's) has no Save button in the Apps list. Shift is 0 at 4x throttling in Settings and in the menu.
+
+## v0.8.0 · one player bar, app and share page {#player-bar-share}
+
+- refers-to: src/player-controls.ts (`host`, `speed`, `onCaptions`, `onTheatre`), src/player-keys.ts, src/share-view.ts, ../styles/player-bar.css, ../styles/share.css; ../../src/features/share/page.ts and listener.ts STATIC; ../../tests/share-bar-e2e.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+The share page no longer has its own bar or its own copy of the keys. `share-view.ts` calls `controlBar`, and the bar's files (player-controls.js, player-keys.js, view-kit.js, player-bar.css) are on share's fixed list and in the static export, so the LAN listener, the tunnel and the relay serve the same module. The bar's styles moved from views.css to styles/player-bar.css, scoped by `[data-pc-frame]`, so both pages load one stylesheet. The server writes the bar's element at its final size and the module takes it as `host`, so nothing is inserted into the layout. Full screen takes the frame (picture and bar) while a slot keeps the frame's room. Captions, theatre and quality are the share page's extras on the bar. The frame fits the window, its width the smaller of the page and the room left under the head times 16:9. Firefox has no layout-shift API and cannot be throttled by Playwright, so there the test samples every box on every frame, unthrottled.
+
+## v0.8.0 · the shell paints mid-parse {#shell-midparse-shift}
+
+- refers-to: ../app.css (`.side-foot`, `.titlebar-tools`, `.side-brand-text`, `.status-where`); ../../tests/desktop-native-panels.test.ts
+- logged: v0.8.0 · 2026-11-11
+
+The 0.0003 shift 0.7.0's full run saw once was not the desktop panels. Under CPU load Chromium paints index.html before the parser reaches the last children of the title bar's tools, the sidebar's brand and footer and the status line, and each grew when parsing finished (layout-shift sources: the footer 52 to 90 high, the tools 28 to 92 wide, the brand text 69x20 to 92x35, the status place 6x6 to 124x18). Each box now reserves its fully parsed size; the threshold is unchanged. The test throttles at 4x and 8x in the shell and in a tab and prints the moved nodes when it fails.
+
+## v0.8.0 · the 0.8.0 views {#views-080}
+
+- refers-to: src/interactive-view.ts, interactive-editor.ts, autozoom-panel.ts, annotate-preview.ts, keycast-layer.ts, keycast-panel.ts, keycast-share.ts, redact-panel.ts, clips-view.ts, features/live.ts, desktop-native.ts, ai-jira.ts, ai-panel.ts (`data-ai-scenes`); ../styles/interactive.css, autozoom.css, keycast.css, redact.css, clips.css, live.css, desktop-native.css
+- logged: v0.8.0 · 2026-11-11
+
+Each new view is built once in the first frame at its final size and changed only through attributes, text and custom properties. The interactive player is one import-free file used by the app, the share page and the zip, which inlines it as a module script that runs from file://; the share page's content policy forbids inline styles, so the hotspot is an SVG rect set by attributes, progress is a custom property set through the CSSOM, and the stage takes its shape from a spacer SVG the server writes. The keystrokes layer is absolutely placed, sized by container-query units, and only its opacity and transforms change. The Privacy and Clips lists have a fixed height with fixed rows (40 and 52 pixels), updated in place by id, and a removed clip's row is emptied rather than taken out. The live indicator is a fixed-size box in the record bar's status line, hidden by visibility. The native-feed section of the Display panel is built at its size whether or not X11 is there, and the studio's stage says that the display is recorded directly. The scene chapters button sits in the chapters editor's existing tools slot and saves through the existing edit path only after a confirm. The Jira row is in the Prompt for agent dialog's first frame at a fixed height. Every one of them measured 0 layout shift at 4x CPU throttling in Chromium.
