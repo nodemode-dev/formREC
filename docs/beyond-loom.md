@@ -220,4 +220,4 @@ Publish to form.md writes a page with the share link, summary, chapters, tasks a
 
 ### The MCP tool set
 
-119 tools in the generated references: 9 core (`.claude/skills/formrec-harness/references/tools.md`) and 110 from features (`feature-tools.md`), over stdio, HTTP and the relay, each with a title and honest hints. See `docs/parity/agents.md`. Loom: its tools live in the Atlassian Rovo MCP server, now a V2 object-based set (https://developer.atlassian.com/cloud/rovo-mcp/changelog/).
+121 tools in the generated references: 9 core (`.claude/skills/formrec-harness/references/tools.md`) and 112 from features (`feature-tools.md`), over stdio, HTTP and the relay, each with a title and honest hints. See `docs/parity/agents.md`. Loom: its tools live in the Atlassian Rovo MCP server, now a V2 object-based set (https://developer.atlassian.com/cloud/rovo-mcp/changelog/).
