@@ -109,13 +109,20 @@ export function compose(inputs: Inputs, bubble: Bubble, height: LiveHeight): Com
       '-hide_banner', '-loglevel', 'warning', '-nostats',
       ...args,
       '-map', '[fv]', '-map', '[fa]',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-pix_fmt', 'yuv420p',
-      '-b:v', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`,
-      '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30',
-      '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+      ...encodeArgs(kbps),
       '-f', 'mpegts', '-mpegts_flags', '+resend_headers', '-flush_packets', '1', 'pipe:1',
     ],
   }
+}
+
+/** H.264 and AAC as every producer of the feed encodes them (the composed picture and the paused slate alike). */
+export function encodeArgs(kbps: number): string[] {
+  return [
+    '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-pix_fmt', 'yuv420p',
+    '-b:v', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`,
+    '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30',
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+  ]
 }
 
 // --- WebM pieces, for starting a pipe again mid-take ---

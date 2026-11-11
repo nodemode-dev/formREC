@@ -6,7 +6,9 @@
  * the recording; a destination that cannot keep up loses pieces of the feed instead of holding it back.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { open, stat, type FileHandle } from 'node:fs/promises'
+import { mkdtemp, open, rm, stat, type FileHandle } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import type { Writable } from 'node:stream'
 import type { Library } from '../../store/library.js'
 import { takeEvents, type Sessions } from '../../store/sessions.js'
@@ -15,6 +17,16 @@ import type { Bubble } from '../edit/adapters.js'
 import { clusterAt, compose, hasFeed, initSegment, pickInputs, type LiveHeight } from './compose.js'
 import { redact, type Destination } from './destinations.js'
 import { openForward, type Forward, type ForwardOptions } from './keyforward.js'
+import { canDrawText, FeedRing, lastPicture, Packets, slateArgs } from './slate.js'
+import { FeedClock } from './feedclock.js'
+
+/**
+ * A second consumer of the composed feed besides the destinations: it gets every whole MPEG-TS packet the feed carries
+ * (the composed picture, or the slate while the take is paused). The live link's HLS writer is one (hls.ts).
+ */
+export interface FeedTap {
+  write(chunk: Buffer): void
+}
 
 export type DestinationState = 'connecting' | 'live' | 'reconnecting' | 'failed' | 'stopped'
 export type StreamState = 'starting' | 'live' | 'reconnecting' | 'failed' | 'stopped'
@@ -293,6 +305,18 @@ export class LiveStream {
   private running: Promise<void> | undefined
   private wake: (() => void) | undefined
   private readonly onChunk: (e: { root: string; id: string; trackId: string }) => void
+  private readonly onControl: (e: { root: string; id: string; action: string }) => void
+  private readonly taps = new Set<FeedTap>()
+  /** The feed in whole packets, whoever made it (the composed picture or the slate). */
+  private readonly packets = new Packets()
+  private readonly ring = new FeedRing()
+  /** The take is paused: the slate is the feed's producer, the composed picture has nothing to compose. */
+  private paused = false
+  /** The composing FFmpeg was stopped on purpose because of a pause: not a failure. */
+  private pausing = false
+  private resumeHold: (() => void) | undefined
+  /** Keeps the timestamps growing whichever producer makes the feed (feedclock.ts). */
+  private readonly clock = new FeedClock()
 
   constructor(private readonly deps: StreamDeps) {
     this.startedAt = (deps.now ?? Date.now)()
@@ -301,6 +325,24 @@ export class LiveStream {
       if (e.root !== deps.library.root || e.id !== deps.sessionId) return
       this.pumps.forEach((p, i) => { if (this.pumpTracks[i]!.id === e.trackId) void p.kick() })
     }
+    this.onControl = (e) => {
+      if (e.root !== deps.library.root || e.id !== deps.sessionId) return
+      if (e.action === 'pause') this.pause()
+      else if (e.action === 'resume') this.resumeFeed()
+    }
+  }
+
+  /** Give the feed to another consumer from now on (the live link turned on mid-take). */
+  addTap(tap: FeedTap): void {
+    this.taps.add(tap)
+  }
+
+  removeTap(tap: FeedTap): void {
+    this.taps.delete(tap)
+  }
+
+  get destinationCount(): number {
+    return this.senders.length
   }
 
   status(): StreamStatus {
@@ -314,6 +356,7 @@ export class LiveStream {
   /** Begin; resolves at once, the stream runs on its own. */
   start(): void {
     takeEvents.on('chunk', this.onChunk)
+    takeEvents.on('control', this.onControl)
     this.running = this.run().catch((error: Error) => {
       this.reason = redact(error.message, this.deps.destinations)
       this.fatal = true
@@ -338,6 +381,7 @@ export class LiveStream {
     if (this.stopping) return
     if (!tracks) throw new Error('nothing was recorded to stream: no track sent anything in time')
     for (const s of this.senders) s.start()
+    if ((await this.deps.sessions.get(this.deps.sessionId)).state === 'paused') this.paused = true
     await this.feed(false)
   }
 
@@ -360,6 +404,11 @@ export class LiveStream {
   /** Compose and send, again after a failure of the feed itself. */
   private async feed(resume: boolean): Promise<void> {
     while (!this.stopping) {
+      if (this.paused) {
+        await this.hold()
+        if (this.stopping) return
+        resume = true
+      }
       const session = await this.deps.sessions.get(this.deps.sessionId)
       const inputs = pickInputs(session.tracks)
       if (!hasFeed(inputs)) throw new Error('nothing was recorded to stream')
@@ -369,10 +418,14 @@ export class LiveStream {
       const made = compose(inputs, bubble, this.deps.height)
       const child = spawn(this.deps.ffmpeg, made.args, { stdio: ['pipe', 'pipe', 'pipe', ...made.pipes.map(() => 'pipe' as const)] })
       this.child = child
+      this.packets.reset()
+      this.clock.next()
+      // A pause that came while the layout was read: this FFmpeg is not wanted, the slate is.
+      if (this.paused) { this.pausing = true; child.kill('SIGKILL') }
       let err = ''
       child.stdin!.on('error', () => undefined)
       child.stderr!.on('data', (b: Buffer) => { err = (err + b.toString('utf8')).slice(-4000) })
-      child.stdout!.on('data', (b: Buffer) => { for (const s of this.senders) s.write(b) })
+      child.stdout!.on('data', (b: Buffer) => this.emit(b, true))
       const startedAt = Date.now()
       this.pumpTracks = made.pipes
       this.pumps = made.pipes.map((t, i) => new Pump(this.deps.library.trackFile(this.deps.sessionId, t.id), child.stdio[3 + i] as Writable, resume))
@@ -387,7 +440,8 @@ export class LiveStream {
       await Promise.all(this.pumps.map((p) => p.close()))
       this.child = undefined
       if (this.stopping) return
-      this.feedFailures = Date.now() - startedAt >= STABLE_MS ? 1 : this.feedFailures + 1
+      if (this.pausing) { this.pausing = false; resume = true; continue }
+      this.feedFailures =Date.now() - startedAt >= STABLE_MS ? 1 : this.feedFailures + 1
       if (this.feedFailures >= FAILED_AFTER) throw new Error(`the picture could not be composed: ${reasonFrom(err, this.deps.destinations) || `FFmpeg stopped (${code})`}`)
       this.reason = 'the picture feed restarted'
       this.state = 'reconnecting'
@@ -395,6 +449,63 @@ export class LiveStream {
       await this.nap((this.deps.backoff ?? defaultBackoff)(this.feedFailures))
       this.senders.forEach((s) => s.restart())
       resume = true
+    }
+  }
+
+  /** The feed's bytes, as whole packets, to every destination and tap; the composed picture's also kept for the slate. */
+  private emit(chunk: Buffer, composed: boolean): void {
+    const whole = this.packets.take(chunk)
+    if (!whole) return
+    this.clock.apply(whole)
+    for (const s of this.senders) s.write(whole)
+    for (const t of this.taps) t.write(whole)
+    if (composed) this.ring.push(whole)
+    if (this.senders.length === 0 && this.state !== 'live' && !this.stopping && !this.fatal) {
+      this.state = 'live'
+      this.reason = undefined
+      this.changed()
+    }
+  }
+
+  /** The take paused: the composed picture stops and the slate takes the feed over (feed() sees `pausing`). */
+  private pause(): void {
+    if (this.paused || this.stopping) return
+    this.paused = true
+    if (this.child) { this.pausing = true; this.child.kill('SIGKILL') }
+  }
+
+  private resumeFeed(): void {
+    this.paused = false
+    this.resumeHold?.()
+  }
+
+  /** Send the slate until the take resumes or the stream stops. */
+  private async hold(): Promise<void> {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'formrec-slate-')).catch(() => undefined)
+    const png = dir ? path.join(dir, 'last.png') : undefined
+    try {
+      const made = png ? await lastPicture(this.deps.ffmpeg, this.ring.bytes(), png) : false
+      if (!this.paused || this.stopping) return
+      const proc = spawn(this.deps.ffmpeg, slateArgs({ height: this.deps.height, png: made ? png : undefined, text: canDrawText(this.deps.ffmpeg) }), { stdio: ['ignore', 'pipe', 'pipe'] })
+      this.packets.reset()
+      this.clock.next()
+      proc.stdout.on('data', (b: Buffer) => this.emit(b, false))
+      proc.stderr.on('data', () => undefined)
+      const gone = new Promise<void>((resolve) => { proc.on('error', () => resolve()); proc.on('close', () => resolve()) })
+      await new Promise<void>((resolve) => {
+        this.resumeHold = resolve
+        void gone.then(resolve)
+        if (!this.paused || this.stopping) resolve()
+      })
+      this.resumeHold = undefined
+      proc.kill('SIGKILL')
+      await gone
+      this.packets.reset()
+      // The slate itself failed while the take is still paused: a pause before trying again, not a hot loop.
+      if (this.paused && !this.stopping) await sleep(1000)
+    } finally {
+      this.resumeHold = undefined
+      if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     }
   }
 
@@ -415,7 +526,9 @@ export class LiveStream {
     if (this.stopping) { await this.running; return }
     this.stopping = true
     takeEvents.off('chunk', this.onChunk)
+    takeEvents.off('control', this.onControl)
     this.wake?.()
+    this.resumeHold?.()
     if (settle) await this.waitForEnds()
     await Promise.all(this.pumps.map((p) => p.kick()))
     const child = this.child
