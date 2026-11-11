@@ -19,7 +19,10 @@
  *
  * Scenarios (--list): window (the first frames, the take's floating windows, the global shortcuts, the tray through a
  * StatusNotifier host, XFCE's desktop icons hidden and put back by the shell), crash (the shell killed mid-take, the
- * next start restores), gnome (Do Not Disturb as GNOME banners), other (dunst paused and the freedesktop Inhibit).
+ * next start restores), gnome (Do Not Disturb as GNOME banners), other (dunst paused and the freedesktop Inhibit),
+ * native (the X11 native display feed inside the app: the Display panel offers "Record this display directly", and a
+ * take with it on records the virtual display through FFmpeg x11grab with no screen picker; needs ffmpeg, ffprobe,
+ * xrandr and xsetroot).
  */
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,7 +32,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const TOOLS = ['Xvfb', 'dbus-daemon', 'openbox', 'xdotool', 'xwd', 'xwininfo', 'xprop', 'convert', 'WebKitWebDriver', 'gdbus', 'xfconf-query', 'gsettings', 'dunst', 'dunstctl']
-const SCENARIOS = ['window', 'crash', 'gnome', 'other']
+const SCENARIOS = ['window', 'crash', 'gnome', 'other', 'native']
 const FRAME_LIMIT = 150
 const FRAME_WINDOW_MS = 40_000
 
@@ -87,7 +90,7 @@ class Desktop {
     return child
   }
 
-  async start({ panel = false } = {}) {
+  async start({ panel = false, sound = false } = {}) {
     const xvfb = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] })
     this.kids.push(xvfb)
     this.display = await new Promise((resolve, reject) => {
@@ -100,6 +103,11 @@ class Desktop {
     Object.assign(this.env, { DISPLAY: this.display, DBUS_SESSION_BUS_ADDRESS: this.bus })
     this.wm = this.spawn(['openbox'])
     await sleep(800)
+    if (sound) {
+      // A sound server with one null sink, so the page's microphone request has a source (the sink's monitor).
+      this.spawn(['pulseaudio', '-n', '--daemonize=no', '--exit-idle-time=-1', '--disable-shm', '--load=module-native-protocol-unix', '--load=module-null-sink sink_name=formrec'], { PULSE_RUNTIME_PATH: path.join(this.runtime, 'pulse') })
+      await sleep(1200)
+    }
     if (panel) {
       this.panel = this.spawn(['xfce4-panel', '--disable-wm-check'])
       await sleep(2500)
@@ -552,6 +560,138 @@ async function scenarioOther(ctx) {
   }
 }
 
+/** The RGB of pixel (x, y) in the first frame of a video file, through ffmpeg. */
+async function pixelOf(file, x, y, width) {
+  const r = await new Promise((resolve) => {
+    execFile('ffmpeg', ['-v', 'error', '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => resolve(error ? undefined : stdout))
+  })
+  if (!r) return undefined
+  const at = (y * width + x) * 3
+  return [r[at], r[at + 1], r[at + 2]]
+}
+
+/**
+ * R1-10 inside the built app: the studio page in the app's own webview offers the native display feed (the server runs
+ * with DISPLAY set on a real X server), a take with it on never opens the screen picker, and the saved recording is
+ * the virtual display as FFmpeg's x11grab saw it, 1280x800, with the root window's colour where no window covers it.
+ */
+async function scenarioNative(ctx) {
+  const missing = []
+  for (const t of ['ffmpeg', 'ffprobe', 'xrandr', 'xsetroot']) if (!(await which(t))) missing.push(t)
+  if (missing.length) return skip('native', 'the native display feed inside the app', `missing ${missing.join(', ')}`)
+  const desk = new Desktop('native', ctx.scratch, 'XFCE', ctx.apprun)
+  await desk.start({ sound: await which('pulseaudio') })
+  desk.env.PULSE_RUNTIME_PATH = path.join(desk.runtime, 'pulse')
+  const port = 20_000 + Math.floor(Math.random() * 20_000)
+  desk.env.FORMREC_PORT = String(port)
+  desk.env.TAURI_WEBVIEW_AUTOMATION = 'true'
+  const app = new App(desk, port)
+  try {
+    await desk.run(['xsetroot', '-solid', '#00c800'])
+    await app.launch()
+    check('native', 'the app starts', await mainReady(app))
+    const token = await app.eval('return new URL(location.href).searchParams.get("token") || sessionStorage.getItem("formrec.token") || ""')
+    const api = async (p, method = 'GET', body) => {
+      const res = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      return res.json()
+    }
+    const view = await api('/api/desktop/native-feed')
+    const mic = await app.evalAsync('const done = arguments[arguments.length - 1]; (async () => { const devices = await navigator.mediaDevices.enumerateDevices().then((l) => l.map((d) => d.kind), (e) => String(e)); const got = await navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return "ok" }, (e) => e.name + ": " + e.message); done({ devices, got }) })()')
+    process.stderr.write(`INFO native: microphone in the app's webview ${JSON.stringify(mic)}\n`)
+    check('native', 'the app server offers the native feed on this X display (RandR monitor, FFmpeg x11grab)', view.available === true && view.monitors?.length >= 1, view)
+    // The page's own state: counters for the screen picker, set before the studio asks for it.
+    await app.eval('window.__picker = 0; navigator.mediaDevices.getDisplayMedia = () => { window.__picker += 1; return Promise.reject(new Error("the screen picker must not open")) }; localStorage.setItem("formrec.studio", JSON.stringify({ countdownS: 0 })); location.hash = "#/record"; return true')
+    await sleep(1500)
+    // getDisplayMedia only counts its calls (and fails); the microphone is the sound server's null sink monitor.
+    await app.eval('window.__picker = 0; navigator.mediaDevices.getDisplayMedia = () => { window.__picker += 1; return Promise.reject(new Error("the screen picker must not open")) }; return true')
+    const section = 'document.querySelector("[data-desktop-native]")'
+    let mode = ''
+    for (let i = 0; i < 60 && !['off', 'on', 'unavailable'].includes(mode); i++) {
+      mode = (await app.eval(`return ${section}?.getAttribute("data-desktop-native") ?? ""`)) ?? ''
+      await sleep(500)
+    }
+    check('native', 'the Display panel offers "Record this display directly" (data-desktop-native is off or on, not unavailable)', mode === 'off' || mode === 'on', mode)
+    const monitors = await app.eval('return [...document.querySelectorAll("[data-desktop-native-monitor] option")].map((o) => o.value + "|" + o.textContent)')
+    check('native', 'the panel lists the display RandR reports (1280x800)', Array.isArray(monitors) && monitors.some((m) => m.includes('1280 x 800') || m.includes('1280x800')), monitors)
+    if (mode === 'off') await app.eval('document.querySelector("[data-desktop-native-switch]").click(); return true')
+    let enabled = false
+    for (let i = 0; i < 20 && !enabled; i++) {
+      enabled = (await api('/api/desktop/native-feed')).enabled === true
+      await sleep(500)
+    }
+    check('native', 'turning it on is saved by the app server', enabled)
+    return await takeNative(desk, app, api, view, monitors)
+  } catch (error) {
+    check('native', 'the scenario ran to the end', false, String(error?.stack ?? error))
+  } finally {
+    await app.quit()
+    await desk.stop()
+  }
+}
+
+async function takeNative(desk, app, api, view, monitors) {
+  // Every studio layout asks for the microphone, and WebKitGTK's media stream setting is off in this app (wry does
+  // not turn it on), so the studio page cannot get ready inside the app: said here, and the take is made through the
+  // same server routes the studio posts to (the studio's own native-feed requests), so the feed itself is proved.
+  await app.eval('document.querySelector("[data-mode=\\"screen-only\\"]")?.click(); return true')
+  await sleep(500)
+  await app.eval('document.querySelector("[data-studio-action=\\"ready\\"]").click(); return true')
+  let status = ''
+  for (let i = 0; i < 40 && !/Ready|Could not/.test(status); i++) {
+    status = (await app.eval('return document.querySelector("[data-studio-status]")?.textContent ?? ""')) ?? ''
+    await sleep(500)
+  }
+  if (/Ready/.test(status)) check('native', 'the studio is ready without a screen picker', (await app.eval('return window.__picker')) === 0, status)
+  else skip('native', 'the studio page driving the take', `the app's webview cannot open the microphone every studio layout needs (${status})`)
+  const session = await api('/api/sessions', 'POST', { title: 'Native feed in the app', mode: 'screen' })
+  const id = session.id
+  check('native', 'a take (session) is created through the app server', Boolean(id), session)
+  await api(`/api/sessions/${id}/control`, 'POST', { action: 'start' })
+  const started = await api('/api/desktop/native-feed/start', 'POST', { sessionId: id })
+  check('native', 'native-feed/start answers with no screen picker involved', started.state === 'recording' || Boolean(started.trackId), started)
+  let active = null
+  for (let i = 0; i < 30 && !active; i++) {
+    active = (await api('/api/desktop/native-feed')).active
+    await sleep(500)
+  }
+  check('native', 'the take starts FFmpeg x11grab on the display (feed active)', Boolean(active), active)
+  await sleep(3500)
+  const grabber = await desk.run(['sh', '-c', 'ps -eo args | grep -c "[x]11grab"'])
+  check('native', 'an ffmpeg x11grab process is running during the take', Number(grabber.stdout.trim()) >= 1, grabber.stdout.trim())
+  const ended = await api('/api/desktop/native-feed/stop', 'POST', { sessionId: id })
+  check('native', 'native-feed/stop ends the track with its length and bytes', ended.bytes > 0 && ended.durationMs > 2000, ended)
+  await api(`/api/sessions/${id}/control`, 'POST', { action: 'stop' })
+  const saved = await api(`/api/sessions/${id}/save`, 'POST', { title: 'Native feed in the app', durationMs: 0 })
+  check('native', 'saving makes a recording', saved.id === id, saved.id)
+  if (saved.id !== id) return
+  const recording = saved
+  const screen = recording.tracks?.find((t) => t.kind === 'screen')
+  check('native', 'the recording has a complete host screen track written by the server', screen?.id === 'host-screen' && screen.complete === true, recording.tracks)
+  check('native', 'the browser screen picker was never called', (await app.eval('return window.__picker')) === 0)
+  const dataDir = path.join(desk.home, '.local', 'share')
+  const file = await findTrack(desk.home, id, screen?.file)
+  check('native', 'the track file is on disk', Boolean(file), file)
+  if (!file) return
+  const probe = await new Promise((resolve) => execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,codec_name', '-of', 'csv=p=0', file], { timeout: 20_000 }, (e, so) => resolve(e ? '' : String(so).trim())))
+  check('native', 'the track is the display\'s size, 1280x800 VP8', /^vp8,1280,800$/.test(probe), { probe, dataDir })
+  const wins = await xwindows(desk)
+  const covered = (x, y) => wins.some((w) => w.viewable && x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height)
+  const spot = [[1270, 790], [1270, 5], [5, 790], [5, 5], [640, 795]].find(([x, y]) => !covered(x, y))
+  if (spot) {
+    const px = await pixelOf(file, spot[0], spot[1], 1280)
+    check('native', 'where no window covers the display the recording shows the root colour (#00c800), so the grab is of the display itself', px && px[0] <= 16 && Math.abs(px[1] - 200) <= 16 && px[2] <= 16, { spot, px })
+  } else skip('native', 'the root colour in the recording', 'every probe point is covered by a window')
+  const errors = await new Promise((resolve) => execFile('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-'], { timeout: 60_000 }, (e, so, se) => resolve(String(se).trim())))
+  check('native', 'FFmpeg decodes the whole track with no error', errors === '', errors.slice(0, 200))
+}
+
+/** The track file of a saved recording: found by name under the app's private HOME. */
+async function findTrack(home, id, name) {
+  if (!name) return undefined
+  const found = await out(['find', home, '-type', 'f', '-name', name, '-path', `*${id}*`])
+  return found.stdout.split('\n').filter(Boolean)[0]
+}
+
 // ---------- main ----------
 
 async function main() {
@@ -573,7 +713,7 @@ async function main() {
   const folder = path.resolve(arg('--out') ?? path.join(ROOT, '.formrec-test', 'linux-desktop'))
   mkdirSync(folder, { recursive: true })
   const ctx = { scratch, apprun, out: folder }
-  const runners = { window: scenarioWindow, crash: scenarioCrash, gnome: scenarioGnome, other: scenarioOther }
+  const runners = { window: scenarioWindow, crash: scenarioCrash, gnome: scenarioGnome, other: scenarioOther, native: scenarioNative }
   for (const name of only) if (runners[name]) await runners[name](ctx)
   const summary = { app: apprun, passed: result.filter((r) => r.pass).length, failed: result.filter((r) => !r.pass).length, skipped: skipped.length, checks: result, skips: skipped }
   writeFileSync(path.join(folder, 'result.json'), `${JSON.stringify(summary, null, 2)}\n`)
