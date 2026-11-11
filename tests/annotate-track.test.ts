@@ -162,6 +162,23 @@ describe('the time math', () => {
     expect(saved[1]!.fadeMs).toBe(0) // Clear removes at once, without the fade
     expect(TrackSchema.safeParse({ formrec: 1, kind: 'annotate', items: saved }).success).toBe(true)
   })
+
+  it('times drawings on the studio\'s take clock, so a slow stop reply cannot push them past the saved duration', () => {
+    // The browser clock (t) runs on while the stop request is in flight; the server's take (what the saved duration is
+    // made of) stopped at 9860, and the studio's own take clock says so as soon as it has the reply.
+    let t = 0
+    let studio: number | undefined = 0
+    const take = new TakeDrawing(() => t, () => studio)
+    take.clock.start()
+    t = 4000
+    studio = 3950
+    expect(take.clock.ms()).toBe(3950)
+    take.add({ id: 'b1', kind: 'box', x: 0, y: 0, w: 0.2, h: 0.2, color: '#ffffff', startMs: 3950, endMs: take.endFor(3950) })
+    t = 12000
+    studio = 9860
+    take.clock.pause()
+    expect(take.close(take.clock.ms()).map((i) => i.endMs)).toEqual([9860])
+  })
 })
 
 /** Decode an RGBA PNG written by encodePng (filter byte 0 on every row). */

@@ -295,7 +295,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   }
 
   /** The studio's state for agents (formrec_studio_state) and the plugins' lifecycle. */
-  const pluginCtx = (): StudioContext => ({ mode: sessionMode(mode.value()), signal: life.signal })
+  const pluginCtx = (): StudioContext => ({ mode: sessionMode(mode.value()), signal: life.signal, takeMs })
   let lastState = ''
   const report = (): void => {
     const state = (root?.dataset['state'] ?? 'idle') as string

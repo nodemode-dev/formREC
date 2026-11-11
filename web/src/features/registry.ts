@@ -116,6 +116,8 @@ export interface ViewRoute {
 export interface StudioContext {
   mode: 'screen' | 'camera' | 'audio'
   signal: AbortSignal
+  /** The take's recorded ms on the server's clock (paused time left out); undefined before a take exists. */
+  takeMs?: () => number | undefined
 }
 
 /** What the studio runs for a screen the server records: TrackRecorder's start, pause, resume and stop. */

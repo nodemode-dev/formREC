@@ -60,6 +60,16 @@ export const GLYPHS: Record<string, string[]> = {
 }
 export const glyphFor = (name: string): SVGSVGElement => glyph(GLYPHS[name] ?? [])
 
+/**
+ * The take's clock. With `follow` (the studio's own take clock, made from the server's start, stop and pause times) it
+ * reads that: a local clock starts when the start reply arrives and stops when the stop reply does, so a slow reply
+ * moved items past the duration the server saves. Without it (or while it has no take) it counts locally.
+ */
+class StudioClock extends TakeClock {
+  constructor(now: (() => number) | undefined, private readonly follow?: () => number | undefined) { super(now) }
+  override ms(): number { return this.follow?.() ?? super.ms() }
+}
+
 /** One studio drawing session: the items of the current take and the clock they are timed on. */
 export class TakeDrawing {
   items: Item[] = []
@@ -67,8 +77,8 @@ export class TakeDrawing {
   fade = true
   color = COLORS[0]!
   private n = 0
-  constructor(now?: () => number) {
-    this.clock = new TakeClock(now)
+  constructor(now?: () => number, follow?: () => number | undefined) {
+    this.clock = new StudioClock(now, follow)
   }
   id(kind: string): string { return itemId(kind, ++this.n) }
   /** When a finished drawing ends: 5 s on with Fade, or when the take stops. */
@@ -94,7 +104,7 @@ export const studioCommand = (f: (l: Live) => void): void => { if (live?.active(
 
 /** The overlay for the studio's stage: built when the studio view is built, so it is there in its first frame. */
 export function studioOverlay(ctx: StudioContext, stage: HTMLElement): HTMLElement {
-  const take = new TakeDrawing()
+  const take = new TakeDrawing(undefined, ctx.takeMs)
   let tool: Tool = 'none'
   let state: 'idle' | 'recording' | 'paused' | 'stopped' = 'idle'
   let clicks = false
