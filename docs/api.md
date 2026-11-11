@@ -119,6 +119,7 @@ From `src/features/ai/index.ts`:
 | POST | `/api/ai/recordings/:id/translate` | { kind, to } |
 | POST | `/api/ai/recordings/:id/apply` | { kind: title \| summary \| overlays \| jira-updates, which? } title or summary: use it as the recording's own; overlays: onto the annotate track; jira-updates: Jira work items (integrations) |
 | GET | `/api/ai/recordings/:id/jira-updates` | { updates }: the suggested updates, as apply would create them |
+| GET | `/api/ai/:id/scenes` | { suggestions, items, text, tools, settings, note? }: chapter suggestions from screen changes |
 | POST | `/api/ai/recordings/:id/avatar` | { on } the synthetic avatar that speaks the voice-over (avatar.ts) |
 | GET | `/api/ai/recordings/:id/figma` | a zip: a PNG at each step and README.txt, for Figma (figma.ts) |
 | GET | `/api/ai/material/:id?kind=` | the material and instruction (what the agent provider hands out) |
@@ -153,6 +154,15 @@ From `src/features/annotate/index.ts`:
 | POST | `/api/annotate/:id/auto-zoom` | { scale? } zoom keyframes on the click areas |
 | GET | `/api/annotate/:id/filter?width&height[&fps]` | the FFmpeg filter graph an export would use (text) |
 
+From `src/features/clips/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/clips/:id` | { clips: [{ id, title, startMs, endMs, durationMs, shape, createdAt, player }], running } |
+| GET | `/api/clips/:id/highlights` | the picks without making anything: { highlights, method, explain, notes } (query count, minMs, maxMs, picker) |
+| POST | `/api/clips/:id` | { count, shapes, quality, captions, picks, picker, minMs, maxMs } -> 201 { clips, picked, notes } |
+| DELETE | `/api/clips/:id/:clipId` | delete one clip (also DELETE /api/clips/:id?clip=<clipId>) |
+
 From `src/features/desktop/index.ts`:
 
 | method | path | what it does |
@@ -168,6 +178,10 @@ From `src/features/desktop/index.ts`:
 | GET | `/api/desktop/displays` | the displays the picker lists, with the picked one (settings.display) |
 | PUT | `/api/desktop/displays` | { source, displays } the list the shell or the browser read |
 | PUT | `/api/desktop/display` | { id \| null } pick the display to capture (also where the overlay goes) |
+| GET | `/api/desktop/native-feed` | the native display feed on Linux X11: { available, reason, monitors, enabled, monitor, active } |
+| PUT | `/api/desktop/native-feed` | { enabled?, monitor? } the choice (a monitor id from the list, or null for the primary) |
+| POST | `/api/desktop/native-feed/start` | { sessionId, monitor? } FFmpeg x11grab over the monitor into the take's screen track |
+| POST | `/api/desktop/native-feed/pause` | { sessionId } \| /resume \| /stop (stop ends the track: { durationMs, bytes, trackId }) |
 
 From `src/features/documents/index.ts`:
 
@@ -268,6 +282,7 @@ From `src/features/integrations/index.ts`:
 | GET | `/api/integrations/targets/:recording` | email, Gmail, social, new-issue and rich-link links for one recording |
 | POST | `/api/integrations/formmd/workspaces` | { address?, token? } the workspaces that token may write to in form.md (blank |
 | POST | `/api/integrations/send/:recording` | { to: slack\|teams\|jira\|linear\|github\|formmd\|confluence, note, title, transcript } |
+| POST | `/api/integrations/agent-work-item/:recording` | { target?: claude\|cursor\|codex, assignee?: { kind: agent\|person, accountId? \| query? }, title?, issueType? } |
 | GET | `/api/integrations/page/:recording` | ?format=md\|html, the recording as a page (a download) |
 | GET | `/api/integrations/meetings` | upcoming meetings from the connected calendar |
 | GET | `/api/integrations/cta-presets` | scheduling-link CTA presets (cta-presets.ts) |
@@ -287,6 +302,23 @@ From `src/features/integrations/recsdk.ts`:
 | POST | `/api/integrations/recsdk/apps/:id/keys` | { publicKey? } add a public key; without one a P-256 pair is made and the private key shown once |
 | DELETE | `/api/integrations/recsdk/apps/:id/keys/:kid` | remove a key |
 | POST | `/api/integrations/recsdk/push` | send the list to the relay now |
+
+From `src/features/interactive/routes.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/interactive/:id` | { demo, canBuild, reason?, links, embed } the demo (null until built) and where it opens |
+| PUT | `/api/interactive/:id` | edits: { title?, steps?: [{ id, title?, text?, hidden?, hotspot? (null removes) }], end? } |
+| POST | `/api/interactive/:id/build` | make the pictures and the demo, or make them again (edits are kept) |
+| POST | `/api/interactive/:id/export` | write the zip; { zip, bytes, files } |
+| GET | `/api/interactive/:id/export.zip` | the zip, as a download |
+
+From `src/features/keycast/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/keycast/:id` | { id, keys: [{ atMs, label }], source: runner \| extension \| none, prefs, share }: the keys and the |
+| PUT | `/api/keycast/:id` | { on?, position?, size?, showMs?, share? }: change the choices (and the share switch); answers as GET |
 
 From `src/features/library/routes.ts`:
 
@@ -322,6 +354,17 @@ From `src/features/library/routes.ts`:
 | GET | `/api/library/export.zip?ids=` | a zip of the recordings (all when ids is empty) |
 | POST | `/api/library/export` | { dest, ids? } a folder copy |
 | POST | `/api/library/transfer` | { ids, dataDir } move to another library |
+
+From `src/features/live/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/live/destinations` | the destinations, keys masked: { destinations: [{ id, name, url, enabled, keySet }] } |
+| PUT | `/api/live/destinations` | { id?, name, url, key?, enabled? } add one, or change one (no key keeps the saved key) |
+| DELETE | `/api/live/destinations/:id` | forget one (also ?id=) |
+| POST | `/api/live/:sessionId` | { destinationIds?, height? } start streaming the take now (default: every enabled |
+| DELETE | `/api/live/:sessionId` | stop streaming (the take goes on) |
+| GET | `/api/live/:sessionId` | { active, status? , error? }: live, reconnecting or failed per destination, seconds sent |
 
 From `src/features/mail/index.ts`:
 
@@ -388,6 +431,14 @@ From `src/features/phone/native.ts`:
 | POST | `/uploads/:id/complete` | { title?, durationMs? } -> { id, title, durationMs } (repeating it answers the same) |
 | POST | `/uploads/:id/discard` | remove the unfinished upload |
 
+From `src/features/redact/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/redact/:id` | { transcript: [finding], frames: { tesseract, note?, scannedAt?, frames, suggestions }, scanning, applied } |
+| POST | `/api/redact/:id` | { ids?, what?: "all" \| "transcript" \| "frames" } apply findings (words, captions, AI outputs) and blurs |
+| POST | `/api/redact/:id/scan` | start the frame scan -> 202 { scanning }; the scan is in GET while it runs |
+
 From `src/features/relay/bridge.ts`:
 
 | method | path | what it does |
@@ -441,6 +492,8 @@ From `src/features/share/listener.ts`:
 | GET | `/` | the shares listed on this network, and those shared with a verified viewer |
 | GET | `/v/:shareId[?t=&speed=&anon_email=]` | the share page (or its gate) |
 | GET | `/e/:shareId[?autoplay=1&t=&muted=1&hide_title=1&speed=&hide_speed=1]` | the embeddable player |
+| GET | `/i/:shareId[?embed=1]` | the recording's interactive demo (interactive feature), behind the same gates as /v/ |
+| GET | `/s-api/:shareId/interactive/:n.webp\|png` | a shown step's picture, by its fixed name, after the same gates |
 | GET | `/oembed?url=&format=json\|xml&maxwidth=&maxheight=` | oEmbed for /v/ and /e/ links (oembed.ts); share pages |
 | GET | `/s/:file` | the page's script and styles (a fixed list) |
 | GET | `/s-api/brand/logo` | the uploaded logo |
