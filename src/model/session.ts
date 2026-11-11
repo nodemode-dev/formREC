@@ -4,7 +4,7 @@
  * closed tab or a dropped guest loses at most one chunk.
  */
 import { z } from 'zod'
-import { TRACK_ID, TrackKindSchema } from './recording.js'
+import { TRACK_ID, TrackFormatSchema, TrackKindSchema } from './recording.js'
 
 export const StudioModeSchema = z.enum(['screen', 'camera', 'audio'])
 
@@ -16,6 +16,8 @@ export const SessionTrackSchema = z.object({
   /** Who may write it: "host" or a paired device id. */
   owner: z.string(),
   mime: z.string().max(120),
+  /** WebM or fragmented MP4, from the mime the recorder announced; the first chunk must be that format. Sessions from before MP4 are WebM. */
+  format: TrackFormatSchema.default('webm'),
   /** Server clock (ms) when the first sample was taken. */
   startedAt: z.number(),
   /** Where the track starts on the take's timeline (paused time left out). */
@@ -57,7 +59,7 @@ export const NewSessionSchema = z.object({
 
 export const NewTrackSchema = z.object({
   kind: TrackKindSchema,
-  mime: z.string().max(120).regex(/^(video|audio)\/webm(;[a-z0-9=.,"\s-]*)?$/i, 'tracks are WebM'),
+  mime: z.string().max(120).regex(/^(video|audio)\/(webm|mp4)(;[a-z0-9=.,"\s-]*)?$/i, 'tracks are WebM or MP4'),
   startedAt: z.number(),
   person: z.string().min(1).max(80).optional(),
   nonce: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),

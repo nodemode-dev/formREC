@@ -25,8 +25,8 @@ type Step = 'loading' | 'pair' | 'ready' | 'countdown' | 'recording' | 'paused' 
 interface Me { device: { id: string; name: string }; now: number; takes: { id: string; title: string; mode: Mode; state: string }[] }
 
 const CHUNK_MS = 2000
-const VIDEO_MIME = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=h264', 'video/webm']
-const AUDIO_MIME = ['audio/webm;codecs=opus', 'audio/webm']
+const VIDEO_MIME = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=h264', 'video/webm', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4']
+const AUDIO_MIME = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4']
 const API = '/phone/api'
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<{ status: number; body: T }> {
@@ -77,8 +77,9 @@ function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text
 }
 
-const abilities = phoneAbilities(navigator, typeof MediaRecorder === 'undefined' ? undefined : MediaRecorder)
 const pick = (list: string[]): string | undefined => list.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m))
+/** `webm` here means "records a format FormRec stores": WebM, or fragmented MP4 where that is all the browser writes (Safari). */
+const abilities = ((a) => ({ ...a, webm: a.webm || pick(['video/mp4', 'audio/mp4']) !== undefined }))(phoneAbilities(navigator, typeof MediaRecorder === 'undefined' ? undefined : MediaRecorder))
 const flags = featureFlags({
   wakeLock: (navigator as { wakeLock?: unknown }).wakeLock,
   orientation: window.screen.orientation as unknown as { lock?: unknown } | undefined,
@@ -223,7 +224,7 @@ let wakeLock: { release(): Promise<void> } | undefined
 let counting: number | undefined
 
 function noteMode(): void {
-  const webm = abilities.webm ? '' : ' This browser cannot record WebM, which FormRec stores; update the phone (iOS 18.4 or later, or a current Chrome) to record here.'
+  const webm = abilities.webm ? '' : ' This browser cannot record WebM or MP4, which FormRec stores; update the phone (iOS 14.3 or later, or a current Chrome) to record here.'
   const text = mode === 'screen'
     ? 'Records this phone\'s screen with your voice. Android Chrome asks which screen to share; keep FormRec open in the background.'
     : abilities.screen

@@ -27,7 +27,7 @@ export const PACKAGE_EXTENSION = '.frec'
 export const PACKAGE_MIME = 'application/x-formrec'
 
 /** The recording's own files every package may carry. */
-const CORE = /^(recording\.json|video\.webm|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
+const CORE = /^(recording\.json|video\.webm|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4))$/
 /** A feature's sidecar: <feature id>.json (src/features/store.ts). */
 const SIDECAR = /^[a-z][a-z0-9-]{0,30}\.json$/
 /** Never packaged: the manifest is written fresh, a studio session is not part of a saved recording. */

@@ -2,8 +2,9 @@
  * Turn a stopped session into a recording: tracks placed on the take's
  * timeline, the main picture chosen, marks made chapters.
  */
+import path from 'node:path'
 import type { Session, SessionTrack } from '../model/session.js'
-import type { Recording, RecordedTrack } from '../model/recording.js'
+import { trackFileName, type Recording, type RecordedTrack } from '../model/recording.js'
 import { markSpans, stepIdFor, type PersonRecording } from '../model/person.js'
 import { resolveAnchors, type CodebaseContext } from '../anchors/resolve.js'
 import type { Library } from '../store/library.js'
@@ -27,7 +28,7 @@ export function placeTracks(session: Session): RecordedTrack[] {
       kind: t.kind,
       person: t.person,
       host: t.host,
-      file: `track-${t.id}.webm`,
+      file: trackFileName(t.id, t.format),
       // A tiny negative offset is clock-estimate error: the track started with the take.
       offsetMs: Math.max(0, Math.round(t.takeOffsetMs ?? t.startedAt - start)),
       durationMs: Math.round(t.durationMs ?? 0),
@@ -59,7 +60,7 @@ export async function finishSession(input: FinishInput): Promise<Recording> {
   if (session.state !== 'stopped' && session.state !== 'saving') throw new SessionError(409, `stop the take before saving (it is ${session.state})`)
   const tracks = placeTracks(session)
   const remux = input.remux ?? makeSeekable
-  for (const track of tracks) await remux(library.trackFile(session.id, track.id))
+  for (const track of tracks) await remux(path.join(library.folder(session.id), track.file))
   const durationMs = Math.max(
     takeDurationMs(session, input.now),
     ...tracks.map((t) => Math.max(0, t.offsetMs) + t.durationMs),

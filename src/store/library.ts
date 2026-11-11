@@ -8,7 +8,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Events, FeatureEvents } from '../features/types.js'
-import { RecordingSchema, TRACK_ID, type Recording, type RecordingInput } from '../model/recording.js'
+import { RecordingSchema, TRACK_FILE, TRACK_ID, trackFileName, type Recording, type RecordingInput, type TrackFormat } from '../model/recording.js'
 import { captionsVtt, chaptersVtt } from '../captions/vtt.js'
 import { readText, writeAtomic } from './sealed.js'
 
@@ -74,7 +74,7 @@ export class Library {
     for (const name of names.filter((n) => ID.test(n))) {
       if (await this.exists(name)) continue
       const inside = await readdir(path.join(this.root, name)).catch(() => [] as string[])
-      if (inside.some((f) => f === 'session.json' || /^track-.+\.webm$/.test(f))) continue
+      if (inside.some((f) => f === 'session.json' || TRACK_FILE.test(f))) continue
       const info = await stat(path.join(this.root, name)).catch(() => undefined)
       if (info && now - info.mtimeMs > maxAgeMs) {
         await this.remove(name)
@@ -133,10 +133,10 @@ export class Library {
     return path.join(this.folder(id), name)
   }
 
-  /** A track's file inside a recording's folder; the track id is checked. */
-  trackFile(id: string, trackId: string): string {
+  /** A track's file inside a recording's folder; the track id is checked. WebM unless the track is MP4. */
+  trackFile(id: string, trackId: string, format: TrackFormat = 'webm'): string {
     if (!TRACK_ID.test(trackId)) throw new BadId(`not a track id: ${trackId}`)
-    return path.join(this.folder(id), `track-${trackId}.webm`)
+    return path.join(this.folder(id), trackFileName(trackId, format))
   }
 
   async remove(id: string): Promise<void> {

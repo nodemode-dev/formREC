@@ -25,7 +25,7 @@ export type Scope =
 const ID = /^[a-z0-9][a-z0-9-]{0,119}$/
 const TRACK = /^[a-z0-9][a-z0-9-]{0,40}$/
 /** The media files the inline player may read: the main picture and the tracks, nothing a request names freely. */
-export const EXT_MEDIA = /^(video\.webm|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
+export const EXT_MEDIA = /^(video\.webm|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4))$/
 
 const refused = (reason: string, status: 403 | 404 = 403): Scope => ({ kind: 'refused', status, reason })
 

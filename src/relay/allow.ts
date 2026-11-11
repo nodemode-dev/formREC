@@ -40,7 +40,7 @@ const STATIC_RULES: Rule[] = [
 ]
 
 /** The recording's own main picture: video.webm, a track file, or an exported MP4 the recording names as its video. */
-const MAIN: Rule = { test: /^(video\.webm|track-[a-z0-9][a-z0-9-]{0,40}\.webm|[a-z0-9][a-z0-9._-]{0,80}\.mp4)$/, max: 8 * GB }
+const MAIN: Rule = { test: /^(video\.webm|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4)|[a-z0-9][a-z0-9._-]{0,80}\.mp4)$/, max: 8 * GB }
 
 /** Files the relay itself makes in a recording's folder: never taken from an install, never removed by a publish. */
 export const RELAY_OWN = /^(share-events\.jsonl|relay-manifest\.json|relay-tombstones\.json|engage-reply-[a-z0-9]{6,24}\.webm|engage\.json)$/

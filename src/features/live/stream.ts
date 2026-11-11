@@ -13,6 +13,7 @@ import type { Writable } from 'node:stream'
 import type { Library } from '../../store/library.js'
 import { takeEvents, type Sessions } from '../../store/sessions.js'
 import type { SessionTrack } from '../../model/session.js'
+import type { TrackFormat } from '../../model/recording.js'
 import type { Bubble } from '../edit/adapters.js'
 import { clusterAt, compose, hasFeed, initSegment, pickInputs, type LiveHeight } from './compose.js'
 import { redact, type Destination } from './destinations.js'
@@ -224,7 +225,7 @@ class Pump {
   private phase: 'run' | 'init' | 'scan' = 'run'
   private closed = false
 
-  constructor(private readonly file: string, private readonly sink: Writable, resume: boolean) {
+  constructor(private readonly file: string, private readonly sink: Writable, resume: boolean, private readonly format: TrackFormat = 'webm') {
     if (resume) this.phase = 'init'
     sink.on('error', () => undefined)
   }
@@ -250,7 +251,7 @@ class Pump {
     if (this.phase === 'init') {
       const head = Buffer.alloc(Math.min(size, 256 * 1024))
       await this.handle.read(head, 0, head.length, 0)
-      const init = initSegment(head)
+      const init = initSegment(head, this.format)
       if (!init) return
       await this.write(init)
       this.offset = size
@@ -264,7 +265,7 @@ class Pump {
       this.offset += bytesRead
       let data = buf.subarray(0, bytesRead)
       if (this.phase === 'scan') {
-        const at = clusterAt(data)
+        const at = clusterAt(data, this.format)
         if (at < 0) continue
         data = data.subarray(at)
         this.phase = 'run'
@@ -435,7 +436,7 @@ export class LiveStream {
       child.stdout!.on('data', (b: Buffer) => this.emit(b, true))
       const startedAt = Date.now()
       this.pumpTracks = made.pipes
-      this.pumps = made.pipes.map((t, i) => new Pump(this.deps.library.trackFile(this.deps.sessionId, t.id), child.stdio[3 + i] as Writable, resume))
+      this.pumps = made.pipes.map((t, i) => new Pump(this.deps.library.trackFile(this.deps.sessionId, t.id, t.format), child.stdio[3 + i] as Writable, resume, t.format))
       const exit = new Promise<number>((resolve) => {
         child.on('error', (e) => { err += `\n${e.message}`; resolve(-1) })
         child.on('close', (code) => resolve(code ?? -1))

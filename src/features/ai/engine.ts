@@ -204,7 +204,7 @@ export class AiEngine {
     if (!rec.video) return undefined
     if (rec.video === 'video.webm') return this.deps.library.file(rec.id, 'video.webm')
     const track = rec.tracks.find((t) => t.file === rec.video)
-    return track ? this.deps.library.trackFile(rec.id, track.id) : undefined
+    return track ? path.join(this.deps.library.folder(rec.id), track.file) : undefined
   }
 
   /** Chapter suggestions from screen changes merged with the recording's own chapters and speech (scenes.ts); nothing is saved. */

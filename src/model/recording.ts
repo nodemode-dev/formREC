@@ -38,6 +38,12 @@ export const ChapterSchema = z.object({
 
 export const TRACK_ID = /^[a-z0-9][a-z0-9-]{0,40}$/
 export const TrackKindSchema = z.enum(['screen', 'camera', 'mic'])
+/** A track is WebM (Chromium, Firefox) or fragmented MP4 (WebKit: Safari, the Linux and macOS desktop webviews). */
+export const TrackFormatSchema = z.enum(['webm', 'mp4'])
+export type TrackFormat = z.infer<typeof TrackFormatSchema>
+/** The file name of a track in its recording's folder; the extension is its format. */
+export const TRACK_FILE = /^track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4)$/
+export const trackFileName = (trackId: string, format: TrackFormat = 'webm'): string => `track-${trackId}.${format}`
 
 /** One source of one person, recorded to its own file, placed on the timeline at offsetMs. */
 export const RecordedTrackSchema = z.object({
@@ -45,7 +51,7 @@ export const RecordedTrackSchema = z.object({
   kind: TrackKindSchema,
   person: z.string().min(1).max(80),
   host: z.boolean(),
-  file: z.string().regex(/^track-[a-z0-9][a-z0-9-]{0,40}\.webm$/),
+  file: z.string().regex(TRACK_FILE),
   offsetMs: z.number(),
   durationMs: z.number().min(0),
   bytes: z.number().int().min(0),

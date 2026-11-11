@@ -6,6 +6,7 @@
  * destination (stream copy), so the picture is composed and encoded once however many destinations there are.
  */
 import type { SessionTrack } from '../../model/session.js'
+import type { TrackFormat } from '../../model/recording.js'
 import { buildGraph, type SourceSpec } from '../edit/media.js'
 import type { Bubble } from '../edit/adapters.js'
 import { originalState } from '../edit/schema.js'
@@ -65,7 +66,7 @@ export interface Composition {
 }
 
 /** Input options for a live pipe: read at the pace of the media, find the streams quickly. */
-const PIPE_OPTIONS = ['-re', '-thread_queue_size', '512', '-analyzeduration', '1000000', '-probesize', '2000000', '-f', 'matroska']
+const pipeOptions = (format: TrackFormat): string[] => ['-re', '-thread_queue_size', '512', '-analyzeduration', '1000000', '-probesize', '2000000', '-f', format === 'mp4' ? 'mov' : 'matroska']
 
 /**
  * The arguments for one composition. `bubble` is the effects layout of the take. Edit's graph reads files with only the
@@ -95,7 +96,7 @@ export function compose(inputs: Inputs, bubble: Bubble, height: LiveHeight): Com
       const track = tracks.find((x) => slot(x) === g[i + 3])
       if (!track) throw new Error(`the graph reads an input that is not a track: ${g[i + 3]}`)
       pipes.push(track)
-      args.push(...PIPE_OPTIONS, '-i', `pipe:${2 + pipes.length}`)
+      args.push(...pipeOptions(track.format ?? 'webm'), '-i', `pipe:${2 + pipes.length}`)
       i += 3
     } else if (a === '-f' && g[i + 1] === 'lavfi') {
       args.push('-re')
@@ -125,18 +126,22 @@ export function encodeArgs(kbps: number): string[] {
   ]
 }
 
-// --- WebM pieces, for starting a pipe again mid-take ---
+// --- WebM and fragmented MP4 pieces, for starting a pipe again mid-take ---
 
 /** The Matroska Cluster element's id: a cluster starts where a piece of the stream can begin. */
 const CLUSTER = Buffer.from([0x1f, 0x43, 0xb6, 0x75])
+/** A fragment of an MP4 starts with a moof box whose first child is the 16-byte mfhd: size, "moof", 00 00 00 10, "mfhd". */
+const MOOF = Buffer.from('moof\0\0\0\x10mfhd', 'latin1')
 
-/** The bytes before the first cluster (EBML header, segment, tracks), or undefined when no cluster is in `head`. */
-export function initSegment(head: Buffer): Buffer | undefined {
-  const at = head.indexOf(CLUSTER)
-  return at > 0 ? head.subarray(0, at) : undefined
+/** Where the piece that can begin a stream starts in `data` (a WebM cluster, an MP4 fragment), or -1. */
+export function clusterAt(data: Buffer, format: TrackFormat = 'webm'): number {
+  if (format === 'webm') return data.indexOf(CLUSTER)
+  const at = data.indexOf(MOOF)
+  return at >= 4 ? at - 4 : -1
 }
 
-/** Where the first cluster starts in `data`, or -1. */
-export function clusterAt(data: Buffer): number {
-  return data.indexOf(CLUSTER)
+/** The bytes before the first piece (EBML header, segment, tracks; or ftyp and moov), or undefined when no piece is in `head`. */
+export function initSegment(head: Buffer, format: TrackFormat = 'webm'): Buffer | undefined {
+  const at = clusterAt(head, format)
+  return at > 0 ? head.subarray(0, at) : undefined
 }

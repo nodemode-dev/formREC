@@ -109,7 +109,7 @@ export interface Job {
 }
 
 const OUTPUTS = /^edit-(v\d+(-\d+p)?(-(screen|camera|side))?(-clean)?|preview|thumb)\.(mp4|webm|gif|m4a|wav|png)$/
-const COPYABLE = /^(video\.webm|library-import\.(mp4|mov|m4v)|documents-video\.mp4|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm|transcripts\.json|effects\.json|annotate\.json|clicks\.jsonl|edit\.json|edit-[a-z0-9-]{1,40}\.(mp4|webm|gif|m4a|wav|png|jpg|mp3|ogg|mov))$/
+const COPYABLE = /^(video\.webm|library-import\.(mp4|mov|m4v)|documents-video\.mp4|captions\.vtt|chapters\.vtt|walkthrough\.json|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4)|transcripts\.json|effects\.json|annotate\.json|clicks\.jsonl|edit\.json|edit-[a-z0-9-]{1,40}\.(mp4|webm|gif|m4a|wav|png|jpg|mp3|ogg|mov))$/
 const rand = (): string => randomBytes(5).toString('hex')
 
 export class EditService {

@@ -163,7 +163,7 @@ function routes(ctx: FeatureContext) {
           const s = await sessions.get(id)
           const lead = s.tracks.find((t) => t.host && t.kind === 'screen' && t.bytes > 0) ?? s.tracks.find((t) => t.host && t.kind === 'camera' && t.bytes > 0)
           if (!lead) throw new SessionError(404, 'nothing recorded to preview yet')
-          await sendFile(req, res, ctx.library.trackFile(id, lead.id), 'video/webm')
+          await sendFile(req, res, ctx.library.trackFile(id, lead.id, lead.format), lead.format === 'mp4' ? 'video/mp4' : 'video/webm')
           return true
         }
         if (sub === 'camera' && method === 'POST') {

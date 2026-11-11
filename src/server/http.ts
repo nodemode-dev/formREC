@@ -30,7 +30,7 @@ import { version } from '../version.js'
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
 export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
-const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
+const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4))$/
 /** The client's files: top level, or the features' modules and styles one folder down (fixed folder names). */
 const CLIENT_FILE = /^(?:(?:features|styles)\/)?[a-z0-9-]+\.(html|js|css)$/
 const VENDOR_WASM = 'rnnoise.wasm'

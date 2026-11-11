@@ -10,6 +10,7 @@ import { EventEmitter } from 'node:events'
 import { pipeline } from 'node:stream/promises'
 import { Transform, type Readable } from 'node:stream'
 import { SessionSchema, type Session, type SessionTrack, type StudioMode } from '../model/session.js'
+import type { TrackFormat } from '../model/recording.js'
 import { atomicWrite, newId, type Library } from './library.js'
 
 export const CHUNK_LIMIT = 16 * 1024 * 1024
@@ -138,7 +139,8 @@ export class Sessions {
    * second recording of the same source (a guest who reloaded mid-take) gets
    * its own track (-2, -3, ...) rather than being appended to the first.
    */
-  async addTrack(id: string, track: Omit<SessionTrack, 'chunks' | 'bytes' | 'ended' | 'takeOffsetMs'>): Promise<SessionTrack> {
+  async addTrack(id: string, input: Omit<SessionTrack, 'chunks' | 'bytes' | 'ended' | 'takeOffsetMs' | 'format'>): Promise<SessionTrack> {
+    const track = { ...input, format: formatOfMime(input.mime) }
     let added: SessionTrack | undefined
     await this.update(id, (s) => {
       if (s.state !== 'recording' && s.state !== 'paused') throw new SessionError(409, 'the take is not recording')
@@ -215,10 +217,10 @@ export class Sessions {
       const ownerBytes = session.tracks.filter((t) => t.owner === owner).reduce((n, t) => n + t.bytes, 0)
       const room = owner === 'host' ? TRACK_LIMIT - track.bytes : Math.min(TRACK_LIMIT - track.bytes, GUEST_LIMIT - ownerBytes)
       if (room <= 0) throw new SessionError(413, 'this track has reached its size limit')
-      const written = await appendLimited(body, this.library.trackFile(id, trackId), Math.min(CHUNK_LIMIT, room), track.bytes === 0)
+      const written = await appendLimited(body, (format) => this.library.trackFile(id, trackId, format), track.format, Math.min(CHUNK_LIMIT, room), track.bytes === 0)
       const updated = await this.update(id, (s) => ({
         ...s,
-        tracks: s.tracks.map((t) => (t.id === trackId ? { ...t, chunks: t.chunks + 1, bytes: t.bytes + written } : t)),
+        tracks: s.tracks.map((t) => (t.id === trackId ? { ...t, format: written.format, chunks: t.chunks + 1, bytes: t.bytes + written.size } : t)),
       }))
       const now = updated.tracks.find((t) => t.id === trackId)!
       takeEvents.emit('chunk', { root: this.library.root, id, trackId })
@@ -313,7 +315,7 @@ export class Sessions {
 
   /** The last moment anything of the take was written: session.json or a track file. */
   private async touchedAt(session: Session): Promise<number> {
-    const files = [this.file(session.id), ...session.tracks.map((t) => this.library.trackFile(session.id, t.id))]
+    const files = [this.file(session.id), ...session.tracks.map((t) => this.library.trackFile(session.id, t.id, t.format))]
     const times = await Promise.all(files.map((f) => stat(f).then((s) => s.mtimeMs, () => 0)))
     return Math.round(Math.max(...times, Date.parse(session.createdAt) || 0))
   }
@@ -371,8 +373,26 @@ function writable(session: Session): void {
 /** Every WebM (Matroska) file starts with the EBML magic. */
 export const EBML_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3])
 
-/** Append body to file, refusing more than limit bytes (nothing is appended then). */
-async function appendLimited(body: Readable, file: string, limit: number, first: boolean): Promise<number> {
+/** A fragmented MP4 (what WebKit's MediaRecorder writes) starts with an ftyp box: size, then the type. */
+export const FTYP = Buffer.from('ftyp')
+
+/** The format a first chunk is in, or undefined when it is neither WebM nor MP4. */
+export function sniffFormat(head: Buffer): TrackFormat | undefined {
+  if (head.length >= 4 && head.subarray(0, 4).equals(EBML_MAGIC)) return 'webm'
+  if (head.length >= 8 && head.subarray(4, 8).equals(FTYP)) return 'mp4'
+  return undefined
+}
+
+/** The format a recorder's mime type announces; the first chunk has the last word. */
+export function formatOfMime(mime: string): TrackFormat {
+  return /^(video|audio)\/mp4/i.test(mime) ? 'mp4' : 'webm'
+}
+
+/**
+ * Append body to the track's file, refusing more than limit bytes (nothing is appended then). The first chunk fixes the
+ * track's format (WebM or MP4) and so its file name; every later chunk is appended to that file as it is.
+ */
+async function appendLimited(body: Readable, fileOf: (format: TrackFormat) => string, known: TrackFormat, limit: number, first: boolean): Promise<{ size: number; format: TrackFormat }> {
   const chunks: Buffer[] = []
   let size = 0
   const counter = new Transform({
@@ -384,13 +404,14 @@ async function appendLimited(body: Readable, file: string, limit: number, first:
     },
   })
   await pipeline(body, counter)
-  if (size === 0) return 0
+  if (size === 0) return { size: 0, format: known }
   const data = Buffer.concat(chunks)
-  if (first && !data.subarray(0, 4).equals(EBML_MAGIC)) throw new SessionError(415, 'a track must be WebM')
+  const format = first ? sniffFormat(data) : known
+  if (!format) throw new SessionError(415, 'a track must be WebM or MP4')
   await new Promise<void>((resolve, reject) => {
-    const out = createWriteStream(file, { flags: 'a', mode: 0o600 })
+    const out = createWriteStream(fileOf(format), { flags: 'a', mode: 0o600 })
     out.on('error', reject)
     out.end(data, resolve)
   })
-  return size
+  return { size, format }
 }

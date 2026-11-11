@@ -10,12 +10,13 @@ export type Kind = 'screen' | 'camera' | 'mic'
 export type Sources = Partial<Record<Kind, MediaStream>>
 
 export const CHUNK_MS = 2000
-const VIDEO_MIME = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-const AUDIO_MIME = ['audio/webm;codecs=opus', 'audio/webm']
+/** WebM first wherever it is supported; WebKit (Safari, the Linux and macOS desktop webviews) records only MP4, which the server takes as it is. */
+export const VIDEO_MIME = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4']
+export const AUDIO_MIME = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4']
 
-export function pickMime(kind: Kind): string {
+export function pickMime(kind: Kind, supported: (mime: string) => boolean = (m) => MediaRecorder.isTypeSupported(m)): string {
   const list = kind === 'mic' ? AUDIO_MIME : VIDEO_MIME
-  return list.find((m) => MediaRecorder.isTypeSupported(m)) ?? list[list.length - 1]!
+  return list.find(supported) ?? (kind === 'mic' ? 'audio/webm' : 'video/webm')
 }
 
 export async function listDevices(): Promise<{ cameras: MediaDeviceInfo[]; mics: MediaDeviceInfo[] }> {

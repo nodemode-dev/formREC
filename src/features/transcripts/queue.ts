@@ -149,6 +149,6 @@ export async function mediaOf(library: Library, rec: Recording): Promise<{ file:
   }
   if (rec.source === 'agent') return []
   const video = rec.video ?? 'video.webm'
-  if (/^(video\.webm|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/.test(video) && (await exists(video))) return [{ file: path.join(dir, video), offsetMs: 0 }]
+  if (/^(video\.webm|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4))$/.test(video) && (await exists(video))) return [{ file: path.join(dir, video), offsetMs: 0 }]
   return []
 }

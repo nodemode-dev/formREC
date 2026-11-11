@@ -236,7 +236,7 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
       h('span', { class: 'rv-track-name' }, h('strong', {}, t.person), h('span', {}, KIND_LABEL[t.kind])),
       h('span', { class: 'rv-track-time' }, length(t.durationMs), t.offsetMs > 50 ? h('span', {}, `starts at ${clock(t.offsetMs)}`) : null),
       t.complete ? h('span', { class: 'rv-badge is-ok' }, icon('check', 11), 'complete') : h('span', { class: 'rv-badge is-warn' }, icon('warn', 11), 'incomplete'),
-      h('a', { class: 'rv-iconbtn', href: src(t.file), download: `${rec.id}-${t.id}.webm`, title: `Download ${t.person} ${KIND_LABEL[t.kind].toLowerCase()}`, 'aria-label': `Download ${t.person} ${t.kind}` }, icon('download', 14)),
+      h('a', { class: 'rv-iconbtn', href: src(t.file), download: `${rec.id}-${t.id}.${t.file.endsWith('.mp4') ? 'mp4' : 'webm'}`, title: `Download ${t.person} ${KIND_LABEL[t.kind].toLowerCase()}`, 'aria-label': `Download ${t.person} ${t.kind}` }, icon('download', 14)),
     )))
   const extra = h('div', { class: 'rv-player-extra' },
     tiles.length > 0 ? h('div', { class: 'tiles rv-tiles' }, ...tiles) : null,
