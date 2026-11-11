@@ -183,6 +183,18 @@ From `src/features/desktop/index.ts`:
 | POST | `/api/desktop/native-feed/start` | { sessionId, monitor? } FFmpeg x11grab over the monitor into the take's screen track |
 | POST | `/api/desktop/native-feed/pause` | { sessionId } \| /resume \| /stop (stop ends the track: { durationMs, bytes, trackId }) |
 
+From `src/features/documents/guide-publish.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/api/pages` | { workspace_id, parent_id?, title, kind: "doc" } |
+| PATCH | `/api/pages/{id}` | { title } |
+| POST | `/api/files` | multipart purpose=attachment, workspace_id, page_id, name, file  -> { file: { id } } |
+| PUT | `/api/pages/{id}/markdown` | { markdown, mode: "replace" }; a picture is `![alt](f:<file id>)` |
+| POST | `/wiki/rest/api/content` | the page |
+| POST | `/wiki/rest/api/content/{id}/child/attachment` | multipart `file`, header X-Atlassian-Token: nocheck |
+| PUT | `/wiki/rest/api/content/{id}` | the body with <ac:image><ri:attachment ri:filename=.../></ac:image> |
+
 From `src/features/documents/index.ts`:
 
 | method | path | what it does |
@@ -200,6 +212,9 @@ From `src/features/documents/index.ts`:
 | POST | `/api/documents/export/:id` | { format, layout, captions } start an export job |
 | GET | `/api/documents/jobs/:job` | the job: state, progress, file |
 | GET | `/api/documents/exports/:id` | the exports a recording has |
+| GET | `/api/documents/guide/:id` | what a picture guide would hold { steps, hidden, built, canBuild, pdf, ffmpeg, formmd, confluence } |
+| GET | `/api/documents/guide/:id?format=` | the guide as a download (html, markdown = a zip with images/, pdf) |
+| POST | `/api/documents/guide/:id` | { format: html\|markdown\|pdf\|formmd\|confluence, rebuild } make it, or publish it (guide.ts) |
 | POST | `/api/documents/poster/:id` | the poster (edit-thumb.png), made by edit now when there is none |
 
 From `src/features/effects/index.ts`:
@@ -312,6 +327,9 @@ From `src/features/interactive/routes.ts`:
 | POST | `/api/interactive/:id/build` | make the pictures and the demo, or make them again (edits are kept) |
 | POST | `/api/interactive/:id/export` | write the zip; { zip, bytes, files } |
 | GET | `/api/interactive/:id/export.zip` | the zip, as a download |
+| GET | `/api/interactive/:id/insights` | what viewers did: views, where they stop, hotspot against Next, call to action, completion |
+| POST | `/api/interactive/:id/translate/:lang` | the demo's words in a language the transcript has a translation for |
+| DELETE | `/api/interactive/:id/translate/:lang` | take that language away |
 
 From `src/features/keycast/index.ts`:
 
@@ -365,6 +383,18 @@ From `src/features/live/index.ts`:
 | POST | `/api/live/:sessionId` | { destinationIds?, height? } start streaming the take now (default: every enabled |
 | DELETE | `/api/live/:sessionId` | stop streaming (the take goes on) |
 | GET | `/api/live/:sessionId` | { active, status? , error? }: live, reconnecting or failed per destination, seconds sent |
+| POST | `/api/live/:sessionId/link` | { privacy?: link\|password\|people, password?, people?, domains?, title? } turn the live link |
+| GET | `/api/live/:sessionId/link` | { link?, urls }: the link of this take, if any |
+| DELETE | `/api/live/:sessionId/link` | turn the link off (the take goes on) |
+
+From `src/features/live/link-http.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/l/<liveId>` | the live page (or its gate); once the live has ended, the recording's share |
+| GET | `/s-api/<liveId>/live/state` | { state: waiting\|connecting\|live\|paused\|ended, next? } after the same gates |
+| GET | `/s-api/<liveId>/live/<name>` | index.m3u8, init.mp4 or seg-<n>.m4s: the HLS window, by these names only |
+| POST | `/s-api/<liveId>/unlock` | { password } for a password link, as /s-api/<shareId>/unlock does |
 
 From `src/features/mail/index.ts`:
 
@@ -495,6 +525,7 @@ From `src/features/share/listener.ts`:
 | GET | `/i/:shareId[?embed=1]` | the recording's interactive demo (interactive feature), behind the same gates as /v/ |
 | GET | `/s-api/:shareId/interactive/:n.webp\|png` | a shown step's picture, by its fixed name, after the same gates |
 | GET | `/oembed?url=&format=json\|xml&maxwidth=&maxheight=` | oEmbed for /v/ and /e/ links (oembed.ts); share pages |
+| GET | `/l/:liveId` | a take's live picture while it records (live/link-http.ts, which also answers |
 | GET | `/s/:file` | the page's script and styles (a fixed list) |
 | GET | `/s-api/brand/logo` | the uploaded logo |
 | GET | `/s-api/:shareId/brand.css` | the share's accent colour |
@@ -622,6 +653,15 @@ From `src/features/tunnel/routes.ts`:
 | POST | `/api/tunnel/start` | starts and waits (up to 25 s) for the public URL; returns { status } |
 | POST | `/api/tunnel/stop` |  |
 | POST | `/api/tunnel/download` | fetches cloudflared into <data>/bin after the person's click |
+
+From `src/features/variants/index.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/variants/recordings/:id` | { variables, variants, job }: what the Variants panel draws |
+| POST | `/api/variants/recordings/:id/run` | { values: [sets] \| "JSON or CSV text" }; starts a run (202 with the job) |
+| GET | `/api/variants/jobs/:job` | the job: state, how many are done, the step being recorded, results |
+| POST | `/api/variants/jobs/:job/cancel` | stops the recording in progress and skips the rest |
 
 From `src/features/workspace/index.ts`:
 
