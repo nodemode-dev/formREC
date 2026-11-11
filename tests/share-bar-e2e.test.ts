@@ -76,11 +76,14 @@ const WATCH = `
     // Every shift is kept with its time and whether all its sources are the frame (or inside it); cls() below leaves out
     // the ones of the frame that goes full screen around a fullscreenchange, which necessarily resizes to the screen.
     w.__raw = []; w.__fsTimes = []
-    // The first frame the frame renders. A frame inside an embed iframe is laid out while its stylesheets arrive one by one
-    // under load, before anything is painted (rendering is blocked until the whole body is parsed): the browser reports
-    // that layout as a shift of <body>, but no frame showed the earlier state, so nothing a viewer sees moved.
+    // The time of the frame's first paint (Paint Timing). Chromium lays a document out and runs its pre-paint pass, which
+    // is where shifts are measured, before the render-blocking stylesheets are parsed and before anything is painted (a
+    // trace shows Layout of the unstyled page, then ParseAuthorStyleSheet, then the styled Layout and the first Paint).
+    // The styled layout is then reported as a shift of <body> (about 0.025) against a layout no frame ever showed, in the
+    // frame that makes the first paint or just before it, so a shift timed at or before the first paint moved nothing a
+    // viewer saw. A requestAnimationFrame callback is no marker: it runs before that frame and was seen to run first.
     w.__first = Infinity
-    requestAnimationFrame(() => { w.__first = performance.now() })
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.name === 'first-paint') w.__first = e.startTime }).observe({ type: 'paint', buffered: true })
     document.addEventListener('fullscreenchange', () => { w.__fsTimes.push(performance.now()) })
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -143,7 +146,8 @@ async function moved(f: Frame): Promise<string[]> {
 const cls = (f: Frame) => f.evaluate(() => {
   const w = window as unknown as { __raw?: { value: number; t: number; inFrame: boolean; desc: string }[]; __fsTimes?: number[]; __first?: number }
   const fs = w.__fsTimes ?? []
-  const counted = (w.__raw ?? []).filter((e) => e.t >= (w.__first ?? 0) && !(e.inFrame && fs.some((t) => e.t > t - 800 && e.t < t + 1500)))
+  if (w.__first === undefined || !Number.isFinite(w.__first)) throw new Error('the frame reported no first paint')
+  const counted = (w.__raw ?? []).filter((e) => e.t > w.__first! && !(e.inFrame && fs.some((t) => e.t > t - 800 && e.t < t + 1500)))
   return { value: counted.reduce((n, e) => n + e.value, 0), shifts: counted.map((e) => e.desc) }
 })
 const rect = (f: Frame, sel: string) => f.evaluate((s) => {
