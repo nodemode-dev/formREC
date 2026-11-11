@@ -24,7 +24,11 @@ export interface Forward {
 export interface ForwardOptions {
   /** Extra TLS options for the connection to an rtmps server (tests give their own certificate authority). */
   tls?: ConnectionOptions
+  /** How long the real server may stay silent after the connection (default 30 s) before the attempt fails. */
+  answerMs?: number
 }
+
+const ANSWER_MS = 30_000
 
 /** The real application, port, `tcUrl` and stream name of a destination, the way FFmpeg would have built them. */
 export function swapFor(d: Pick<Destination, 'url' | 'key'>, token: string): { swap: Swap; host: string; port: number; secure: boolean } {
@@ -69,8 +73,12 @@ export async function openForward(d: Pick<Destination, 'url' | 'key'>, options: 
       : net.connect({ host: real.host, port: real.port })
     upstream = up
     const swap = new KeySwap(real.swap)
+    // FFmpeg waits for ever on a server that accepts and says nothing: end the attempt so the sender can try again.
+    const silence = setTimeout(() => fail('the destination did not answer'), options.answerMs ?? ANSWER_MS)
+    silence.unref()
+    up.once('data', () => clearTimeout(silence))
     up.on('error', (e: Error) => fail(`could not reach the destination: ${e.message}`))
-    up.on('close', () => socket.destroy())
+    up.on('close', () => { clearTimeout(silence); socket.destroy() })
     up.pipe(socket)
     socket.on('end', () => up.end())
     up.once(real.secure ? 'secureConnect' : 'connect', () => {

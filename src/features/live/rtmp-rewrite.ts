@@ -25,6 +25,8 @@
 const HANDSHAKE_BYTES = 1 + 1536 + 1536
 /** A command bigger than this is not one of ours: the connection is refused. */
 const MAX_COMMAND = 64 * 1024
+/** Commands that may be part way through on other chunk streams while one more begins (a real encoder has one). */
+const MAX_HALF_HELD = 8
 const EXT = 0xffffff
 
 export class RtmpError extends Error {}
@@ -319,6 +321,7 @@ export class KeySwap {
       else st.tsAbs = (st.tsAbs + st.delta) >>> 0
       st.held = type === 20 || type === 17 || type === 1
       if (st.held && len > MAX_COMMAND) throw new RtmpError('a command message is too big to be one')
+      if (st.held && this.halfHeld(st) >= MAX_HALF_HELD) throw new RtmpError('too many command messages are half sent at once')
       st.payload = []
       st.raw = []
       st.dirtyAtStart = st.dirty
@@ -343,6 +346,13 @@ export class KeySwap {
     }
     if (done) st.got = 0
     return true
+  }
+
+  /** How many other chunk streams have a command that has begun and not ended (each holds up to MAX_COMMAND bytes). */
+  private halfHeld(except: Cs): number {
+    let n = 0
+    for (const s of this.streams.values()) if (s !== except && s.held && s.got > 0) n += 1
+    return n
   }
 
   private finish(csid: number, st: Cs, out: Buffer[]): void {
