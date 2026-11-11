@@ -78,7 +78,7 @@ export async function clipsView(id: string): Promise<HTMLElement> {
   })
   const count = h('select', { class: 'clips-count', 'data-clips-count': '', 'aria-label': 'How many highlights' },
     ...[1, 2, 3, 4, 5, 6, 8].map((n) => h('option', { value: String(n), ...(n === 3 ? { selected: true } : {}) }, `${n} ${n === 1 ? 'highlight' : 'highlights'}`))) as HTMLSelectElement
-  const captions = h('input', { type: 'checkbox', 'data-clips-captions': '', checked: true }) as HTMLInputElement
+  const captions = h('input', { type: 'checkbox', class: 'rv-switch-input', 'data-clips-captions': '', checked: true }) as HTMLInputElement
   const make = button('Make clips', 'scissors', { class: 'rv-btn rv-btn-primary', 'data-clips-make': '' })
 
   let poll: number | undefined
