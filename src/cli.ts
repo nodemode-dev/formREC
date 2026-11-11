@@ -139,7 +139,7 @@ function desktopReady(serving: Serving): void {
 function recorderBrowserReady(env: NodeJS.ProcessEnv = process.env): boolean {
   try {
     const require = createRequire(import.meta.url)
-    const browsers = JSON.parse(readFileSync(require.resolve('playwright-core/browsers.json'), 'utf8')) as {
+    const browsers = JSON.parse(readFileSync(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'browsers.json'), 'utf8')) as {
       browsers: { name: string; revision: string }[]
     }
     const revision = browsers.browsers.find((b) => b.name === 'chromium-headless-shell')?.revision

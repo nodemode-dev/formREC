@@ -25,7 +25,7 @@ export function recorderBrowsers(env: NodeJS.ProcessEnv = process.env): Recorder
   const root = browsersRoot(env)
   try {
     const require = createRequire(import.meta.url)
-    const list = JSON.parse(readFileSync(require.resolve('playwright-core/browsers.json'), 'utf8')) as {
+    const list = JSON.parse(readFileSync(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'browsers.json'), 'utf8')) as {
       browsers: { name: string; revision: string }[]
     }
     const rev = (name: string) => list.browsers.find((b) => b.name === name)?.revision

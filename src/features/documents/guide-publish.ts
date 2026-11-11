@@ -19,7 +19,7 @@ import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { service, type Connections } from '../integrations/connections.js'
 import { FILE_ID } from '../integrations/formmd-video.js'
 import { OutgoingError, send, sendOk } from '../integrations/outgoing.js'
-import { plainLine, renderMarkdown, type Guide, type GuideStep } from './guide.js'
+import { esc, plainLine, renderMarkdown, type Guide, type GuideStep } from './guide.js'
 
 const PagesSchema = z.object({
   guides: z.record(z.string(), z.object({
@@ -77,7 +77,9 @@ export async function publishGuideToFormmd(dataDir: string, c: Connections, g: G
     if (typeof pageId !== 'string' || !pageId) throw new OutgoingError('form.md did not return the new page')
     await remember(dataDir, g.recordingId, { formmd: { pageId, workspaceId: cfg.workspaceId, address: cfg.address, at: now.toISOString() } })
   }
+  const url = `${cfg.address}/p/${pageId}`
   const ids = new Map<number, string>()
+  try {
   for (const s of g.steps) {
     const form = new FormData()
     form.append('purpose', 'attachment')
@@ -95,13 +97,21 @@ export async function publishGuideToFormmd(dataDir: string, c: Connections, g: G
     ids.set(s.n, id)
   }
   await call('PUT', `/api/pages/${pageId}/markdown`, { markdown: formmdGuideMarkdown(g, ids), mode: 'replace' })
+  } catch (error) {
+    throw unfinished(error, `the form.md page ${pageId} (${url}) was left ${updated ? 'with its earlier body' : 'empty'}; publish again to finish it`)
+  }
   await remember(dataDir, g.recordingId, { formmd: { pageId, workspaceId: cfg.workspaceId, address: cfg.address, at: now.toISOString() } })
-  return { service: 'formmd', id: pageId, url: `${cfg.address}/p/${pageId}`, updated, steps: g.steps.length, hidden: g.hidden }
+  return { service: 'formmd', id: pageId, url, updated, steps: g.steps.length, hidden: g.hidden }
+}
+
+/** The error that stopped a publish, with what it left behind said plainly (same status, so callers still retry or not). */
+function unfinished(error: unknown, left: string): Error {
+  if (!(error instanceof OutgoingError)) return new OutgoingError(`${(error as Error).message}; ${left}`)
+  return new OutgoingError(`${error.message}; ${left}`, error.status, error.retryable)
 }
 
 // --- Confluence ---
 
-const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const paragraphs = (t: string): string[] => t.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
 
 /** The guide in Confluence's storage format; each picture is an attachment of the page, shown with ac:image. */
@@ -138,18 +148,22 @@ export async function publishGuideToConfluence(dataDir: string, c: Connections, 
   })
   const j = made.json as { id?: string; version?: { number?: number }; _links?: { webui?: string; base?: string } } | undefined
   if (!j?.id) throw new OutgoingError('Confluence did not return the new page')
-  for (const s of g.steps) {
-    const form = new FormData()
-    form.append('file', await openAsBlob(s.file, { type: s.mime }), s.name)
-    form.append('minorEdit', 'true')
-    await sendOk('Confluence', { url: `${site}/wiki/rest/api/content/${j.id}/child/attachment`, method: 'POST', headers: { ...auth, 'X-Atlassian-Token': 'nocheck' }, form, timeoutMs: 5 * 60_000 })
+  try {
+    for (const s of g.steps) {
+      const form = new FormData()
+      form.append('file', await openAsBlob(s.file, { type: s.mime }), s.name)
+      form.append('minorEdit', 'true')
+      await sendOk('Confluence', { url: `${site}/wiki/rest/api/content/${j.id}/child/attachment`, method: 'POST', headers: { ...auth, 'X-Atlassian-Token': 'nocheck' }, form, timeoutMs: 5 * 60_000 })
+    }
+    await sendOk('Confluence', {
+      url: `${site}/wiki/rest/api/content/${j.id}`,
+      method: 'PUT',
+      headers: auth,
+      json: { id: j.id, type: 'page', title, version: { number: (j.version?.number ?? 1) + 1 }, body: { storage: { value: confluenceGuideBody(g), representation: 'storage' } } },
+    })
+  } catch (error) {
+    throw unfinished(error, `the Confluence page ${j.id} "${title}" was left unfinished (it says "Adding the pictures."); delete it, publishing again makes a new page`)
   }
-  await sendOk('Confluence', {
-    url: `${site}/wiki/rest/api/content/${j.id}`,
-    method: 'PUT',
-    headers: auth,
-    json: { id: j.id, type: 'page', title, version: { number: (j.version?.number ?? 1) + 1 }, body: { storage: { value: confluenceGuideBody(g), representation: 'storage' } } },
-  })
   const url = `${j._links?.base ?? `${site}/wiki`}${j._links?.webui ?? `/pages/${j.id}`}`
   await remember(dataDir, g.recordingId, { confluence: { id: j.id, url, at: now.toISOString() } })
   return { service: 'confluence', id: j.id, url, updated: false, steps: g.steps.length, hidden: g.hidden }

@@ -10,6 +10,7 @@
  *   guide.pdf   the HTML printed by the recorder's Chromium (page.pdf); needs the recorder browser
  * Publishing to form.md and Confluence is guide-publish.ts; both use the same Guide.
  */
+import { randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { chmod, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -124,7 +125,9 @@ export async function prepareGuide(library: Library, rec: Recording, opts: { reb
 
 // --- text ---
 
-const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
+export const esc = (t: string): string => t.replace(CONTROL, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const web = (url: string): boolean => /^https?:\/\//i.test(url)
 const paragraphs = (t: string): string[] => t.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
 
@@ -133,7 +136,12 @@ export function plainLine(t: string): string {
   return t.replace(/\s+/g, ' ').trim().replace(/^(?:[#>+*-]+|\d+[.)])\s+/, '').replace(/[*`]/g, '').replace(/\[/g, '(').replace(/\]/g, ')')
 }
 
-const mdEscape = (t: string): string => t.replace(/([\\`*_[\]#<>])/g, '\\$1')
+/**
+ * Markdown made safe for a reader: line breaks of every kind are one kind, characters that start markup are escaped,
+ * and so is a line's first character when it would start a list, a rule, a fence or a table row.
+ */
+export const mdEscape = (t: string): string =>
+  t.replace(CONTROL, '').replace(/\r\n?/g, '\n').replace(/([\\`*_[\]#<>~|])/g, '\\$1').replace(/^([-+=])/gm, '\\$1').replace(/^(\d+)([.)])/gm, '$1\\$2')
 
 export interface MarkdownOptions {
   /** Where the step's picture is, as it goes in `![alt](...)`. */
@@ -147,7 +155,7 @@ export function renderMarkdown(g: Guide, o: MarkdownOptions): string {
   const lines = [`# ${o.text(g.title).replace(/\n/g, ' ')}`, '']
   for (const p of paragraphs(g.intro)) lines.push(o.text(p), '')
   for (const s of g.steps) {
-    lines.push(`## ${s.n}. ${o.text(s.title || `Step ${s.n}`).replace(/\n/g, ' ')}`, '', `![Step ${s.n}: ${plainLine(s.title).replace(/[<>]/g, '')}](${o.image(s)})`, '')
+    lines.push(`## ${s.n}. ${o.text(s.title || `Step ${s.n}`).replace(/\n/g, ' ')}`, '', `![Step ${s.n}: ${plainLine(s.title).replace(/[<>\\]/g, '')}](${o.image(s)})`, '')
     for (const p of paragraphs(s.text)) lines.push(o.text(p), '')
   }
   if (g.end) {
@@ -197,7 +205,7 @@ export async function renderHtml(g: Guide): Promise<string> {
     ? [`<section data-end>`, `<h2><span>${esc(g.end.title)}</span></h2>`, ...paragraphs(g.end.text).map((p) => `<p>${esc(p)}</p>`),
       ...(g.end.cta && web(g.end.cta.url) ? [`<p><a class="cta" href="${esc(g.end.cta.url)}">${esc(g.end.cta.label)}</a></p>`] : []), '</section>'].join('\n')
     : ''
-  return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(g.title)}</title><style>${STYLE}</style></head><body><main>\n<h1>${esc(g.title)}</h1>\n${paragraphs(g.intro).map((p) => `<p class="intro">${esc(p)}</p>`).join('\n')}\n${steps.join('\n')}\n${end}\n</main></body></html>\n`
+  return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(g.title)}</title><style>${STYLE}</style></head><body><main>\n<h1>${esc(g.title)}</h1>\n${paragraphs(g.intro).map((p) => `<p class="intro">${esc(p)}</p>`).join('\n')}\n${steps.join('\n')}\n${end}\n</main></body></html>\n`
 }
 
 // --- files ---
@@ -210,6 +218,9 @@ async function guideFolder(dataDir: string, id: string): Promise<string> {
   return dir
 }
 
+/** A temporary name of its own, so two exports of one guide at once never share a file. */
+const tmpFor = (to: string): string => `${to}.${randomBytes(6).toString('hex')}.tmp`
+
 async function place(tmp: string, to: string): Promise<number> {
   await chmod(tmp, 0o600)
   await rename(tmp, to)
@@ -221,7 +232,7 @@ async function writeZipFile(g: Guide, to: string): Promise<number> {
     { name: 'guide.md', data: Buffer.from(markdownFor(g), 'utf8') },
     ...g.steps.map((s): ZipEntry => ({ name: `images/${s.name}`, file: s.file })),
   ]
-  const tmp = `${to}.tmp`
+  const tmp = tmpFor(to)
   try {
     const sink = new PassThrough()
     const out = createWriteStream(tmp, { mode: 0o600 })
@@ -242,9 +253,12 @@ export async function printPdf(html: string, to: string): Promise<number> {
     throw new GuideError(501, 'PDF needs the recorder browser: in the desktop app choose Help > Install the Recorder Browser, or run npx playwright install chromium-headless-shell')
   }
   const browser = await chromium.launch({ headless: true }).catch((e: Error) => { throw launchHelp(e, false) })
-  const tmp = `${to}.tmp`
+  const tmp = tmpFor(to)
   try {
-    const page = await browser.newPage()
+    const context = await browser.newContext()
+    // Nothing is fetched: the page holds its pictures and styles itself, so anything else is refused.
+    await context.route((u) => !/^(data|about|blob):/i.test(u.href), (r) => r.abort())
+    const page = await context.newPage()
     await page.setContent(html, { waitUntil: 'load' })
     await page.evaluate('Promise.all(Array.from(document.images).map((i) => i.decode().catch(() => undefined)))')
     await page.emulateMedia({ media: 'print' })
@@ -273,7 +287,7 @@ export async function exportGuide(library: Library, rec: Recording, format: Guid
       const html = await renderHtml(g)
       if (format === 'pdf') bytes = await printPdf(html, to)
       else {
-        const tmp = `${to}.tmp`
+        const tmp = tmpFor(to)
         await writeFile(tmp, html, { mode: 0o600 })
         bytes = await place(tmp, to)
       }
