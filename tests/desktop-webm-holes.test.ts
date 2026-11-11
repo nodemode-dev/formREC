@@ -91,4 +91,14 @@ describe('closing the hole a pause leaves', () => {
     expect(Buffer.concat([c.push(junk), c.flush()]).equals(junk)).toBe(true)
     expect(c.problem).toMatch(/not closed/)
   })
+
+  it('does not hold back an element that claims to be gigabytes long: the stream goes through and the problem is named', () => {
+    const c = new HoleCollapser()
+    c.expectHole(1000)
+    // An EBML header whose size field says 4 GB, then bytes that never complete it.
+    const head = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00]), Buffer.alloc(1000, 1)])
+    const out = Buffer.concat([c.push(head), c.flush()])
+    expect(out.equals(head)).toBe(true)
+    expect(c.problem).toMatch(/too large/)
+  })
 })

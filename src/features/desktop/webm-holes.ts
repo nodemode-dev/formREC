@@ -50,7 +50,10 @@ function readHead(buf: Buffer, at: number): Head | 'more' | 'bad' {
 /** Length of the track number (a size-style number) that starts a block. */
 const trackNumberLength = (first: number): number => (first >= 0x80 ? 1 : first >= 0x40 ? 2 : first >= 0x20 ? 3 : first >= 0x10 ? 4 : 0)
 
-type Phase = 'ebml' | 'segment' | 'body' | 'raw'
+/** FFmpeg's 200 ms clusters are far smaller; an element claiming more is not held in memory waiting for its end. */
+const MAX_ELEMENT = 64 * 1024 * 1024
+
+type Phase ='ebml' | 'segment' | 'body' | 'raw'
 
 export class HoleCollapser {
   private pending: Buffer = Buffer.alloc(0)
@@ -106,6 +109,10 @@ export class HoleCollapser {
         continue
       }
       const total = headLen + head.size
+      if (head.size > MAX_ELEMENT) {
+        this.fail(`an element is too large (${head.size} bytes)`)
+        continue
+      }
       if (this.pending.length < total) break
       const element = Buffer.from(this.pending.subarray(0, total))
       this.pending = this.pending.subarray(total)
