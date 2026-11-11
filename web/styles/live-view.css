@@ -11,6 +11,6 @@
 .lv .lv-note { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-4); text-align: center; background: color-mix(in srgb, var(--media-bg) 72%, transparent); color: var(--text-primary); font-size: var(--fs-16); pointer-events: none; z-index: var(--z-raised); }
 .lv .lv-say { display: none; grid-area: 1 / 1; }
 .lv[data-lv="waiting"] .lv-say[data-lv-say="waiting"], .lv[data-lv="connecting"] .lv-say[data-lv-say="connecting"],
-.lv[data-lv="ended"] .lv-say[data-lv-say="ended"] { display: block; }
+.lv[data-lv="ended"] .lv-say[data-lv-say="ended"], .lv[data-lv="unsupported"] .lv-say[data-lv-say="unsupported"] { display: block; max-width: 36ch; }
 .lv[data-lv="live"] .lv-note, .lv[data-lv="paused"] .lv-note { visibility: hidden; }
-.lv[data-lv="waiting"] .rv-pc-bigplay, .lv[data-lv="ended"] .rv-pc-bigplay, .lv[data-lv="connecting"] .rv-pc-bigplay { visibility: hidden; }
+.lv[data-lv="waiting"] .rv-pc-bigplay, .lv[data-lv="ended"] .rv-pc-bigplay, .lv[data-lv="connecting"] .rv-pc-bigplay, .lv[data-lv="unsupported"] .rv-pc-bigplay { visibility: hidden; }

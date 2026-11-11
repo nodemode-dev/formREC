@@ -70,7 +70,7 @@ export function codecsOf(init: Uint8Array): string {
   return codecs.join(',')
 }
 
-export type LoaderState = 'connecting' | 'playing' | 'failed'
+export type LoaderState = 'connecting' | 'playing' | 'failed' | 'unsupported'
 
 export interface LoaderHooks {
   state(s: LoaderState): void
@@ -110,6 +110,8 @@ export class LiveLoader {
 
   async start(): Promise<void> {
     this.hooks.state('connecting')
+    // Neither H.264 in Media Source nor the browser's own HLS: nothing to wait for.
+    if (!this.h264InMediaSource() && !this.nativeHls()) { this.hooks.state('unsupported'); return }
     if ('MediaSource' in window) {
       try {
         await this.viaMediaSource()
@@ -124,9 +126,18 @@ export class LiveLoader {
 
   /** The browser plays the playlist itself (Safari). */
   private native(): void {
+    if (!this.nativeHls()) { this.hooks.state('unsupported'); return }
     this.video.src = `${this.base}index.m3u8`
     void this.video.play().catch(() => undefined)
     this.video.addEventListener('playing', () => this.hooks.state('playing'), { once: true })
+  }
+
+  private h264InMediaSource(): boolean {
+    return 'MediaSource' in window && MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"')
+  }
+
+  private nativeHls(): boolean {
+    return this.video.canPlayType('application/vnd.apple.mpegurl') !== ''
   }
 
   private async get(name: string): Promise<Response | undefined> {

@@ -90,6 +90,10 @@ for (const engine of ENGINES) {
       await mkdir(dir, { recursive: true })
       await writeFile(path.join(dir, 'index.m3u8'), '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n')
       await page.waitForFunction(() => document.querySelector('[data-live-view]')?.getAttribute('data-lv') !== 'waiting', undefined, { timeout: 30_000 })
+      // No picture comes (the playlist has no segment): after the stated twenty seconds the page says so.
+      await page.waitForFunction(() => document.querySelector('[data-live-view]')?.getAttribute('data-lv') === 'unsupported', undefined, { timeout: 40_000 })
+      expect(await page.locator('[data-lv-say="unsupported"]').isVisible()).toBe(true)
+      expect(await page.locator('[data-lv-say="unsupported"]').innerText()).toContain('This browser cannot play the live picture')
       // The owner turns the link off: the page says it ended.
       await owner(`/api/live/${session.id}/link`, 'DELETE')
       await page.waitForFunction(() => document.querySelector('[data-live-view]')?.getAttribute('data-lv') === 'ended', undefined, { timeout: 30_000 })
@@ -107,6 +111,27 @@ for (const engine of ENGINES) {
       expect(problems).toEqual([])
       await context.close()
     }, 120_000)
+
+    it('says at once that the browser cannot play the picture when it has neither H.264 in Media Source nor native HLS', async () => {
+      const session = await sessions.create('Live page none', 'screen')
+      const made = await owner(`/api/live/${session.id}/link`, 'POST', { privacy: 'link', title: 'No codec' })
+      const context = await browsers[engine]!.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } })
+      const page = await context.newPage()
+      await page.addInitScript(SAMPLER)
+      await page.addInitScript(`window.MediaSource.isTypeSupported = () => false; HTMLMediaElement.prototype.canPlayType = () => ''`)
+      await page.goto(`${share}/l/${made.link.liveId}`)
+      await page.locator('[data-live-view]').waitFor()
+      const dir = path.join(app.features.library.folder(session.id), 'live')
+      await mkdir(dir, { recursive: true })
+      await writeFile(path.join(dir, 'index.m3u8'), '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n')
+      await page.waitForFunction(() => document.querySelector('[data-live-view]')?.getAttribute('data-lv') === 'unsupported', undefined, { timeout: 8000 })
+      const note = await page.locator('[data-lv-say="unsupported"]').boundingBox()
+      const stage = await page.locator('[data-lv-stage]').boundingBox()
+      expect(note && stage && note.width <= stage.width && note.height <= stage.height).toBe(true)
+      const boxes = await page.evaluate(() => Object.fromEntries(Object.entries((window as unknown as { __boxes: Record<string, Set<string>> }).__boxes).map(([k, v]) => [k, v.size])))
+      for (const [sel, n] of Object.entries(boxes)) expect(n, `${sel} moved`).toBe(1)
+      await context.close()
+    }, 60_000)
 
     it('a password link asks first in this browser too, and opens after the password', async () => {
       const session = await sessions.create('Live page pw', 'screen')

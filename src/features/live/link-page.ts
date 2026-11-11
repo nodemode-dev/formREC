@@ -7,7 +7,7 @@
  */
 import { esc, jsonScript } from '../share/page.js'
 
-export type LiveViewState = 'waiting' | 'connecting' | 'live' | 'paused' | 'ended'
+export type LiveViewState = 'waiting' | 'connecting' | 'live' | 'paused' | 'ended' | 'unsupported'
 
 export interface LiveViewOptions {
   liveId: string
@@ -26,6 +26,7 @@ const SAYS: Record<LiveViewState, string> = {
   live: '',
   paused: 'Paused by the host',
   ended: 'This live has ended',
+  unsupported: 'This browser cannot play the live picture. Open this link in Chrome, Edge, Safari or another browser that plays H.264 video.',
 }
 
 export function liveBody(o: LiveViewOptions): string {
