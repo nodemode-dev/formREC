@@ -231,6 +231,17 @@ Ports: 8770 the command line's app, 8772 the desktop app, 8775 `formrec mcp --ht
 
 `npm run check` type-checks the server and the client; `npm test` runs the suite (unit, server, MCP and real headless recordings); `npm run coverage` adds coverage; `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where formrec is going.
 
+---
+
+## Maintainers
+
+| Maintainer | Role |
+|---|---|
+| [@gbarnai](https://github.com/gbarnai) | Owner |
+| [@nodemode-ai](https://github.com/nodemode-ai) | Co-Owner |
+
+Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
+
 ## Licence
 
 Apache-2.0, the family default, pending the owner's decision.
