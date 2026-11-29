@@ -233,10 +233,10 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
   const list = h('ul', { class: 'tracks rv-tracklist', 'data-player-tracks': '' }, ...tracks.map((t) =>
     h('li', { class: 'rv-trackrow', 'data-track': t.id },
       h('span', { class: `rv-track-kind is-${t.kind}` }, icon(t.kind, 14)),
-      h('span', { class: 'rv-track-name' }, h('strong', {}, t.person), h('span', {}, KIND_LABEL[t.kind])),
+      h('span', { class: 'rv-track-name' }, h('strong', {}, t.person), h('span', {}, `${KIND_LABEL[t.kind]}, ${HOLDS[t.kind]}`)),
       h('span', { class: 'rv-track-time' }, length(t.durationMs), t.offsetMs > 50 ? h('span', {}, `starts at ${clock(t.offsetMs)}`) : null),
       t.complete ? h('span', { class: 'rv-badge is-ok' }, icon('check', 11), 'complete') : h('span', { class: 'rv-badge is-warn' }, icon('warn', 11), 'incomplete'),
-      h('a', { class: 'rv-iconbtn', href: src(t.file), download: `${rec.id}-${t.id}.${t.file.endsWith('.mp4') ? 'mp4' : 'webm'}`, title: `Download ${t.person} ${KIND_LABEL[t.kind].toLowerCase()}`, 'aria-label': `Download ${t.person} ${t.kind}` }, icon('download', 14)),
+      h('a', { class: 'rv-iconbtn', href: src(t.file), download: `${rec.id}-${t.id}-${t.kind === 'mic' ? 'sound-only' : 'no-sound'}.${t.file.endsWith('.mp4') ? 'mp4' : 'webm'}`, title: `Download ${t.person} ${KIND_LABEL[t.kind].toLowerCase()} (${HOLDS[t.kind]})`, 'aria-label': `Download ${t.person} ${t.kind}` }, icon('download', 14)),
     )))
   const extra = h('div', { class: 'rv-player-extra' },
     tiles.length > 0 ? h('div', { class: 'tiles rv-tiles' }, ...tiles) : null,
@@ -247,6 +247,8 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
 }
 
 const KIND_LABEL: Record<Track['kind'], string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
+/** What each track file holds: the camera and screen files have no sound; Export with sound joins them. */
+const HOLDS: Record<Track['kind'], string> = { screen: 'picture only, no sound', camera: 'picture only, no sound', mic: 'sound only' }
 
 function codebaseLine(rec: Recording, demo: boolean): HTMLElement | null {
   const cb = rec.codebase

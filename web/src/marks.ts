@@ -7,8 +7,8 @@ export interface MarksPanel {
   el: HTMLElement
   marks(): MarkInput[]
   mark(): void
-  /** Add a titled mark without touching the fields (a slide change, R1-57); atMs defaults to now. No effect when not recording. */
-  add(title: string, atMs?: number): void
+  /** Add a titled mark without touching the fields (a slide change, R1-57, a script's paragraph); atMs defaults to now. No effect when not recording. */
+  add(title: string, atMs?: number, say?: string): void
   /** Keep only the marks before atMs (Live Rewind trimmed the rest), or none (a restarted take). */
   keepBefore(atMs: number): void
 }
@@ -43,10 +43,10 @@ export function marksPanel(now: () => number | undefined, signal: AbortSignal): 
     })
     for (const input of [title, say, route, code]) input.value = ''
   }
-  const add = (name: string, atMs?: number): void => {
+  const add = (name: string, atMs?: number, words = ''): void => {
     const at = now()
     if (at === undefined) return
-    push({ title: name, say: '', atMs: Math.round(atMs ?? at), code: [] })
+    push({ title: name.slice(0, 120), say: words.slice(0, 2000), atMs: Math.round(atMs ?? at), code: [] })
   }
   document.addEventListener('keydown', (e) => {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement

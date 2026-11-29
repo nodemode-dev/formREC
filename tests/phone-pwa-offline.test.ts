@@ -92,8 +92,8 @@ describe('the phone page as an installed web app', () => {
     // The service worker is active and has taken the shell into its cache.
     await expect.poll(() => root.getAttribute('data-phone-worker')).toBe('on')
     await page.evaluate(() => navigator.serviceWorker.ready)
-    const cached = await page.evaluate(async () => (await (await caches.open('formrec-phone-shell-1')).keys()).map((r) => new URL(r.url).pathname))
-    for (const p of ['/phone/', '/phone/phone.js', '/phone/phone-queue.js', '/phone/manifest.webmanifest', '/app.css', '/styles/phone.css']) expect(cached, p).toContain(p)
+    const cached = await page.evaluate(async () => (await (await caches.open('formrec-phone-shell-2')).keys()).map((r) => new URL(r.url).pathname))
+    for (const p of ['/phone/', '/phone/phone.js', '/phone/phone-queue.js', '/phone/phone-send.js', '/phone/manifest.webmanifest', '/app.css', '/styles/phone.css']) expect(cached, p).toContain(p)
     expect(cached.some((p) => p.startsWith('/phone/api/'))).toBe(false)
     // Add to Home Screen guidance for Android, closed, with its steps.
     const install = page.locator('[data-phone-install]:visible')

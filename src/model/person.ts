@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { CodeAnchorSchema, UiAnchorSchema } from './walkthrough.js'
 import type { ResolvedAnchor } from './recording.js'
 import { parseAnchorText } from './anchor-text.js'
+import { CaptureInputSchema } from './capture.js'
 
 /** A code anchor as an object or as typed text (see parseAnchorText). */
 export const MarkAnchorSchema = z.union([
@@ -33,6 +34,8 @@ export const PersonRecordingSchema = z.object({
   summary: z.string().max(4000).default(''),
   durationMs: z.number().min(0).max(6 * 60 * 60 * 1000),
   marks: z.array(MarkSchema).max(500).default([]),
+  /** A studio take's capture (src/model/capture.ts); the master is filled in by the server. */
+  capture: CaptureInputSchema.optional(),
 })
 
 export type Mark = z.infer<typeof MarkSchema>

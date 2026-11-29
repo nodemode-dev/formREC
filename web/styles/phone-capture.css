@@ -1,0 +1,43 @@
+/* The studio's Phone panel, its stage overlay and the Phone layout dialog (web/src/features/phone-capture.ts, issue
+   #7). Every part has its room before the server answers: rows have a fixed height, the notes reserve their lines,
+   and parts that belong to one source are kept in place and dimmed instead of added or removed. */
+.phone-cap {
+  --phone-cap-row-h: calc(var(--fs-13) * 1.5 + var(--fs-12) * 1.5 + var(--space-2) * 2);
+  --phone-cap-note-h: calc(var(--fs-12) * 1.5 * 2);
+}
+.phone-cap .phone-cap-list { display: flex; flex-direction: column; gap: var(--space-1); }
+.phone-cap .phone-cap-row {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
+  min-height: var(--phone-cap-row-h); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-light); border-radius: var(--radius); background: var(--bg-input); color: var(--text);
+  text-align: left; cursor: pointer;
+}
+.phone-cap .phone-cap-row strong { font-size: var(--fs-13); }
+.phone-cap .phone-cap-row span { font-size: var(--fs-12); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.phone-cap .phone-cap-row[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.phone-cap .phone-cap-row[data-blocked="true"] { cursor: default; }
+.phone-cap .phone-cap-row[data-blocked="true"] strong { color: var(--text-muted); }
+.phone-cap .phone-cap-row[data-blocked="true"] span { white-space: normal; }
+.phone-cap .phone-cap-file,
+.phone-cap .phone-cap-options { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.phone-cap .phone-cap-file[data-shown="false"],
+.phone-cap .phone-cap-options[data-shown="false"] { opacity: 0.45; pointer-events: none; }
+.phone-cap .phone-cap-file-name { font-size: var(--fs-12); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-cap .phone-cap-switch { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); }
+.phone-cap .phone-cap-touch,
+.phone-cap .phone-cap-status { margin: var(--space-2) 0 0; min-height: var(--phone-cap-note-h); font-size: var(--fs-12); color: var(--text-muted); }
+.phone-cap .phone-cap-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.phone-cap .phone-cap-missing { margin: var(--space-2) 0 0; padding-left: var(--space-4); font-size: var(--fs-12); color: var(--text-muted); }
+.phone-cap .phone-cap-missing li + li { margin-top: var(--space-1); }
+.phone-cap .phone-cap-foot { margin: var(--space-3) 0 0; font-size: var(--fs-12); color: var(--text-muted); }
+.phone-cap .phone-cap-hidden { display: none; }
+
+.rv .phone-cap-stage { position: absolute; inset: 0; z-index: var(--z-raised); display: flex; align-items: center; justify-content: center; background: var(--media-bg); }
+.rv .phone-cap-stage[data-phone-cap-stage="off"] { display: none; }
+.rv .phone-cap-stage-video { width: 100%; height: 100%; object-fit: contain; }
+.rv .phone-cap-stage[data-phone-cap-stage="device"] .phone-cap-stage-video { display: none; }
+.rv .phone-cap-stage[data-phone-cap-stage="file"] .phone-cap-stage-card { display: none; }
+
+.phone-cap-dialog { max-width: min(92vw, 420px); padding: var(--space-4); border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--bg-secondary); color: var(--text); }
+.phone-cap-dialog .phone-cap-layouts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: var(--space-3) 0; }
+.phone-cap-dialog .phone-cap-status { min-height: calc(var(--fs-12) * 1.5 * 2); font-size: var(--fs-12); color: var(--text-muted); }

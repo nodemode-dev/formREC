@@ -11,6 +11,7 @@
  *   POST   /api/sessions/:id/recover          { title?, summary? } -> recording (an unsaved take, closed at its last write)
  *   DELETE /api/sessions/:id[?cancel=1]       discard an unsaved take explicitly (cancel=1: the studio's own live take)
  *   POST   /api/sessions/:id/tracks?source=system  the computer's sound as its own track (host-system)
+ *   POST   /api/sessions/:id/tracks?source=phone   a phone's sound as its own track (host-phone)
  *   GET    /api/rtc?after=n | POST /api/rtc   the host's signalling
  *   GET    /api/guests | PUT /api/guests      the guest listener: state, { enabled }
  *   POST   /api/guests/code                   a one-time pairing code
@@ -125,10 +126,12 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
     const input = await json(req, NewTrackSchema)
     // ?source=system: the computer's own sound (a call, a video), a microphone-kind track of its own (R1-29, R1-46).
     const system = url.searchParams.get('source') === 'system' && input.kind === 'mic'
+    // ?source=phone: a phone's own sound (the phone feature's capture), apart from the microphone (issue #7).
+    const phone = url.searchParams.get('source') === 'phone' && input.kind === 'mic'
     const track = await sessions.addTrack(id, {
       ...input,
-      id: system ? 'host-system' : `host-${input.kind}`,
-      person: system ? 'System audio' : input.person ?? 'Host',
+      id: system ? 'host-system' : phone ? 'host-phone' : `host-${input.kind}`,
+      person: system ? 'System audio' : phone ? 'Phone audio' : input.person ?? 'Host',
       host: true,
       owner: 'host',
     })

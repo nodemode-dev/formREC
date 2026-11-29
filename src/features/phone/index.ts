@@ -3,6 +3,8 @@
  * install (Loom's iOS and Android apps, R1-11 to R1-13). The phone's page and API live on the guest listener under
  * /phone/ (handler.ts); this module adds the loopback status route and the MCP tool.
  *   GET /api/phone    { enabled, links, codeLive, devices, fingerprint }  (behind the run's token)
+ * Phone capture as a take's picture (an iPhone on USB, Android over adb, the iOS Simulator, an AirPlay mirror, a
+ * phone recording to narrate over) is under /api/phone/sources, /feed, /files and /recordings: routes.ts.
  */
 import { z } from 'zod'
 import { sendJson } from '../../server/http.js'
@@ -10,6 +12,9 @@ import { loadToken } from '../../server/token.js'
 import { liveServers } from '../../store/server-file.js'
 import type { Feature } from '../types.js'
 import { phoneHost, phoneLinks } from './host.js'
+import { phoneRoutes, stopFeed } from './routes.js'
+import { sweepPhoneFiles } from './files.js'
+import { EXPORT_FILES } from './export.js'
 
 export interface PhoneStatus {
   enabled: boolean
@@ -61,11 +66,22 @@ export async function phoneTool(dataDir: string, input: { enable?: boolean; newC
 
 export const feature: Feature = {
   id: 'phone',
-  routes: (ctx) => async (req, res, parts) => {
-    if (parts[1] !== 'phone' || parts.length !== 2) return false
-    if ((req.method ?? 'GET') !== 'GET') return false
-    sendJson(res, 200, await phoneStatus(ctx.dataDir))
-    return true
+  files: EXPORT_FILES,
+  routes: (ctx) => {
+    const capture = phoneRoutes(ctx)
+    return async (req, res, parts, url) => {
+      if (parts[1] !== 'phone') return false
+      if (parts.length > 2) return capture(req, res, parts, url)
+      if ((req.method ?? 'GET') !== 'GET') return false
+      sendJson(res, 200, await phoneStatus(ctx.dataDir))
+      return true
+    }
+  },
+  async start(ctx) {
+    await sweepPhoneFiles(ctx.dataDir).catch(() => undefined)
+  },
+  async stop() {
+    await stopFeed()
   },
   mcp(server, deps) {
     server.registerTool(

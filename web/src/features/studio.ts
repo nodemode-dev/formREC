@@ -16,6 +16,8 @@ import { runStudio } from '../studio-control.js'
 import { loadSettings, saveSettings, TWO_HOURS } from '../studio-settings.js'
 import { sicon } from '../studio-icons.js'
 import { studioView } from '../studio.js'
+// The player's Export with sound and Capture panel register themselves.
+import '../capture-player.js'
 
 for (const s of SHORTCUTS) {
   commands.add({

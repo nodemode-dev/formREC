@@ -591,6 +591,8 @@ From `src/features/studio/index.ts`:
 | DELETE | `/api/studio/takes/:id/trims` | restore every trimmed range |
 | GET | `/api/studio/takes/:id/preview` | the take's lead track as written so far (Live Rewind's look back; ?token=) |
 | POST | `/api/studio/takes/:id/camera` | { on }  the camera turned on or off now, on the take's timeline |
+| POST | `/api/studio/takes/:id/master` | ?seq=n, body = WAV bytes: the Voice master, in order like a track's chunks (src/studio/master.ts) |
+| POST | `/api/studio/takes/:id/master/end` | { durationMs }  the master is complete: its sizes are written |
 | GET | `/api/studio/screenshots` | the screenshots, newest first |
 | POST | `/api/studio/screenshots?title=&source=` | body = PNG bytes -> the screenshot |
 | GET | `/api/studio/screenshots/:id` | one screenshot's details |
