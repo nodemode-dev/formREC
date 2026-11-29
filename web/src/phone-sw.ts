@@ -16,10 +16,10 @@ interface Scope {
 }
 const sw = self as unknown as Scope
 
-export const CACHE = 'formrec-phone-shell-1'
+export const CACHE = 'formrec-phone-shell-2'
 export const SYNC_TAG = 'formrec-phone-replay'
 export const SHELL = [
-  '/phone/', '/phone/phone.js', '/phone/phone-upload.js', '/phone/phone-queue.js', '/phone/phone-install.js', '/phone/dom.js',
+  '/phone/', '/phone/phone.js', '/phone/phone-upload.js', '/phone/phone-queue.js', '/phone/phone-install.js', '/phone/phone-send.js', '/phone/dom.js',
   '/phone/manifest.webmanifest', '/phone/icon-192.png', '/phone/icon-512.png', '/phone/apple-touch-icon.png',
   '/app.css', '/views.css', '/styles/phone.css',
 ]
