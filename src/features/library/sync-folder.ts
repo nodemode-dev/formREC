@@ -18,7 +18,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { cp, link, lstat, mkdir, readdir, readFile, rm, stat, unlink } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
@@ -38,7 +38,9 @@ const FILE_NAME = /^[^.<>:"/\\|?*\x00-\x1f\x7f][^<>:"/\\|?*\x00-\x1f\x7f]{0,119}
 const WINDOWS_ALIAS = /[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
 /** A Windows 8.3 short name (SHARE~1.JSO): it can stand for a longer name, so it is never synced. */
 const SHORT_NAME = /~\d/
-const syncName = (name: string): boolean => FILE_NAME.test(name) && !WINDOWS_ALIAS.test(name) && !SHORT_NAME.test(name) && !LOCAL_ONLY.test(name)
+/** Synced names are printable ASCII, so no file system maps one onto another name by Unicode case or normalization. */
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/
+const syncName = (name: string): boolean => PRINTABLE_ASCII.test(name) && FILE_NAME.test(name) && !WINDOWS_ALIAS.test(name) && !SHORT_NAME.test(name) && !LOCAL_ONLY.test(name)
 /** Where a computer keeps its files of a recording in the share: the recording's own folder, or its `.by-<device>` folder. */
 const FILE_DIR = /^(\.|\.by-d-[0-9a-f]{8})$/
 const dirOf = (entry: { dir: string }, device: string): string | undefined => (entry.dir === '.' || entry.dir === `.by-${device}` ? entry.dir : undefined)
@@ -141,16 +143,39 @@ async function hashFolder(dir: string, cache: z.infer<typeof FileCacheSchema>): 
 
 const contentHash = (files: Record<string, string>): string => createHash('sha256').update(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([n, s]) => `${n}\0${s}\n`).join('')).digest('hex')
 
-/**
- * Rename a file into place and confirm the folder lists it under exactly that name: on a file system that folds case or
- * maps short names, a rename can land on an entry with another name, which is never taken as the file written.
- */
-async function renameExact(from: string, to: string): Promise<boolean> {
-  await rename(from, to)
-  return (await readdir(path.dirname(to)).catch(() => [] as string[])).includes(path.basename(to))
+/** Two names a case-folding file system may treat as one entry (compared in NFC, upper and lower case). */
+function sameFolded(a: string, b: string): boolean {
+  const x = a.normalize('NFC')
+  const y = b.normalize('NFC')
+  return x.toUpperCase() === y.toUpperCase() || x.toLowerCase() === y.toLowerCase()
 }
 
-/** Copy files from `from` into `to`, skipping any already there with the same hash; each lands by rename, so a reader never sees half a file. */
+/**
+ * Put a file in place under exactly the name given, never over another entry. The folder is read first and an entry
+ * that differs from the name but folds to it refuses the move. An earlier version under exactly that name is removed,
+ * then the file is linked in (which fails when anything took the name meanwhile) and the temporary name removed.
+ * Returns false when the file was not placed.
+ */
+async function placeExact(from: string, to: string): Promise<boolean> {
+  const dir = path.dirname(to)
+  const name = path.basename(to)
+  const entries = await readdir(dir)
+  if (entries.some((entry) => entry !== name && sameFolded(entry, name))) return false
+  if (entries.includes(name)) {
+    if ((await lstat(to)).isDirectory()) return false
+    await unlink(to)
+  }
+  try {
+    await link(from, to)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
+    throw error
+  }
+  await unlink(from)
+  return (await readdir(dir)).includes(name)
+}
+
+/** Copy files from `from` into `to`, skipping any already there with the same hash; each is verified under a temporary name and then placed whole (placeExact), so a reader never sees half a file. */
 async function copyVerified(from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
   await mkdir(to, { recursive: true, mode: 0o700 })
   for (const [name, sha] of Object.entries(files)) {
@@ -161,7 +186,7 @@ async function copyVerified(from: string, to: string, files: Record<string, stri
     try {
       await cp(path.join(from, name), tmp)
       if ((await shaOf(tmp)) !== sha) throw new Error(`${name} is not complete yet`)
-      if (!(await renameExact(tmp, path.join(to, name)))) return false
+      if (!(await placeExact(tmp, path.join(to, name)))) return false
     } catch {
       await rm(tmp, { force: true })
       return false
@@ -271,7 +296,7 @@ async function conflictCopy(store: LibraryStore, space: Space, id: string, from:
     const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
     const copyId = newId(rec.title, now)
     const folder = await store.library.prepare(copyId)
-    for (const name of Object.keys(from.entry.files)) if (!(await renameExact(path.join(staging, name), path.join(folder, name)))) return undefined
+    for (const name of Object.keys(from.entry.files)) if (!(await placeExact(path.join(staging, name), path.join(folder, name)))) return undefined
     const next: Recording = { ...rec, id: copyId, title: `${rec.title} (conflicted copy from ${from.name})` }
     delete next.owner
     await writeRecording(store, next)
@@ -366,7 +391,7 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
           if (rec.id !== id) continue
           const into = await store.library.prepare(id)
           let placed = true
-          for (const name of Object.keys(other.entry.files)) if (placed) placed = await renameExact(path.join(staging, name), path.join(into, name))
+          for (const name of Object.keys(other.entry.files)) if (placed) placed = await placeExact(path.join(staging, name), path.join(into, name))
           if (!placed) continue
           try { store.library.events.emit('saved', rec) } catch { /* listeners must not fail a sync */ }
         } finally {
