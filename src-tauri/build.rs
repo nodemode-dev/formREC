@@ -10,6 +10,11 @@ const APP_COMMANDS: &[&str] = &[
     "desktop_quiet_setup",
     "desktop_bubble_fill",
     "desktop_install_cli",
+    "phone_ios_devices",
+    "phone_ios_start",
+    "phone_ios_pause",
+    "phone_ios_resume",
+    "phone_ios_stop",
 ];
 
 fn main() {

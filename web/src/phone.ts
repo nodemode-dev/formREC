@@ -18,6 +18,7 @@ import { h } from './dom.js'
 import { codeFromHash, phoneAbilities, ResumableUpload, timer, type ChunkTransport, type SendResult, type UploadProgress } from './phone-upload.js'
 import { PhoneQueue, queueSink, replayPending } from './phone-queue.js'
 import { featureFlags, installGuide } from './phone-install.js'
+import { sendVideo } from './phone-send.js'
 
 type Mode = 'camera' | 'audio' | 'screen'
 type Kind = 'camera' | 'screen' | 'mic'
@@ -159,6 +160,10 @@ const flipButton = h('button', { type: 'button', class: 'rv-phone-round', 'data-
 const recordButton = h('button', { type: 'button', class: 'rv-phone-rec', 'data-phone-action': 'record', 'aria-label': 'Record' }, h('span', { class: 'rv-phone-rec-core' })) as HTMLButtonElement
 const pauseButton = h('button', { type: 'button', class: 'rv-phone-round', 'data-phone-action': 'pause', 'aria-label': 'Pause', disabled: true }, glyph('pause'), glyph('play')) as HTMLButtonElement
 const uploadLine = h('p', { class: 'rv-phone-line', 'data-phone-upload': '', 'data-state': 'idle', 'aria-live': 'polite' }, 'Pick what to record, then tap the red button.')
+// A screen recording already on this phone, sent to the computer's library (phone-send.ts).
+const sendInput = h('input', { type: 'file', accept: 'video/mp4,video/quicktime,.mp4,.mov', hidden: true, 'data-phone-send-file': '' }) as HTMLInputElement
+const sendButton = h('button', { type: 'button', class: 'rv-phone-ghost', 'data-phone-send': '' }, 'Send a video from this phone') as HTMLButtonElement
+const sendLine = h('p', { class: 'rv-phone-line', 'data-phone-send-note': '', 'data-state': 'idle', 'aria-live': 'polite' }, 'A screen recording you already made (MP4 or MOV) becomes a recording on the computer.')
 
 // Saving
 const titleInput = h('input', { placeholder: 'What this recording is', maxlength: '200', 'data-phone-title': '' }) as HTMLInputElement
@@ -191,6 +196,9 @@ root.append(
     modeNote,
     h('div', { class: 'rv-phone-controls', 'data-phone-controls': '' }, flipButton, recordButton, pauseButton),
     uploadLine,
+    sendButton,
+    sendInput,
+    sendLine,
     installBlock(),
   ),
   h('section', { class: 'rv-panel rv-phone-card', 'data-phone-section': 'save' },
@@ -691,6 +699,18 @@ pairButton.addEventListener('click', () => void pair())
 saveButton.addEventListener('click', () => void save())
 discardButton.addEventListener('click', () => void discard())
 againButton.addEventListener('click', ready)
+sendButton.addEventListener('click', () => { if (!live) sendInput.click() })
+sendInput.addEventListener('change', () => {
+  const picked = sendInput.files?.[0]
+  sendInput.value = ''
+  if (!picked) return
+  sendButton.disabled = true
+  sendLine.dataset['state'] = 'idle'
+  void sendVideo(picked, (f) => setText(sendLine, `Sending ${picked.name}: ${Math.round(f * 100)}%`)).then(
+    (rec) => { sendLine.dataset['state'] = 'sent'; setText(sendLine, `Saved in the library on your computer: ${rec.title}`) },
+    (error: Error) => { sendLine.dataset['state'] = 'failed'; setText(sendLine, error.message) },
+  ).finally(() => { sendButton.disabled = false })
+})
 window.addEventListener('online', () => {
   live?.sources.forEach((s) => s.upload.wake())
   if (root.dataset['phoneOffline'] === 'on') void load()
