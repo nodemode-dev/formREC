@@ -18,7 +18,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
-import { link, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { copyFile, link, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
@@ -152,35 +152,10 @@ function sameFolded(a: string, b: string): boolean {
 
 /** Link failures that mean the file system cannot hard-link here, not that the name is taken. */
 const NO_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EMLINK', 'ENOSYS'])
-
-/**
- * Put a file in place under exactly the name given, never over another entry. The folder is read first and an entry
- * that differs from the name but folds to it refuses the move. An earlier version under exactly that name is replaced
- * in one rename; a name not there yet is taken by a hard link, which fails when anything took the name meanwhile
- * (with a rename when the file system cannot link). Returns false when the file was not placed.
- */
-async function placeExact(from: string, to: string): Promise<boolean> {
-  const dir = path.dirname(to)
-  const name = path.basename(to)
-  const entries = await readdir(dir)
-  if (entries.some((entry) => entry !== name && sameFolded(entry, name))) return false
-  if (entries.includes(name)) {
-    if ((await lstat(to)).isDirectory()) return false
-    await rename(from, to)
-  } else {
-    try {
-      await link(from, to)
-      await unlink(from)
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? ''
-      if (code === 'EEXIST' || !NO_LINK.has(code)) return false
-      await rename(from, to)
-    }
-  }
-  return (await readdir(dir)).includes(name)
-}
-
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
+
+/** A verified file in a folder only this computer writes: where it is, which file it is, and what it holds. */
+interface Staged { path: string; dev: number; ino: number; sha: string }
 
 /** SHA-256 of what a file handle holds, read from the start. */
 async function shaOfHandle(handle: FileHandle): Promise<string> {
@@ -194,12 +169,33 @@ async function shaOfHandle(handle: FileHandle): Promise<string> {
   }
 }
 
+/** SHA-256 of a regular file, opened without following a link. */
+async function shaNoFollow(file: string): Promise<string> {
+  const handle = await open(file, constants.O_RDONLY | NO_FOLLOW)
+  try {
+    return (await handle.stat()).isFile() ? await shaOfHandle(handle) : ''
+  } finally {
+    await handle.close()
+  }
+}
+
+/** True while the staged path still holds the regular file that was written and hashed. */
+async function stillStaged(staged: Staged): Promise<boolean> {
+  const now = await lstat(staged.path).catch(() => undefined)
+  return now !== undefined && now.isFile() && now.dev === staged.dev && now.ino === staged.ino
+}
+
+/** A file already in a private staging folder, taken as staged when it is a regular file. */
+async function stagedAt(file: string, sha: string): Promise<Staged | undefined> {
+  const info = await lstat(file).catch(() => undefined)
+  return info?.isFile() ? { path: file, dev: info.dev, ino: info.ino, sha } : undefined
+}
+
 /**
- * Copy one file to a new temporary name next to its target and confirm its hash. The temporary file is created fresh
- * (never opened through an entry already there), hashed through the handle that wrote it, and taken only while the
- * name still holds that same regular file.
+ * Copy one file into a private staging folder under a new name and confirm its hash. The file is created fresh (never
+ * opened through an entry already there) and hashed through the handle that wrote it.
  */
-async function stageFile(source: string, tmp: string, sha: string): Promise<boolean> {
+async function stageFile(source: string, tmp: string, sha: string): Promise<Staged | undefined> {
   const handle = await open(tmp, constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW, 0o600)
   try {
     const src = await open(source, constants.O_RDONLY | NO_FOLLOW)
@@ -208,33 +204,99 @@ async function stageFile(source: string, tmp: string, sha: string): Promise<bool
     } finally {
       await src.close()
     }
-    if ((await shaOfHandle(handle)) !== sha) return false
+    if ((await shaOfHandle(handle)) !== sha) return undefined
     const mine = await handle.stat()
-    const now = await lstat(tmp)
-    return now.isFile() && now.dev === mine.dev && now.ino === mine.ino
+    const staged = { path: tmp, dev: mine.dev, ino: mine.ino, sha }
+    return (await stillStaged(staged)) ? staged : undefined
   } finally {
     await handle.close()
   }
 }
 
-/** Copy files from `from` into `to`, skipping any already there with the same hash; each is verified under a temporary name and then placed whole (placeExact), so a reader never sees half a file. */
-async function copyVerified(from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
-  await mkdir(to, { recursive: true, mode: 0o700 })
-  for (const [name, sha] of Object.entries(files)) {
-    if (!syncName(name)) return false
-    if (have[name] === sha) continue
-    if (!(await lstat(path.join(from, name)).catch(() => undefined))?.isFile()) return false
-    const tmp = path.join(to, `.${name}.${randomBytes(6).toString('hex')}.tmp`)
-    try {
-      if (!(await stageFile(path.join(from, name), tmp, sha))) return false
-      if (!(await placeExact(tmp, path.join(to, name)))) return false
-    } catch {
-      return false
-    } finally {
-      await rm(tmp, { force: true })
-    }
+/** Whether a name can be placed in a folder: 'exact' when a file is there under exactly that name, 'absent' when nothing is, undefined when another entry folds to it or a folder holds it. */
+async function nameState(dir: string, name: string): Promise<'exact' | 'absent' | undefined> {
+  const entries = await readdir(dir)
+  if (entries.some((entry) => entry !== name && sameFolded(entry, name))) return undefined
+  if (!entries.includes(name)) return 'absent'
+  return (await lstat(path.join(dir, name))).isDirectory() ? undefined : 'exact'
+}
+
+/** Move a staged file into a folder on the same volume: one rename over an earlier version, a hard link for a new name. */
+async function moveStaged(staged: Staged, to: string, state: 'exact' | 'absent'): Promise<boolean> {
+  if (state === 'exact') {
+    await rename(staged.path, to)
+    return true
   }
+  try {
+    await link(staged.path, to)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? ''
+    if (code === 'EEXIST' || !NO_LINK.has(code) || !(await stillStaged(staged))) return false
+    await rename(staged.path, to)
+    return true
+  }
+  await unlink(staged.path)
   return true
+}
+
+/** Copy a staged file into a folder on another volume, never over an entry that appeared meanwhile, and check what landed. */
+async function copyStaged(staged: Staged, to: string, state: 'exact' | 'absent'): Promise<boolean> {
+  if (state === 'exact') await unlink(to)
+  try {
+    await copyFile(staged.path, to, constants.COPYFILE_EXCL)
+  } catch {
+    return false
+  }
+  if ((await shaNoFollow(to).catch(() => '')) === staged.sha) return true
+  await rm(to, { force: true })
+  return false
+}
+
+/**
+ * Put a staged file in place under exactly the name given, never over another entry. The target folder is read first
+ * and an entry that differs from the name but folds to it refuses the move, and the staged file is checked to be the
+ * one verified right before it moves. Returns false when the file was not placed.
+ */
+async function placeExact(staged: Staged, to: string): Promise<boolean> {
+  const dir = path.dirname(to)
+  const state = await nameState(dir, path.basename(to))
+  if (!state || !(await stillStaged(staged))) return false
+  const sameVolume = (await stat(path.dirname(staged.path))).dev === (await stat(dir)).dev
+  if (!(await (sameVolume ? moveStaged(staged, to, state) : copyStaged(staged, to, state)))) return false
+  return (await readdir(dir)).includes(path.basename(to))
+}
+
+/**
+ * Copy files from `from` into `to`, skipping any already there with the same hash. Each is verified in a private
+ * staging folder under `scratch` (FormRec's own data folder, which the share cannot write) and then placed whole
+ * (placeExact), so a reader never sees half a file.
+ */
+async function copyVerified(scratch: string, from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
+  await mkdir(to, { recursive: true, mode: 0o700 })
+  await mkdir(scratch, { recursive: true, mode: 0o700 })
+  const work = await mkdtemp(path.join(scratch, 'stage-'))
+  try {
+    for (const [name, sha] of Object.entries(files)) {
+      if (!syncName(name)) return false
+      if (have[name] === sha) continue
+      if (!(await lstat(path.join(from, name)).catch(() => undefined))?.isFile()) return false
+      const tmp = path.join(work, `.${name}.${randomBytes(6).toString('hex')}.tmp`)
+      const staged = await stageFile(path.join(from, name), tmp, sha).catch(() => undefined)
+      if (!staged || !(await placeExact(staged, path.join(to, name)).catch(() => false))) return false
+    }
+    return true
+  } finally {
+    await rm(work, { recursive: true, force: true })
+  }
+}
+
+/** This computer's private working folder for the sync, inside FormRec's data folder. */
+const scratchOf = (store: LibraryStore): string => path.join(store.dataDir, 'teamsync')
+
+/** Move a file from a private staging folder into a recording folder, under exactly its name. */
+async function moveFromStaging(staging: string, into: string, name: string, sha: string): Promise<boolean> {
+  const staged = await stagedAt(path.join(staging, name), sha)
+  return staged !== undefined && (await placeExact(staged, path.join(into, name)).catch(() => false))
 }
 
 // State ------------------------------------------------------------------------------------------------------------
@@ -314,9 +376,9 @@ async function remotesOf(root: string, devices: DeviceFile[], ownHeads: Iterable
 // One pass ---------------------------------------------------------------------------------------------------------
 
 /** Bring a remote version's files into a recording folder, removing syncable files it does not have. */
-async function applyRemote(from: Remote, folder: string): Promise<boolean> {
+async function applyRemote(scratch: string, from: Remote, folder: string): Promise<boolean> {
   const here = (await hashFolder(folder, {})).files
-  if (!(await copyVerified(from.dir, folder, from.entry.files, here))) return false
+  if (!(await copyVerified(scratch, from.dir, folder, from.entry.files, here))) return false
   for (const name of Object.keys(here)) if (!(name in from.entry.files)) await rm(path.join(folder, name), { force: true })
   return true
 }
@@ -334,11 +396,11 @@ async function writeRecording(store: LibraryStore, rec: Recording): Promise<void
 async function conflictCopy(store: LibraryStore, space: Space, id: string, from: Remote, now: Date): Promise<string | undefined> {
   const staging = path.join(store.dataDir, 'teamsync', `incoming-${randomBytes(4).toString('hex')}`)
   try {
-    if (!(await copyVerified(from.dir, staging, from.entry.files))) return undefined
+    if (!(await copyVerified(scratchOf(store), from.dir, staging, from.entry.files))) return undefined
     const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
     const copyId = newId(rec.title, now)
     const folder = await store.library.prepare(copyId)
-    for (const name of Object.keys(from.entry.files)) if (!(await placeExact(path.join(staging, name), path.join(folder, name)))) return undefined
+    for (const [name, sha] of Object.entries(from.entry.files)) if (!(await moveFromStaging(staging, folder, name, sha))) return undefined
     const next: Recording = { ...rec, id: copyId, title: `${rec.title} (conflicted copy from ${from.name})` }
     delete next.owner
     await writeRecording(store, next)
@@ -411,7 +473,7 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
         const target = await plainFolder(root, dir === '.' ? [id] : [id, dir])
         if (!target) continue
         const have = (await hashFolder(target, {})).files
-        if (!(await copyVerified(folder, target, files, have))) continue
+        if (!(await copyVerified(scratchOf(store), folder, target, files, have))) continue
         for (const name of Object.keys(have)) if (!(name in files)) await rm(path.join(target, name), { force: true })
         const title = (await store.library.get(id).catch(() => undefined))?.title ?? id
         mineFile.recordings[id] = { vector, hash, files, dir, updatedAt: now.toISOString(), title }
@@ -428,12 +490,12 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
       if (relation === 'after' && !exists) {
         const staging = path.join(store.dataDir, 'teamsync', `incoming-${randomBytes(4).toString('hex')}`)
         try {
-          if (!(await copyVerified(other.dir, staging, other.entry.files))) continue
+          if (!(await copyVerified(scratchOf(store), other.dir, staging, other.entry.files))) continue
           const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
           if (rec.id !== id) continue
           const into = await store.library.prepare(id)
           let placed = true
-          for (const name of Object.keys(other.entry.files)) if (placed) placed = await placeExact(path.join(staging, name), path.join(into, name))
+          for (const [name, sha] of Object.entries(other.entry.files)) if (placed) placed = await moveFromStaging(staging, into, name, sha)
           if (!placed) continue
           try { store.library.events.emit('saved', rec) } catch { /* listeners must not fail a sync */ }
         } finally {
@@ -450,7 +512,7 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
           known = { vector: mergeVectors(known!.vector, other.entry.vector), hash: known!.hash }
           continue
         }
-        if (!(await applyRemote(other, folder))) continue
+        if (!(await applyRemote(scratchOf(store), other, folder))) continue
         const after = await hashFolder(folder, {})
         state.cache[id] = after.cache
         known = { vector: other.entry.vector, hash: contentHash(after.files) }
@@ -514,7 +576,7 @@ export async function resolveConflict(store: LibraryStore, conflictId: string, k
     const into = store.library.folder(conflict.of)
     const theirs = (await hashFolder(from, {})).files
     const mine = (await hashFolder(into, {})).files
-    if (!(await copyVerified(from, into, theirs, mine))) throw new LibraryError(409, 'the conflicted copy could not be read')
+    if (!(await copyVerified(scratchOf(store), from, into, theirs, mine))) throw new LibraryError(409, 'the conflicted copy could not be read')
     for (const name of Object.keys(mine)) if (!(name in theirs)) await rm(path.join(into, name), { force: true })
     const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(into, 'recording.json'), 'utf8')))
     await writeRecording(store, { ...rec, id: conflict.of, title: conflict.title })
