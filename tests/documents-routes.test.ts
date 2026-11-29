@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { createApp, type App } from '../src/app.js'
 import { buildServer } from '../src/mcp/server.js'
+import { playerKey } from '../src/server/player-link.js'
 import { Library } from '../src/store/library.js'
 import { tempDir } from './helpers.js'
 import { revealCommand } from '../src/features/documents/service.js'
@@ -195,7 +196,7 @@ describe('documents MCP tools', () => {
     const imported = await call('formrec_import', { path: webm })
     expect(imported).toMatchObject({ kind: 'webm', title: 'My clip', deepLink: `formrec://f/${imported.id as string}` })
     const opened = await call('formrec_open', { id: imported.id })
-    expect(opened.player).toBe(`http://127.0.0.1:1/?token=x#/f/${imported.id as string}`)
+    expect(opened.player).toBe(`http://127.0.0.1:1/?player=${await playerKey(library.dataDir, imported.id as string)}#/f/${imported.id as string}`)
     const out = path.join(work, `mcp-${Date.now()}.frec`)
     const exported = await call('formrec_package_export', { id: imported.id, path: out })
     expect(exported.file).toBe(out)

@@ -1,5 +1,6 @@
 import { api, type Anchor, type Chapter, type Recording, type Track } from './api.js'
 import { DEMOS, demoFile } from './demos.js'
+import { playerLinkApi } from './player-link.js'
 import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
 import { button, icon, length, panel, when } from './view-kit.js'
@@ -55,7 +56,23 @@ export async function demoView(id: string): Promise<HTMLElement> {
   return view(rec, (file) => demoFile(id, file), true, h('div', {}, bar, heading(rec, null)), null)
 }
 
-function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, actions: HTMLElement | null): HTMLElement {
+/**
+ * A player link: one recording opened with its player key (player-link.ts), read only like a demo, with no library
+ * actions, since the key reaches nothing else.
+ */
+export async function linkView(id: string, key: string): Promise<HTMLElement> {
+  const rec = await playerLinkApi.get(id, key)
+  const bar = h('div', { class: 'demo-bar', 'data-link-bar': id },
+    h('span', { class: 'demo-flag' }, 'Player link'),
+    h('span', {}, 'This link opens this recording only. Open FormRec itself for your library and the rest.'),
+  )
+  return view(rec, (file) => playerLinkApi.media(id, file, key), true, h('div', {}, bar, heading(rec, null)), null, 'link')
+}
+
+/** The view's kind: the library's player, a demo, or a player link (both of the last two read only, like a demo). */
+type Kind = 'player' | 'demo' | 'link'
+
+function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, actions: HTMLElement | null, kind: Kind = demo ? 'demo' : 'player'): HTMLElement {
   const { stage, timeline, extra } = rec.tracks && rec.tracks.length > 0 ? tracksStage(rec, src, demo, actions) : walkthroughStage(rec, src)
   const items = rec.chapters.map((c) => chapterItem(rec, c, (ms) => timeline.seek(ms)))
   // Only the chapter whose state changed is touched, so the list does not repaint four times a second.
@@ -116,14 +133,14 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
   }
   const panels = shown(playerPanels.all()).filter((p) => !p.when || p.when(ctx))
   const tabs = panels.length === 0 ? null : sideTabs(rec, panels.map((p) => ({ id: p.id, title: p.title, body: p.render(ctx) })))
-  return h('section', { class: 'rv rv-player', 'data-view': demo ? 'demo' : 'player' },
+  return h('section', { class: 'rv rv-player', 'data-view': kind },
     head,
     rec.summary ? h('p', { class: 'rv-sub rv-summary' }, rec.summary) : null,
     h('div', { class: 'player rv-player-grid' },
       h('div', { class: 'rv-player-main' }, frame, ...below, extra),
       h('aside', { class: 'rv-panel rv-chapters-panel', 'data-player-chapters-panel': '' },
         tabs?.strip ?? h('header', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Chapters'), h('span', { class: 'rv-count' }, String(rec.chapters.length))),
-        h('div', { class: 'rv-side-page', 'data-player-side': 'chapters' }, codebaseLine(rec, demo), chapters),
+        h('div', { class: 'rv-side-page', 'data-player-side': 'chapters' }, codebaseLine(rec, kind === 'demo'), chapters),
         ...(tabs?.pages ?? []),
       ),
     ),

@@ -4,7 +4,8 @@ import { h } from './dom.js'
 import { homeView } from './home.js'
 import { libraryView } from './library.js'
 import { markRoute, wireChrome } from './menus.js'
-import { demoView, playerView } from './player.js'
+import { demoView, linkView, playerView } from './player.js'
+import { playerKeyFor, takePlayerKey } from './player-link.js'
 import { defaultMode } from './prefs.js'
 import { wireSettings } from './settings.js'
 import { studioView, type Mode } from './studio.js'
@@ -61,6 +62,7 @@ async function route(): Promise<void> {
     const record = /^\/record(?:\?mode=(screen|camera|audio))?$/.exec(hash)
     const own = viewRoutes.all().map((r) => [r, r.pattern.exec(hash)] as const).find(([, m]) => m !== null)
     if (own?.[1]) next = await own[0].view(own[1])
+    else if (player?.[1] && !token() && playerKeyFor(player[1])) next = await linkView(player[1], playerKeyFor(player[1])!)
     else if (player?.[1]) next = await playerView(player[1])
     else if (demo?.[1] && DEMOS.some((d) => d.id === demo[1])) next = await demoView(demo[1])
     else if (record) next = studioView((record[1] as Mode | undefined) ?? defaultMode())
@@ -83,6 +85,8 @@ export function countRecordings(): void {
   }, () => undefined)
 }
 
+// A player link's key leaves the address first (player-link.ts), then the run's token, when the address has one.
+takePlayerKey()
 token()
 wireTheme()
 wireChrome()

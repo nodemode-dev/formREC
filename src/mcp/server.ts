@@ -16,7 +16,8 @@ import {
   validateTool,
   type ToolDeps,
 } from './tools.js'
-import { DESTRUCTIVE, OPEN_WORLD, READ_ONLY, UPDATES, reply } from './reply.js'
+import { DESTRUCTIVE, OPEN_WORLD, READ_ONLY, UPDATES, reply, type ToolReply } from './reply.js'
+import { keyReply } from './player-links.js'
 import { DeleteOutput, DemosOutput, FormcutOutput, GetOutput, ListOutput, RecordOutput, RenameOutput, ValidateOutput } from './schemas.js'
 import { FEATURES } from '../features/index.js'
 
@@ -69,8 +70,12 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
   const server = new McpServer({ name: 'formrec', version })
   const registered = new Map<string, RegisteredTool>()
   const register = server.registerTool.bind(server)
+  const base = (): Promise<string | undefined> => resolvePlayerBase(deps.playerBase)
   server.registerTool = ((name: string, ...rest: unknown[]) => {
-    const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest)
+    // Every answer's player links get their form in one place (player-links.ts): no run token, a player key per recording.
+    const handler = rest[rest.length - 1] as (...args: unknown[]) => unknown
+    const keyed = async (...args: unknown[]): Promise<unknown> => keyReply((await handler(...args)) as ToolReply, base, deps.library.dataDir)
+    const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest.slice(0, -1), keyed)
     registered.set(name, tool)
     return tool
   }) as typeof server.registerTool
@@ -217,7 +222,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
     }
   }
   // Each feature registers its own tools (src/features/<id>/index.ts `mcp`).
-  const featureDeps = { library: deps.library, dataDir: deps.library.dataDir, playerBase: () => resolvePlayerBase(deps.playerBase) }
+  const featureDeps = { library: deps.library, dataDir: deps.library.dataDir, playerBase: base }
   for (const feature of FEATURES) if (!tools.features || tools.features.includes(feature.id)) feature.mcp?.(server, featureDeps)
   const refused = new Map<string, string>()
   for (const [name, tool] of registered) {

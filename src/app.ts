@@ -14,6 +14,7 @@ import { mailGate } from './features/mail/index.js'
 import { createMcpHttp } from './mcp/http.js'
 import { buildServer } from './mcp/server.js'
 import { mcpToken } from './mcp/token.js'
+import { playerLinkGate } from './server/player-link.js'
 import { version } from './version.js'
 
 export interface AppOptions {
@@ -82,7 +83,8 @@ export function createApp(opts: AppOptions): App {
       buildServer(
         {
           library,
-          playerBase: async () => `${origin()[0] ?? 'http://127.0.0.1:8770'}/?token=${opts.token}`,
+          // No run token: buildServer gives each recording's link its own player key (mcp/player-links.ts).
+          playerBase: async () => `${origin()[0] ?? 'http://127.0.0.1:8770'}/`,
           allowedRoots: opts.codebase ? [opts.codebase.root] : undefined,
         },
         version(),
@@ -101,7 +103,7 @@ export function createApp(opts: AppOptions): App {
       ...FEATURES.flatMap((f) => (f.routes ? [f.routes(ctx)] : [])),
     ],
     mediaFile: featureFile,
-    gates: [extensionGate(ctx), mailGate()],
+    gates: [playerLinkGate(library), extensionGate(ctx), mailGate()],
   })
   // Features start once the server exists; one that fails to start is reported and left out, never fatal.
   const started = FEATURES.filter((f) => f.start).map((f) =>

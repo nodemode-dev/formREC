@@ -5,6 +5,7 @@
  * Connect buttons with POST /api/agents/install. settings.ts calls refreshAgents when the dialog opens.
  */
 import { api } from '../api.js'
+import { commands } from './registry.js'
 
 export interface AgentClient {
   id: string
@@ -260,6 +261,31 @@ async function rotate(root: ParentNode, button: HTMLButtonElement): Promise<void
   }
 }
 
+/** POST /api/agents/player-links/rotate: every player link given so far stops working. */
+export function rotatePlayerLinks(): Promise<{ rotated: boolean }> {
+  return api.json<{ rotated: boolean }>('/api/agents/player-links/rotate', 'POST', {})
+}
+
+async function rotateLinks(root: ParentNode, button: HTMLButtonElement): Promise<void> {
+  const result = root.querySelector<HTMLElement>('[data-agents-result]')
+  if (button.getAttribute('aria-busy') === 'true') return
+  button.setAttribute('aria-busy', 'true')
+  try {
+    await rotatePlayerLinks()
+    if (result) {
+      delete result.dataset.error
+      setText(result, 'Player links replaced. Every player link given so far stops working; agents give new ones in their next answers.')
+    }
+  } catch (error) {
+    if (result) {
+      result.dataset.error = ''
+      setText(result, (error as Error).message)
+    }
+  } finally {
+    button.removeAttribute('aria-busy')
+  }
+}
+
 async function connect(root: ParentNode, button: HTMLButtonElement): Promise<void> {
   const http = button.dataset.agentsConnectHttp
   const relay = button.dataset.agentsConnectRelay
@@ -293,6 +319,8 @@ export function wireAgents(root: Document = document): void {
     const target = e.target as HTMLElement
     const rotating = target.closest<HTMLButtonElement>('[data-agents-rotate]')
     if (rotating) return void rotate(page, rotating)
+    const links = target.closest<HTMLButtonElement>('[data-agents-rotate-player-links]')
+    if (links) return void rotateLinks(page, links)
     const saving = target.closest<HTMLElement>('[data-agents-bridge-save]')
     if (saving) return void saveBridge(page, saving)
     const revoking = target.closest<HTMLButtonElement>('[data-agents-revoke]')
@@ -301,3 +329,6 @@ export function wireAgents(root: Document = document): void {
     if (button) void connect(page, button)
   })
 }
+
+// On demand from the window (the desktop menu and the extension run commands by id): the same route Settings calls.
+commands.add({ id: 'agents.rotate-player-links', label: 'Replace player links', run: async () => { await rotatePlayerLinks() } })
