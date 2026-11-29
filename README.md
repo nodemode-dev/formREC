@@ -74,7 +74,7 @@
 
 FormRec records anything on your screen and finishes it itself; FormCut and FormWav are there when you want the family's full editors.
 
-- **Studio.** Screen, camera and microphone, camera and microphone, or audio only. Every source is its own track, uploaded in two-second chunks while it records, so a closed tab loses at most one chunk. Pause and resume. Marks become chapters.
+- **Studio.** Screen, camera and microphone, camera and microphone, or audio only. Every source is its own track, uploaded in two-second chunks while it records, so a closed tab loses at most one chunk. Pause and resume. Marks become chapters. A dBFS level meter is always on screen (target band, peak hold, a clip light and count, plain hints), with a level check before the take and the clips listed after it. The Voice master preset turns off every browser process on the microphone and writes a lossless 48 kHz 24-bit WAV beside the Opus track, with room tone first; script mode shows a script one paragraph at a time and Space drops a chapter for each. Export with sound joins the camera or the screen with the microphone in one MP4.
 - **Guests on this network.** Turn on guests and a phone or computer on the same Wi-Fi opens the link, enters a six-digit code and joins the call. Each guest records their own camera and microphone at full quality and sends it as it goes; the call is only for talking (each guest hears everyone but themselves). Nothing leaves the network: HTTPS with a certificate this computer makes, no tunnel, no outside server.
 - **Open in FormCut.** One button places every track on its own FormCut timeline track at the right offset.
 - **Settings.** System, dark or light theme (applied before the window draws), the default recording mode, how guests join, the library folder, and the lines that connect Claude Code, Codex or Cursor. Open it from the gear, the sidebar, Home's Settings menu or Ctrl+, (Cmd+, on a Mac).
@@ -208,7 +208,7 @@ The feature modules add their own tools (editing, transcripts, sharing, comments
 
 ## What it writes
 
-`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio) or `video.webm` (walkthroughs), `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`; feature modules add their own files beside them. The video and the tracks are plain WebM: export or share them from FormRec, or open them in FormCut.
+`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio; the camera and screen files are pictures only, with no sound) or `video.webm` (walkthroughs), `master-host-mic.wav` for a Voice master take, `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`; feature modules add their own files beside them. The video and the tracks are plain WebM: export or share them from FormRec, or open them in FormCut.
 
 ## Settings
 
