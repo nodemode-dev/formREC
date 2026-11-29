@@ -1073,8 +1073,10 @@ dependencies = [
 name = "formrec-desktop"
 version = "0.9.0"
 dependencies = [
+ "block2",
  "objc2",
  "objc2-app-kit",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",
