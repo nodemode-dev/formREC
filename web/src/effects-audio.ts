@@ -10,6 +10,7 @@
  *   render thread is overloaded (the CPU guard in effects-noise-node.ts), the chain uses the gate instead.
  */
 import { createNoiseNode, noiseSupported, type NoiseHandle } from './effects-noise-node.js'
+import { dbfs, QUIET_DB, RED_DB } from './levels.js'
 
 import type { NoiseMode } from './effects-layout.js'
 
@@ -36,10 +37,15 @@ export function micConstraints(fx: MicEffects): MediaTrackConstraints {
   return { noiseSuppression: fx.noiseSuppression, echoCancellation: fx.echoCancellation, autoGainControl: fx.autoGainControl }
 }
 
-/** The meter's reading: quiet (barely picked up), ok, or loud (close to clipping, the meter turns red). */
+/**
+ * The Effects preview meter's reading, on the studio meter's zones (levels.ts): quiet when speech peaks stay under
+ * -24 dBFS, loud from the red zone at -3 dBFS, ok between. The 0.9 thresholds (-40 and -1 dBFS) read speech at -31
+ * LUFS as fine and showed clipping only as it happened.
+ */
 export function loudness(peak: number): 'quiet' | 'ok' | 'loud' {
-  if (peak >= 0.89) return 'loud'
-  if (peak < 0.01) return 'quiet'
+  const db = dbfs(peak)
+  if (db >= RED_DB) return 'loud'
+  if (db < QUIET_DB) return 'quiet'
   return 'ok'
 }
 

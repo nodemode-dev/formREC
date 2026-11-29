@@ -1,3 +1,5 @@
+import type { Capture } from './capture-meta.js'
+
 export interface Anchor {
   path: string; line?: number; endLine?: number; symbol?: string; note?: string
   status: string; snippet?: string; commit?: string; url?: string
@@ -24,6 +26,8 @@ export interface Recording {
   clipOf?: { id: string; startMs: number; endMs: number; shape: '9:16' | '1:1' | '16:9' }
   /** Set on a variant (src/variants): its source recording (absent when it came from a file) and its variables' values, without the private ones. */
   variantOf?: { id?: string; values: Record<string, string> }
+  /** A studio take's capture: preset, what the browser applied to each track, the master WAV, clips (src/model/capture.ts). */
+  capture?: Capture & { master?: Capture['master'] & { bytes: number; complete: boolean } }
 }
 export interface SessionTrack { id: string; kind: Kind; person: string; host: boolean; chunks: number; bytes: number; ended: boolean }
 export interface Session {
@@ -82,7 +86,7 @@ export const api = {
   control: (id: string, action: 'start' | 'pause' | 'resume' | 'stop') => api.json<Session>(`/api/sessions/${encodeURIComponent(id)}/control`, 'POST', { action }),
   addTrack: (id: string, kind: Kind, mime: string, startedAt: number, nonce: string) =>
     api.json<SessionTrack>(`/api/sessions/${encodeURIComponent(id)}/tracks`, 'POST', { kind, mime, startedAt, nonce }),
-  save: (id: string, body: { title: string; summary: string; durationMs: number; marks: MarkInput[] }) =>
+  save: (id: string, body: { title: string; summary: string; durationMs: number; marks: MarkInput[]; capture?: Capture }) =>
     api.json<Recording>(`/api/sessions/${encodeURIComponent(id)}/save`, 'POST', body),
   guests: () => call<GuestsState>('/api/guests'),
   setGuests: (enabled: boolean) => api.json<GuestsState>('/api/guests', 'PUT', { enabled }),

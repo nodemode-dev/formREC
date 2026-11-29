@@ -181,11 +181,6 @@
 .rv[data-state="recording"] .rv-stage { border-color: var(--rec); }
 @keyframes rv-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .rv[data-state="recording"] .rec-dot { animation: none; } }
-.rv .rv-stage-meter { position: absolute; left: var(--space-3); bottom: var(--space-3); display: flex; align-items: center; gap: 6px; width: 200px; height: var(--ctl-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--veil); color: var(--veil-ink); }
-.rv .rv-stage-meter:empty { visibility: hidden; }
-.rv .rv-meter { flex: 1; min-width: 0; }
-.rv .rv-meter-track { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--meter-track); overflow: hidden; }
-.rv .rv-meter-fill { display: block; width: 100%; height: 100%; background: var(--ok); transform: scaleX(0); transform-origin: left center; will-change: transform; }
 
 /* ── tiles: a reserved strip; a guest joining fills a slot, nothing moves ── */
 .rv .rv-tiles { display: flex; gap: var(--space-2); min-height: var(--tile-h); margin-top: var(--space-3); overflow-x: auto; overflow-y: hidden; }

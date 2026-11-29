@@ -1,8 +1,8 @@
 /**
  * Opening sources and recording each one to its own track. The microphone is
- * opened with the browser's gain and noise processing off, so the track keeps
- * the voice as it was; echo cancellation stays on because a call may be
- * running through speakers.
+ * opened with the constraints the studio's sound preset gives (voice-master.ts
+ * micConstraints): Effects' own echo cancellation, noise suppression and gain
+ * switches for Standard, every one of them off for Voice master.
  */
 import { ChunkUploader, type UploadState, type UploadTarget } from './uploader.js'
 
@@ -32,6 +32,8 @@ export interface Want {
   micId?: string
   /** The quality preset's camera constraints (studio-logic.ts cameraConstraints), device included. */
   cameraConstraints?: MediaTrackConstraints
+  /** The sound preset's microphone constraints (voice-master.ts micConstraints), device included. */
+  micConstraints?: MediaTrackConstraints
 }
 
 export async function openSources(want: Want): Promise<Sources> {
@@ -50,7 +52,7 @@ export async function openSources(want: Want): Promise<Sources> {
     }
     if (want.mic) {
       sources.mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(want.micId ? { deviceId: { exact: want.micId } } : {}) },
+        audio: want.micConstraints ?? { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(want.micId ? { deviceId: { exact: want.micId } } : {}) },
       })
       opened.push(sources.mic)
     }
