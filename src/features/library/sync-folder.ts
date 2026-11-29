@@ -17,8 +17,8 @@
  * hash before they are used, so a file Dropbox is still writing is picked up on the next pass.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { cp, link, lstat, mkdir, readdir, readFile, rm, stat, unlink } from 'node:fs/promises'
+import { constants, createReadStream } from 'node:fs'
+import { link, lstat, mkdir, open, readdir, readFile, rename, rm, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
@@ -150,11 +150,14 @@ function sameFolded(a: string, b: string): boolean {
   return x.toUpperCase() === y.toUpperCase() || x.toLowerCase() === y.toLowerCase()
 }
 
+/** Link failures that mean the file system cannot hard-link here, not that the name is taken. */
+const NO_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EMLINK', 'ENOSYS'])
+
 /**
  * Put a file in place under exactly the name given, never over another entry. The folder is read first and an entry
- * that differs from the name but folds to it refuses the move. An earlier version under exactly that name is removed,
- * then the file is linked in (which fails when anything took the name meanwhile) and the temporary name removed.
- * Returns false when the file was not placed.
+ * that differs from the name but folds to it refuses the move. An earlier version under exactly that name is replaced
+ * in one rename; a name not there yet is taken by a hard link, which fails when anything took the name meanwhile
+ * (with a rename when the file system cannot link). Returns false when the file was not placed.
  */
 async function placeExact(from: string, to: string): Promise<boolean> {
   const dir = path.dirname(to)
@@ -163,16 +166,55 @@ async function placeExact(from: string, to: string): Promise<boolean> {
   if (entries.some((entry) => entry !== name && sameFolded(entry, name))) return false
   if (entries.includes(name)) {
     if ((await lstat(to)).isDirectory()) return false
-    await unlink(to)
+    await rename(from, to)
+  } else {
+    try {
+      await link(from, to)
+      await unlink(from)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? ''
+      if (code === 'EEXIST' || !NO_LINK.has(code)) return false
+      await rename(from, to)
+    }
   }
-  try {
-    await link(from, to)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
-    throw error
-  }
-  await unlink(from)
   return (await readdir(dir)).includes(name)
+}
+
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
+
+/** SHA-256 of what a file handle holds, read from the start. */
+async function shaOfHandle(handle: FileHandle): Promise<string> {
+  const h = createHash('sha256')
+  const buf = Buffer.alloc(1 << 16)
+  for (let at = 0; ;) {
+    const { bytesRead } = await handle.read(buf, 0, buf.length, at)
+    if (bytesRead === 0) return h.digest('hex')
+    h.update(buf.subarray(0, bytesRead))
+    at += bytesRead
+  }
+}
+
+/**
+ * Copy one file to a new temporary name next to its target and confirm its hash. The temporary file is created fresh
+ * (never opened through an entry already there), hashed through the handle that wrote it, and taken only while the
+ * name still holds that same regular file.
+ */
+async function stageFile(source: string, tmp: string, sha: string): Promise<boolean> {
+  const handle = await open(tmp, constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW, 0o600)
+  try {
+    const src = await open(source, constants.O_RDONLY | NO_FOLLOW)
+    try {
+      for await (const part of src.createReadStream({ autoClose: false })) await handle.write(part as Buffer)
+    } finally {
+      await src.close()
+    }
+    if ((await shaOfHandle(handle)) !== sha) return false
+    const mine = await handle.stat()
+    const now = await lstat(tmp)
+    return now.isFile() && now.dev === mine.dev && now.ino === mine.ino
+  } finally {
+    await handle.close()
+  }
 }
 
 /** Copy files from `from` into `to`, skipping any already there with the same hash; each is verified under a temporary name and then placed whole (placeExact), so a reader never sees half a file. */
@@ -182,14 +224,14 @@ async function copyVerified(from: string, to: string, files: Record<string, stri
     if (!syncName(name)) return false
     if (have[name] === sha) continue
     if (!(await lstat(path.join(from, name)).catch(() => undefined))?.isFile()) return false
-    const tmp = path.join(to, `.${name}.tmp`)
+    const tmp = path.join(to, `.${name}.${randomBytes(6).toString('hex')}.tmp`)
     try {
-      await cp(path.join(from, name), tmp)
-      if ((await shaOf(tmp)) !== sha) throw new Error(`${name} is not complete yet`)
+      if (!(await stageFile(path.join(from, name), tmp, sha))) return false
       if (!(await placeExact(tmp, path.join(to, name)))) return false
     } catch {
-      await rm(tmp, { force: true })
       return false
+    } finally {
+      await rm(tmp, { force: true })
     }
   }
   return true
