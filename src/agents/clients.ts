@@ -8,11 +8,11 @@
  * it is on this computer, else this Node (process.execPath, an absolute path, so GUI clients started outside a shell
  * still find it) running this build's cli.js. A codebase is optional: name one only to let code anchors read it.
  */
-import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { LaunchRefused, runTool, type LaunchEnv } from './win-launch.js'
 
 export const NAME = 'formrec'
 export const SKILLS = ['formrec-harness', 'formrec-skillset'] as const
@@ -180,6 +180,22 @@ export function which(bin: string, env: NodeJS.ProcessEnv = process.env, platfor
   return undefined
 }
 
+/**
+ * Replace a user-scope entry with the claude command: remove `name`, then add with `addArgs`. Bounded, because Settings'
+ * Connect runs this inside the server, which must never hang on a stuck claude command. Returns why the add failed.
+ */
+export function claudeReplace(bin: string, name: string, addArgs: string[], e: Env): string | undefined {
+  const le: LaunchEnv = { platform: e.platform, env: e.env, exists: e.exists, which: (b) => which(b, e.env, e.platform) }
+  try {
+    runTool(bin, ['mcp', 'remove', name, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 }, le)
+    const add = runTool(bin, ['mcp', 'add', ...addArgs], { encoding: 'utf8', timeout: 15_000 }, le)
+    return add.status === 0 ? undefined : (add.stderr || add.stdout || add.error?.message || '').trim()
+  } catch (err) {
+    if (err instanceof LaunchRefused) return err.message
+    throw err
+  }
+}
+
 function readJson(file: string): Record<string, unknown> {
   if (!existsSync(file)) return {}
   const raw = readFileSync(file, 'utf8')
@@ -337,10 +353,8 @@ export function installClient(id: ClientId, o: InstallOptions): string[] {
       if (!dry) {
         const saved = backup(claudeJson(e))
         if (saved) said.push(`  backup ${saved}`)
-        // Bounded: Settings' Connect runs this inside the server, which must never hang on a stuck claude command.
-        spawnSync(bin, ['mcp', 'remove', NAME, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 })
-        const add = spawnSync(bin, ['mcp', 'add', '--scope', 'user', NAME, '--', ...line], { encoding: 'utf8', timeout: 15_000 })
-        if (add.status !== 0) said.push(`  claude mcp add failed: ${(add.stderr || add.stdout || '').trim()}`)
+        const failed = claudeReplace(bin, NAME, ['--scope', 'user', NAME, '--', ...line], e)
+        if (failed !== undefined) said.push(`  claude mcp add failed: ${failed}`)
       }
     }
     if (skills) copySkills(o.root, path.join(e.home, '.claude', 'skills'), dry, said)
@@ -464,9 +478,8 @@ export function installHttpClient(id: HttpClientId, o: { ep: HttpEndpoint; e: En
       if (!dry) {
         const saved = backup(claudeJson(e))
         if (saved) said.push(`  backup ${saved}`)
-        spawnSync(bin, ['mcp', 'remove', NAME, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 })
-        const add = spawnSync(bin, ['mcp', 'add', '--scope', 'user', '--transport', 'http', NAME, ep.url, '--header', `Authorization: Bearer ${ep.token}`], { encoding: 'utf8', timeout: 15_000 })
-        if (add.status !== 0) said.push(`  claude mcp add failed: ${(add.stderr || add.stdout || '').trim()}`)
+        const failed = claudeReplace(bin, NAME, ['--scope', 'user', '--transport', 'http', NAME, ep.url, '--header', `Authorization: Bearer ${ep.token}`], e)
+        if (failed !== undefined) said.push(`  claude mcp add failed: ${failed}`)
       }
     }
   } else if (id === 'codex') {

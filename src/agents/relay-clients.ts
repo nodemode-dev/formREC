@@ -8,10 +8,9 @@
  *   Cursor       https://cursor.com/docs/context/mcp         mcpServers.NAME { url }, OAuth with dynamic client registration
  *   VS Code      https://code.visualstudio.com/docs/agents/reference/mcp-configuration   servers.NAME { type: "http", url }
  */
-import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { backup, claudeJson, codexToml, cursorJson, quote, vscodeConfig, which, type Env, type HttpClientId } from './clients.js'
+import { backup, claudeJson, claudeReplace, codexToml, cursorJson, quote, vscodeConfig, which, type Env, type HttpClientId } from './clients.js'
 
 export const RELAY_NAME = 'formrec-relay'
 const LABELS: Record<HttpClientId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', vscode: 'VS Code' }
@@ -104,9 +103,8 @@ export function installRelayClient(id: HttpClientId, o: { url: string; e: Env; d
       if (!dry) {
         const saved = backup(claudeJson(e))
         if (saved) said.push(`  backup ${saved}`)
-        spawnSync(bin, ['mcp', 'remove', RELAY_NAME, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 })
-        const add = spawnSync(bin, ['mcp', 'add', '--scope', 'user', '--transport', 'http', RELAY_NAME, url], { encoding: 'utf8', timeout: 15_000 })
-        if (add.status !== 0) said.push(`  claude mcp add failed: ${(add.stderr || add.stdout || '').trim()}`)
+        const failed = claudeReplace(bin, RELAY_NAME, ['--scope', 'user', '--transport', 'http', RELAY_NAME, url], e)
+        if (failed !== undefined) said.push(`  claude mcp add failed: ${failed}`)
       }
     }
   } else if (id === 'codex') {
