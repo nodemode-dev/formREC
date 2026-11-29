@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Library } from '../src/store/library.js'
 import { LibraryStore } from '../src/features/library/store.js'
@@ -86,6 +86,69 @@ describe('where this computer publishes', () => {
     await writeFile(mine, JSON.stringify(list))
     await me.lib.save({ ...(await me.lib.get(id))!, title: 'Mine, renamed' })
     expect((await run(me)).pushed).toEqual([id])
+    expect(await readFile(path.join(elsewhere, 'keep.txt'), 'utf8')).toBe('keep me')
+    expect(await present(path.join(elsewhere, 'recording.json'))).toBe(false)
+  })
+})
+
+describe('names and folders that stay local', () => {
+  it.each(['share.json', 'Share.JSON', 'workspace.json', 'notes.txt.', 'notes.txt ', 'CON', 'nul.txt', 'a\u0007b', 'a|b'])('does not bring in a file named %j', async (name) => {
+    const shared = await tempDir('formrec-names-shared-')
+    const me = await computer(shared)
+    const id = 'shared-2026-11-05-dddddd'
+    const from = path.join(shared, id, '.by-d-0000abcd')
+    await mkdir(from, { recursive: true })
+    await writeFile(path.join(from, 'recording.json'), recordingJson(id))
+    await writeFile(path.join(from, name), '{"local":false}\n')
+    await writeList(shared, 'd-0000abcd', id, { 'recording.json': sha(recordingJson(id)), [name]: sha('{"local":false}\n') }, '.by-d-0000abcd')
+    await run(me)
+    const here = await readdir(me.lib.folder(id)).catch(() => [] as string[])
+    expect(here.map((n) => n.toLowerCase())).not.toContain(name.toLowerCase())
+  })
+
+  it('does not read a recording folder in the share that is a link', async () => {
+    const shared = await tempDir('formrec-names-shared-')
+    const elsewhere = await tempDir('formrec-names-elsewhere-')
+    const me = await computer(shared)
+    const id = 'shared-2026-11-05-eeeeee'
+    await writeFile(path.join(elsewhere, 'recording.json'), recordingJson(id))
+    await symlink(elsewhere, path.join(shared, id))
+    await writeList(shared, 'd-0000abcd', id, { 'recording.json': sha(recordingJson(id)) })
+    expect((await run(me)).pulled).toEqual([])
+    expect(await me.lib.exists(id)).toBe(false)
+  })
+
+  it('does not bring in a file that is a link', async () => {
+    const shared = await tempDir('formrec-names-shared-')
+    const elsewhere = await tempDir('formrec-names-elsewhere-')
+    const me = await computer(shared)
+    const id = 'shared-2026-11-05-ffffff'
+    const from = path.join(shared, id, '.by-d-0000abcd')
+    await mkdir(from, { recursive: true })
+    await writeFile(path.join(from, 'recording.json'), recordingJson(id))
+    await writeFile(path.join(elsewhere, 'notes.txt'), 'outside')
+    await symlink(path.join(elsewhere, 'notes.txt'), path.join(from, 'notes.txt'))
+    await writeList(shared, 'd-0000abcd', id, { 'recording.json': sha(recordingJson(id)), 'notes.txt': sha('outside') }, '.by-d-0000abcd')
+    await run(me)
+    expect(await lstat(path.join(me.lib.folder(id), 'notes.txt')).catch(() => undefined)).toBeUndefined()
+  })
+
+  it('does not publish through a recording folder in the share that became a link', async () => {
+    const shared = await tempDir('formrec-names-shared-')
+    const elsewhere = await tempDir('formrec-names-elsewhere-')
+    const moved = await tempDir('formrec-names-moved-')
+    const me = await computer(shared)
+    const id = 'mine-2026-11-05-gggggg'
+    const dir = await me.lib.prepare(id)
+    await writeFile(path.join(dir, 'video.webm'), 'bytes')
+    await me.lib.save({ formrec: 1, id, title: 'Mine', summary: '', source: 'person', createdAt: '2026-11-05T00:00:00Z', mode: 'walkthrough', video: 'video.webm', durationMs: 5000, chapters: [] })
+    await me.store.place([id], { spaceId: me.spaceId, mode: 'add' })
+    expect((await run(me)).pushed).toEqual([id])
+    await rename(path.join(shared, id), path.join(moved, id))
+    await writeFile(path.join(elsewhere, 'keep.txt'), 'keep me')
+    await symlink(elsewhere, path.join(shared, id))
+    await me.lib.save({ ...(await me.lib.get(id))!, title: 'Mine, renamed' })
+    expect((await run(me)).pushed).toEqual([])
     expect(await readFile(path.join(elsewhere, 'keep.txt'), 'utf8')).toBe('keep me')
     expect(await present(path.join(elsewhere, 'recording.json'))).toBe(false)
   })

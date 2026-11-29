@@ -31,9 +31,12 @@ import { checkDirectory, LibraryError, trash, type LibraryStore } from './store.
 
 const SYNC_DIR = '.formrec-sync'
 /** What stays on the computer that made it: shares, relay state, comments, per-video view settings, the link record. */
-const LOCAL_ONLY = /^(share|relay|teamsync|engage|workspace)\.json$|^relay-manifest\.json$|^share-events\.jsonl$|\.(part|tmp|chunk)$/
+const LOCAL_ONLY = /^(share|relay|teamsync|engage|workspace)\.json$|^relay-manifest\.json$|^share-events\.jsonl$|\.(part|tmp|chunk)$/i
 /** A synced file is one plain name inside its recording's folder: no separators, no leading dot, nothing a path would read as a folder. */
-const FILE_NAME = /^[^./\\:\0][^/\\:\0]{0,119}$/
+const FILE_NAME = /^[^.<>:"/\\|?*\x00-\x1f\x7f][^<>:"/\\|?*\x00-\x1f\x7f]{0,119}$/
+/** Names Windows reads as something other than the file written: a trailing dot or space, or a device name. */
+const WINDOWS_ALIAS = /[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
+const syncName = (name: string): boolean => FILE_NAME.test(name) && !WINDOWS_ALIAS.test(name) && !LOCAL_ONLY.test(name)
 /** Where a computer keeps its files of a recording in the share: the recording's own folder, or its `.by-<device>` folder. */
 const FILE_DIR = /^(\.|\.by-d-[0-9a-f]{8})$/
 const dirOf = (entry: { dir: string }, device: string): string | undefined => (entry.dir === '.' || entry.dir === `.by-${device}` ? entry.dir : undefined)
@@ -41,7 +44,7 @@ const dirOf = (entry: { dir: string }, device: string): string | undefined => (e
 const EntrySchema = z.object({
   vector: VectorSchema,
   hash: z.string(),
-  files: z.record(z.string().regex(FILE_NAME), z.string()),
+  files: z.record(z.string().refine(syncName), z.string()),
   dir: z.string().regex(FILE_DIR),
   updatedAt: z.string(),
   title: z.string().max(300),
@@ -114,7 +117,7 @@ async function shaOf(file: string): Promise<string> {
 async function syncFiles(dir: string): Promise<string[]> {
   const out: string[] = []
   for (const name of await readdir(dir).catch(() => [] as string[])) {
-    if (LOCAL_ONLY.test(name) || !FILE_NAME.test(name)) continue
+    if (!syncName(name)) continue
     if ((await lstat(path.join(dir, name)).catch(() => undefined))?.isFile()) out.push(name)
   }
   return out.sort()
@@ -140,8 +143,9 @@ const contentHash = (files: Record<string, string>): string => createHash('sha25
 async function copyVerified(from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
   await mkdir(to, { recursive: true, mode: 0o700 })
   for (const [name, sha] of Object.entries(files)) {
-    if (!FILE_NAME.test(name)) return false
+    if (!syncName(name)) return false
     if (have[name] === sha) continue
+    if (!(await lstat(path.join(from, name)).catch(() => undefined))?.isFile()) return false
     const tmp = path.join(to, `.${name}.tmp`)
     try {
       await cp(path.join(from, name), tmp)
@@ -184,6 +188,17 @@ async function writeDeviceFile(root: string, file: DeviceFile): Promise<void> {
 
 interface Remote { device: string; name: string; entry: Entry; dir: string }
 
+/** A folder inside the share reached without passing through a link: undefined when a part of it is a link or a file. */
+async function plainFolder(root: string, parts: string[]): Promise<string | undefined> {
+  let at = root
+  for (const part of parts) {
+    at = path.join(at, part)
+    const info = await lstat(at).catch(() => undefined)
+    if (info && !info.isDirectory()) return undefined
+  }
+  return at
+}
+
 async function readOutside(dir: string, name: string): Promise<Recording | undefined> {
   if (!REC_ID.test(name)) return undefined
   if (!(await lstat(path.join(dir, name)).catch(() => undefined))?.isDirectory()) return undefined
@@ -204,7 +219,8 @@ async function remotesOf(root: string, devices: DeviceFile[], ownHeads: Iterable
     const dir = dirOf(entry, d.device)
     if (!REC_ID.test(id) || dir === undefined) continue
     if (dir === '.') headOwned.add(id)
-    add(id, { device: d.device, name: d.name, entry, dir: path.join(root, id, dir) })
+    const from = await plainFolder(root, dir === '.' ? [id] : [id, dir])
+    if (from) add(id, { device: d.device, name: d.name, entry, dir: from })
   }
   for (const name of await readdir(root).catch(() => [] as string[])) {
     if (name.startsWith('.') || headOwned.has(name)) continue
@@ -314,7 +330,8 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
         const vector = bump(known?.vector ?? {}, me.id)
         const mine = mineFile.recordings[id]
         const dir = (mine && dirOf(mine, me.id)) ?? (others.some((o) => o.dir === path.join(root, id)) || (await readOutside(root, id)) ? `.by-${me.id}` : '.')
-        const target = dir === '.' ? path.join(root, id) : path.join(root, id, dir)
+        const target = await plainFolder(root, dir === '.' ? [id] : [id, dir])
+        if (!target) continue
         const have = (await hashFolder(target, {})).files
         if (!(await copyVerified(folder, target, files, have))) continue
         for (const name of Object.keys(have)) if (!(name in files)) await rm(path.join(target, name), { force: true })
