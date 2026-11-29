@@ -20,7 +20,9 @@
     "mcp": "node dist/src/cli.js mcp",
     "agents": "node scripts/agents.mjs",
     "agents:sync": "npm run build && node scripts/agents.mjs sync",
-    "agents:check": "node scripts/agents.mjs sync --check"
+    "agents:check": "node scripts/agents.mjs sync --check",
+    "notices": "node setup/notices.mjs",
+    "notices:check": "node setup/notices.mjs --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
