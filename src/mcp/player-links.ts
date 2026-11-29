@@ -24,7 +24,9 @@ export async function keyLinksIn(text: string, base: string, dataDir: string): P
   for (const match of text.matchAll(found)) {
     const hash = match[1] ?? ''
     const id = RECORDING.exec(hash)?.[1]
-    const keyed = id ? `${origin}/?player=${await playerKey(dataDir, id)}${hash}` : `${origin}/${hash}`
+    const key = id ? await playerKey(dataDir, id).catch(() => undefined) : undefined
+    // No key (the data folder cannot hold the secret): the link keeps its route and no secret, and the answer still arrives.
+    const keyed = key ? `${origin}/?player=${key}${hash}` : `${origin}/${hash}`
     out.push(text.slice(last, match.index), keyed)
     last = match.index + match[0].length
   }

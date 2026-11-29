@@ -10,7 +10,8 @@
  * A player key never reaches any other route: the main server still asks for the run's token there.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { chmod, link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { chmod, copyFile, link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { atomicWrite, type Library } from '../store/library.js'
@@ -52,15 +53,27 @@ async function createSecret(dataDir: string): Promise<string> {
   const secret = fresh()
   await writeFile(temp, `${secret}\n`, { mode: 0o600 })
   try {
-    await link(temp, file)
+    await placeNew(temp, file)
     return secret
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-    const there = await readSecret(dataDir)
-    if (!there) throw new Error('the player link secret could not be read')
-    return there
+    // A file that is there but holds no secret (cut short, edited) opens no link; a new one takes its place.
+    return (await readSecret(dataDir)) ?? (await writeSecret(dataDir))
   } finally {
     await unlink(temp).catch(() => undefined)
+  }
+}
+
+/** Codes for a file system with no hard links (exFAT, FAT32, some network shares). */
+const NO_LINKS = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM', 'EXDEV'])
+
+/** Put temp at file only when nothing is there (EEXIST otherwise): a hard link, else an exclusive copy. */
+async function placeNew(temp: string, file: string): Promise<void> {
+  try {
+    await link(temp, file)
+  } catch (error) {
+    if (!NO_LINKS.has((error as NodeJS.ErrnoException).code ?? '')) throw error
+    await copyFile(temp, file, constants.COPYFILE_EXCL)
   }
 }
 
