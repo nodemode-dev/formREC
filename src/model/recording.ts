@@ -5,6 +5,7 @@
  */
 import { z } from 'zod'
 import { UiAnchorSchema } from './walkthrough.js'
+import { CaptureSchema } from './capture.js'
 
 export const ResolvedAnchorSchema = z.object({
   path: z.string(),
@@ -109,6 +110,8 @@ export const RecordingSchema = z.object({
   clipOf: ClipOfSchema.optional(),
   /** Present on a variant: where it came from and the values it was recorded with. */
   variantOf: VariantOfSchema.optional(),
+  /** A studio take's capture: the preset, what the browser applied to each track, the master WAV, the clips (src/model/capture.ts). */
+  capture: CaptureSchema.optional(),
 })
 
 export type VariantOf = z.infer<typeof VariantOfSchema>

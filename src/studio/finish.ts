@@ -10,6 +10,7 @@ import { resolveAnchors, type CodebaseContext } from '../anchors/resolve.js'
 import type { Library } from '../store/library.js'
 import { makeSeekable } from './remux.js'
 import { SessionError } from '../store/sessions.js'
+import { finishMaster } from './master.js'
 
 export function takeDurationMs(session: Session, now: number): number {
   const take = session.take
@@ -77,6 +78,9 @@ export async function finishSession(input: FinishInput): Promise<Recording> {
       code: await resolveAnchors(span.mark.code, input.codebase),
     })
   }
+  // The master WAV is described from the file this server holds; a client's claim to one is never taken.
+  const master = details.capture ? await finishMaster(library, session.id) : undefined
+  const capture = details.capture ? { ...details.capture, ...(master ? { master } : {}) } : undefined
   return library.save({
     formrec: 1,
     id: session.id,
@@ -91,5 +95,6 @@ export async function finishSession(input: FinishInput): Promise<Recording> {
     durationMs,
     codebase: input.codebase.root ? { root: input.codebase.root, commit: input.codebase.commit, repoUrl: input.codebase.repoUrl } : undefined,
     chapters,
+    ...(capture ? { capture } : {}),
   })
 }

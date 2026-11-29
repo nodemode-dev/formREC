@@ -10,12 +10,16 @@
  *   DELETE /api/studio/takes/:id/trims        restore every trimmed range
  *   GET    /api/studio/takes/:id/preview      the take's lead track as written so far (Live Rewind's look back; ?token=)
  *   POST   /api/studio/takes/:id/camera       { on }  the camera turned on or off now, on the take's timeline
+ *   POST   /api/studio/takes/:id/master       ?seq=n, body = WAV bytes: the Voice master, in order like a track's chunks (src/studio/master.ts)
+ *   POST   /api/studio/takes/:id/master/end   { durationMs }  the master is complete: its sizes are written
  *   GET    /api/studio/screenshots            the screenshots, newest first
  *   POST   /api/studio/screenshots?title=&source=   body = PNG bytes -> the screenshot
  *   GET    /api/studio/screenshots/:id        one screenshot's details
  *   GET    /api/studio/screenshots/:id/image  the PNG (?token= for <img>)
  *   PATCH  /api/studio/screenshots/:id        { title }
  *   DELETE /api/studio/screenshots/:id
+ *
+ * The master is served with the recording as master-host-mic.wav (`files`).
  *
  * MCP: formrec_studio_state, formrec_unsaved_takes, formrec_recover_take, formrec_discard_take.
  */
@@ -30,6 +34,9 @@ import { BadId, type Library } from '../../store/library.js'
 import { addTrim, MetaInputSchema, mergeRanges, StudioMetaSchema, LAYOUTS, QUALITIES, TARGETS, type StudioMeta } from '../../studio/meta.js'
 import { NewShotSchema, Screenshots, SHOT_LIMIT, ShotError } from '../../studio/screenshots.js'
 import { recoverSession } from '../../studio/recover.js'
+import { Masters } from '../../studio/master.js'
+import { EndTrackSchema } from '../../model/session.js'
+import { seqOf } from '../../server/studio-routes.js'
 
 const ID = 'studio'
 
@@ -117,6 +124,7 @@ async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
 function routes(ctx: FeatureContext) {
   const sessions = new Sessions(ctx.library)
   const shots = new Screenshots(ctx.dataDir)
+  const masters = new Masters(sessions)
   return async (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean> => {
     if (parts[1] !== ID) return false
     const [, , what, id, sub] = parts
@@ -166,6 +174,15 @@ function routes(ctx: FeatureContext) {
           await sendFile(req, res, ctx.library.trackFile(id, lead.id, lead.format), lead.format === 'mp4' ? 'video/mp4' : 'video/webm')
           return true
         }
+        if (sub === 'master' && method === 'POST' && !parts[5]) {
+          sendJson(res, 200, await masters.append(id, seqOf(url), req))
+          return true
+        }
+        if (sub === 'master' && parts[5] === 'end' && method === 'POST') {
+          const { durationMs } = EndTrackSchema.parse(await readJsonBody(req, 4096))
+          sendJson(res, 200, await masters.end(id, durationMs))
+          return true
+        }
         if (sub === 'camera' && method === 'POST') {
           const { on } = CameraSchema.parse(await readJsonBody(req, 4096))
           sendJson(res, 200, await recordCamera(sessions, id, on))
@@ -204,7 +221,8 @@ function routes(ctx: FeatureContext) {
       }
       return false
     } catch (error) {
-      sendJson(res, statusOf(error), { error: (error as Error).message })
+      // A chunk route's refusal carries what the uploader needs (the chunk expected, or that it is final).
+      sendJson(res, statusOf(error), { error: (error as Error).message, ...(error instanceof SessionError ? error.extra : {}) })
       return true
     }
   }
@@ -222,6 +240,7 @@ async function reply(work: () => Promise<unknown>): Promise<Reply> {
 export const feature: Feature = {
   id: ID,
   routes,
+  files: /^master-host-mic\.wav$/,
   mcp(server, deps) {
     const sessions = new Sessions(deps.library)
     server.registerTool(
