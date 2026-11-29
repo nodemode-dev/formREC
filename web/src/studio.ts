@@ -11,6 +11,7 @@ import { HostCall } from './rtc.js'
 import { marksPanel } from './marks.js'
 import { guestsPanel } from './studio-guests.js'
 import { studioSound } from './studio-sound.js'
+import { studioScript } from './studio-script.js'
 import { loadPrefs } from './effects-layout.js'
 import { button, field, icon, panel, relabel, toggle, type IconName } from './view-kit.js'
 import { studioPlugins, type NativeScreenRecorder, type StudioContext } from './features/registry.js'
@@ -262,6 +263,11 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     return Math.max(0, end - take.startedAt - paused)
   }
   const marks = marksPanel(() => (session?.state === 'recording' || session?.state === 'paused' ? takeMs() : undefined), life.signal)
+  const script = studioScript({
+    signal: life.signal, recording: () => session?.state === 'recording', takeMs, spaceTaken: () => mode.value() === 'presentation',
+    mark: (m) => marks.add(m.title, m.atMs, m.say),
+  })
+  stage.append(script.stage)
   const say = (text: string): void => { status.textContent = text }
 
   const buttons = (): void => {
@@ -518,9 +524,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     recorders.forEach((r) => r.start())
     slideMarks = []
     if (mode.value() === 'presentation' && slides.length) markSlide(0)
-    // Room tone first (Voice master): the take's words start after it.
+    // Room tone first (Voice master): the take's words start after it, with the script's first paragraph when there is one.
     const reading = sound.readingStartsAt()
-    if (reading > 0) marks.add('Take', reading)
+    if (!script.begin(reading) && reading > 0) marks.add('Take', reading)
     say('Recording')
     buttons()
   }
@@ -594,6 +600,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     recorders = []
     await studioApi(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE')
     sound.resetTake()
+    script.reset()
     uploads.replaceChildren(uploadsEmpty)
     uploadsEmpty.hidden = false
     marks.keepBefore(0)
@@ -800,6 +807,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
           h('summary', { class: 'rv-panel-head' }, sicon('canvas', 14), h('span', { class: 'rv-panel-title' }, 'Canvas and slides'), h('span', { class: 'rv-chev', 'aria-hidden': 'true' }, icon('back', 14))),
           h('div', { class: 'rv-panel-body' }, slideBits, ...canvasBits)),
         notes.el,
+        script.panel,
         recover.el,
         guests.el,
         ...pluginPanels,
