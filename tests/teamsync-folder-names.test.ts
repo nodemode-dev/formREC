@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { lstat, mkdir, readFile, readdir, rename, stat, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Library } from '../src/store/library.js'
 import { LibraryStore } from '../src/features/library/store.js'
@@ -92,7 +92,7 @@ describe('where this computer publishes', () => {
 })
 
 describe('names and folders that stay local', () => {
-  it.each(['share.json', 'Share.JSON', 'workspace.json', 'notes.txt.', 'notes.txt ', 'CON', 'nul.txt', 'a\u0007b', 'a|b'])('does not bring in a file named %j', async (name) => {
+  it.each(['share.json', 'Share.JSON', 'workspace.json', 'notes.txt.', 'notes.txt ', 'CON', 'nul.txt', 'a\u0007b', 'a|b', 'SHARE~1.JSO', 'notes~2.txt', 'RELAY-~1.JSO'])('does not bring in a file named %j', async (name) => {
     const shared = await tempDir('formrec-names-shared-')
     const me = await computer(shared)
     const id = 'shared-2026-11-05-dddddd'
@@ -104,6 +104,25 @@ describe('names and folders that stay local', () => {
     await run(me)
     const here = await readdir(me.lib.folder(id)).catch(() => [] as string[])
     expect(here.map((n) => n.toLowerCase())).not.toContain(name.toLowerCase())
+  })
+
+  it('does not count a file as published when the share lists it under another name', async () => {
+    const shared = await tempDir('formrec-names-shared-')
+    const probe = path.join(shared, 'Probe.txt')
+    await writeFile(probe, 'probe')
+    const foldsCase = await present(path.join(shared, 'probe.txt'))
+    await rm(probe)
+    if (!foldsCase) return
+    const me = await computer(shared)
+    const id = 'mine-2026-11-05-hhhhhh'
+    const dir = await me.lib.prepare(id)
+    await writeFile(path.join(dir, 'notes.txt'), 'mine')
+    await me.lib.save({ formrec: 1, id, title: 'Mine', summary: '', source: 'person', createdAt: '2026-11-05T00:00:00Z', durationMs: 1, chapters: [] })
+    await me.store.place([id], { spaceId: me.spaceId, mode: 'add' })
+    await mkdir(path.join(shared, id), { recursive: true })
+    await writeFile(path.join(shared, id, 'Notes.txt'), 'theirs')
+    expect((await run(me)).pushed).toEqual([])
+    expect(await readdir(path.join(shared, id))).toContain('Notes.txt')
   })
 
   it('does not read a recording folder in the share that is a link', async () => {

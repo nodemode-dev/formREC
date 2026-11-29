@@ -36,7 +36,9 @@ const LOCAL_ONLY = /^(share|relay|teamsync|engage|workspace)\.json$|^relay-manif
 const FILE_NAME = /^[^.<>:"/\\|?*\x00-\x1f\x7f][^<>:"/\\|?*\x00-\x1f\x7f]{0,119}$/
 /** Names Windows reads as something other than the file written: a trailing dot or space, or a device name. */
 const WINDOWS_ALIAS = /[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
-const syncName = (name: string): boolean => FILE_NAME.test(name) && !WINDOWS_ALIAS.test(name) && !LOCAL_ONLY.test(name)
+/** A Windows 8.3 short name (SHARE~1.JSO): it can stand for a longer name, so it is never synced. */
+const SHORT_NAME = /~\d/
+const syncName = (name: string): boolean => FILE_NAME.test(name) && !WINDOWS_ALIAS.test(name) && !SHORT_NAME.test(name) && !LOCAL_ONLY.test(name)
 /** Where a computer keeps its files of a recording in the share: the recording's own folder, or its `.by-<device>` folder. */
 const FILE_DIR = /^(\.|\.by-d-[0-9a-f]{8})$/
 const dirOf = (entry: { dir: string }, device: string): string | undefined => (entry.dir === '.' || entry.dir === `.by-${device}` ? entry.dir : undefined)
@@ -139,6 +141,15 @@ async function hashFolder(dir: string, cache: z.infer<typeof FileCacheSchema>): 
 
 const contentHash = (files: Record<string, string>): string => createHash('sha256').update(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([n, s]) => `${n}\0${s}\n`).join('')).digest('hex')
 
+/**
+ * Rename a file into place and confirm the folder lists it under exactly that name: on a file system that folds case or
+ * maps short names, a rename can land on an entry with another name, which is never taken as the file written.
+ */
+async function renameExact(from: string, to: string): Promise<boolean> {
+  await rename(from, to)
+  return (await readdir(path.dirname(to)).catch(() => [] as string[])).includes(path.basename(to))
+}
+
 /** Copy files from `from` into `to`, skipping any already there with the same hash; each lands by rename, so a reader never sees half a file. */
 async function copyVerified(from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
   await mkdir(to, { recursive: true, mode: 0o700 })
@@ -150,7 +161,7 @@ async function copyVerified(from: string, to: string, files: Record<string, stri
     try {
       await cp(path.join(from, name), tmp)
       if ((await shaOf(tmp)) !== sha) throw new Error(`${name} is not complete yet`)
-      await rename(tmp, path.join(to, name))
+      if (!(await renameExact(tmp, path.join(to, name)))) return false
     } catch {
       await rm(tmp, { force: true })
       return false
@@ -260,7 +271,7 @@ async function conflictCopy(store: LibraryStore, space: Space, id: string, from:
     const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
     const copyId = newId(rec.title, now)
     const folder = await store.library.prepare(copyId)
-    for (const name of Object.keys(from.entry.files)) await rename(path.join(staging, name), path.join(folder, name))
+    for (const name of Object.keys(from.entry.files)) if (!(await renameExact(path.join(staging, name), path.join(folder, name)))) return undefined
     const next: Recording = { ...rec, id: copyId, title: `${rec.title} (conflicted copy from ${from.name})` }
     delete next.owner
     await writeRecording(store, next)
@@ -354,7 +365,9 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
           const rec = RecordingSchema.parse(JSON.parse(await readFile(path.join(staging, 'recording.json'), 'utf8')))
           if (rec.id !== id) continue
           const into = await store.library.prepare(id)
-          for (const name of Object.keys(other.entry.files)) await rename(path.join(staging, name), path.join(into, name))
+          let placed = true
+          for (const name of Object.keys(other.entry.files)) if (placed) placed = await renameExact(path.join(staging, name), path.join(into, name))
+          if (!placed) continue
           try { store.library.events.emit('saved', rec) } catch { /* listeners must not fail a sync */ }
         } finally {
           await rm(staging, { recursive: true, force: true })
