@@ -32,12 +32,17 @@ import { checkDirectory, LibraryError, trash, type LibraryStore } from './store.
 const SYNC_DIR = '.formrec-sync'
 /** What stays on the computer that made it: shares, relay state, comments, per-video view settings, the link record. */
 const LOCAL_ONLY = /^(share|relay|teamsync|engage|workspace)\.json$|^relay-manifest\.json$|^share-events\.jsonl$|\.(part|tmp|chunk)$/
+/** A synced file is one plain name inside its recording's folder: no separators, no leading dot, nothing a path would read as a folder. */
+const FILE_NAME = /^[^./\\:\0][^/\\:\0]{0,119}$/
+/** Where a computer keeps its files of a recording in the share: the recording's own folder, or its `.by-<device>` folder. */
+const FILE_DIR = /^(\.|\.by-d-[0-9a-f]{8})$/
+const dirOf = (entry: { dir: string }, device: string): string | undefined => (entry.dir === '.' || entry.dir === `.by-${device}` ? entry.dir : undefined)
 
 const EntrySchema = z.object({
   vector: VectorSchema,
   hash: z.string(),
-  files: z.record(z.string().max(120), z.string()),
-  dir: z.string().max(80),
+  files: z.record(z.string().regex(FILE_NAME), z.string()),
+  dir: z.string().regex(FILE_DIR),
   updatedAt: z.string(),
   title: z.string().max(300),
 })
@@ -109,7 +114,7 @@ async function shaOf(file: string): Promise<string> {
 async function syncFiles(dir: string): Promise<string[]> {
   const out: string[] = []
   for (const name of await readdir(dir).catch(() => [] as string[])) {
-    if (LOCAL_ONLY.test(name) || name.startsWith('.')) continue
+    if (LOCAL_ONLY.test(name) || !FILE_NAME.test(name)) continue
     if ((await lstat(path.join(dir, name)).catch(() => undefined))?.isFile()) out.push(name)
   }
   return out.sort()
@@ -135,6 +140,7 @@ const contentHash = (files: Record<string, string>): string => createHash('sha25
 async function copyVerified(from: string, to: string, files: Record<string, string>, have: Record<string, string> = {}): Promise<boolean> {
   await mkdir(to, { recursive: true, mode: 0o700 })
   for (const [name, sha] of Object.entries(files)) {
+    if (!FILE_NAME.test(name)) return false
     if (have[name] === sha) continue
     const tmp = path.join(to, `.${name}.tmp`)
     try {
@@ -195,9 +201,10 @@ async function remotesOf(root: string, devices: DeviceFile[], ownHeads: Iterable
   const add = (id: string, r: Remote): void => { out.set(id, [...(out.get(id) ?? []), r]) }
   const headOwned = new Set<string>(ownHeads)
   for (const d of devices) for (const [id, entry] of Object.entries(d.recordings)) {
-    if (!REC_ID.test(id)) continue
-    if (entry.dir === '.') headOwned.add(id)
-    add(id, { device: d.device, name: d.name, entry, dir: path.join(root, id, entry.dir) })
+    const dir = dirOf(entry, d.device)
+    if (!REC_ID.test(id) || dir === undefined) continue
+    if (dir === '.') headOwned.add(id)
+    add(id, { device: d.device, name: d.name, entry, dir: path.join(root, id, dir) })
   }
   for (const name of await readdir(root).catch(() => [] as string[])) {
     if (name.startsWith('.') || headOwned.has(name)) continue
@@ -274,7 +281,7 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
   const state = await readState(store.dataDir, space.id)
   const mineFile: DeviceFile = (await readFile(path.join(root, SYNC_DIR, `${me.id}.json`), 'utf8').then((t) => DeviceFileSchema.parse(JSON.parse(t))).catch(() => undefined))
     ?? { formrecSync: 1, device: me.id, name: me.name, updatedAt: now.toISOString(), recordings: {} }
-  const ownHeads = Object.entries(mineFile.recordings).filter(([, e]) => e.dir === '.').map(([id]) => id)
+  const ownHeads = Object.entries(mineFile.recordings).filter(([, e]) => dirOf(e, me.id) === '.').map(([id]) => id)
   const remotes = await remotesOf(root, await readDevices(root, me.id), ownHeads)
   const org = await store.org()
   const result: FolderSync = { pushed: [], pulled: [], conflicts: [] }
@@ -305,7 +312,8 @@ export async function syncFolder(store: LibraryStore, space: Space): Promise<Fol
         known = { vector: same.entry.vector, hash }
       } else {
         const vector = bump(known?.vector ?? {}, me.id)
-        const dir = mineFile.recordings[id]?.dir ?? (others.some((o) => o.dir === path.join(root, id)) || (await readOutside(root, id)) ? `.by-${me.id}` : '.')
+        const mine = mineFile.recordings[id]
+        const dir = (mine && dirOf(mine, me.id)) ?? (others.some((o) => o.dir === path.join(root, id)) || (await readOutside(root, id)) ? `.by-${me.id}` : '.')
         const target = dir === '.' ? path.join(root, id) : path.join(root, id, dir)
         const have = (await hashFolder(target, {})).files
         if (!(await copyVerified(folder, target, files, have))) continue
