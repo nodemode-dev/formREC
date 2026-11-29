@@ -182,6 +182,8 @@ Connect an agent in one of three ways:
 
 - **Over HTTP:** the app serves the same tools at `/mcp` (Streamable HTTP, with a bearer token), and `formrec mcp --http` runs them on port 8775. An agent somewhere else connects to your relay with OAuth 2.1: its `/mcp` works over what is published there, as the person who approved the agent, and when you turn the bridge on, `/mcp/bridge` passes every call to this computer while it is online.
 
+**Player links.** A link an agent gives you for a recording opens that recording's player and nothing else: it carries a key for that one recording, never the app's own token, so it cannot open your library, Settings or any other part of FormRec. To stop every player link given so far, choose Settings, Agents, Player links, Rotate (or run `formrec url --rotate-player-links`); agents give new links in their next answers. `formrec url` still prints the app's own address for you.
+
 By hand, any MCP client:
 
 ```json

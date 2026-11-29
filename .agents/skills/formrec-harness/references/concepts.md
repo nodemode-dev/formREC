@@ -97,7 +97,7 @@ A target is `{ "role": "button", "name": "New Project" }` (best: survives restyl
 - `video.webm` for walkthroughs, `track-<id>.webm` per source for studio takes.
 - `captions.vtt`, `chapters.vtt`; `walkthrough.json` for agent-made recordings.
 
-The player opens a recording at `<player base>#/f/<id>` and a demo at `<player base>#/demo/<id>`. `formrec url` prints the player base with the run's token.
+The player opens a recording at `<player base>#/f/<id>` and a demo at `<player base>#/demo/<id>`. A link a tool returns for a recording is `<origin>/?player=<key>#/f/<id>`: the key opens that recording's player and nothing else, and Settings, Agents, Player links, Rotate (or `formrec url --rotate-player-links`) stops every link given so far. `formrec url` prints the app's own address with the run's token, for the person at the computer.
 
 ## Variables
 
