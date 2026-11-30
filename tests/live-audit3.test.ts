@@ -125,6 +125,32 @@ function rtmpServer(port: number, name: string): { out: string; proc: ChildProce
   return { out, proc, done: new Promise((r) => proc.on('close', () => r())) }
 }
 
+/**
+ * An ingest server that takes a publisher again after a connection ends, as a real one does (FFmpeg's -listen 1 serves
+ * one connection, so an attempt the sender retries would find the port closed). Each connection writes its own file,
+ * <name>-1.flv, <name>-2.flv and so on. last() takes no new connection after the current one ends.
+ */
+function rtmpIngest(port: number, name: string): { files: () => string[]; alive: () => boolean; last: () => void; done: () => Promise<void>; kill: () => void } {
+  let more = true
+  let n = 0
+  let proc: ChildProcess | undefined
+  let closed: Promise<void> = Promise.resolve()
+  const listen = (): void => {
+    n += 1
+    const p = spawn('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-listen', '1', '-i', `rtmp://127.0.0.1:${port}/live/${KEY}`, '-c', 'copy', path.join(work, `${name}-${n}.flv`)], { stdio: 'ignore' })
+    proc = p
+    closed = new Promise((r) => p.on('close', () => { r(); if (more) listen() }))
+  }
+  listen()
+  return {
+    files: () => Array.from({ length: n }, (_, i) => path.join(work, `${name}-${i + 1}.flv`)),
+    alive: () => proc?.exitCode === null && proc.signalCode === null,
+    last: () => { more = false },
+    done: () => closed,
+    kill: () => { more = false; proc?.kill('SIGKILL') },
+  }
+}
+
 /** dts (seconds) of every packet by stream, in file order. */
 function dtsOf(file: string): Map<number, number[]> {
   const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'packet=stream_index,dts_time', '-of', 'csv=p=0', file], { encoding: 'utf8' })
@@ -329,16 +355,19 @@ maybe('one take with an RTMP destination and a live link at once', () => {
 
     // Start them again: the same feed goes to a fresh server, and the link's playlist keeps moving.
     const port2 = await freePort()
-    const second = rtmpServer(port2, 'a3-e')
+    const second = rtmpIngest(port2, 'a3-e')
     await call('/api/live/destinations', 'PUT', { id: dest, name: 'Local3', url: `rtmp://127.0.0.1:${port2}/live`, enabled: true })
     await new Promise((r) => setTimeout(r, 1500))
-    expect(second.proc.exitCode, 'the second server listens').toBeNull()
+    expect(second.alive(), 'the second server listens').toBe(true)
     const at = sequenceOf(await playlist())
     const again = await call(`/api/live/${id}`, 'POST', {})
     expect(again.status, again.text).toBe(202)
     await until('the destination live again', async () => (await call(`/api/live/${id}`)).json.status?.destinations[0]?.state === 'live', 60_000).catch(async (e: Error) => {
-      throw new Error(`${e.message}: ${JSON.stringify((await call(`/api/live/${id}`)).json)} server exit ${second.proc.exitCode} sent ${sent}`)
+      throw new Error(`${e.message}: ${JSON.stringify((await call(`/api/live/${id}`)).json)} server connections ${second.files().length} sent ${sent}`)
     })
+    // The stream that went live is the last connection: the server takes no other after it ends.
+    second.last()
+    process.stdout.write(`live-audit3: the restarted destination went live on connection ${second.files().length}\n`)
     expect((await call(`/api/live/${id}`)).json.status.destinations).toHaveLength(1)
     await until('the link moving on', async () => sequenceOf(await playlist()) > at + 1, 40_000)
     expect(JSON.parse((await viewer(`/s-api/${liveId}/live/state`)).body).state).toBe('live')
@@ -350,9 +379,9 @@ maybe('one take with an RTMP destination and a live link at once', () => {
     for (const t of tracks) await call(`/api/sessions/${id}/tracks/${t.id}/end`, 'POST', { durationMs: 20000 })
     await call(`/api/sessions/${id}/control`, 'POST', { action: 'stop' })
     await until('no ffmpeg child', () => ffmpegChildren().length === 0, 40_000)
-    await Promise.race([second.done, new Promise((r) => setTimeout(r, 15_000))])
-    second.proc.kill('SIGKILL')
-    const seconds = Math.max(0, ...[...dtsOf(path.join(work, 'a3-e.flv')).values()].map((l) => l.length > 0 ? l[l.length - 1]! : 0))
+    await Promise.race([second.done(), new Promise((r) => setTimeout(r, 15_000))])
+    second.kill()
+    const seconds = Math.max(0, ...[...dtsOf(second.files().at(-1)!).values()].map((l) => l.length > 0 ? l[l.length - 1]! : 0))
     expect(seconds, 'the second server received the feed').toBeGreaterThan(2)
     await call(`/api/live/destinations/${dest}`, 'DELETE')
   }, 240_000)
