@@ -36,6 +36,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # The media tests make and read their files with FFmpeg and FFprobe; the picture guide's PDF test reads the
+      # PDF with pdftotext and pdfimages (poppler-utils). Tesseract, Xvfb and the phone tools skip when absent.
+      - name: FFmpeg and poppler for the media tests
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg poppler-utils
       - run: npm run check
       - run: npm run build
       - run: npm run coverage
