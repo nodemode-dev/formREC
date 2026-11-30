@@ -106,8 +106,11 @@ describe.skipIf(!ffmpegAvailable())('the Privacy panel and Settings, Redaction',
       return (await list.getAttribute('data-count')) === '4'
     }).toBe(true)
     await poll(() => panel.locator('[data-redact-apply-all]').isEnabled()).toBe(true)
+    // The apply answers once every file is written (the recording first, then the comments and the exports).
+    const applied = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/redact/${ID}`, { timeout: 60_000 })
     await panel.locator('[data-redact-apply-all]').click()
-    await poll(async () => (await readFile(recordingJson, 'utf8')).includes(KEY)).toBe(false)
+    expect((await applied).status()).toBe(200)
+    expect(await readFile(recordingJson, 'utf8')).not.toContain(KEY)
     const engage = await new EngageStore(app.features.library, dataDir).read(ID)
     expect(engage.comments[0]!.text).toBe('Write to [redacted email]')
     expect(await readFile(path.join(dataDir, 'recordings', ID, 'documents-export-abcd1234.srt'), 'utf8')).toContain('Mail [redacted email] now')
