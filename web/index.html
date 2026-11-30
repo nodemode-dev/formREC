@@ -49,6 +49,8 @@
   <link rel="stylesheet" href="/styles/clips.css">
   <link rel="stylesheet" href="/styles/variants.css">
   <script type="module" src="/app.js"></script>
+  <!-- The first frame waits for the whole shell: under CPU load Chrome otherwise paints a half-parsed title bar. -->
+  <link rel="expect" href="#shell-end" blocking="render">
 </head>
 <body>
   <div class="shell">
@@ -347,5 +349,6 @@ tool_timeout_sec = 1200</pre>
       </div>
     </div>
   </dialog>
+  <span id="shell-end" hidden></span>
 </body>
 </html>
