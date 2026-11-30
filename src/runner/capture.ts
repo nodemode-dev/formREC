@@ -31,6 +31,23 @@ export function ffmpegAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
   return ok
 }
 
+/** What Chromium says about a screencast frame (Page.ScreencastFrameMetadata): the size it was drawn at, in CSS pixels. */
+export interface FrameMeta {
+  deviceWidth?: number
+  deviceHeight?: number
+}
+
+/**
+ * Whether a screencast frame shows the page as the viewer sees it. A clipped screenshot (the walkthrough baseline's
+ * page.screenshot({ clip })) makes Chromium draw just the clip for a moment, and the screencast sends that frame too, at
+ * the clip's size; written into the video it is a zoomed flash that reads as a page change. Such a frame is left out.
+ * Without a fixed viewport (or a size in the metadata) every frame is kept.
+ */
+export function isPageFrame(meta: FrameMeta, viewport: { width: number; height: number } | null): boolean {
+  if (!viewport || meta.deviceWidth === undefined || meta.deviceHeight === undefined) return true
+  return Math.abs(meta.deviceWidth - viewport.width) < 1 && Math.abs(meta.deviceHeight - viewport.height) < 1
+}
+
 export interface ScreencastOptions {
   file: string
   /** Output size in device pixels; made even. */
@@ -87,7 +104,7 @@ export class Screencast {
     if (previous) await previous.detach().catch(() => undefined)
     const session = await page.context().newCDPSession(page)
     session.on('Page.screencastFrame', (frame) => {
-      if (this.session === session) this.latest = Buffer.from(frame.data, 'base64')
+      if (this.session === session && isPageFrame(frame.metadata, page.viewportSize())) this.latest = Buffer.from(frame.data, 'base64')
       session.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => undefined)
     })
     this.session = session
