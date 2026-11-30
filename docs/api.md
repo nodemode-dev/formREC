@@ -625,6 +625,10 @@ From `src/features/studio/index.ts`:
 | GET | `/api/studio/screenshots/:id/image` | the PNG (?token= for <img>) |
 | PATCH | `/api/studio/screenshots/:id` | { title } |
 | DELETE | `/api/studio/screenshots/:id` |  |
+| GET | `/api/studio/devices` | the microphone and camera names the studio last found (labels only) |
+| PUT | `/api/studio/devices` | { mics, cameras, cameraInUse, permission, text, requestId? }  the studio's report |
+| POST | `/api/studio/devices/refresh` | { askPermission? }  ask the open studio to rebuild its lists |
+| GET | `/api/studio/devices/request` | the refresh request still waiting (the studio polls it), or {} |
 
 From `src/features/teamsync/routes.ts`:
 
