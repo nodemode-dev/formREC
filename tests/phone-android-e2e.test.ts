@@ -7,7 +7,7 @@
  * everywhere else it is skipped with a message. The MediaProjection capture itself is not covered: it needs a device.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -24,8 +24,24 @@ function tool(cmd: string, args: string[]): boolean {
   try { execFileSync(cmd, args, { stdio: 'ignore' }); return true } catch { return false }
 }
 
+/** The major version of the JDK at `home` (or the one on the PATH), from `java -version`; 0 when there is none. */
+function javaMajor(home: string | undefined): number {
+  const r = spawnSync(home ? path.join(home, 'bin', 'java') : 'java', ['-version'], { encoding: 'utf8' })
+  const m = /version "(\d+)(?:\.(\d+))?/.exec(`${r.stderr ?? ''}${r.stdout ?? ''}`)
+  if (r.status !== 0 || !m) return 0
+  return m[1] === '1' ? Number(m[2]) : Number(m[1])
+}
+
+// apps/android's Gradle wrapper (8.10) runs on Java 17 to 23 (the Android Gradle Plugin needs 17). A machine whose
+// default JDK is newer often has a supported one beside it (CI runners name them JAVA_HOME_<major>_<arch>).
+const JDK = [process.env['JAVA_HOME'], ...['21', '17'].flatMap((v) => [process.env[`JAVA_HOME_${v}_X64`], process.env[`JAVA_HOME_${v}_ARM64`]]), undefined]
+  .filter((home, i, all) => home !== '' && all.indexOf(home) === i)
+  .map((home) => ({ home, major: javaMajor(home) }))
+const jdk = JDK.find((j) => j.major >= 17 && j.major <= 23)
+
 const missing = !SDK || !existsSync(path.join(SDK, 'platforms')) ? 'no Android SDK (set ANDROID_HOME; see apps/android/README.md)'
-  : !tool('java', ['-version']) ? 'no JDK on the PATH'
+  : !JDK.some((j) => j.major > 0) ? 'no JDK on the PATH'
+  : !jdk ? `no JDK that Gradle 8.10 runs on (17 to 23; found Java ${JDK.map((j) => j.major).filter(Boolean).join(', ')})`
   : !tool('ffmpeg', ['-version']) ? 'no ffmpeg'
   : ''
 if (missing) console.warn(`phone-android-e2e skipped: ${missing}`)
@@ -45,7 +61,8 @@ function runGradle(env: Record<string, string>): Promise<{ code: number; log: st
   const wrap = process.env.FORMREC_BUILD_WRAPPER
   const [cmd, argv] = wrap ? [wrap, ['./gradlew', ...args]] : ['./gradlew', args]
   return new Promise((resolve) => {
-    const child = spawn(cmd!, argv as string[], { cwd: ANDROID, env: { ...process.env, ANDROID_HOME: SDK, ...env } })
+    const java = jdk?.home ? { JAVA_HOME: jdk.home } : {}
+    const child = spawn(cmd!, argv as string[], { cwd: ANDROID, env: { ...process.env, ANDROID_HOME: SDK, ...java, ...env } })
     let log = ''
     child.stdout.on('data', (d: Buffer) => { log += d.toString('utf8') })
     child.stderr.on('data', (d: Buffer) => { log += d.toString('utf8') })

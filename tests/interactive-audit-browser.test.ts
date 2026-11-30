@@ -1,9 +1,11 @@
 /**
  * Audit of the interactive demo in real browsers: the share page's player walks in Chromium and Firefox (Firefox has
  * no layout-shift entries, so its page elements are sampled every frame instead), and pressing Build then Rebuild in
- * the app's editor moves nothing at 4x CPU throttling. Needs `npm run build` and FFmpeg.
+ * the app's editor moves nothing at 4x CPU throttling. Needs `npm run build` and FFmpeg; the Firefox half skips when
+ * Playwright's Firefox is not installed.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { existsSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -17,6 +19,8 @@ let shareId = ''
 let chrome: Browser
 let fox: Browser
 let appUrl = ''
+const FOX = ((): boolean => { try { return existsSync(firefox.executablePath()) } catch { return false } })()
+if (!FOX) console.warn('interactive-audit-browser: the Firefox walks skip, Playwright Firefox is not installed')
 
 beforeAll(async () => {
   w = await world()
@@ -38,7 +42,7 @@ beforeAll(async () => {
   shareId = await w.share(ID, { privacy: 'link' })
   appUrl = `http://127.0.0.1:${(w.app.server.address() as AddressInfo).port}/?token=${TOKEN}#/interactive/${FRESH}`
   chrome = await chromium.launch()
-  fox = await firefox.launch()
+  if (FOX) fox = await firefox.launch()
 }, 120_000)
 afterAll(async () => {
   await chrome?.close()
@@ -94,7 +98,7 @@ describe('the player', () => {
     await context.close()
   }, 90_000)
 
-  it('walks in Firefox and no element of the page moves', async () => {
+  it.skipIf(!FOX)('walks in Firefox and no element of the page moves', async () => {
     const context = await fox.newContext({ viewport: { width: 1200, height: 800 } })
     const page = await context.newPage()
     const errors: string[] = []
@@ -106,7 +110,7 @@ describe('the player', () => {
     await context.close()
   }, 90_000)
 
-  it('the embed walks in Firefox too', async () => {
+  it.skipIf(!FOX)('the embed walks in Firefox too', async () => {
     const context = await fox.newContext({ viewport: { width: 900, height: 700 } })
     const page = await context.newPage()
     await walk(page, `${w.origin}/i/${shareId}?embed=1`)

@@ -185,6 +185,23 @@ async function stillStaged(staged: Staged): Promise<boolean> {
   return now !== undefined && now.isFile() && now.dev === staged.dev && now.ino === staged.ino
 }
 
+/**
+ * stillStaged, and the bytes at the staged path still hash to what was verified. The device and inode alone do not
+ * prove it is the same file: Linux file systems hand a freed inode number to the next file created, so a file deleted
+ * and written again under the same name can carry the identity of the one staged.
+ */
+async function stillVerified(staged: Staged): Promise<boolean> {
+  if (!(await stillStaged(staged))) return false
+  const handle = await open(staged.path, constants.O_RDONLY | NO_FOLLOW).catch(() => undefined)
+  if (!handle) return false
+  try {
+    const now = await handle.stat()
+    return now.isFile() && now.dev === staged.dev && now.ino === staged.ino && (await shaOfHandle(handle)) === staged.sha
+  } finally {
+    await handle.close()
+  }
+}
+
 /** A file already in a private staging folder, taken as staged when it is a regular file. */
 async function stagedAt(file: string, sha: string): Promise<Staged | undefined> {
   const info = await lstat(file).catch(() => undefined)
@@ -231,7 +248,7 @@ async function moveStaged(staged: Staged, to: string, state: 'exact' | 'absent')
     await link(staged.path, to)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? ''
-    if (code === 'EEXIST' || !NO_LINK.has(code) || !(await stillStaged(staged))) return false
+    if (code === 'EEXIST' || !NO_LINK.has(code) || !(await stillVerified(staged))) return false
     await rename(staged.path, to)
     return true
   }
@@ -260,7 +277,7 @@ async function copyStaged(staged: Staged, to: string, state: 'exact' | 'absent')
 async function placeExact(staged: Staged, to: string): Promise<boolean> {
   const dir = path.dirname(to)
   const state = await nameState(dir, path.basename(to))
-  if (!state || !(await stillStaged(staged))) return false
+  if (!state || !(await stillVerified(staged))) return false
   const sameVolume = (await stat(path.dirname(staged.path))).dev === (await stat(dir)).dev
   if (!(await (sameVolume ? moveStaged(staged, to, state) : copyStaged(staged, to, state)))) return false
   return (await readdir(dir)).includes(path.basename(to))

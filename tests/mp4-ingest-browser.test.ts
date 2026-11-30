@@ -117,6 +117,11 @@ describe('MP4 takes in a browser', () => {
   }, 120_000)
 
   it("Playwright's WebKit: a studio take with fake devices, when that build can record", async (ctx) => {
+    if (!existsSync(webkit.executablePath())) {
+      console.log("Playwright's WebKit is not installed (npx playwright install webkit); skipped")
+      ctx.skip()
+      return
+    }
     const wk = await webkit.launch()
     try {
       const context = await wk.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 1440, height: 900 } })

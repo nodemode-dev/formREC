@@ -60,7 +60,8 @@ export async function noisyWebm(dir: string, name: string, seconds = 6, noise = 
 /** The noise floor of a file's sound in dB: FFmpeg astats "RMS trough", the quietest 50 ms window (the gaps between bursts). */
 export function noiseFloorDb(file: string): number {
   const r = spawnSync(FFMPEG, ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'astats=measure_perchannel=none:measure_overall=RMS_trough', '-f', 'null', '-'], { encoding: 'utf8' })
-  const m = /RMS trough dB: (-?[\d.]+|-inf)/.exec(r.stderr)
+  // FFmpeg 8 prints the same measure as "RMS through dB"; earlier versions print "RMS trough dB".
+  const m = /RMS th?rough dB: (-?[\d.]+|-inf)/.exec(r.stderr)
   if (!m) throw new Error(`astats gave no RMS trough for ${file}: ${r.stderr.slice(-300)}`)
   return m[1] === '-inf' ? -120 : Number(m[1])
 }
