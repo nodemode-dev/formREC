@@ -233,7 +233,16 @@ describe.each(ENGINES)('the share page in %s', { timeout: 300_000 }, (engine) =>
       await page.mouse.move(size.width / 2, 2)
       const key = async (k: string): Promise<void> => { await page.keyboard.press(k); await page.waitForTimeout(250) }
       // A key toggles the play state; the check waits on the state it asked for, not on a fixed pause after the key.
+      // A timeout says what the player was doing, so a failure on a slow machine names its cause.
       const paused = (want: boolean): Promise<unknown> => f.waitForFunction((w) => (document.querySelector('[data-sv-video]') as HTMLVideoElement).paused === w, want, { timeout: 10_000 })
+        .catch(async (error: unknown) => {
+          const state = await f.evaluate(() => {
+            const v = document.querySelector('[data-sv-video]') as HTMLVideoElement
+            const a = document.activeElement
+            return { paused: v.paused, ended: v.ended, t: v.currentTime, d: v.duration, readyState: v.readyState, networkState: v.networkState, error: v.error?.code ?? null, src: v.currentSrc.replace(/^.*\/media\//, 'media/'), height: v.dataset['svHeight'] ?? null, playError: document.querySelector('[data-pc-frame]')?.getAttribute('data-play-error') ?? null, active: a ? `${a.tagName.toLowerCase()}${a.getAttribute('data-pc-seek') !== null ? '[data-pc-seek]' : ''}` : null }
+          })
+          throw new Error(`the video did not become ${want ? 'paused' : 'playing'}: ${JSON.stringify(state)}`, { cause: error })
+        })
       await key('k')
       await paused(true)
       expect((await video(f)).paused).toBe(true)
