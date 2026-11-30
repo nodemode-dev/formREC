@@ -84,10 +84,13 @@ function rnnoiseSection(root) {
   return section('vendored', 'rnnoise-wasm', '0.2.1', 'BSD-3-Clause AND Apache-2.0', 'https://github.com/jitsi/rnnoise-wasm', files, note)
 }
 
+const vendoredNote = (info) => `The published crate carries no licence file; the texts below are ${info.summary}, kept in ${info.textsFrom} with the SOURCE.txt that names each file's origin.`
+
 function crateSections(root) {
   return lockedCrates(path.join(root, 'src-tauri')).map((crate) => {
-    const info = describeCrate(crate)
-    return section('crate', crate[0], crate[1], info.licence, info.source, info.files, CRATE_NOTES[info.state] ?? '')
+    const info = describeCrate(crate, root)
+    const note = info.state === 'vendored' ? vendoredNote(info) : CRATE_NOTES[info.state] ?? ''
+    return section('crate', crate[0], crate[1], info.licence, info.source, info.files, note)
   })
 }
 

@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/rust-mobile/ndk
+Ref: 49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25
+Package folder in the repository: ndk-sys
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE-APACHE: https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT

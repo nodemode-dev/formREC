@@ -125,6 +125,23 @@ describe('third-party notices generator', () => {
     expect(run(['--root', root, '--check'], cargo).out).toContain('binary chromium 151.0.0 ships but has no notice')
   })
 
+  it('a crate published without licence files takes the texts vendored in setup/licence-texts, with their source', async () => {
+    const { root, cargo } = await fixture()
+    const folder = path.join(root, 'setup', 'licence-texts', 'crate', 'bare-0.0.1')
+    await mkdir(folder, { recursive: true })
+    await writeFile(path.join(folder, 'LICENSE'), 'Zlib text for bare\n')
+    await writeFile(path.join(folder, 'SOURCE.txt'), 'Upstream licence files for this package.\nRepository: https://example.org/bare\nRef: abc123\nFiles:\n  LICENSE: https://example.org/bare/blob/abc123/LICENSE\n')
+    expect(run(['--root', root], cargo).status).toBe(0)
+    const text = await readFile(path.join(root, NOTICES_NAME), 'utf8')
+    expect(text).toContain('crate: bare 0.0.1\nLicence: Zlib\nSource: https://example.org/bare\nNote: The published crate carries no licence file; the texts below are upstream licence files from https://example.org/bare at abc123, kept in setup/licence-texts/crate/bare-0.0.1 with the SOURCE.txt that names each file\'s origin.\n[[ begin file LICENSE ]]\nZlib text for bare\n[[ end file LICENSE ]]\n[[ begin file SOURCE.txt ]]\n')
+    expect(text).not.toContain('its SPDX licence and repository are given above')
+    expect(run(['--root', root, '--check'], cargo).status).toBe(0)
+    // A reconstructed text is named as such.
+    await writeFile(path.join(folder, 'SOURCE.txt'), 'reconstructed from SPDX Zlib, holders from authors in the crate\'s Cargo.toml\n\nNo licence file exists upstream.\n')
+    run(['--root', root], cargo)
+    expect(await readFile(path.join(root, NOTICES_NAME), 'utf8')).toContain('the texts below are reconstructed from SPDX Zlib, holders from authors in the crate\'s Cargo.toml, kept in setup/licence-texts/crate/bare-0.0.1')
+  })
+
   it('the repository file covers what this checkout ships', () => {
     const done = spawnSync(process.execPath, [SCRIPT, '--check'], { encoding: 'utf8' })
     expect(done.stdout + done.stderr).toBe('third-party notices cover everything that ships\n')

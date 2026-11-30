@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/retep998/winapi-rs
+Ref: 9497609ef44cc9bcd16cd2411c0ee6ccaf5483aa
+Package folder in the repository: i686
+Ref source: commit 'Publish 0.3.4', where i686/Cargo.toml first carries version 0.4.0 (the crate has no .cargo_vcs_info.json)
+Files:
+  LICENSE-APACHE: https://github.com/retep998/winapi-rs/blob/9497609ef44cc9bcd16cd2411c0ee6ccaf5483aa/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/retep998/winapi-rs/blob/9497609ef44cc9bcd16cd2411c0ee6ccaf5483aa/LICENSE-MIT

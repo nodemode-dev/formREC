@@ -2,6 +2,10 @@
 // shell's own crate, and each one's licence, repository and licence files from the local cargo registry cache
 // ($CARGO_HOME/registry/src, read only; nothing is downloaded and cargo is not run). Cargo.lock lists the crates of
 // every target, so the list covers the macOS, Windows and Linux builds together.
+//
+// A crate published without any licence file takes its texts from setup/licence-texts/crate/<name>-<version>/ when
+// that folder exists: the upstream licence files (from the crate's repository at the published commit, or a later one)
+// or the SPDX standard text with the holders the metadata names, each folder with a SOURCE.txt saying which.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -105,16 +109,48 @@ function licenceFiles(folder, named) {
   return names.map((name) => [name, readFileSync(path.join(folder, name), 'utf8')])
 }
 
-/** A crate's licence, source and files; state is files, no-files (the published crate has none) or missing (not cached here). */
-export function describeCrate(crate) {
+export const TEXTS_FOLDER = path.join('setup', 'licence-texts', 'crate')
+const SOURCE_NAME = 'SOURCE.txt'
+
+/** One line naming where a vendored folder's texts come from, read from its SOURCE.txt. */
+export function sourceSummary(text) {
+  const lines = text.split('\n').map((line) => line.trim())
+  if (/^reconstructed/i.test(lines[0] ?? '')) return lines[0].replace(/\.$/, '')
+  const repository = lines.find((line) => line.startsWith('Repository: '))?.slice('Repository: '.length)
+  const refs = lines.filter((line) => line.startsWith('Ref: ')).map((line) => line.slice('Ref: '.length))
+  if (!repository || !refs.length) throw new Error('SOURCE.txt names no repository and ref, and is not reconstructed')
+  return `upstream licence files from ${repository} at ${refs.join(', then ')}`
+}
+
+/** The vendored texts for a crate that ships none, or undefined when this checkout has none for it. */
+export function vendoredTexts(root, [name, version]) {
+  const folder = path.join(root, TEXTS_FOLDER, `${name}-${version}`)
+  const sourceFile = path.join(folder, SOURCE_NAME)
+  if (!existsSync(sourceFile)) return undefined
+  const source = readFileSync(sourceFile, 'utf8')
+  const texts = readdirSync(folder)
+    .filter((file) => file !== SOURCE_NAME && statSync(path.join(folder, file)).isFile())
+    .sort()
+    .map((file) => [file, readFileSync(path.join(folder, file), 'utf8')])
+  if (!texts.length) throw new Error(`${path.join(TEXTS_FOLDER, `${name}-${version}`)} has a SOURCE.txt but no licence text`)
+  return { summary: sourceSummary(source), files: [...texts, [SOURCE_NAME, source]] }
+}
+
+/**
+ * A crate's licence, source, files and note state: files, vendored (the published crate has none, the texts come from
+ * the root's licence-texts folder), no-files (none anywhere) or missing (not cached here).
+ */
+export function describeCrate(crate, root) {
   const folder = registryFolder(crate)
   if (!folder) return { licence: 'unknown here', source: `https://crates.io/crates/${crate[0]}/${crate[1]}`, files: [], state: 'missing' }
   const meta = manifestFields(readFileSync(path.join(folder, 'Cargo.toml'), 'utf8'))
   const files = licenceFiles(folder, meta['license-file'])
-  return {
+  const base = {
     licence: meta.license || (meta['license-file'] ? 'see the licence file' : 'unknown here'),
     source: meta.repository || `https://crates.io/crates/${crate[0]}/${crate[1]}`,
-    files,
-    state: files.length ? 'files' : 'no-files',
   }
+  if (files.length) return { ...base, files, state: 'files' }
+  const vendored = root ? vendoredTexts(root, crate) : undefined
+  if (!vendored) return { ...base, files: [], state: 'no-files' }
+  return { ...base, files: vendored.files, state: 'vendored', textsFrom: `${TEXTS_FOLDER.split(path.sep).join('/')}/${crate[0]}-${crate[1]}`, summary: vendored.summary }
 }

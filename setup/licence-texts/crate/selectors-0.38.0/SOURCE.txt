@@ -1,0 +1,8 @@
+reconstructed from SPDX MPL-2.0, holders from authors in the crate's Cargo.toml
+
+No licence file exists upstream for this package. servo/stylo has no licence file at the published commit or on its default branch.
+Declared licence: MPL-2.0
+Copyright holders named in the metadata: The Servo Project Developers
+Standard text: spdx/license-list-data v3.29.0
+  LICENSE: https://github.com/spdx/license-list-data/blob/v3.29.0/text/MPL-2.0.txt
+The MIT and ISC texts have the holders filled into their copyright line; the Apache-2.0, MPL-2.0 and CC0-1.0 texts carry no holder field and are unchanged.
