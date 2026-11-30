@@ -56,7 +56,10 @@ export interface FeatureContext {
   codebase?: { root: string; repoUrl?: string }
 }
 
-/** What MCP tools get: the library, and a function for player links on the running server (see store/server-file.ts). */
+/**
+ * What MCP tools get: the library, and a function for player links on the running server (see store/server-file.ts).
+ * The base carries no run token; buildServer gives each `<base>#/f/<id>` in an answer that recording's player key.
+ */
 export interface FeatureMcpDeps {
   library: Library
   dataDir: string

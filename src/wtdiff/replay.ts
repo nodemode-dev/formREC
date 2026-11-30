@@ -78,7 +78,7 @@ export async function openRun(walk: Walkthrough, opts: Pick<ReplayOptions, 'data
       secrets,
       redact,
       // A stand-in so a tab an action opens is followed the way a high-quality recording follows it.
-      cast: { follow: async () => undefined } as unknown as Screencast,
+      cast: { follow: async () => undefined, during: <T>(work: () => Promise<T>) => work() } as unknown as Screencast,
       followNewTabs: setup.followNewTabs,
       uploadDir: opts.uploadDir ?? uploadDir(opts.dataDir, opts.env),
       page: undefined as unknown as Page,

@@ -357,7 +357,7 @@ function downlinkKbps(): number | undefined {
  * was shown yet), and nothing in the layout moves (the control has a fixed width, the canvas is absolutely placed).
  * `swapping` is read by the player's own painters and event reports so a swap looks like nothing happened.
  */
-function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, swapping: { on: boolean }, applyRate: (r: number) => void): void {
+function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, swapping: { on: boolean; playing: boolean }, applyRate: (r: number) => void): void {
   const select = $<HTMLSelectElement>('[data-sv-quality]')
   const hold = $<HTMLCanvasElement>('[data-sv-hold]')
   // The control is made with the bar (qualityControl); a page with none has nothing to wire.
@@ -391,7 +391,8 @@ function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, sw
   }
   const swap = (height: number): void => {
     const at = video.currentTime
-    const playing = !video.paused && !video.ended
+    // A swap that replaces one still loading keeps the choice made before it.
+    if (!swapping.on) swapping.playing = !video.paused && !video.ended
     const mine = ++token
     if (hold && video.readyState >= 2 && video.videoWidth > 0) {
       hold.width = video.videoWidth
@@ -411,7 +412,7 @@ function wireQuality(boot: Boot, video: HTMLVideoElement, stage: HTMLElement, sw
       if (video.readyState < 2 || Math.abs(video.currentTime - at) > 1) return
       cleanup()
       release()
-      if (playing) void startPlay(video)
+      if (swapping.playing) void startPlay(video)
     }
     video.addEventListener('loadedmetadata', () => {
       if (mine !== token) return
@@ -473,7 +474,18 @@ function wireViewer(boot: Boot): void {
   const network = boot.mode === 'network' || boot.mode === 'embed'
   const visit = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20)
   // True while the quality control swaps the source: the player's painters and event reports sit still meanwhile.
-  const swapping = { on: false }
+  // `playing` is the person's choice during a swap: the element reads paused while the new source loads, so play and
+  // pause change the choice and the swap starts playing at its end only when the choice is still to play.
+  const swapping = { on: false, playing: false }
+  const toggle = (): void => {
+    if (swapping.on) {
+      swapping.playing = !swapping.playing
+      if (!swapping.playing) video.pause()
+      return
+    }
+    if (video.paused || video.ended) void startPlay(video)
+    else video.pause()
+  }
   const send = (type: string, extra: Record<string, unknown> = {}): void => {
     if (!network || !boot.api || swapping.on) return
     const height = Number(video.dataset['svHeight'])
@@ -506,7 +518,7 @@ function wireViewer(boot: Boot): void {
   const controls = controlBar({
     lead: video, timeline: lane, durationMs, chapters: chapterList, frame, stage, video, host,
     extra: [cc, theatreBtn, qualitySelect].filter((e): e is HTMLElement => e !== null), signal: new AbortController().signal,
-    speed: boot.hideSpeed !== true, onCaptions: () => captions(), onTheatre: () => theatre(),
+    speed: boot.hideSpeed !== true, onCaptions: () => captions(), onTheatre: () => theatre(), toggle,
   })
   // Over the picture, under the avatar, the captions and the held frame: a click plays or pauses, a double click goes full screen.
   video.after(controls.surface, controls.bigPlay)
@@ -551,7 +563,6 @@ function wireViewer(boot: Boot): void {
     for (let i = 0; i < starts.length; i++) if (starts[i]! <= ms) now = i
     rows.forEach((r, i) => { if (r.classList.contains('is-now') !== (i === now)) r.classList.toggle('is-now', i === now) })
   }
-  const toggle = (): void => { if (video.paused) void startPlay(video); else video.pause() }
   // Captions are drawn in the page's own box over the picture (absolutely placed, so nothing moves), from the track's
   // active cues; the browser's own caption rendering is never used.
   const cueBox = $('[data-sv-cue-box]')

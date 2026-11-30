@@ -12,6 +12,7 @@ mod links;
 mod media;
 mod menu;
 mod packaged;
+mod phone;
 mod reveal;
 mod system;
 
@@ -216,6 +217,7 @@ fn start(handle: AppHandle) {
             match event {
                 CommandEvent::Stdout(bytes) if !opened => {
                     let line = String::from_utf8_lossy(&bytes);
+                    phone::note_ready(&handle, &line);
                     if let Some((url, port)) = window_url(&line) {
                         opened = true;
                         if let Err(err) = open_main(&handle, url, port) {
@@ -403,6 +405,7 @@ fn main() {
             quitting: AtomicBool::new(false),
         })
         .manage(desktop::Desktop::<tauri::Wry>::default())
+        .manage(phone::Phone::default())
         .on_menu_event(menu::handle)
         .invoke_handler(tauri::generate_handler![
             reveal::app_ready,
@@ -416,8 +419,17 @@ fn main() {
             desktop::desktop_quiet_setup,
             desktop::desktop_bubble_fill,
             desktop::desktop_install_cli,
+            phone::phone_ios_devices,
+            phone::phone_ios_start,
+            phone::phone_ios_pause,
+            phone::phone_ios_resume,
+            phone::phone_ios_stop,
         ])
         .setup(|app| {
+            // An iPhone or iPad on USB is listed as a capture device only after this opt-in (src/phone.rs).
+            if cfg!(target_os = "macos") && !phone::allow_screen_devices() {
+                eprintln!("formrec-desktop: iPhone capture over USB is not available (CoreMediaIO refused the opt-in)");
+            }
             reveal::round_splash(app.handle());
             if cfg!(target_os = "macos") {
                 let bar = menu::build(app.handle())?;
@@ -437,6 +449,7 @@ fn main() {
 
     app.run(|handle, event| match event {
         RunEvent::Exit => {
+            phone::stop_all(handle);
             desktop::restore_all(handle);
             stop_server(handle);
         }

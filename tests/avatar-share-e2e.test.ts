@@ -15,6 +15,7 @@ import type { AddressInfo } from 'node:net'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { createApp, type App } from '../src/app.js'
 import { runtimeFor } from '../src/features/share/index.js'
+import { queueFor } from '../src/features/share/renditions.js'
 import { AiEngine } from '../src/features/ai/engine.js'
 import { writeSidecar } from '../src/features/store.js'
 import { AiFileSchema } from '../src/features/ai/schema.js'
@@ -57,10 +58,16 @@ const headShape = (page: Page): Promise<string | null> => page.locator('[data-av
 beforeAll(async () => {
   if (!existsSync(path.join(WEB, 'share-view.js'))) throw new Error('run npm run build first')
   await mkdir(SHOTS, { recursive: true })
+  // No automatic poster after each save: with the avatar on, edit's thumbnail decodes the recording up to the
+  // middle through the avatar's per-pixel mask filter, seconds of every core while the first page loads.
+  process.env['FORMREC_EDIT_POSTERS'] = '0'
   dataDir = await tempDir('formrec-avatar-share-')
   app = createApp({ dataDir, token: TOKEN, webDir: WEB })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  // No background share renditions either: each share below would start FFmpeg encodes of the whole ladder, which this file
+  // never looks at, and on a 2-vCPU runner they starve the share listener and Chromium (a page.goto timed out).
+  queueFor(app.features.library).stop()
   // No automatic AI outputs after a save: they would write ai.json while the test writes its own.
   await owner('/api/ai/settings', 'PUT', { auto: [] })
   const rec = JSON.parse(await readFile(path.join(DEMO, 'recording.json'), 'utf8'))
@@ -82,6 +89,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  delete process.env['FORMREC_EDIT_POSTERS']
   await browser?.close()
   if (app) await runtimeFor(app.features).stop()
   await app?.close()
@@ -111,10 +119,24 @@ describe('the avatar on a share page', () => {
 
     // Paused and at rest the mouth is closed; playing through the loud vowel opens it.
     await expect.poll(() => mouthLevel(page)).toBe('0')
-    await page.evaluate(() => { const v = document.querySelector('[data-sv-video]') as HTMLVideoElement; v.currentTime = 0.9; void v.play() })
-    await expect.poll(() => mouthLevel(page), { timeout: 8000 }).not.toBe('0')
+    // The voice is three seconds long, so from 0.9 s it plays for about two: the mouth and the voice are recorded as
+    // they change, so a check that runs late on a slow machine still sees what happened.
+    await page.evaluate(() => {
+      const a = document.querySelector('[data-avatar-voice]') as HTMLAudioElement
+      const w = window as unknown as { __voiceFurthest: number }
+      const m = window as unknown as { __mouthOpened: boolean }
+      m.__mouthOpened = false
+      const face = document.querySelector('[data-avatar]') as HTMLElement
+      new MutationObserver(() => { if (face.getAttribute('data-avatar-mouth') !== '0') m.__mouthOpened = true }).observe(face, { attributes: true, attributeFilter: ['data-avatar-mouth'] })
+      w.__voiceFurthest = 0
+      a.addEventListener('timeupdate', () => { if (!a.paused) w.__voiceFurthest = Math.max(w.__voiceFurthest, a.currentTime) })
+      const v = document.querySelector('[data-sv-video]') as HTMLVideoElement
+      v.currentTime = 0.9
+      void v.play()
+    })
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __mouthOpened: boolean }).__mouthOpened), { timeout: 15_000 }).toBe(true)
     // The voice plays with the video.
-    await expect.poll(() => page.evaluate(() => { const a = document.querySelector('[data-avatar-voice]') as HTMLAudioElement; return !a.paused && a.currentTime > 0.5 }), { timeout: 8000 }).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __voiceFurthest: number }).__voiceFurthest), { timeout: 15_000 }).toBeGreaterThan(1.2)
     await page.screenshot({ path: path.join(SHOTS, 'avatar-share-page.png') })
     // Pausing the video pauses the voice and closes the mouth.
     await page.evaluate(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).pause())

@@ -13,6 +13,8 @@ import { startServe, type Serving } from './serve.js'
 import { serveMcp } from './mcp/server.js'
 import { DEFAULT_MCP_PORT, serveMcpHttp } from './mcp/http.js'
 import { rotateMcpToken } from './mcp/token.js'
+import { keyLinks } from './mcp/player-links.js'
+import { rotatePlayerLinks } from './server/player-link.js'
 import { listTool, recordTool, validateTool } from './mcp/tools.js'
 import { version } from './version.js'
 import { allowedRoots } from './anchors/codebase.js'
@@ -46,7 +48,9 @@ or have an agent record a walkthrough of any website over MCP.
   formrec list                                               saved recordings
   formrec url                                                the player's address with its token (the running
                                                            server's, the desktop app's first; else FORMREC_PORT)
-  formrec mcp [--codebase DIR]                               MCP server on stdio, for Claude Code, Codex, Cursor...
+  formrec url --rotate-player-links                          make every player link given so far stop working (links
+                                                           in tool answers open one recording's player only)
+  formrec mcp [--codebase DIR]                             MCP server on stdio, for Claude Code, Codex, Cursor...
   formrec mcp --http [--port 8775] [--host 127.0.0.1] [--json-response]
                                                            the same tools over Streamable HTTP at /mcp, with a bearer
                                                            token (<data>/mcp/token); --rotate-token makes a new one
@@ -73,13 +77,25 @@ function print(value: unknown): void {
 
 /**
  * The player's address for links: the running server this data folder published (the desktop app's first, checked
- * live with the token; see store/server-file.ts), else FORMREC_PORT. Always 127.0.0.1.
+ * live with the token; see store/server-file.ts), else FORMREC_PORT. Always 127.0.0.1. It carries no run token: a
+ * recording's link gets its player key from `keyed` (MCP answers get theirs in buildServer).
  */
 async function playerBase(): Promise<string> {
   const config = loadConfig()
   const token = await loadToken(config.dataDir)
   const port = await linkPort(config.dataDir, token, config.port)
-  return `http://${config.host}:${port}/?token=${token}`
+  return `http://${config.host}:${port}/`
+}
+
+/** The app's own address with the run's token, for `formrec url`: the person running the command opens the whole app. */
+async function appUrl(): Promise<string> {
+  const config = loadConfig()
+  return `${await playerBase()}?token=${await loadToken(config.dataDir)}`
+}
+
+/** A tool's JSON with its player links keyed, as an MCP answer's are (mcp/player-links.ts). */
+async function keyed<T>(value: T): Promise<T> {
+  return keyLinks(value, await playerBase().catch(() => undefined), loadConfig().dataDir)
 }
 
 async function serve(args: Args): Promise<void> {
@@ -193,11 +209,11 @@ async function main(argv: readonly string[]): Promise<void> {
       if (!file) throw new Error('formrec record needs a walkthrough file')
       // The person named this file on the command line, so its folder may be read even when formrec runs from the
       // home folder (where no codebase is allowed by default): a walkthrough of a website needs no codebase.
-      return print(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url'), ...(args.flags['no-redact'] === true ? { autoRedact: false } : {}) }))
+      return print(await keyed(await recordTool({ library: library(), playerBase: await playerBase(), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, headed: args.flags.headed === true, baseUrl: stringFlag(args, 'base-url'), ...(args.flags['no-redact'] === true ? { autoRedact: false } : {}) })))
     case 'check': {
       if (!file) throw new Error('formrec check needs a walkthrough file')
       const { checkTool } = await import('./wtdiff/tools.js')
-      const report = await checkTool({ library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, recording: stringFlag(args, 'recording'), baseUrl: stringFlag(args, 'base-url') })
+      const report = await keyed(await checkTool({ library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : [path.dirname(path.resolve(file))] }, { file, recording: stringFlag(args, 'recording'), baseUrl: stringFlag(args, 'base-url') }))
       const { text, ...json } = report
       print(args.flags.json === true ? json : text)
       process.exitCode = report.status === 'fresh' ? 0 : 1
@@ -208,7 +224,7 @@ async function main(argv: readonly string[]): Promise<void> {
       const { rerecordTool } = await import('./wtdiff/tools.js')
       const named = stringFlag(args, 'steps')
       const done = await rerecordTool({ library: library(), playerBase: await playerBase().catch(() => undefined), allowedRoots: roots.length > 0 ? roots : undefined }, { recording: file, steps: args.flags.all === true ? 'all' : named ? named.split(',').map((s) => s.trim()).filter(Boolean) : undefined })
-      return print({ id: done.recording.id, version: done.version, rerecorded: done.steps, kept: done.kept, durationMs: done.recording.durationMs, chapters: done.recording.chapters.length, player: done.player })
+      return print(await keyed({ id: done.recording.id, version: done.version, rerecorded: done.steps, kept: done.kept, durationMs: done.recording.durationMs, chapters: done.recording.chapters.length, player: done.player }))
     }
     case 'variants': {
       const recording = stringFlag(args, 'recording')
@@ -223,7 +239,7 @@ async function main(argv: readonly string[]): Promise<void> {
         { file: file || undefined, recording, valuesFile, headed: args.flags.headed === true },
         { onProgress: (p) => { if (p.state === 'start') process.stderr.write(`formrec: variant ${p.index + 1} of ${p.total}: ${p.title}\n`) } },
       )
-      print(done)
+      print(await keyed(done))
       process.exitCode = done.cancelled || done.results.some((r) => !r.ok) ? 1 : 0
       return
     }
@@ -240,7 +256,11 @@ async function main(argv: readonly string[]): Promise<void> {
     case 'list':
       return print(await listTool({ library: library() }))
     case 'url':
-      return print(await playerBase())
+      if (args.flags['rotate-player-links'] === true) {
+        await rotatePlayerLinks(loadConfig().dataDir)
+        return print('Player links replaced: every player link given so far stops working.')
+      }
+      return print(await appUrl())
     case 'mcp':
       if (args.flags['rotate-token'] === true) return print(await rotateMcpToken(loadConfig().dataDir))
       if (args.flags.http === true) return serveHttp(args, roots)

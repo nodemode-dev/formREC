@@ -10,6 +10,8 @@
  *   POST /api/agents/install   { client, transport?: "stdio" | "http" | "relay" } -> { said: [lines], clients, relay }
  *                                writes that client's config, with a backup ("relay": the relay's /mcp as formrec-relay)
  *   POST /api/agents/mcp-token/rotate   -> { http, clients }   a new MCP token; the old one stops working at once
+ *   POST /api/agents/player-links/rotate   -> { rotated: true }   every player link given so far stops working at once
+ *                                (server/player-link.ts); Settings and the window's command call it on demand
  *
  * The logic is src/agents/clients.ts, shared with `formrec agents` (src/cli.ts).
  */
@@ -20,6 +22,7 @@ import type { Feature, FeatureContext } from '../types.js'
 import { CLIENT_IDS, clientStatus, currentEnv, findRoot, HTTP_CLIENT_IDS, installClient, installHttpClient, isHttpClient, serverEntry, type HttpEndpoint } from '../../agents/clients.js'
 import { installRelayClient, relaySnippet, relayState } from '../../agents/relay-clients.js'
 import { mcpToken, rotateMcpToken } from '../../mcp/token.js'
+import { rotatePlayerLinks } from '../../server/player-link.js'
 import { readConnection } from '../relay/state.js'
 import { readJsonBody } from '../../server/files.js'
 import { version } from '../../version.js'
@@ -89,6 +92,11 @@ export const feature: Feature = {
       await rotateMcpToken(ctx.dataDir)
       const http = await endpoint(ctx)
       sendJson(res, 200, { http, clients: state(http).clients })
+      return true
+    }
+    if (parts.length === 4 && parts[2] === 'player-links' && parts[3] === 'rotate' && method === 'POST') {
+      await rotatePlayerLinks(ctx.dataDir)
+      sendJson(res, 200, { rotated: true })
       return true
     }
     if (parts.length === 3 && parts[2] === 'install' && method === 'POST') {

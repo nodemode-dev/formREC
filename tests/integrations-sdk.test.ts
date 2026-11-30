@@ -10,6 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Library } from '../src/store/library.js'
 import { createSdkServer, SdkPairing } from '../src/features/integrations/sdk.js'
 import { buildServer } from '../src/mcp/server.js'
+import { playerKey } from '../src/server/player-link.js'
 import { saveService, addWebhook } from '../src/features/integrations/connections.js'
 import { apiDoc, routeLines } from '../src/features/integrations/api-doc.js'
 import { fakeServices, type Fake } from './integrations-fake.js'
@@ -137,7 +138,7 @@ describe('MCP tools', () => {
     const hookId = (JSON.parse(list) as { webhooks: { id: string }[] }).webhooks[0]!.id
     fake.on('POST /slack-hook-secret', { text: 'ok' })
     const posted = await client.callTool({ name: 'formrec_post_message', arguments: { recording: 'tour-2026-11-10', to: 'slack', note: 'From the agent' } })
-    expect(JSON.parse(text(posted))).toMatchObject({ posted: true, link: 'http://127.0.0.1:8770/#/f/tour-2026-11-10', local: true })
+    expect(JSON.parse(text(posted))).toMatchObject({ posted: true, link: `http://127.0.0.1:8770/?player=${await playerKey(library.dataDir, 'tour-2026-11-10')}#/f/tour-2026-11-10`, local: true })
     expect(JSON.stringify(fake.seen.at(-1)!.json)).toContain('From the agent')
     const issue = JSON.parse(text(await client.callTool({ name: 'formrec_create_issue', arguments: { recording: 'tour-2026-11-10', service: 'github' } })))
     expect(issue.created).toBe(false)

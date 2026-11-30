@@ -29,6 +29,7 @@ From `src/server/http.ts`:
 | GET | `/api/recordings` | list |
 | GET | `/api/recordings/:id` | one recording |
 | GET | `/api/recordings/:id/:file` | video.webm, captions.vtt, chapters.vtt |
+| GET | `/api/player/:id[/:file]?key=` | one recording's player with its player key, not the run's token (player-link.ts) |
 | POST | `/api/uploads` | body = webm from the recorder; returns { id } |
 | PUT | `/api/uploads/:id` | body = PersonRecording JSON; saves the recording |
 | DELETE | `/api/recordings/:id` |  |
@@ -48,6 +49,7 @@ From `src/server/studio-routes.ts`:
 | POST | `/api/sessions/:id/recover` | { title?, summary? } -> recording (an unsaved take, closed at its last write) |
 | DELETE | `/api/sessions/:id[?cancel=1]` | discard an unsaved take explicitly (cancel=1: the studio's own live take) |
 | POST | `/api/sessions/:id/tracks?source=system` | the computer's sound as its own track (host-system) |
+| POST | `/api/sessions/:id/tracks?source=phone` | a phone's sound as its own track (host-phone) |
 | GET | `/api/rtc?after=n` |  |
 | POST | `/api/rtc` | the host's signalling |
 | GET | `/api/guests` |  |
@@ -99,6 +101,7 @@ From `src/features/agents/index.ts`:
 | GET | `/api/agents` | { server, clients: [{ id, name, config, found, state, snippet, http? }], tools: [names], |
 | POST | `/api/agents/install` | { client, transport?: "stdio" \| "http" \| "relay" } -> { said: [lines], clients, relay } |
 | POST | `/api/agents/mcp-token/rotate` | -> { http, clients }   a new MCP token; the old one stops working at once |
+| POST | `/api/agents/player-links/rotate` | -> { rotated: true }   every player link given so far stops working at once |
 
 From `src/features/ai/index.ts`:
 
@@ -429,6 +432,14 @@ From `src/features/meetings/index.ts`:
 | POST | `/api/meetings/recordings/:id/recap` | make the recap document (meeting-recap.md) |
 | POST | `/api/meetings/recordings/:id/email` | { to? } email the recap through src/mail |
 
+From `src/features/phone/files.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| POST | `/api/phone/files?name=<file` | name>   body = the video -> { id, name, bytes, durationMs? } |
+| GET | `/api/phone/files/:id` | the video (ranged), for the stage |
+| DELETE | `/api/phone/files/:id` |  |
+
 From `src/features/phone/handler.ts`:
 
 | method | path | what it does |
@@ -461,6 +472,21 @@ From `src/features/phone/native.ts`:
 | POST | `/uploads/:id/chunks?seq=n` | body = the next bytes of the MP4 -> { accepted, next, bytes } |
 | POST | `/uploads/:id/complete` | { title?, durationMs? } -> { id, title, durationMs } (repeating it answers the same) |
 | POST | `/uploads/:id/discard` | remove the unfinished upload |
+
+From `src/features/phone/routes.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/phone/sources` | what can be recorded here: Android devices and emulators (adb), |
+| POST | `/api/phone/feed/start` | { sessionId, source } the phone becomes the take's picture (feed.ts) |
+| POST | `/api/phone/feed/begin` | { sessionId } the shell started recording the iPhone: its tracks start now |
+| POST | `/api/phone/feed/pause` | \| resume     { sessionId } |
+| POST | `/api/phone/feed/stop` | { sessionId, durationMs? } -> { durationMs, tracks, notes } |
+| GET | `/api/phone/feed?sessionId=` | the feed's state |
+| POST | `/api/phone/files?name=` | a phone recording to narrate over (files.ts) |
+| GET | `/api/phone/files/:id` |  |
+| POST | `/api/phone/recordings/:id/export` | { layout } a portrait or framed copy of a phone take (export.ts) |
+| GET | `/api/phone/recordings/:id/export/:layout` | that copy, as a download |
 
 From `src/features/redact/index.ts`:
 
@@ -592,12 +618,18 @@ From `src/features/studio/index.ts`:
 | DELETE | `/api/studio/takes/:id/trims` | restore every trimmed range |
 | GET | `/api/studio/takes/:id/preview` | the take's lead track as written so far (Live Rewind's look back; ?token=) |
 | POST | `/api/studio/takes/:id/camera` | { on }  the camera turned on or off now, on the take's timeline |
+| POST | `/api/studio/takes/:id/master` | ?seq=n, body = WAV bytes: the Voice master, in order like a track's chunks (src/studio/master.ts) |
+| POST | `/api/studio/takes/:id/master/end` | { durationMs }  the master is complete: its sizes are written |
 | GET | `/api/studio/screenshots` | the screenshots, newest first |
 | POST | `/api/studio/screenshots?title=&source=` | body = PNG bytes -> the screenshot |
 | GET | `/api/studio/screenshots/:id` | one screenshot's details |
 | GET | `/api/studio/screenshots/:id/image` | the PNG (?token= for <img>) |
 | PATCH | `/api/studio/screenshots/:id` | { title } |
 | DELETE | `/api/studio/screenshots/:id` |  |
+| GET | `/api/studio/devices` | the microphone and camera names the studio last found (labels only) |
+| PUT | `/api/studio/devices` | { mics, cameras, cameraInUse, permission, text, requestId? }  the studio's report |
+| POST | `/api/studio/devices/refresh` | { askPermission? }  ask the open studio to rebuild its lists |
+| GET | `/api/studio/devices/request` | the refresh request still waiting (the studio polls it), or {} |
 
 From `src/features/teamsync/routes.ts`:
 
@@ -820,6 +852,13 @@ From `src/relay/team.ts`:
 | GET | `/relay-api/team/recordings/:id` | the files of a recording this key may see, with their hashes |
 | GET | `/relay-api/team/recordings/:id/files/:name` | one of those files (unsealed), for "Save a copy" |
 | POST | `/relay-api/team/transfer` | { from, to, revoke? } (owner key) a leaving person's recordings change hands, their keys are revoked |
+
+From `src/server/player-link.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/player/:id?key=` | the recording (what the player draws) |
+| GET | `/api/player/:id/:file?key=` | its video, tracks, captions and chapters (the core media names, server/http.ts MEDIA) |
 
 ## The guest listener
 

@@ -7,7 +7,7 @@ description: Points a person at the demos that ship with FormRec. Use when the p
 
 ## Find them
 
-`formrec_demos` lists every demo that ships with FormRec: `id`, `title`, `kind` (`walkthrough` or `studio`), `shows` (what is in it), `pointAt` (who it is for), `chapters` (id, title, start), `durationMs`, `tracks`, the `route` (`#/demo/<id>`) and `player`, the full link with the run's token. `references/tools.md` has the same list as a table.
+`formrec_demos` lists every demo that ships with FormRec: `id`, `title`, `kind` (`walkthrough` or `studio`), `shows` (what is in it), `pointAt` (who it is for), `chapters` (id, title, start), `durationMs`, `tracks`, the `route` (`#/demo/<id>`) and `player`, the full link (demos need no token). `references/tools.md` has the same list as a table.
 
 Never invent a demo id: take it from `formrec_demos`.
 

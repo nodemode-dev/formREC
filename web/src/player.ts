@@ -1,5 +1,6 @@
 import { api, type Anchor, type Chapter, type Recording, type Track } from './api.js'
 import { DEMOS, demoFile } from './demos.js'
+import { playerLinkApi } from './player-link.js'
 import { scanDuration, Timeline, type Lane } from './sync.js'
 import { clock, h, safeHref } from './dom.js'
 import { button, icon, length, panel, when } from './view-kit.js'
@@ -55,7 +56,23 @@ export async function demoView(id: string): Promise<HTMLElement> {
   return view(rec, (file) => demoFile(id, file), true, h('div', {}, bar, heading(rec, null)), null)
 }
 
-function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, actions: HTMLElement | null): HTMLElement {
+/**
+ * A player link: one recording opened with its player key (player-link.ts), read only like a demo, with no library
+ * actions, since the key reaches nothing else.
+ */
+export async function linkView(id: string, key: string): Promise<HTMLElement> {
+  const rec = await playerLinkApi.get(id, key)
+  const bar = h('div', { class: 'demo-bar', 'data-link-bar': id },
+    h('span', { class: 'demo-flag' }, 'Player link'),
+    h('span', {}, 'This link opens this recording only. Open FormRec itself for your library and the rest.'),
+  )
+  return view(rec, (file) => playerLinkApi.media(id, file, key), true, h('div', {}, bar, heading(rec, null)), null, 'link')
+}
+
+/** The view's kind: the library's player, a demo, or a player link (both of the last two read only, like a demo). */
+type Kind = 'player' | 'demo' | 'link'
+
+function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, actions: HTMLElement | null, kind: Kind = demo ? 'demo' : 'player'): HTMLElement {
   const { stage, timeline, extra } = rec.tracks && rec.tracks.length > 0 ? tracksStage(rec, src, demo, actions) : walkthroughStage(rec, src)
   const items = rec.chapters.map((c) => chapterItem(rec, c, (ms) => timeline.seek(ms)))
   // Only the chapter whose state changed is touched, so the list does not repaint four times a second.
@@ -116,14 +133,14 @@ function view(rec: Recording, src: Src, demo: boolean, head: HTMLElement, action
   }
   const panels = shown(playerPanels.all()).filter((p) => !p.when || p.when(ctx))
   const tabs = panels.length === 0 ? null : sideTabs(rec, panels.map((p) => ({ id: p.id, title: p.title, body: p.render(ctx) })))
-  return h('section', { class: 'rv rv-player', 'data-view': demo ? 'demo' : 'player' },
+  return h('section', { class: 'rv rv-player', 'data-view': kind },
     head,
     rec.summary ? h('p', { class: 'rv-sub rv-summary' }, rec.summary) : null,
     h('div', { class: 'player rv-player-grid' },
       h('div', { class: 'rv-player-main' }, frame, ...below, extra),
       h('aside', { class: 'rv-panel rv-chapters-panel', 'data-player-chapters-panel': '' },
         tabs?.strip ?? h('header', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Chapters'), h('span', { class: 'rv-count' }, String(rec.chapters.length))),
-        h('div', { class: 'rv-side-page', 'data-player-side': 'chapters' }, codebaseLine(rec, demo), chapters),
+        h('div', { class: 'rv-side-page', 'data-player-side': 'chapters' }, codebaseLine(rec, kind === 'demo'), chapters),
         ...(tabs?.pages ?? []),
       ),
     ),
@@ -233,10 +250,10 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
   const list = h('ul', { class: 'tracks rv-tracklist', 'data-player-tracks': '' }, ...tracks.map((t) =>
     h('li', { class: 'rv-trackrow', 'data-track': t.id },
       h('span', { class: `rv-track-kind is-${t.kind}` }, icon(t.kind, 14)),
-      h('span', { class: 'rv-track-name' }, h('strong', {}, t.person), h('span', {}, KIND_LABEL[t.kind])),
+      h('span', { class: 'rv-track-name' }, h('strong', {}, t.person), h('span', {}, `${KIND_LABEL[t.kind]}, ${HOLDS[t.kind]}`)),
       h('span', { class: 'rv-track-time' }, length(t.durationMs), t.offsetMs > 50 ? h('span', {}, `starts at ${clock(t.offsetMs)}`) : null),
       t.complete ? h('span', { class: 'rv-badge is-ok' }, icon('check', 11), 'complete') : h('span', { class: 'rv-badge is-warn' }, icon('warn', 11), 'incomplete'),
-      h('a', { class: 'rv-iconbtn', href: src(t.file), download: `${rec.id}-${t.id}.${t.file.endsWith('.mp4') ? 'mp4' : 'webm'}`, title: `Download ${t.person} ${KIND_LABEL[t.kind].toLowerCase()}`, 'aria-label': `Download ${t.person} ${t.kind}` }, icon('download', 14)),
+      h('a', { class: 'rv-iconbtn', href: src(t.file), download: `${rec.id}-${t.id}-${t.kind === 'mic' ? 'sound-only' : 'no-sound'}.${t.file.endsWith('.mp4') ? 'mp4' : 'webm'}`, title: `Download ${t.person} ${KIND_LABEL[t.kind].toLowerCase()} (${HOLDS[t.kind]})`, 'aria-label': `Download ${t.person} ${t.kind}` }, icon('download', 14)),
     )))
   const extra = h('div', { class: 'rv-player-extra' },
     tiles.length > 0 ? h('div', { class: 'tiles rv-tiles' }, ...tiles) : null,
@@ -247,6 +264,8 @@ function tracksStage(rec: Recording, src: Src, demo: boolean, actions: HTMLEleme
 }
 
 const KIND_LABEL: Record<Track['kind'], string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
+/** What each track file holds: the camera and screen files have no sound; Export with sound joins them. */
+const HOLDS: Record<Track['kind'], string> = { screen: 'picture only, no sound', camera: 'picture only, no sound', mic: 'sound only' }
 
 function codebaseLine(rec: Recording, demo: boolean): HTMLElement | null {
   const cb = rec.codebase

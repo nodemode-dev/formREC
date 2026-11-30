@@ -128,7 +128,8 @@ export function meetingsSettings(): HTMLElement {
     on('data-mt-set-recap', (c) => meetings.settings({ recap: { make: c } }))
     on('data-mt-set-email', (c) => meetings.settings({ recap: { email: c } }))
     on('data-mt-policy', async (c) => { await policyCall({ method: 'PATCH', body: JSON.stringify({ notetaker: c }) }); setAllowNotetaker(c) })
-    void refresh()
+    // A refused read (a page opened by a player link has no run token) leaves the section as drawn.
+    void refresh().catch(() => undefined)
   })
   return view
 }

@@ -27,6 +27,9 @@ const ffmpegOk = (() => {
   return e.status === 0 && e.stdout.includes('libx264')
 })()
 const maybe = ffmpegOk ? describe : describe.skip
+// The latency check reads the clock burned into the host's picture with Tesseract; without it that part is skipped.
+const ocrOk = spawnSync('tesseract', ['--version'], { encoding: 'utf8' }).status === 0
+if (!ocrOk) console.warn('live-link-e2e: the latency check skips, tesseract is not installed')
 
 let app: App
 let browser: Browser
@@ -218,22 +221,24 @@ maybe('the live link in Chromium', () => {
       // The latency, glass to glass: from the host's screen to the viewer's video.
       const screenAt = await studio.page.evaluate(() => (window as unknown as { __screenAt?: number }).__screenAt)
       expect(screenAt).toBeGreaterThan(0)
-      const work = await tempDir('formrec-live-clock-')
-      const seen: number[] = []
-      for (let i = 0; i < 24 && seen.length < 6; i += 1) {
-        const c = await pictureClock(viewer.page, work)
-        if (c) seen.push(Math.round(c.at - screenAt! - c.shownMs))
-        await viewer.page.waitForTimeout(700)
+      if (ocrOk) {
+        const work = await tempDir('formrec-live-clock-')
+        const seen: number[] = []
+        for (let i = 0; i < 24 && seen.length < 6; i += 1) {
+          const c = await pictureClock(viewer.page, work)
+          if (c) seen.push(Math.round(c.at - screenAt! - c.shownMs))
+          await viewer.page.waitForTimeout(700)
+        }
+        expect(seen.length).toBeGreaterThanOrEqual(2)
+        seen.sort((a, b) => a - b)
+        const median = seen[Math.floor(seen.length / 2)]!
+        // The bound only holds on a machine that is not oversubscribed: this suite runs on shared two-core boxes where the
+        // load average has been past 20, and every stage (the recorder, the composing FFmpeg, the viewer) then runs slow.
+        const load = os.loadavg()[0]! / os.cpus().length
+        console.log(`live link latency (host screen to viewer video), ms: median ${median}, min ${seen[0]}, max ${seen[seen.length - 1]}, samples ${JSON.stringify(seen)}; load per core ${load.toFixed(1)}`)
+        expect(median).toBeGreaterThan(500)
+        if (load < 3) expect(median).toBeLessThan(12_000)
       }
-      expect(seen.length).toBeGreaterThanOrEqual(2)
-      seen.sort((a, b) => a - b)
-      const median = seen[Math.floor(seen.length / 2)]!
-      // The bound only holds on a machine that is not oversubscribed: this suite runs on shared two-core boxes where the
-      // load average has been past 20, and every stage (the recorder, the composing FFmpeg, the viewer) then runs slow.
-      const load = os.loadavg()[0]! / os.cpus().length
-      console.log(`live link latency (host screen to viewer video), ms: median ${median}, min ${seen[0]}, max ${seen[seen.length - 1]}, samples ${JSON.stringify(seen)}; load per core ${load.toFixed(1)}`)
-      expect(median).toBeGreaterThan(500)
-      if (load < 3) expect(median).toBeLessThan(12_000)
 
       // The window moves: old segments are deleted, the names are the fixed ones, the pictures are in the take's live folder.
       await expect.poll(async () => seqOf(await liveFiles(sessionId))[0] ?? 0, { timeout: 60_000 }).toBeGreaterThan(0)

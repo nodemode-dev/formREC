@@ -52,6 +52,11 @@ export interface ControlsOptions {
    * and volume, picture in picture and full screen stay.
    */
   live?: boolean
+  /**
+   * Play or pause the way the page means it, used by the play button, the picture and the keys. The share page passes
+   * one that knows a source swap is under way, when the element reads paused although the person's choice is to play.
+   */
+  toggle?: () => void
 }
 
 export interface Controls {
@@ -161,7 +166,7 @@ export function controlBar(o: ControlsOptions): Controls {
   const surface = h('div', { class: 'rv-pc-surface', 'data-pc-surface': '', 'aria-hidden': 'true' })
 
   // ---- actions ----
-  const toggle = (): void => { if (lead.paused || lead.ended) void startPlay(lead); else lead.pause() }
+  const toggle = o.toggle ?? ((): void => { if (lead.paused || lead.ended) void startPlay(lead); else lead.pause() })
   const placeAt = (ms: number): void => timeline.place(Math.max(0, Math.min(totalMs(), ms)))
   const by = (s: number): void => placeAt(timeline.ms + s * 1000)
   const setMuted = (m: boolean): void => { for (const el of timeline.elements) el.muted = m }

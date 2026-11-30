@@ -44,6 +44,7 @@ export const PAGE_FILES: Readonly<Record<string, string>> = {
   'phone-upload.js': 'phone-upload.js',
   'phone-queue.js': 'phone-queue.js',
   'phone-install.js': 'phone-install.js',
+  'phone-send.js': 'phone-send.js',
   'sw.js': 'phone-sw.js',
   'dom.js': 'dom.js',
   'icon-192.png': 'brand/phone-icon-192.png',

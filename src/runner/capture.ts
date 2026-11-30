@@ -31,6 +31,40 @@ export function ffmpegAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
   return ok
 }
 
+/**
+ * What Chromium says about a screencast frame (Page.ScreencastFrameMetadata): the size it was drawn at, in CSS pixels,
+ * and when it was drawn, in seconds since the epoch.
+ */
+export interface FrameMeta {
+  deviceWidth?: number
+  deviceHeight?: number
+  timestamp?: number
+}
+
+/** How far around a held span a frame's own time may be and still count as drawn in it (the two clocks differ a little). */
+export const HOLD_SLACK_MS = 100
+
+/**
+ * Whether a frame was drawn while the capture was held (Screencast.during): its own timestamp inside a held span, with
+ * HOLD_SLACK_MS on either side. A frame can arrive well after it was drawn under load, so its arrival time is not enough.
+ */
+export function drawnWhileHeld(meta: FrameMeta, held: readonly { from: number; until: number }[]): boolean {
+  if (meta.timestamp === undefined) return false
+  const at = meta.timestamp * 1000
+  return held.some((h) => at >= h.from - HOLD_SLACK_MS && at <= h.until + HOLD_SLACK_MS)
+}
+
+/**
+ * Whether a screencast frame shows the page as the viewer sees it. A clipped screenshot (the walkthrough baseline's
+ * page.screenshot({ clip })) makes Chromium draw just the clip for a moment, and the screencast sends that frame too, at
+ * the clip's size; written into the video it is a zoomed flash that reads as a page change. Such a frame is left out.
+ * Without a fixed viewport (or a size in the metadata) every frame is kept.
+ */
+export function isPageFrame(meta: FrameMeta, viewport: { width: number; height: number } | null): boolean {
+  if (!viewport || meta.deviceWidth === undefined || meta.deviceHeight === undefined) return true
+  return Math.abs(meta.deviceWidth - viewport.width) < 1 && Math.abs(meta.deviceHeight - viewport.height) < 1
+}
+
 export interface ScreencastOptions {
   file: string
   /** Output size in device pixels; made even. */
@@ -49,6 +83,9 @@ export class Screencast {
   private timer: NodeJS.Timeout
   private session: CDPSession | undefined
   private stderr = ''
+  /** Spans (Date.now()) in which the page was drawn for something other than the viewer, and how many are open. */
+  private held: { from: number; until: number }[] = []
+  private holding = 0
   readonly fps: number
   readonly width: number
   readonly height: number
@@ -87,7 +124,8 @@ export class Screencast {
     if (previous) await previous.detach().catch(() => undefined)
     const session = await page.context().newCDPSession(page)
     session.on('Page.screencastFrame', (frame) => {
-      if (this.session === session) this.latest = Buffer.from(frame.data, 'base64')
+      const shown = this.holding === 0 && isPageFrame(frame.metadata, page.viewportSize()) && !drawnWhileHeld(frame.metadata, this.held)
+      if (this.session === session && shown) this.latest = Buffer.from(frame.data, 'base64')
       session.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => undefined)
     })
     this.session = session
@@ -98,6 +136,23 @@ export class Screencast {
       maxHeight: this.height,
       everyNthFrame: 1,
     })
+  }
+
+  /**
+   * Run work that makes Chromium draw the page for something other than the viewer (a clipped screenshot), keeping
+   * the frames drawn meanwhile out of the video: the last frame before it is repeated instead. Not every such frame
+   * says so by its size (isPageFrame), so the span is held by time as well.
+   */
+  async during<T>(work: () => Promise<T>): Promise<T> {
+    const span = { from: Date.now(), until: Infinity }
+    this.held = [...this.held.filter((h) => h.until > span.from - 10_000), span]
+    this.holding += 1
+    try {
+      return await work()
+    } finally {
+      this.holding -= 1
+      this.held = this.held.map((h) => (h === span ? { ...h, until: Date.now() } : h))
+    }
   }
 
   /** Write as many frames as the clock says are due, repeating the latest. */

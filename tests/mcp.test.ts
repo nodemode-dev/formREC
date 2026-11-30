@@ -41,7 +41,7 @@ describe('mcp server', () => {
     const result = JSON.parse(text(await client.callTool({ name: 'formrec_demos', arguments: {} })))
     expect(result.demos.map((d: { id: string }) => d.id).sort()).toEqual([...DEMO_IDS].sort())
     const tour = result.demos.find((d: { id: string }) => d.id === 'self-tour')
-    expect(tour).toMatchObject({ kind: 'walkthrough', route: '#/demo/self-tour', player: 'http://127.0.0.1:8770/?token=x#/demo/self-tour' })
+    expect(tour).toMatchObject({ kind: 'walkthrough', route: '#/demo/self-tour', player: 'http://127.0.0.1:8770/#/demo/self-tour' })
     expect(tour.chapters[0]).toMatchObject({ id: 'home', startMs: 0 })
     expect(tour.durationMs).toBeGreaterThan(0)
     const take = result.demos.find((d: { id: string }) => d.id === 'studio-guest')
@@ -90,7 +90,8 @@ describe('mcp server', () => {
     const deps: ToolDeps = { library, playerBase: 'http://127.0.0.1:8770/?token=x', record: async () => library.save(fake) }
     const client = await connect(deps)
     const recorded = JSON.parse(text(await client.callTool({ name: 'formrec_record', arguments: { walkthrough: walk() } })))
-    expect(recorded).toMatchObject({ id: 'tour-1', failedSteps: ['one'], player: 'http://127.0.0.1:8770/?token=x#/f/tour-1' })
+    expect(recorded).toMatchObject({ id: 'tour-1', failedSteps: ['one'] })
+    expect(recorded.player).toMatch(/^http:\/\/127\.0\.0\.1:8770\/\?player=[A-Za-z0-9_-]{43}#\/f\/tour-1$/)
     expect(recorded.chapters[0].code).toEqual(['a.ts:3 ok'])
     const list = JSON.parse(text(await client.callTool({ name: 'formrec_list', arguments: {} })))
     expect(list.recordings).toEqual([expect.objectContaining({ id: 'tour-1', chapters: 1 })])

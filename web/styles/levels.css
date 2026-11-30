@@ -1,0 +1,91 @@
+/*
+ * The input level meters (web/src/meter.ts dbMeter), the studio's Sound panel, room tone and script overlays
+ * (studio-sound.ts, studio-script.ts) and the player's Capture panel (capture-player.ts). Tokens only. Every box has its
+ * final size from the first frame; only transforms, attributes and text change, so nothing shifts.
+ */
+.rv {
+  --lv-h: 14px;
+  --lv-h-compact: 8px;
+  --lv-w-compact: 96px;
+  --lv-read-w: 5ch;
+  --lv-quiet-fill: color-mix(in srgb, var(--warn) 22%, transparent);
+  --lv-band-fill: color-mix(in srgb, var(--ok) 34%, transparent);
+  --lv-red-fill: color-mix(in srgb, var(--bad) 40%, transparent);
+  --lv-hold-ink: var(--text-primary);
+  --lv-strip-h: 92px;
+  --lv-script-h: 30%;
+}
+.rv .rv-lv { --lv-quiet: .6; --lv-band-lo: .7; --lv-band-hi: .8; --lv-red: .95; }
+.rv .rv-lv-bar { position: relative; display: block; overflow: hidden; border-radius: var(--radius-sm); background: var(--meter-track); }
+.rv .rv-lv.is-large .rv-lv-bar { height: var(--lv-h); }
+.rv .rv-lv.is-compact .rv-lv-bar { width: var(--lv-w-compact); height: var(--lv-h-compact); flex: none; }
+.rv .rv-lv-zones {
+  position: absolute; inset: 0;
+  background: linear-gradient(to right,
+    var(--lv-quiet-fill) 0 calc(var(--lv-quiet) * 100%),
+    transparent calc(var(--lv-quiet) * 100%) calc(var(--lv-band-lo) * 100%),
+    var(--lv-band-fill) calc(var(--lv-band-lo) * 100%) calc(var(--lv-band-hi) * 100%),
+    transparent calc(var(--lv-band-hi) * 100%) calc(var(--lv-red) * 100%),
+    var(--lv-red-fill) calc(var(--lv-red) * 100%) 100%);
+}
+.rv .rv-lv-fill { position: absolute; inset: 0; background: var(--text-secondary); transform: scaleX(0); transform-origin: left center; will-change: transform; opacity: .85; }
+.rv .rv-lv[data-zone="quiet"] .rv-lv-fill { background: var(--warn); }
+.rv .rv-lv[data-zone="target"] .rv-lv-fill { background: var(--ok); }
+.rv .rv-lv[data-zone="red"] .rv-lv-fill { background: var(--bad); }
+.rv .rv-lv-hold { position: absolute; inset: 0; transform: translateX(-100%); will-change: transform; pointer-events: none; }
+.rv .rv-lv-hold-mark { position: absolute; top: 0; right: 0; width: 2px; height: 100%; background: var(--lv-hold-ink); }
+.rv .rv-lv-read { display: inline-block; width: var(--lv-read-w); text-align: right; font: 600 var(--fs-12)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.rv .rv-lv-unit { font-size: var(--fs-11); color: var(--text-muted); }
+.rv .rv-lv-clip { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-sm); padding: 0 var(--space-2); border-radius: var(--radius-pill); font: 600 var(--fs-11)/1 var(--mono); font-variant-numeric: tabular-nums; }
+.rv .rv-lv-count { display: inline-block; min-width: 3ch; text-align: right; }
+.rv .rv-lv-led { width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--meter-track); }
+.rv .rv-lv[data-lit="true"] .rv-lv-led { background: var(--bad); box-shadow: 0 0 0 2px var(--rec-wash); }
+.rv .rv-lv[data-lit="true"] .rv-lv-clip { color: var(--bad); border-color: var(--bad); }
+
+.rv .rv-lv-strip { display: flex; flex-direction: column; height: var(--lv-strip-h); padding: 6px var(--space-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); box-sizing: border-box; }
+.rv .rv-lv.is-large { display: grid; gap: var(--space-1); }
+.rv .rv-lv-head { display: flex; align-items: center; gap: var(--space-3); height: var(--ctl-sm); }
+.rv .rv-lv-title { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-12); font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.rv .rv-lv-readout { display: inline-flex; align-items: baseline; gap: var(--space-1); margin-left: auto; }
+.rv .rv-lv-scale { position: relative; display: block; height: var(--fs-11); font: var(--fs-10)/1 var(--mono); color: var(--text-muted); }
+.rv .rv-lv-tick { position: absolute; top: 0; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+.rv .rv-lv-tick[data-db="0"] { transform: translateX(-100%); }
+.rv .rv-lv-tick[data-db="-18"], .rv .rv-lv-tick[data-db="-12"] { color: var(--ok); }
+.rv .rv-lv-hint { margin: 0; height: 1.4em; font-size: var(--fs-12); line-height: 1.4; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv .rv-lv[data-hint="quiet"] .rv-lv-hint { color: var(--warn); }
+.rv .rv-lv[data-hint="loud"] .rv-lv-hint { color: var(--bad); }
+.rv .rv-lv[data-hint="report"] .rv-lv-hint { color: var(--text-primary); }
+
+.rv .rv-lv.is-compact { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl); padding: 0 var(--space-2); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text-secondary); }
+.rv .rv-lv.is-compact .rv-lv-clip { height: var(--ctl-xs); padding: 0 var(--space-1); }
+
+/* The Sound panel: its notes reserve two lines each, so a check result or a camera note arriving moves nothing. */
+.rv .rv-sound-note, .rv .rv-sound-line { margin: 0; min-height: 2.8em; max-height: 2.8em; overflow: hidden; }
+.rv .rv-sound-line[data-advice="up"], .rv .rv-sound-line[data-advice="silent"] { color: var(--warn); }
+.rv .rv-sound-line[data-advice="down"] { color: var(--bad); }
+.rv .rv-sound-line[data-advice="ok"] { color: var(--ok); }
+.rv .rv-sound-check { width: 140px; }
+[data-sound-roomtone-field].is-off { opacity: .45; pointer-events: none; }
+
+/* Room tone, over the stage while the first seconds record. */
+.rv .studio-roomtone { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-2); background: var(--veil); color: var(--veil-ink); font-size: var(--fs-20); z-index: var(--studio-z-overlay); visibility: hidden; pointer-events: none; }
+.rv .studio-roomtone[data-shown="true"] { visibility: visible; }
+.rv .studio-roomtone-count { font: 600 var(--studio-count-size)/1 var(--mono); font-variant-numeric: tabular-nums; }
+
+/* Script mode: one paragraph at a time in a fixed band at the foot of the stage. */
+.rv .studio-script { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); height: var(--lv-script-h); display: grid; grid-template-rows: auto 1fr; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--veil); color: var(--veil-ink); z-index: var(--studio-z-prompter); visibility: hidden; overflow: hidden; }
+.rv .studio-script[data-shown="true"] { visibility: visible; }
+.rv .studio-script-head { display: flex; justify-content: space-between; font: var(--fs-11)/1.4 var(--mono); opacity: .8; }
+.rv .studio-script-text { margin: 0; font-size: var(--fs-20); line-height: 1.4; overflow: auto; }
+
+/* The player's Capture panel. */
+.rv .rv-cap { display: grid; gap: var(--space-2); font-size: var(--fs-12); }
+.rv .rv-cap-list, .rv .rv-cap-files { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.rv .rv-cap-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-2); }
+.rv .rv-cap-name { color: var(--text-secondary); overflow-wrap: anywhere; }
+.rv .rv-cap-value { overflow-wrap: anywhere; }
+.rv .rv-cap-head { margin: var(--space-2) 0 0; font-size: var(--fs-12); text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+.rv .rv-cap-file { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); align-items: center; }
+.rv .rv-cap-file-name { font-family: var(--mono); overflow-wrap: anywhere; }
+.rv .rv-cap-file-what { grid-column: 2; color: var(--text-secondary); }
+.rv .rv-cap-exports { flex-wrap: wrap; gap: var(--space-2); }

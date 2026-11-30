@@ -106,14 +106,14 @@ export function toolsMarkdown(tools: ToolInfo[], demos: DemoInfo[]): string {
   const out = ['# FormRec MCP tools', '', HEAD, '', '## Contents', '', '- The core tools, below (the feature tools are in feature-tools.md)', '- Parameters and results, one heading per tool', '- The demos, as formrec_demos returns them', '- Command line equivalents', '']
   out.push('## Tools', '')
   toolSections(core, out)
-  out.push('## Demos', '', 'Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` returns the full link with the run\'s token).', '')
+  out.push('## Demos', '', 'Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` returns the full link; demos need no token).', '')
   out.push('| Id | Title | Kind | Chapters | Point a person at it for |', '| --- | --- | --- | --- | --- |')
   for (const d of demos) {
     const chapters = (d.chapters ?? []).map((c) => c.title).join(', ') || 'none'
     out.push(`| \`${d.id}\` | ${oneLine(d.title)} | ${d.kind} | ${oneLine(chapters)} | ${oneLine(d.pointAt)} |`)
   }
   out.push('', '## Command line equivalents', '')
-  out.push('`formrec validate FILE`, `record FILE [--base-url URL] [--headed]`, `list`, `url` (the player base with the token), `serve [--codebase DIR] [--repo-url URL] [--open]`, `agents install|status|sync`. Output is the same JSON the tools return. The guide, the demos and the feature tools are MCP only.')
+  out.push('`formrec validate FILE`, `record FILE [--base-url URL] [--headed]`, `list`, `url` (the app\'s address with the run\'s token; `--rotate-player-links` stops every player link given so far), `serve [--codebase DIR] [--repo-url URL] [--open]`, `agents install|status|sync`. Output is the same JSON the tools return. The guide, the demos and the feature tools are MCP only.')
   return out.join('\n') + '\n'
 }
 

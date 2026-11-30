@@ -42,7 +42,7 @@ Returns structured content: `note`, `demos`.
 
 - `id`: string. recording id from formrec_list or formrec_record
 
-Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `owner`, `createdAt`, `updatedAt`, `version`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `keys`, `clipOf`, `variantOf`, `files`, `player`.
+Returns structured content: `formrec`, `id`, `title`, `summary`, `source`, `owner`, `createdAt`, `updatedAt`, `version`, `mode`, `video`, `tracks`, `pauses`, `durationMs`, `viewport`, `codebase`, `chapters`, `keys`, `clipOf`, `variantOf`, `capture`, `files`, `player`.
 
 ### formrec_guide
 
@@ -90,7 +90,7 @@ Returns structured content: `valid`, `title`, `steps`, `commit`, `problems`, `de
 
 ## Demos
 
-Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` returns the full link with the run's token).
+Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` returns the full link; demos need no token).
 
 | Id | Title | Kind | Chapters | Point a person at it for |
 | --- | --- | --- | --- | --- |
@@ -99,4 +99,4 @@ Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` retur
 
 ## Command line equivalents
 
-`formrec validate FILE`, `record FILE [--base-url URL] [--headed]`, `list`, `url` (the player base with the token), `serve [--codebase DIR] [--repo-url URL] [--open]`, `agents install|status|sync`. Output is the same JSON the tools return. The guide, the demos and the feature tools are MCP only.
+`formrec validate FILE`, `record FILE [--base-url URL] [--headed]`, `list`, `url` (the app's address with the run's token; `--rotate-player-links` stops every player link given so far), `serve [--codebase DIR] [--repo-url URL] [--open]`, `agents install|status|sync`. Output is the same JSON the tools return. The guide, the demos and the feature tools are MCP only.

@@ -10,6 +10,8 @@
  *   DELETE /api/studio/takes/:id/trims        restore every trimmed range
  *   GET    /api/studio/takes/:id/preview      the take's lead track as written so far (Live Rewind's look back; ?token=)
  *   POST   /api/studio/takes/:id/camera       { on }  the camera turned on or off now, on the take's timeline
+ *   POST   /api/studio/takes/:id/master       ?seq=n, body = WAV bytes: the Voice master, in order like a track's chunks (src/studio/master.ts)
+ *   POST   /api/studio/takes/:id/master/end   { durationMs }  the master is complete: its sizes are written
  *   GET    /api/studio/screenshots            the screenshots, newest first
  *   POST   /api/studio/screenshots?title=&source=   body = PNG bytes -> the screenshot
  *   GET    /api/studio/screenshots/:id        one screenshot's details
@@ -17,7 +19,14 @@
  *   PATCH  /api/studio/screenshots/:id        { title }
  *   DELETE /api/studio/screenshots/:id
  *
- * MCP: formrec_studio_state, formrec_unsaved_takes, formrec_recover_take, formrec_discard_take.
+ *   GET    /api/studio/devices                the microphone and camera names the studio last found (labels only)
+ *   PUT    /api/studio/devices                { mics, cameras, cameraInUse, permission, text, requestId? }  the studio's report
+ *   POST   /api/studio/devices/refresh        { askPermission? }  ask the open studio to rebuild its lists
+ *   GET    /api/studio/devices/request        the refresh request still waiting (the studio polls it), or {}
+ *
+ * The master is served with the recording as master-host-mic.wav (`files`).
+ *
+ * MCP: formrec_studio_state, formrec_studio_refresh_devices, formrec_unsaved_takes, formrec_recover_take, formrec_discard_take.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
@@ -30,6 +39,10 @@ import { BadId, type Library } from '../../store/library.js'
 import { addTrim, MetaInputSchema, mergeRanges, StudioMetaSchema, LAYOUTS, QUALITIES, TARGETS, type StudioMeta } from '../../studio/meta.js'
 import { NewShotSchema, Screenshots, SHOT_LIMIT, ShotError } from '../../studio/screenshots.js'
 import { recoverSession } from '../../studio/recover.js'
+import { Masters } from '../../studio/master.js'
+import { EndTrackSchema } from '../../model/session.js'
+import { seqOf } from '../../server/studio-routes.js'
+import { DevicesReportSchema, pendingRequest, readReport, RefreshInputSchema, requestRefresh, writeReport, writeRequest } from '../../studio/devices.js'
 
 const ID = 'studio'
 
@@ -117,6 +130,7 @@ async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
 function routes(ctx: FeatureContext) {
   const sessions = new Sessions(ctx.library)
   const shots = new Screenshots(ctx.dataDir)
+  const masters = new Masters(sessions)
   return async (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean> => {
     if (parts[1] !== ID) return false
     const [, , what, id, sub] = parts
@@ -130,6 +144,26 @@ function routes(ctx: FeatureContext) {
         if (method === 'PUT') {
           const input = LiveStateSchema.parse(await readJsonBody(req, 16 * 1024))
           sendJson(res, 200, await writeFeatureJson(ctx.dataDir, ID, 'state', LiveStateSchema, { ...input, updatedAt: ctx.now().toISOString() }))
+          return true
+        }
+      }
+      if (what === 'devices') {
+        if (!id && method === 'GET') {
+          sendJson(res, 200, (await readReport(ctx.dataDir)) ?? {})
+          return true
+        }
+        if (!id && method === 'PUT') {
+          const input = DevicesReportSchema.parse(await readJsonBody(req, 32 * 1024))
+          sendJson(res, 200, await writeReport(ctx.dataDir, input, ctx.now()))
+          return true
+        }
+        if (id === 'request' && !sub && method === 'GET') {
+          sendJson(res, 200, (await pendingRequest(ctx.dataDir, ctx.now())) ?? {})
+          return true
+        }
+        if (id === 'refresh' && !sub && method === 'POST') {
+          const { askPermission } = RefreshInputSchema.parse(await readJsonBody(req, 4096))
+          sendJson(res, 200, await writeRequest(ctx.dataDir, askPermission, ctx.now()))
           return true
         }
       }
@@ -164,6 +198,15 @@ function routes(ctx: FeatureContext) {
           const lead = s.tracks.find((t) => t.host && t.kind === 'screen' && t.bytes > 0) ?? s.tracks.find((t) => t.host && t.kind === 'camera' && t.bytes > 0)
           if (!lead) throw new SessionError(404, 'nothing recorded to preview yet')
           await sendFile(req, res, ctx.library.trackFile(id, lead.id, lead.format), lead.format === 'mp4' ? 'video/mp4' : 'video/webm')
+          return true
+        }
+        if (sub === 'master' && method === 'POST' && !parts[5]) {
+          sendJson(res, 200, await masters.append(id, seqOf(url), req))
+          return true
+        }
+        if (sub === 'master' && parts[5] === 'end' && method === 'POST') {
+          const { durationMs } = EndTrackSchema.parse(await readJsonBody(req, 4096))
+          sendJson(res, 200, await masters.end(id, durationMs))
           return true
         }
         if (sub === 'camera' && method === 'POST') {
@@ -204,7 +247,8 @@ function routes(ctx: FeatureContext) {
       }
       return false
     } catch (error) {
-      sendJson(res, statusOf(error), { error: (error as Error).message })
+      // A chunk route's refusal carries what the uploader needs (the chunk expected, or that it is final).
+      sendJson(res, statusOf(error), { error: (error as Error).message, ...(error instanceof SessionError ? error.extra : {}) })
       return true
     }
   }
@@ -222,6 +266,7 @@ async function reply(work: () => Promise<unknown>): Promise<Reply> {
 export const feature: Feature = {
   id: ID,
   routes,
+  files: /^master-host-mic\.wav$/,
   mcp(server, deps) {
     const sessions = new Sessions(deps.library)
     server.registerTool(
@@ -234,8 +279,19 @@ export const feature: Feature = {
       },
       () => reply(async () => {
         const live = (await readFeatureJson(deps.dataDir, ID, 'state', LiveStateSchema)) ?? { state: 'idle' }
-        return { ...live, unsaved: (await sessions.list()).length }
+        const devices = await readReport(deps.dataDir).catch(() => undefined)
+        return { ...live, unsaved: (await sessions.list()).length, ...(devices ? { devices } : {}) }
       }),
+    )
+    server.registerTool(
+      'formrec_studio_refresh_devices',
+      {
+        title: 'Refresh the studio devices',
+        description: 'Rebuild the open studio\'s microphone and camera lists (after a device is plugged in, or when they show generic names such as "Microphone 1") and return what it found: the names, which one is chosen, and whether the browser still needs permission. The studio must be open on this computer. askPermission: true lets the studio briefly ask the person for microphone (and camera, when the layout uses it) permission so real names appear; nothing is recorded and the devices are released at once. Without it, a list that needs permission is reported as permission: needed.',
+        inputSchema: { askPermission: z.boolean().optional().describe('briefly ask the person for permission when the names are hidden (default false)') },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      (input, extra) => reply(() => requestRefresh(deps.dataDir, { askPermission: input.askPermission }, { signal: extra?.signal })),
     )
     server.registerTool(
       'formrec_unsaved_takes',

@@ -20,6 +20,7 @@ import { GUIDE } from '../src/mcp/guide.js'
 import { parseWalkthrough } from '../src/model/walkthrough.js'
 import { recordWalkthrough, withAbort } from '../src/runner/headless.js'
 import { Library } from '../src/store/library.js'
+import { playerKey } from '../src/server/player-link.js'
 import type { Recording } from '../src/model/recording.js'
 import { tempDir, walk } from './helpers.js'
 
@@ -90,7 +91,7 @@ describe('structured output', () => {
     const agents = (await client.callTool({ name: 'formrec_list', arguments: { source: 'agent', limit: 1 } })) as Reply
     expect((agents.structuredContent?.recordings as { id: string }[]).map((r) => r.id)).toEqual(['tour-1'])
     const got = (await client.callTool({ name: 'formrec_get', arguments: { id: 'tour-1' } })) as Reply
-    expect(got.structuredContent).toMatchObject({ id: 'tour-1', player: 'http://127.0.0.1:1/?token=t#/f/tour-1', files: { video: library.file('tour-1', 'video.webm') } })
+    expect(got.structuredContent).toMatchObject({ id: 'tour-1', player: `http://127.0.0.1:1/?player=${await playerKey(library.dataDir, 'tour-1')}#/f/tour-1`, files: { video: library.file('tour-1', 'video.webm') } })
     const missing = (await client.callTool({ name: 'formrec_get', arguments: { id: 'nope' } })) as Reply
     expect(missing).toMatchObject({ isError: true })
     expect(missing.structuredContent).toBeUndefined()
