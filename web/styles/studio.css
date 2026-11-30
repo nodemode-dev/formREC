@@ -28,6 +28,12 @@
 .rv .studio-region.is-off, .rv .studio-inline.is-off { opacity: .45; pointer-events: none; }
 .rv .studio-inline { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); color: var(--text-secondary); }
 .rv .studio-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* Refresh devices and its status line under the pickers: the line keeps two lines' height, so a message never moves the panel. */
+.rv .studio-devices { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.rv .studio-devices-refresh { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-sm); padding: 0 var(--space-2); font-size: var(--fs-12); white-space: nowrap; }
+.rv .studio-devices-refresh[aria-busy="true"] { cursor: progress; }
+.rv .studio-devices-line { margin: 0; min-height: 2.9em; max-height: 2.9em; overflow: hidden; font-size: var(--fs-11); }
+.rv .studio-devices-line[data-permission="refused"] { color: var(--warn); }
 .rv .studio-mono { font-family: var(--mono); font-size: var(--fs-11); color: var(--text-secondary); }
 .rv .studio-icon-btn { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border-radius: var(--radius); }
 

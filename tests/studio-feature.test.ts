@@ -57,6 +57,18 @@ describe('studio routes', () => {
     expect((await call('/api/studio/state', 'PUT', { state: 'dancing' })).status).toBe(400)
   })
 
+  it('keeps the device report and hands a refresh request to the studio', async () => {
+    expect((await call('/api/studio/devices/request')).json).toEqual({})
+    const asked = await call('/api/studio/devices/refresh', 'POST', { askPermission: true })
+    expect(asked.status).toBe(200)
+    const pending = (await call('/api/studio/devices/request')).json
+    expect(pending).toMatchObject({ id: asked.json.id, askPermission: true })
+    const report = { requestId: pending.id, mics: [{ label: 'Desk mic', chosen: true }], cameras: [{ label: 'Camera', chosen: true }], cameraInUse: true, permission: 'granted', text: 'Found 1 microphone and 1 camera.' }
+    expect((await call('/api/studio/devices', 'PUT', report)).status).toBe(200)
+    expect((await call('/api/studio/devices')).json).toMatchObject({ ...report, reportedAt: expect.any(String) })
+    expect((await call('/api/studio/devices', 'PUT', { mics: 'many' })).status).toBe(400)
+  })
+
   it('records the take meta, Live Rewind trims and camera ranges on the take timeline', async () => {
     const s = (await call('/api/sessions', 'POST', { title: 'Rewind me', mode: 'screen' })).json
     expect((await call(`/api/studio/takes/${s.id}`, 'PUT', { layout: 'presentation', target: 'current-tab', quality: '2160p', systemAudio: false, composedCamera: true })).json)
@@ -120,7 +132,8 @@ describe('studio MCP tools', () => {
     const seen: Record<string, any> = {}
     const server = { registerTool: (name: string, def: any) => { seen[name] = def } } as unknown as McpServer
     feature.mcp!(server, { library: app.features.library, dataDir, playerBase: async () => undefined })
-    expect(Object.keys(seen).sort()).toEqual(['formrec_discard_take', 'formrec_recover_take', 'formrec_studio_state', 'formrec_unsaved_takes'])
+    expect(Object.keys(seen).sort()).toEqual(['formrec_discard_take', 'formrec_recover_take', 'formrec_studio_refresh_devices', 'formrec_studio_state', 'formrec_unsaved_takes'])
+    expect(seen['formrec_studio_refresh_devices'].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
     expect(seen['formrec_discard_take'].annotations.destructiveHint).toBe(true)
     expect(seen['formrec_unsaved_takes'].annotations.readOnlyHint).toBe(true)
     expect(seen['formrec_recover_take'].annotations.destructiveHint).toBe(false)

@@ -248,4 +248,81 @@ describe('the 0.4.0 studio', () => {
       await context.close()
     }
   }, 60_000)
+
+  it('refills the device lists on devicechange, by Refresh devices and for an agent, keeping the choice and the layout', async () => {
+    await withStudio({}, async (page) => {
+      const micSel = page.locator('[data-studio-mic]')
+      await expect.poll(() => micSel.locator('option').count(), { timeout: 10_000 }).toBeGreaterThan(0)
+      const chosen = await micSel.inputValue()
+      const source = page.locator('[data-studio-source]')
+      const before = await source.boundingBox()
+      // A microphone is plugged in: the page's list grows and the browser fires devicechange.
+      await page.evaluate(() => {
+        const md = navigator.mediaDevices
+        const real = md.enumerateDevices.bind(md)
+        md.enumerateDevices = async () => [...await real(), { deviceId: 'usb-test-mic', groupId: 'usb', kind: 'audioinput', label: 'USB test microphone', toJSON() { return this } } as MediaDeviceInfo]
+        md.dispatchEvent(new Event('devicechange'))
+      })
+      await expect.poll(() => micSel.locator('option[value="usb-test-mic"]').textContent(), { timeout: 10_000 }).toBe('USB test microphone')
+      expect(await micSel.inputValue()).toBe(chosen)
+      // The button, by keyboard: a plain count in the status line, and nothing in the panel moves.
+      const refresh = page.locator('[data-studio-devices-refresh]')
+      expect(await refresh.getAttribute('title')).toBeTruthy()
+      await refresh.focus()
+      await page.keyboard.press('Enter')
+      const line = page.locator('[data-studio-devices-status]')
+      await expect.poll(() => line.textContent(), { timeout: 10_000 }).toMatch(/^Found \d+ microphones? and \d+ cameras?\.$/)
+      expect(await line.getAttribute('data-permission')).toBe('granted')
+      expect(await source.boundingBox()).toEqual(before)
+      // An agent's refresh (formrec_studio_refresh_devices writes the same request): the studio answers with the names.
+      const request = await api('/api/studio/devices/refresh', 'POST', {})
+      await expect.poll(async () => (await api('/api/studio/devices')).requestId, { timeout: 15_000 }).toBe(request.id)
+      const report = await api('/api/studio/devices')
+      expect(report.mics.map((m: { label: string }) => m.label)).toContain('USB test microphone')
+      expect(report.mics.filter((m: { chosen: boolean }) => m.chosen)).toHaveLength(1)
+      await shot(page, 'studio-devices')
+    })
+  }, 60_000)
+
+  it('asks for permission once when the names are hidden, then shows the real names', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+    try {
+      const page = await context.newPage()
+      await page.addInitScript(() => {
+        localStorage.setItem('formrec.studio', JSON.stringify({ countdownS: 0 }))
+        // A browser before permission: the fake devices' names stay hidden until getUserMedia has succeeded once.
+        const md = navigator.mediaDevices
+        const list = md.enumerateDevices.bind(md)
+        const open = md.getUserMedia.bind(md)
+        const w = window as unknown as { allowed: boolean; asked: MediaStreamConstraints[]; opened: MediaStream[] }
+        w.allowed = false
+        w.asked = []
+        w.opened = []
+        md.enumerateDevices = async () => (await list()).map((d) => (w.allowed ? d : { deviceId: d.deviceId, groupId: d.groupId, kind: d.kind, label: '', toJSON() { return this } } as MediaDeviceInfo))
+        md.getUserMedia = async (c?: MediaStreamConstraints) => {
+          w.asked.push(c ?? {})
+          const s = await open(c)
+          w.allowed = true
+          w.opened.push(s)
+          return s
+        }
+      })
+      await page.goto(`${base}/?token=${TOKEN}#/record`)
+      await page.locator('[data-view="studio"]').waitFor()
+      const micSel = page.locator('[data-studio-mic]')
+      await expect.poll(() => micSel.locator('option').count(), { timeout: 10_000 }).toBeGreaterThan(0)
+      expect((await micSel.locator('option').allTextContents()).every((l) => /^Microphone \d+$/.test(l))).toBe(true)
+      await page.locator('[data-studio-devices-refresh]').click()
+      await expect.poll(() => page.locator('[data-studio-devices-status]').textContent(), { timeout: 10_000 }).toMatch(/^Found \d+ microphones? and \d+ cameras?\.$/)
+      const labels = await micSel.locator('option').allTextContents()
+      expect(labels.length).toBeGreaterThan(0)
+      expect(labels.every((l) => !/^Microphone \d+$/.test(l))).toBe(true)
+      // One prompt, for the microphone and the camera (the default layout records both), and its tracks are stopped at once.
+      const asked = await page.evaluate(() => (window as unknown as { asked: MediaStreamConstraints[] }).asked)
+      expect(asked).toEqual([{ audio: true, video: true }])
+      expect(await page.evaluate(() => (window as unknown as { opened: MediaStream[] }).opened.flatMap((s) => s.getTracks()).every((t) => t.readyState === 'ended'))).toBe(true)
+    } finally {
+      await context.close()
+    }
+  }, 60_000)
 })

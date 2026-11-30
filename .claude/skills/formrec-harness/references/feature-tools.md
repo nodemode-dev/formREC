@@ -4,7 +4,7 @@ Generated from the FormRec MCP server by `formrec agents sync` (`npm run agents:
 
 The tools FormRec's feature modules add next to the core tools in tools.md: editing, transcripts, sharing, comments, the library, documents, integrations and the rest. Each carries a title and annotations; trust "Changes anything" and ask the person before a tool that removes or reaches outside FormRec. They take a recording id from `formrec_list` or `formrec_record` unless they say otherwise.
 
-112 tools.
+113 tools.
 
 ## Tools
 
@@ -108,6 +108,7 @@ The tools FormRec's feature modules add next to the core tools in tools.md: edit
 | `formrec_share_stop` | Stop sharing a recording | yes, removes or overwrites | Stop sharing: the link stops working for everyone at once and cannot be brought back (a new share gets a new link). The recording itself is kept. |
 | `formrec_shares` | List shared recordings | no | Every shared recording with its privacy, links, expiry, views and available qualities (`qualities`). Give query to filter by title. |
 | `formrec_signed_in_states` | Signed-in states | no | The signed-in states the person saved with `formrec login URL --name NAME` (names and when they were saved, never their contents), and whether the recorder browsers and FFmpeg are installed. Use a name as "auth": {"state": NAME}. If the site you need is missing, ask the person to run formrec login for it. |
+| `formrec_studio_refresh_devices` | Refresh the studio devices | yes | Rebuild the open studio's microphone and camera lists (after a device is plugged in, or when they show generic names such as "Microphone 1") and return what it found: the names, which one is chosen, and whether the browser still needs permission. The studio must be open on this computer. askPermission: true lets the studio briefly ask the person for microphone (and camera, when the layout uses it) permission so real names appear; nothing is recorded and the devices are released at once. Without it, a list that needs permission is reported as permission: needed. |
 | `formrec_studio_state` | Studio state | no | What the FormRec studio is doing now: idle, ready, countdown, recording, paused, rewind, stopped or saved; the layout (screen-camera, screen, camera, audio, meeting, presentation, canvas), capture target, quality, the open take id and its elapsed time. Read it before telling a person to record, or to check a take is running. |
 | `formrec_task_add` | Add a task to a recording | yes | Add a task (an action item viewers can check off), optionally at a moment of the recording. |
 | `formrec_task_done` | Check a task off | yes | Mark a recording's task done, or not done with done: false. |
@@ -742,6 +743,10 @@ Returns structured content: `removed`.
 ### formrec_signed_in_states
 
 No parameters.
+
+### formrec_studio_refresh_devices
+
+- `askPermission` (optional): boolean. briefly ask the person for permission when the names are hidden (default false)
 
 ### formrec_studio_state
 

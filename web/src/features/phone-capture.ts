@@ -21,6 +21,7 @@ import { inDesktop, invoke } from '../desktop-logic.js'
 import { uploadVideo } from '../library-model.js'
 import { clockText, missingNotes, sourceOptions, stillOffered, touchNote, type ServerSources, type ShellView, type SourceOption } from '../phone-capture-logic.js'
 import { recordingActions, studioPlugins, type NativeScreenRecorder } from './registry.js'
+import { debounce, DEBOUNCE_MS } from '../studio-devices.js'
 
 interface ShellReply<T> { ok: boolean; error?: string; value?: T }
 interface FileChoice { id: string; name: string; durationMs?: number }
@@ -182,7 +183,7 @@ async function importRecording(input: HTMLInputElement): Promise<void> {
 }
 
 /** The studio's Phone panel. */
-export function phonePanel(): HTMLElement {
+export function phonePanel(signal?: AbortSignal): HTMLElement {
   const list = h('div', { class: 'phone-cap-list', role: 'radiogroup', 'aria-label': 'Phone to record', 'data-phone-cap-list': '' })
   const none = h('button', { type: 'button', role: 'radio', class: 'phone-cap-row', 'data-phone-cap-source': '', 'aria-checked': 'true' },
     h('strong', {}, 'This computer\'s screen'), h('span', {}, 'No phone: the studio records the screen as usual'))
@@ -266,6 +267,13 @@ export function phonePanel(): HTMLElement {
   listeners.add(redraw)
   draw()
   void loadSources()
+  // A phone plugged in or out (or permission given, which shows the names markSeen compares) lists the sources again.
+  if (signal) {
+    const media = navigator.mediaDevices
+    const again = debounce(() => void loadSources(true), DEBOUNCE_MS)
+    media?.addEventListener('devicechange', again, { signal })
+    signal.addEventListener('abort', () => again.cancel())
+  }
   return root
 }
 
@@ -304,7 +312,7 @@ studioPlugins.add({
   id: 'phone-capture',
   // Before the desktop feature's display panel, so a chosen phone wins over the native display feed.
   order: 880,
-  panel: () => phonePanel(),
+  panel: (ctx) => phonePanel(ctx.signal),
   stage: () => phoneStage(),
   nativeScreen: () => phoneWanted(),
   nativeRecorder: (_ctx, sessionId) => phoneRecorder(sessionId, (message) => { note = message; changed() }),

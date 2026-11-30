@@ -4,7 +4,7 @@
  * call and record themselves the same way. Editing happens in FormCut.
  */
 import { api, authHeaders, type Kind, type Session } from './api.js'
-import { clockOffset, listDevices, openDisplay, openSources, stopSources, TrackRecorder, type Sources } from './capture.js'
+import { clockOffset, openDisplay, openSources, stopSources, TrackRecorder, type Sources } from './capture.js'
 import { token } from './api.js'
 import { clock, h } from './dom.js'
 import { HostCall } from './rtc.js'
@@ -24,6 +24,7 @@ import { checkIn, countdown, notesPanel, recoverPanel, rewindSheet, shotsPanel, 
 import { loadSettings, saveSettings } from './studio-settings.js'
 import { sicon, type StudioIcon } from './studio-icons.js'
 import { setActiveStudio } from './studio-control.js'
+import { studioDevices } from './studio-devices-ui.js'
 
 const LEAVE = 'formrec:leave'
 const POLL_MS = 1000
@@ -317,16 +318,13 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     lastState = state
   }
 
-  const fillDevices = async (): Promise<void> => {
-    const { cameras, mics } = await listDevices()
-    const keepCam = camera.value || loadSettings().cameraId
-    const keepMic = mic.value || loadSettings().micId
-    camera.replaceChildren(...cameras.map((d, i) => h('option', { value: d.deviceId }, d.label || `Camera ${i + 1}`)))
-    mic.replaceChildren(...mics.map((d, i) => h('option', { value: d.deviceId }, d.label || `Microphone ${i + 1}`)))
-    // The last devices chosen stay the defaults (R1-26), when they are still connected.
-    if (keepCam && cameras.some((d) => d.deviceId === keepCam)) camera.value = keepCam
-    if (keepMic && mics.some((d) => d.deviceId === keepMic)) mic.value = keepMic
-  }
+  // The lists refill on devicechange, on focus, on a permission grant and by Refresh devices (studio-devices-ui.ts);
+  // the current choice stays while it is connected, then the last one chosen (R1-26), then the system default.
+  const deviceRow = studioDevices({
+    camera, mic, signal: life.signal, cameraInUse: () => layoutInfo(mode.value()).camera,
+    saved: () => { const s = loadSettings(); return { cameraId: s.cameraId, micId: s.micId } },
+  })
+  const fillDevices = (): Promise<void> => deviceRow.fill()
   camera.addEventListener('change', () => saveSettings({ cameraId: camera.value }))
   mic.addEventListener('change', () => saveSettings({ micId: mic.value }))
 
@@ -801,6 +799,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
           regionField,
           systemField,
           h('div', { class: 'rv-field-pair' }, cameraField, field('Microphone', mic)),
+          deviceRow.el,
         ], { 'data-studio-source': '' }),
         sound.panel,
         h('details', { class: 'rv-panel rv-disclose', 'data-studio-scene': '' },
