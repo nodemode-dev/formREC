@@ -7,7 +7,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { timeParam } from './model.js'
-import { ctaVisible, type ViewCta, type ViewData } from './content.js'
+import { ctaVisible, pickRendition, type ViewCta, type ViewData } from './content.js'
 
 export type Mode = 'network' | 'embed' | 'static'
 export type Gate = 'password' | 'people' | 'workspace' | 'denied' | 'email' | 'expired' | 'encrypted'
@@ -190,7 +190,9 @@ export function viewerBody(d: ViewData, o: PageOptions): string {
   const hideBrand = d.brand.hideBranding
   const logo = d.brand.logo && o.logo ? `<img class="sv-logo" data-sv-logo src="${esc(o.logo)}" width="28" height="28" alt="">` : ''
   const mediaBase = o.media
-  const video = o.videoFile ?? 'video'
+  // The source names its file (a height, or the original), so the bytes behind it never change while the page plays: a
+  // plain `video` answers with the best rendition finished so far, which changes as the renditions are made.
+  const video = o.videoFile ?? `video?q=${pickRendition(d.qualities, undefined)?.height ?? 'original'}`
   return `<main class="sv${o.mode === 'embed' ? ' is-embed' : ''}" data-share-view data-mode="${o.mode}" data-share-id="${esc(d.shareId)}"${styleFor(d.brand.accent)}${blank ? ' data-locked="encrypted" hidden' : ''}>
 ${o.hideTitle ? '' : `<header class="sv-head" data-sv-head>
 <div class="sv-brand">${logo}<span class="sv-brand-name" data-sv-brand-name>${t(d.brand.name)}</span></div>
