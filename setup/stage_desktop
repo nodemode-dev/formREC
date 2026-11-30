@@ -8,7 +8,7 @@
 #   SHASUMS256.txt). FORMREC_NODE=<path to a node binary> uses that one instead (a local build without network).
 # - src-tauri/app/: formrec's JavaScript, which the sidecar runs (dist/src/cli.js serve --desktop):
 #   dist/src, dist/web and dist/shared (the pure modules both compile) from `npm run build`, package.json (version() reads it), the production dependencies
-#   from package-lock.json installed without scripts, and the licences. Playwright comes without browsers: the
+#   from package-lock.json installed without scripts, and the licences (LICENSE, NOTICE.md, THIRD-PARTY-NOTICES.txt). Playwright comes without browsers: the
 #   headless recorder's Chromium is downloaded on first use (Help > Install the Recorder Browser).
 #
 # Why a Node runtime and not one executable: formrec is ES modules over Playwright, which reads its own package files
@@ -59,7 +59,10 @@ APP=src-tauri/app
 rm -rf "$APP"
 mkdir -p "$APP/dist"
 cp -R dist/src dist/web dist/shared "$APP/dist/"
-cp package.json package-lock.json LICENSE NOTICE.md "$APP/"
+# THIRD-PARTY-NOTICES.txt (setup/notices.mjs) sits beside package.json, where /api/notices reads it; the bundle's
+# app/ resource carries it into the installed app.
+node setup/notices.mjs --check
+cp package.json package-lock.json LICENSE NOTICE.md THIRD-PARTY-NOTICES.txt "$APP/"
 (
   cd "$APP"
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund

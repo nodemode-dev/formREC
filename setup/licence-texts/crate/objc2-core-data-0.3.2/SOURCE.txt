@@ -1,0 +1,14 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/madsmtm/objc2
+Ref: 7b1abfd750a2cacaea71d6a56ecfb83cb7de560b
+Package folder in the repository: framework-crates/objc2-core-data
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE.md: https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md
+
+LICENSE.md at the published commit states the licence but carries no licence text. The texts below were added to the repository later, in the commit 'Include license text in the repository'.
+Ref: ee9a7ada2131f5944b8750428e265c15632f2a19
+Files:
+  LICENSE-ZLIB.txt: https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-ZLIB.txt
+  LICENSE-APACHE.txt: https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-APACHE.txt
+  LICENSE-MIT.txt: https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt

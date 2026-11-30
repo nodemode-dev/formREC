@@ -25,6 +25,7 @@ From `src/server/http.ts`:
 | GET | `/demos/:demo/:file` | a demo shipped with the client (fixed ids and file names, no token) |
 | GET | `/brand/:file` | the app mark and favicon (a fixed list of names, no token) |
 | GET | `/api/info` | { version, dataDir, cli } (Settings shows the data folder and how to connect MCP) |
+| GET | `/api/notices` | THIRD-PARTY-NOTICES.txt as plain text (Settings, About), 404 when not in the build |
 | GET | `/api/recordings` | list |
 | GET | `/api/recordings/:id` | one recording |
 | GET | `/api/recordings/:id/:file` | video.webm, captions.vtt, chapters.vtt |

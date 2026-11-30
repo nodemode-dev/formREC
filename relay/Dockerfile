@@ -20,7 +20,7 @@ ENV NODE_ENV=production \
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     FORMREC_RELAY_DATA=/data \
     PORT=8780
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json LICENSE NOTICE.md THIRD-PARTY-NOTICES.txt ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 RUN mkdir -p /data && chown -R node:node /data /app

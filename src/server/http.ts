@@ -6,6 +6,7 @@
  *   GET  /demos/:demo/:file         a demo shipped with the client (fixed ids and file names, no token)
  *   GET  /brand/:file               the app mark and favicon (a fixed list of names, no token)
  *   GET  /api/info                      { version, dataDir, cli } (Settings shows the data folder and how to connect MCP)
+ *   GET  /api/notices                   THIRD-PARTY-NOTICES.txt as plain text (Settings, About), 404 when not in the build
  *   GET  /api/recordings                list
  *   GET  /api/recordings/:id            one recording
  *   GET  /api/recordings/:id/:file      video.webm, captions.vtt, chapters.vtt
@@ -26,6 +27,7 @@ import { newId, type Library } from '../store/library.js'
 import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './files.js'
 import { tokenMatches } from './token.js'
 import { version } from '../version.js'
+import { readNotices } from '../notices.js'
 
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
@@ -62,6 +64,8 @@ export interface ServerOptions {
   gates?: ApiRoutes[]
   /** MCP over Streamable HTTP at /mcp (src/mcp/http.ts); it checks its own bearer token and Origin. */
   mcp?: (req: IncomingMessage, res: ServerResponse) => Promise<void>
+  /** THIRD-PARTY-NOTICES.txt for /api/notices; by default the one beside package.json (src/notices.ts). */
+  noticesFile?: string
 }
 
 export function defaultWebDir(): string {
@@ -94,6 +98,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
   if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version(), dataDir: opts.library.dataDir, cli: CLI })
+  if (kind === 'notices' && !id && method === 'GET') return sendNotices(res, opts.noticesFile)
   if (kind === 'recordings' && !id && method === 'GET') return sendJson(res, 200, await opts.library.list())
   if (kind === 'recordings' && id && !file && method === 'GET') return getRecording(res, opts, id)
   if (kind === 'recordings' && id && !file && method === 'DELETE') return deleteRecording(res, opts, id)
@@ -233,6 +238,13 @@ async function finishRecording(req: IncomingMessage, res: ServerResponse, opts: 
     chapters,
   })
   return sendJson(res, 200, saved)
+}
+
+/** THIRD-PARTY-NOTICES.txt as plain text, for Settings, About. */
+async function sendNotices(res: ServerResponse, file?: string): Promise<void> {
+  const text = await readNotices(file)
+  if (text === undefined) return sendJson(res, 404, { error: 'the third-party notices are not in this build' })
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(text)
 }
 
 export function sendJson(res: ServerResponse, status: number, body: unknown): void {

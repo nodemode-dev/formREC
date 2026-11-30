@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/rust-windowing/android-ndk-rs
+Ref: 10f2ba388fca20f7349996ebae26ccda7a6fda5c
+Package folder in the repository: ndk-context
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE-APACHE: https://github.com/rust-windowing/android-ndk-rs/blob/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/rust-windowing/android-ndk-rs/blob/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-MIT

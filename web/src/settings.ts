@@ -139,4 +139,24 @@ export function wireSettings(): void {
     mode.addEventListener('change', () => setDefaultMode(mode.value as StudioMode))
   }
   fillInfo()
+  wireNotices(dialog)
+}
+
+/** About, Third-party notices: the text is fetched the first time the section opens, into the space it already holds. */
+function wireNotices(root: HTMLElement): void {
+  const section = root.querySelector<HTMLDetailsElement>('[data-notices]')
+  const text = section?.querySelector<HTMLElement>('[data-notices-text]')
+  if (!section || !text) return
+  let asked = false
+  section.addEventListener('toggle', () => {
+    if (!section.open || asked) return
+    asked = true
+    api.notices().then(
+      (body) => { text.textContent = body },
+      () => {
+        asked = false
+        text.textContent = 'The notices could not be loaded. THIRD-PARTY-NOTICES.txt in the app folder holds the same text.'
+      },
+    )
+  })
 }

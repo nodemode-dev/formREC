@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/tauri-apps/libappindicator-rs
+Ref: eafd1e3682a1247f595410266091e9684021cb6f
+Package folder in the repository: sys
+Ref source: .cargo_vcs_info.json in the published crate (the crate names no repository; this is the project's repository, confirmed by the commit existing there)
+Files:
+  LICENSE-APACHE: https://github.com/tauri-apps/libappindicator-rs/blob/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/tauri-apps/libappindicator-rs/blob/eafd1e3682a1247f595410266091e9684021cb6f/LICENSE-MIT

@@ -63,6 +63,12 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   info: () => call<{ version: string; dataDir?: string; cli?: string }>('/api/info'),
+  /** THIRD-PARTY-NOTICES.txt as text. */
+  notices: async (): Promise<string> => {
+    const res = await fetch('/api/notices', { headers: authHeaders() })
+    if (!res.ok) throw new Error(res.statusText)
+    return res.text()
+  },
   list: () => call<Recording[]>('/api/recordings'),
   get: (id: string) => call<Recording>(`/api/recordings/${encodeURIComponent(id)}`),
   remove: (id: string) => call<unknown>(`/api/recordings/${encodeURIComponent(id)}`, { method: 'DELETE' }),

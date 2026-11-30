@@ -275,6 +275,9 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 .about .mark { width: var(--mark-lg); height: var(--mark-lg); }
 .about-text { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-13); }
 .about-name { font-size: var(--fs-18); }
+.settings-notices { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); font-size: var(--fs-13); }
+.settings-notices summary { cursor: pointer; font-weight: 600; }
+.settings-notices-text { height: 360px; margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-tertiary); border-radius: var(--radius); font: var(--fs-12)/1.45 var(--mono); }
 @media (max-width: 760px) {
   .settings[open] { grid-template-columns: var(--ctl-xl) minmax(0, 1fr); gap: var(--space-2); }
   .settings-rail { padding: 2px; }

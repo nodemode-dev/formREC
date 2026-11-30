@@ -35,6 +35,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # THIRD-PARTY-NOTICES.txt lists exactly the npm packages, crates, runtime and downloads that ship.
+      - run: npm run notices:check
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run build
