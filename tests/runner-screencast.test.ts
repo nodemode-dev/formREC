@@ -2,12 +2,14 @@
  * The high-quality capture (src/runner/capture.ts) keeps a clipped screenshot out of the video. The walkthrough
  * baseline takes page.screenshot({ clip }) while the screencast runs, Chromium draws just the clip for a moment and
  * sends that frame to the screencast too; in the video it was a zoomed flash that scene detection took for a page change.
+ * Such a frame is dropped by its size, but one still reached the video on a Linux runner, so the runner also holds the
+ * capture while it takes the picture (Screencast.during) and drops what was drawn meanwhile by the frame's own time.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { chromium, type Browser } from 'playwright'
-import { ffmpegAvailable, isPageFrame, Screencast } from '../src/runner/capture.js'
+import { drawnWhileHeld, ffmpegAvailable, HOLD_SLACK_MS, isPageFrame, Screencast } from '../src/runner/capture.js'
 import { ffmpegPath } from '../src/studio/remux.js'
 import { tempDir } from './helpers.js'
 
@@ -25,6 +27,17 @@ describe('which screencast frames are the page', () => {
   it('keeps every frame when there is no fixed viewport or no size in the metadata', () => {
     expect(isPageFrame({ deviceWidth: 300, deviceHeight: 80 }, null)).toBe(true)
     expect(isPageFrame({}, { width: 800, height: 450 })).toBe(true)
+  })
+
+  it('drops a frame drawn inside a held span, by the frame\'s own time, with the slack on either side', () => {
+    const held = [{ from: 10_000, until: 10_050 }]
+    expect(drawnWhileHeld({ timestamp: 10.02 }, held)).toBe(true)
+    expect(drawnWhileHeld({ timestamp: (10_000 - HOLD_SLACK_MS) / 1000 }, held)).toBe(true)
+    expect(drawnWhileHeld({ timestamp: (10_050 + HOLD_SLACK_MS) / 1000 }, held)).toBe(true)
+    expect(drawnWhileHeld({ timestamp: (10_050 + HOLD_SLACK_MS + 1) / 1000 }, held)).toBe(false)
+    expect(drawnWhileHeld({ timestamp: 9.5 }, held)).toBe(false)
+    expect(drawnWhileHeld({}, held)).toBe(false)
+    expect(drawnWhileHeld({ timestamp: 10.02 }, [])).toBe(false)
   })
 })
 
@@ -47,7 +60,8 @@ describe('a clipped screenshot during a capture', () => {
       await cast.follow(page)
       await page.waitForTimeout(400)
       for (let i = 0; i < 6; i++) {
-        await page.screenshot({ clip: { x: 100, y: 300, width: 300, height: 80 }, type: 'png', animations: 'allow', caret: 'initial' })
+        // As the runner takes the baseline's picture (headless.ts perform).
+        await cast.during(() => page.screenshot({ clip: { x: 100, y: 300, width: 300, height: 80 }, type: 'png', animations: 'allow', caret: 'initial' }))
         await page.waitForTimeout(150)
       }
       await page.waitForTimeout(300)

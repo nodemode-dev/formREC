@@ -374,7 +374,11 @@ async function perform(run: Run, step: Step, t0: number, seen: StepSeen): Promis
     await run.page.goto(resolveUrl(action.url, walk.baseUrl), { waitUntil: 'load' })
   }
   const page = run.page
-  if (run.observe) await withDeadline(run.observe(page, step), OBSERVE_DEADLINE_MS, 'looking at the step took too long').catch(() => undefined)
+  if (run.observe) {
+    // The baseline's clipped screenshot makes Chromium draw the clip for a moment: the capture keeps those frames out.
+    const look = (): Promise<void> => run.observe!(page, step)
+    await withDeadline(run.cast ? run.cast.during(look) : look(), OBSERVE_DEADLINE_MS, 'looking at the step took too long').catch(() => undefined)
+  }
   await overlay(page, 'caption', run.masker.text(step.say))
   const focus = step.highlight ?? (action && 'target' in action ? action.target : undefined)
   const box = focus ? await locate(page, focus).boundingBox({ timeout: ACTION_TIMEOUT_MS }) : null
