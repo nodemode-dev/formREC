@@ -234,6 +234,7 @@ describe('a real take recorded as fragmented MP4', () => {
         res.on('end', () => resolve(text))
       }).on('error', reject)
     })
-    expect(page).toContain(`src="/s-api/${made.json.share.shareId}/media/video"`)
+    // The page names the file it plays: the original, or a rendition when one was finished before the page was drawn.
+    expect(page).toMatch(new RegExp(`src="/s-api/${made.json.share.shareId}/media/video\\?q=(original|\\d{3,4})"`))
   })
 })
