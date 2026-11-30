@@ -111,10 +111,24 @@ describe('the avatar on a share page', () => {
 
     // Paused and at rest the mouth is closed; playing through the loud vowel opens it.
     await expect.poll(() => mouthLevel(page)).toBe('0')
-    await page.evaluate(() => { const v = document.querySelector('[data-sv-video]') as HTMLVideoElement; v.currentTime = 0.9; void v.play() })
-    await expect.poll(() => mouthLevel(page), { timeout: 8000 }).not.toBe('0')
+    // The voice is three seconds long, so from 0.9 s it plays for about two: the mouth and the voice are recorded as
+    // they change, so a check that runs late on a slow machine still sees what happened.
+    await page.evaluate(() => {
+      const a = document.querySelector('[data-avatar-voice]') as HTMLAudioElement
+      const w = window as unknown as { __voiceFurthest: number }
+      const m = window as unknown as { __mouthOpened: boolean }
+      m.__mouthOpened = false
+      const face = document.querySelector('[data-avatar]') as HTMLElement
+      new MutationObserver(() => { if (face.getAttribute('data-avatar-mouth') !== '0') m.__mouthOpened = true }).observe(face, { attributes: true, attributeFilter: ['data-avatar-mouth'] })
+      w.__voiceFurthest = 0
+      a.addEventListener('timeupdate', () => { if (!a.paused) w.__voiceFurthest = Math.max(w.__voiceFurthest, a.currentTime) })
+      const v = document.querySelector('[data-sv-video]') as HTMLVideoElement
+      v.currentTime = 0.9
+      void v.play()
+    })
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __mouthOpened: boolean }).__mouthOpened), { timeout: 15_000 }).toBe(true)
     // The voice plays with the video.
-    await expect.poll(() => page.evaluate(() => { const a = document.querySelector('[data-avatar-voice]') as HTMLAudioElement; return !a.paused && a.currentTime > 0.5 }), { timeout: 8000 }).toBe(true)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __voiceFurthest: number }).__voiceFurthest), { timeout: 15_000 }).toBeGreaterThan(1.2)
     await page.screenshot({ path: path.join(SHOTS, 'avatar-share-page.png') })
     // Pausing the video pauses the voice and closes the mouth.
     await page.evaluate(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).pause())

@@ -187,6 +187,43 @@ describe('the quality control on the share page', () => {
     await ctx.close()
   }, 240_000)
 
+  it('a pause or a play pressed while a quality loads is the one that holds when it has loaded', async () => {
+    const ctx = await context()
+    const page = await ctx.newPage()
+    page.setDefaultTimeout(60_000)
+    // The new quality's file is held back until the test lets it go, so the press lands inside the swap every time.
+    let letGo: () => void = () => undefined
+    const gate = (): Promise<void> => new Promise((r) => { letGo = r })
+    let held = gate()
+    await page.route(/media\/video\?q=(1080|720)/, async (route) => { await held; await route.continue() })
+    await page.goto(page1)
+    await page.locator('[data-sv-quality]').selectOption('360')
+    await loaded(page, '360')
+    await page.locator('[data-pc-play]').click()
+    await page.waitForFunction(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).currentTime > 0.5)
+
+    // Playing, a swap starts, and the person pauses during it: paused once the new source shows.
+    await page.locator('[data-sv-quality]').selectOption('1080')
+    await page.waitForFunction(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).dataset['svHeight'] === '1080')
+    await page.locator('[data-pc-play]').click()
+    letGo()
+    await loaded(page, '1080')
+    await page.waitForTimeout(600)
+    expect((await state(page)).paused).toBe(true)
+
+    // Paused, a swap starts, and the person presses play during it: playing once the new source shows.
+    held = gate()
+    await page.locator('[data-sv-quality]').selectOption('720')
+    await page.waitForFunction(() => (document.querySelector('[data-sv-video]') as HTMLVideoElement).dataset['svHeight'] === '720')
+    await page.locator('[data-pc-play]').click()
+    letGo()
+    await loaded(page, '720')
+    await page.waitForFunction(() => !(document.querySelector('[data-sv-video]') as HTMLVideoElement).paused)
+    const t = (await state(page)).t
+    await page.waitForFunction((from) => (document.querySelector('[data-sv-video]') as HTMLVideoElement).currentTime > from + 0.3, t)
+    await ctx.close()
+  }, 240_000)
+
   it('remembers the choice in this browser, and works when storage refuses', async () => {
     const ctx = await context()
     const page = await ctx.newPage()
