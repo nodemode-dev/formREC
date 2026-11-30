@@ -15,6 +15,7 @@ import type { AddressInfo } from 'node:net'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { createApp, type App } from '../src/app.js'
 import { runtimeFor } from '../src/features/share/index.js'
+import { queueFor } from '../src/features/share/renditions.js'
 import { AiEngine } from '../src/features/ai/engine.js'
 import { writeSidecar } from '../src/features/store.js'
 import { AiFileSchema } from '../src/features/ai/schema.js'
@@ -57,10 +58,16 @@ const headShape = (page: Page): Promise<string | null> => page.locator('[data-av
 beforeAll(async () => {
   if (!existsSync(path.join(WEB, 'share-view.js'))) throw new Error('run npm run build first')
   await mkdir(SHOTS, { recursive: true })
+  // No automatic poster after each save: with the avatar on, edit's thumbnail decodes the recording up to the
+  // middle through the avatar's per-pixel mask filter, seconds of every core while the first page loads.
+  process.env['FORMREC_EDIT_POSTERS'] = '0'
   dataDir = await tempDir('formrec-avatar-share-')
   app = createApp({ dataDir, token: TOKEN, webDir: WEB })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
+  // No background share renditions either: each share below would start FFmpeg encodes of the whole ladder, which this file
+  // never looks at, and on a 2-vCPU runner they starve the share listener and Chromium (a page.goto timed out).
+  queueFor(app.features.library).stop()
   // No automatic AI outputs after a save: they would write ai.json while the test writes its own.
   await owner('/api/ai/settings', 'PUT', { auto: [] })
   const rec = JSON.parse(await readFile(path.join(DEMO, 'recording.json'), 'utf8'))
@@ -82,6 +89,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  delete process.env['FORMREC_EDIT_POSTERS']
   await browser?.close()
   if (app) await runtimeFor(app.features).stop()
   await app?.close()
