@@ -48,7 +48,9 @@ describe('folder destinations', () => {
     const lines = text.split('\r\n')
     expect(lines[0]).toBe(tableSpec('fact_views').columns.map((c) => c.name).join(','))
     expect(lines.filter(Boolean)).toHaveLength(3)
-    expect(text).toContain(`${REC},visit-fofo-0001,${shareId},share,`)
+    // A share id is random and can begin with '-', which a spreadsheet file defuses with a leading apostrophe.
+    const sheetId = /^[=+\-@]/.test(shareId) ? `'${shareId}` : shareId
+    expect(text).toContain(`${REC},visit-fofo-0001,${sheetId},share,`)
     const recs = await readFile(path.join(dir, 'dim_recordings.csv'), 'utf8')
     expect(recs).toContain('"Folder, ""tour"""')
     expect((await stat(path.join(dir, viewsFile))).mode & 0o777).toBe(0o600)

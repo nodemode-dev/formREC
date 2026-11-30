@@ -195,6 +195,26 @@ describe('the share page and the tools', () => {
     expect(embed.body.toString('utf8')).toMatch(/"qualities":\[\{"height":360,"width":640/)
   })
 
+  it('names the file its video plays, so a rendition finished later never changes the bytes under it', async () => {
+    const file = path.join(folder, 'share-renditions.json')
+    const full = await readFile(file, 'utf8')
+    const src = (html: string): string => new URL(/data-sv-video[^>]* src="([^"]+)"/.exec(html)![1]!.replace(/&amp;/g, '&'), `${shareBase}/v/`).toString()
+    const head = (url: string) => request(url, 'GET', undefined, { Range: 'bytes=0-65535' })
+    try {
+      for (const kept of [1, 0]) {
+        // The ladder part made: the page is drawn now, and the rest of the ladder finishes while it plays.
+        await writeFile(file, JSON.stringify({ ...JSON.parse(full), renditions: JSON.parse(full).renditions.slice(0, kept) }))
+        const url = src((await request(`${shareBase}/v/${shareId}`)).body.toString('utf8'))
+        expect(url).toMatch(kept ? /media\/video\?q=360$/ : /media\/video\?q=original$/)
+        const before = (await head(url)).body
+        await writeFile(file, full)
+        expect((await head(url)).body.equals(before)).toBe(true)
+      }
+    } finally {
+      await writeFile(file, full)
+    }
+  })
+
   it('formrec_share and formrec_shares report the available qualities', async () => {
     const deps = { library: app.features.library, dataDir: app.features.dataDir } as never
     const rt = runtimeFor(app.features)
