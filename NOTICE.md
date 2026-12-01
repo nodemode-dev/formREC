@@ -12,12 +12,15 @@ This file is the human list: what each component is and why it is there. The ful
 | playwright | Apache-2.0 | the headless recorder for agent-made walkthroughs; Chromium is downloaded by `npx playwright install chromium`, not shipped |
 | selfsigned | MIT | the certificate the guest listener makes for this computer |
 | zod | MIT | parsing walkthroughs and recordings |
+| @lydell/node-pty 1.2.0-beta.18, with @lydell/node-pty-darwin-arm64, -darwin-x64, -linux-arm64, -linux-x64, -win32-arm64 and -win32-x64 (one installed per platform) | MIT (microsoft/node-pty, built per platform; the Windows package carries Microsoft's ConPTY `conpty.dll` and `OpenConsole.exe`, MIT) | the agent dock's terminals; the prebuilt addon is inside each platform's package, so it works with the desktop build's `--ignore-scripts` |
+| @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | MIT | the agent dock's terminal emulator in the window, served at `/vendor/` from the installed packages |
+| ws 8.23.1 | MIT | the agent dock's terminal streams (WebSocket) |
 | @node-saml/node-saml 5.2.0 | MIT | SAML 2.0 single sign-on on the relay (signed responses and assertions checked with xml-crypto) |
 | xml-crypto, xml-encryption, xml2js, xmlbuilder, xpath, @xmldom/xmldom, @xmldom/is-dom-node, escape-html (node-saml's dependencies) | MIT | XML signatures, encryption, parsing and building for SAML |
 | sax (node-saml's dependency, through xml2js) | BlueOak-1.0.0 | the XML parser xml2js uses |
 | @types/node, @types/qs, @types/xml2js, @types/xml-encryption, undici-types (node-saml's dependencies) | MIT | type declarations only; no code runs |
 
-Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT), @types/node (MIT).
+Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT), @types/node (MIT), @types/ws (MIT).
 
 ## Desktop app
 
@@ -52,6 +55,8 @@ Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT),
 | FFmpeg, flite, espeak-ng (not shipped) | LGPL/GPL (FFmpeg), BSD-style (flite), GPL (espeak-ng) | used when present on the computer for exports, posters, noise reduction and synthesised voice; FormRec runs them as separate programs |
 | `THIRD-PARTY-NOTICES.txt`, `setup/notices.mjs`, `setup/notices-crates.mjs`, `src/notices.ts` | generated from the npm, Rust and vendored components above (their own licence texts, unchanged); the generator and the route are written for FormRec | each text under its own licence; the generator Apache-2.0 |
 | `web/views.css`, `web/src/view-kit.ts`, `web/src/meter.ts` | written for FormRec; the icons are drawn inline as SVG | Apache-2.0 |
+| `web/src/dock/*`, `web/styles/dock.css` | the agent dock module 2.2.1 from FormVis and FormDeck (the same family), written into FormREC by hand with its imports adapted; the icons are drawn inline as SVG | Apache-2.0 |
+| `src/dock/*`, `web/src/dock-adapter.ts`, `web/src/dock-prepaint.ts`, `web/styles/dock-tokens.css`, `web/styles/terminal.css` | written for FormREC after FormVis's terminal, agent program and bridge routes | Apache-2.0 |
 | `.claude/skills/*`, `.agents/skills/*` | written for FormRec; `references/tools.md` is generated from the MCP server | Apache-2.0 |
 | `docs/images/*` | screenshots of FormRec | Apache-2.0 |
 

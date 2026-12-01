@@ -16,6 +16,7 @@ import { buildServer } from './mcp/server.js'
 import { mcpToken } from './mcp/token.js'
 import { playerLinkGate } from './server/player-link.js'
 import { version } from './version.js'
+import { createDock } from './dock/index.js'
 
 export interface AppOptions {
   dataDir: string
@@ -78,6 +79,7 @@ export function createApp(opts: AppOptions): App {
     const port = ctx.port()
     return port === undefined ? [] : [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
   }
+  const dock = createDock({ dataDir: opts.dataDir, port: ctx.port, codebase: opts.codebase })
   const mcp = createMcpHttp({
     build: () =>
       buildServer(
@@ -89,7 +91,7 @@ export function createApp(opts: AppOptions): App {
         },
         version(),
       ),
-    tokens: async () => [await mcpToken(opts.dataDir), opts.token],
+    tokens: async () => [await mcpToken(opts.dataDir), opts.token, ...dock.tabTokens()],
     allowedOrigins: origin,
   })
   server = createServer({
@@ -101,10 +103,12 @@ export function createApp(opts: AppOptions): App {
     routes: [
       studioRoutes({ sessions, room, devices, guests, codebase: opts.codebase, engine: opts.engine }),
       ...FEATURES.flatMap((f) => (f.routes ? [f.routes(ctx)] : [])),
+      dock.routes,
     ],
     mediaFile: featureFile,
     gates: [playerLinkGate(library), extensionGate(ctx), mailGate()],
   })
+  server.on('upgrade', (req, socket, head) => (dock.owns(req) ? dock.upgrade(req, socket, head) : socket.destroy()))
   // Features start once the server exists; one that fails to start is reported and left out, never fatal.
   const started = FEATURES.filter((f) => f.start).map((f) =>
     f.start!(ctx).catch((error: unknown) => process.stderr.write(`formrec: ${f.id} did not start: ${(error as Error).message}\n`)))
@@ -119,6 +123,7 @@ export function createApp(opts: AppOptions): App {
       await Promise.allSettled(started)
       await Promise.allSettled(FEATURES.filter((f) => f.stop).map((f) => f.stop!()))
       await mcp.close()
+      dock.close()
       await guests.stop()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))

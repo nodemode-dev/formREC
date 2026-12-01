@@ -29,13 +29,14 @@ import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './fi
 import { tokenMatches } from './token.js'
 import { version } from '../version.js'
 import { readNotices } from '../notices.js'
+import { serveVendor } from '../dock/vendor.js'
 
 export const UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 /** Uploads whose details never arrive are swept after this long. */
 export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 export const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.(webm|mp4))$/
 /** The client's files: top level, or the features' modules and styles one folder down (fixed folder names). */
-const CLIENT_FILE = /^(?:(?:features|styles)\/)?[a-z0-9-]+\.(html|js|css)$/
+const CLIENT_FILE = /^(?:(?:features|styles|dock)\/)?[a-z0-9-]+\.(html|js|css)$/
 const VENDOR_WASM = 'rnnoise.wasm'
 /** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
 export const DEMO_IDS = new Set(['self-tour', 'studio-guest'])
@@ -130,10 +131,11 @@ async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: st
   if (parts[0] === 'brand' && req.method === 'GET') return serveBrand(req, res, webDir, parts)
   // The vendored RNNoise module (web/vendor/rnnoise): one fixed name, read only (the noise suppressor, effects-noise.ts).
   if (name === VENDOR_WASM && req.method === 'GET') return sendFile(req, res, path.join(webDir, 'vendor', 'rnnoise', 'rnnoise.wasm'), TYPES['.wasm']!)
+  if (parts[0] === 'vendor' && req.method === 'GET') return serveVendor(req, res, parts)
   if (!CLIENT_FILE.test(name) || req.method !== 'GET') return sendJson(res, 404, { error: 'not found' })
   // 'wasm-unsafe-eval' lets the page compile the vendored RNNoise WebAssembly module; it does not allow eval of text.
   // img-src blob: lets the studio draw the slide images a person picks (URL.createObjectURL in studio.ts).
-  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; style-src 'self'; style-src-elem 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; frame-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'")
   res.setHeader('Referrer-Policy', 'no-referrer')
   return sendFile(req, res, path.join(webDir, name), TYPES[path.extname(name)] ?? 'application/octet-stream')
 }
