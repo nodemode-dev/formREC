@@ -151,7 +151,7 @@ describe('one owner for each duplicated feature', () => {
 
   it('item 40: Home\'s Recent follows documents\' recent list, then the newest', async () => {
     const library = new Library(dataDir)
-    for (const [id, at] of [['old-one', '2026-01-01T00:00:00Z'], ['new-one', '2026-12-01T00:00:00Z']] as const) {
+    for (const [id, at] of [['old-one', '2026-01-01T00:00:00Z'], ['new-one', '2099-12-01T00:00:00Z']] as const) {
       await library.save({ formrec: 1, id, title: id, summary: '', source: 'person', createdAt: at, durationMs: 1000, chapters: [] })
     }
     expect((await call('/api/documents/recent', 'POST', { id: 'old-one' })).status).toBe(200)
