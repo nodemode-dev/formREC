@@ -237,7 +237,7 @@ describe.skipIf(!BIN)('a FormRec recording lands in a real form.md page', () => 
   it('shows form.md\'s unfurler what the share page carries: title, summary, picture and site name', async () => {
     const seen = await formmd.call('GET', `/api/unfurl?url=${encodeURIComponent(link)}&page_id=${pageId}`)
     expect(seen.status).toBe(200)
-    expect(seen.json).toMatchObject({ kind: 'page', title: 'Release notes tour v2', site: 'FormRec' })
+    expect(seen.json).toMatchObject({ kind: 'page', title: 'Release notes tour v2', site: 'FormREC' })
     expect(seen.json.description).toBe('The second version of the tour.')
     // The poster was fetched into form.md as an attachment (a file reference), so the card has its picture.
     expect(String(seen.json.image)).not.toBe('')
@@ -257,7 +257,7 @@ describe.skipIf(!BIN)('a FormRec recording lands in a real form.md page', () => 
   it('reads the same open graph tags straight from the share page', async () => {
     const page = await get(link)
     expect(page.text).toContain('<meta property="og:title" content="Release notes tour v2">')
-    expect(page.text).toContain('<meta property="og:site_name" content="FormRec">')
+    expect(page.text).toContain('<meta property="og:site_name" content="FormREC">')
     expect(page.text).toMatch(/<meta property="og:image" content="[^"]+\/media\/poster">/)
   })
 

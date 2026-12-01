@@ -44,7 +44,7 @@ describe('the share page, as the unfurlers read it', () => {
     expect(page.status).toBe(200)
     expect(page.text).toContain('<meta property="og:title" content="Release notes tour">')
     expect(page.text).toContain('<meta property="og:description" content="About Release notes tour &lt;b&gt;bold&lt;/b&gt;">')
-    expect(page.text).toContain('<meta property="og:site_name" content="FormRec">')
+    expect(page.text).toContain('<meta property="og:site_name" content="FormREC">')
     expect(page.text).toContain(`<meta property="og:image" content="${w.base}/s-api/${open}/media/poster">`)
     const poster = await get(`${w.base}/s-api/${open}/media/poster`)
     expect(poster.headers.get('content-type')).toMatch(/^image\//)
@@ -80,7 +80,7 @@ describe('the form.md app half', () => {
   it('answers the card for a share link with the share page\'s own words', async () => {
     const r = await get(`${api}/card?url=${encodeURIComponent(`${w.base}/v/${open}`)}`)
     expect(r.status).toBe(200)
-    expect(r.json).toMatchObject({ kind: 'page', title: 'Release notes tour', site: 'FormRec', url: `${w.base}/v/${open}`, embedUrl: `${w.base}/e/${open}` })
+    expect(r.json).toMatchObject({ kind: 'page', title: 'Release notes tour', site: 'FormREC', url: `${w.base}/v/${open}`, embedUrl: `${w.base}/e/${open}` })
     expect(r.json.image).toBe(`${w.base}/s-api/${open}/media/poster`)
     expect(r.headers.get('access-control-allow-origin')).toBe('*')
   })
@@ -96,7 +96,7 @@ describe('the form.md app half', () => {
 
   it('gives a protected share the generic title and nothing else', async () => {
     const card = await get(`${api}/card?url=${encodeURIComponent(`${w.base}/v/${locked}`)}`)
-    expect(card.json).toMatchObject({ title: 'A FormRec recording', description: '' })
+    expect(card.json).toMatchObject({ title: 'A FormREC recording', description: '' })
     expect(card.json.image).toBeUndefined()
     const md = await get(`${api}/markdown?url=${encodeURIComponent(`${w.base}/v/${locked}`)}`)
     expect(md.text).not.toContain('Locked tour')

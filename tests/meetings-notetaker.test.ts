@@ -73,14 +73,14 @@ describe('FormRec Notetaker on a fake meeting', () => {
     expect(started.status).toBe(202)
     // It is held in the lobby: nobody was admitted yet, and it asked with its name.
     await vi_waitFor(() => meeting.joined.length === 1)
-    expect(meeting.joined[0]).toBe('FormRec Notetaker (recording)')
+    expect(meeting.joined[0]).toBe('FormREC Notetaker (recording)')
     await expect.poll(async () => (await api('GET', 'meetings/notetaker')).body.runs[0].state, { timeout: 30_000, interval: 100 }).toBe('waiting')
     meeting.admit()
     const run = await finished(started.body.id)
     expect(run.state).toBe('saved')
     expect(run.ended).toBe('meeting-ended')
     expect(run.chatPosted).toBe(true)
-    expect(meeting.chat[0]).toMatch(/being recorded by FormRec/)
+    expect(meeting.chat[0]).toMatch(/being recorded by FormREC/)
     expect(meeting.left).toBeGreaterThanOrEqual(0)
 
     // The recording is in the library with chapters, picture, sound and a transcript.
@@ -98,7 +98,7 @@ describe('FormRec Notetaker on a fake meeting', () => {
 
     // The meeting file, the recap document and the recap email.
     const file = (await api('GET', `meetings/recordings/${run.recording}`)).body
-    expect(file).toMatchObject({ via: 'notetaker', notetakerName: 'FormRec Notetaker (recording)', attendees: ['ada@example.com', 'bob@example.com'], consent: { posted: true } })
+    expect(file).toMatchObject({ via: 'notetaker', notetakerName: 'FormREC Notetaker (recording)', attendees: ['ada@example.com', 'bob@example.com'], consent: { posted: true } })
     const recap = await readFile(path.join(dir, 'meeting-recap.md'), 'utf8')
     expect(recap).toMatch(/Weekly sync: meeting recap/)
     expect(recap).toMatch(/Attendees: ada@example.com, bob@example.com/)
@@ -134,7 +134,7 @@ describe('FormRec Notetaker on a fake meeting', () => {
     await api('PATCH', 'workspace/policy', { notetaker: false })
     const off = await api('POST', 'meetings/notetaker', { url: 'https://meet.google.com/abc-defg-hij' })
     expect(off.status).toBe(403)
-    expect(off.body.error).toMatch(/turned FormRec Notetaker off/)
+    expect(off.body.error).toMatch(/turned FormREC Notetaker off/)
     await api('PATCH', 'workspace/policy', { notetaker: true })
     const bad = await api('POST', 'meetings/notetaker', { url: 'http://example.com/meeting' })
     expect(bad.status).toBe(400)

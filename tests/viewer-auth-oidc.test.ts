@@ -165,7 +165,7 @@ describe('the authorization code flow', () => {
     try {
       const reply = await w.viewer(callback(back), 'GET', undefined, cookieOf(start, 'frs_oidc'))
       expect(reply.status).toBe(403)
-      expect(reply.text).toContain('a signature FormRec does not accept')
+      expect(reply.text).toContain('a signature FormREC does not accept')
     } finally {
       globalThis.fetch = originalFetch
     }

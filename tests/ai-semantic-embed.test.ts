@@ -123,7 +123,7 @@ describe('the OpenAI-compatible provider (llama-server, LM Studio)', () => {
 
   it('refuses an answer in another shape', async () => {
     const s = await serve(() => ({ json: { embeddings: [[1]] } }))
-    await expect(openAiEmbedder('m', s.url).embed(['x'])).rejects.toThrow(/shape FormRec does not know/)
+    await expect(openAiEmbedder('m', s.url).embed(['x'])).rejects.toThrow(/shape FormREC does not know/)
   })
 })
 

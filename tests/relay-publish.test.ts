@@ -87,7 +87,7 @@ describe('publishing to the relay', () => {
     expect(res.status).toBe(200)
     await t.owner('/api/relay/sync', 'POST')
     const page = await request(link)
-    expect(page.text).toContain('content="A FormRec recording"')
+    expect(page.text).toContain('content="A FormREC recording"')
     expect(page.text).not.toContain('content="Alpha tour"')
     await t.owner('/api/workspace/policy', 'PATCH', { previews: 'public' })
     await t.owner('/api/relay/sync', 'POST')

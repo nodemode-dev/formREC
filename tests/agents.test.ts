@@ -20,7 +20,7 @@ describe('the tool reference', () => {
     const refs = references(tools, demos)
     expect(refs[REFERENCE]).toBe(read(REFERENCE))
     expect(refs[FEATURE_REFERENCE]).toBe(read(FEATURE_REFERENCE))
-    expect(refs[REFERENCE]).toContain('| `self-tour` | A tour of FormRec | walkthrough |')
+    expect(refs[REFERENCE]).toContain('| `self-tour` | A tour of FormREC | walkthrough |')
     expect(refs[REFERENCE]).not.toMatch(/—/)
     expect(syncFiles(ROOT, refs, true)).toEqual([])
   })
