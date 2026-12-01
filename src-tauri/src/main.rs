@@ -128,7 +128,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .unwrap_or_else(|_| PathBuf::from("."));
     let finished = handle.clone();
     let window = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url))
-        .title("FormRec")
+        .title("FormREC")
         .inner_size(width, height)
         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
         .center()
@@ -180,7 +180,7 @@ fn fail(handle: &AppHandle, text: &str) {
     handle
         .dialog()
         .message(text)
-        .title("FormRec")
+        .title("FormREC")
         .show(move |_| quit.exit(1));
 }
 
@@ -188,7 +188,7 @@ fn start(handle: AppHandle) {
     let dir = match app_dir(&handle) {
         Ok(dir) => dir,
         Err(err) => {
-            fail(&handle, &format!("FormRec could not find its files: {err}"));
+            fail(&handle, &format!("FormREC could not find its files: {err}"));
             return;
         }
     };
@@ -203,7 +203,7 @@ fn start(handle: AppHandle) {
     let (mut rx, child) = match spawned {
         Ok(Ok(pair)) => pair,
         Ok(Err(err)) | Err(err) => {
-            fail(&handle, &format!("The FormRec server could not start: {err}"));
+            fail(&handle, &format!("The FormREC server could not start: {err}"));
             return;
         }
     };
@@ -221,7 +221,7 @@ fn start(handle: AppHandle) {
                     if let Some((url, port)) = window_url(&line) {
                         opened = true;
                         if let Err(err) = open_main(&handle, url, port) {
-                            fail(&handle, &format!("FormRec could not open its window: {err}"));
+                            fail(&handle, &format!("FormREC could not open its window: {err}"));
                             return;
                         }
                     }
@@ -242,9 +242,9 @@ fn start(handle: AppHandle) {
                     }
                     let detail = errors.last().cloned().unwrap_or_default();
                     let text = if opened {
-                        "The FormRec server stopped unexpectedly. Open FormRec again to continue; saved recordings are kept.".to_string()
+                        "The FormREC server stopped unexpectedly. Open FormREC again to continue; saved recordings are kept.".to_string()
                     } else {
-                        format!("The FormRec server stopped before it was ready.\n\n{detail}")
+                        format!("The FormREC server stopped before it was ready.\n\n{detail}")
                     };
                     fail(&handle, text.trim());
                     return;
@@ -263,7 +263,7 @@ pub fn install_browser<R: Runtime>(handle: &AppHandle<R>) {
     let handle = handle.clone();
     let ask = handle.clone();
     ask.dialog()
-        .message("Agent-made walkthroughs are recorded in Chromium, which FormRec downloads once from Playwright's servers: the headless shell and the FFmpeg it records video with (about 110 MB), and the full Chromium for headed recordings and formrec login (about 170 MB more). Recording yourself in the studio does not need it.")
+        .message("Agent-made walkthroughs are recorded in Chromium, which FormREC downloads once from Playwright's servers: the headless shell and the FFmpeg it records video with (about 110 MB), and the full Chromium for headed recordings and formrec login (about 170 MB more). Recording yourself in the studio does not need it.")
         .title("Install the Recorder Browser")
         .buttons(MessageDialogButtons::OkCancelCustom("Download".into(), "Cancel".into()))
         .show(move |yes| {
@@ -273,7 +273,7 @@ pub fn install_browser<R: Runtime>(handle: &AppHandle<R>) {
             let script = match app_dir(&handle) {
                 Ok(dir) => dir.join("node_modules").join("playwright").join("cli.js"),
                 Err(err) => {
-                    handle.dialog().message(format!("FormRec could not find its files: {err}")).show(|_| {});
+                    handle.dialog().message(format!("FormREC could not find its files: {err}")).show(|_| {});
                     return;
                 }
             };
@@ -310,7 +310,7 @@ pub fn install_browser<R: Runtime>(handle: &AppHandle<R>) {
                             } else {
                                 format!("The recorder browser could not be installed.\n\n{last}")
                             };
-                            handle.dialog().message(text).title("FormRec").show(|_| {});
+                            handle.dialog().message(text).title("FormREC").show(|_| {});
                             return;
                         }
                         _ => {}
@@ -406,6 +406,7 @@ fn main() {
         })
         .manage(desktop::Desktop::<tauri::Wry>::default())
         .manage(phone::Phone::default())
+        .manage(menu::Rows::default())
         .on_menu_event(menu::handle)
         .invoke_handler(tauri::generate_handler![
             reveal::app_ready,
@@ -424,6 +425,8 @@ fn main() {
             phone::phone_ios_pause,
             phone::phone_ios_resume,
             phone::phone_ios_stop,
+            menu::menu_set,
+            menu::menu_state,
         ])
         .setup(|app| {
             // An iPhone or iPad on USB is listed as a capture device only after this opt-in (src/phone.rs).
@@ -445,7 +448,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("the FormRec desktop app failed to build");
+        .expect("the FormREC desktop app failed to build");
 
     app.run(|handle, event| match event {
         RunEvent::Exit => {

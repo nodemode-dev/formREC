@@ -108,7 +108,7 @@ describe('Meetings in a browser', () => {
     await page.locator('[data-mt-link]').fill(meeting.url)
     await page.locator('[data-mt-send]').click()
     await expect.poll(() => page.locator('[data-mt-run]').count(), { timeout: 20_000 }).toBe(1)
-    await expect.poll(() => meeting.joined[0], { timeout: 60_000 }).toBe('FormRec Notetaker (recording)')
+    await expect.poll(() => meeting.joined[0], { timeout: 60_000 }).toBe('FormREC Notetaker (recording)')
     await expect.poll(() => page.locator('[data-mt-run]').getAttribute('data-state'), { timeout: 60_000 }).toBe('recording')
     await shot(page, 'notetaker-running')
     await expect.poll(() => page.locator('[data-mt-run]').getAttribute('data-state'), { timeout: 90_000 }).toBe('saved')
@@ -144,7 +144,7 @@ describe('Meetings in a browser', () => {
 
     await act('record').click()
     await page.locator('[data-meetings-consent]').waitFor({ state: 'visible' })
-    expect(await page.locator('[data-meetings-consent-message]').inputValue()).toMatch(/being recorded by FormRec/)
+    expect(await page.locator('[data-meetings-consent-message]').inputValue()).toMatch(/being recorded by FormREC/)
     await shot(page, 'consent')
     // Cancel: nothing records.
     await page.locator('[data-meetings-consent-cancel]').click()

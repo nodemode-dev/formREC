@@ -2,10 +2,10 @@ import { demosGuide } from './demos.js'
 import { WALKTHROUGH_FORMAT } from '../runner/format-doc.js'
 
 /** What formrec_guide returns: enough for an agent to write a walkthrough first time. */
-export const GUIDE = `FormRec records any app, website or desktop, like Loom: a person records in the FormRec window,
+export const GUIDE = `FormREC records any app, website or desktop, like Loom: a person records in the FormREC window,
 and an agent records walkthroughs of any website or web app over MCP (a public site, a product
 someone else built, a staging server, or your own dev server). You write a walkthrough (JSON),
-FormRec drives a headless browser through it and records the page with a cursor, a highlight
+FormREC drives a headless browser through it and records the page with a cursor, a highlight
 ring and captions, one chapter per step. Code anchors are optional: when you also have the
 site's code, a step can link to the code behind it.
 
@@ -62,7 +62,7 @@ The full format follows (the same text formrec_walkthrough_format returns):
 
 ${WALKTHROUGH_FORMAT}
 
-Studio takes and guests are made by a person in the FormRec window (Record), not over MCP: any
+Studio takes and guests are made by a person in the FormREC window (Record), not over MCP: any
 screen, window or app, camera and microphone is its own track, guests on the same network join with a six-digit
 code and record themselves. formrec_list and formrec_get return those recordings too (source "person", with a track per source).
 

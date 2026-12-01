@@ -60,7 +60,7 @@ export function anthropicProvider(key: string, model: string, fetcher: Fetch = f
       throw new ProviderError(`The Anthropic API answered ${res.status}${said.success ? `: ${said.data.error.message}` : ''}`, res.status === 401 ? 401 : 502)
     }
     const parsed = Reply.safeParse(body)
-    if (!parsed.success) throw new ProviderError('The Anthropic API answered in a shape FormRec does not know.')
+    if (!parsed.success) throw new ProviderError('The Anthropic API answered in a shape FormREC does not know.')
     return parsed.data.content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join('').trim()
   }
   return {
@@ -185,7 +185,7 @@ export function ollamaEmbedder(model: string, url: string = OLLAMA_URL, fetcher:
     async embed(texts) {
       const json = await postEmbeddings('Ollama', fetcher, `${base}/api/embed`, { model, input: texts.map((t) => t.slice(0, EMBED_CHARS)) })
       const parsed = OllamaReply.safeParse(json)
-      if (!parsed.success) throw new ProviderError('Ollama answered in a shape FormRec does not know (expected { embeddings }).')
+      if (!parsed.success) throw new ProviderError('Ollama answered in a shape FormREC does not know (expected { embeddings }).')
       return vectors('Ollama', parsed.data.embeddings, texts.length)
     },
   }
@@ -199,7 +199,7 @@ export function openAiEmbedder(model: string, url: string, fetcher: Fetch = fetc
     async embed(texts) {
       const json = await postEmbeddings('The embeddings server', fetcher, `${base}/v1/embeddings`, { model, input: texts.map((t) => t.slice(0, EMBED_CHARS)), encoding_format: 'float' })
       const parsed = OpenAiReply.safeParse(json)
-      if (!parsed.success) throw new ProviderError('The embeddings server answered in a shape FormRec does not know (expected { data: [{ embedding }] }).')
+      if (!parsed.success) throw new ProviderError('The embeddings server answered in a shape FormREC does not know (expected { data: [{ embedding }] }).')
       const sorted = [...parsed.data.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
       return vectors('The embeddings server', sorted.map((d) => d.embedding), texts.length)
     },
@@ -252,4 +252,4 @@ export function instruction(kind: Kind, opts: { tone?: Tone; target?: Target } =
   return parts.join(' ')
 }
 
-export const SYSTEM = 'You write short, accurate material from screen recordings for FormRec, a local recording app. You are given the recording material and one instruction.'
+export const SYSTEM = 'You write short, accurate material from screen recordings for FormREC, a local recording app. You are given the recording material and one instruction.'

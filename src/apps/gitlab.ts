@@ -80,7 +80,7 @@ async function postNote(ctx: AppContext, cfg: Record<string, string>, project: n
 export const gitlabApp: IntegrationApp = {
   id: 'gitlab',
   title: 'GitLab',
-  description: 'Paste a FormRec link in an issue or merge request and a note plays the recording inline.',
+  description: 'Paste a FormREC link in an issue or merge request and a note plays the recording inline.',
   folder: 'apps/gitlab',
   fields: [
     { key: 'webhookToken', label: 'Webhook secret token', secret: true, required: true, help: 'The same value as the webhook\'s Secret token in the project.' },

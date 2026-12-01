@@ -91,7 +91,7 @@ export function objectsTools(server: McpServer, deps: FeatureMcpDeps): void {
   }, (input) => reply(() => objectsContent(deps, input), { structured: true }))
   server.registerTool('formrec_object_share', {
     title: 'Share a recording with specific people',
-    description: 'Share a video or meeting recording with the people named, by email, with an optional note shown above it: makes (or changes) the share a people share, keeping the people already on it, and returns the link. Only those people can watch; they sign in with an email link or a one-time code. This does not change the recording\'s other share settings (formrec_share_settings does). Invitation emails are sent by the running FormRec app when Settings, Email is set up; give the person the link as well.',
+    description: 'Share a video or meeting recording with the people named, by email, with an optional note shown above it: makes (or changes) the share a people share, keeping the people already on it, and returns the link. Only those people can watch; they sign in with an email link or a one-time code. This does not change the recording\'s other share settings (formrec_share_settings does). Invitation emails are sent by the running FormREC app when Settings, Email is set up; give the person the link as well.',
     inputSchema: { id: rid, people: z.array(z.string().email()).min(1).max(50), message: z.string().max(500).optional(), expiresInDays: z.number().int().min(0).max(3650).optional() },
     outputSchema: ShareOutput,
     annotations: UPDATES,

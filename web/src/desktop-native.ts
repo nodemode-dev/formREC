@@ -40,7 +40,7 @@ export function loadNative(again = false): Promise<void> {
   if (loading && !again) return loading
   loading = call<View>('GET', '/api/desktop/native-feed').then(
     (v) => { view = v; failure = ''; changed() },
-    () => { failure = 'FormRec could not ask this computer for its displays.'; changed() },
+    () => { failure = 'FormREC could not ask this computer for its displays.'; changed() },
   )
   return loading
 }
@@ -114,7 +114,7 @@ export function nativeSection(): HTMLElement {
     const picked = view?.monitor ?? ''
     if (select.value !== picked) select.value = picked
     const text = !view ? '' : view.available
-      ? 'FormRec records the chosen display itself with FFmpeg, with no screen picker.'
+      ? 'FormREC records the chosen display itself with FFmpeg, with no screen picker.'
       : view.reason
     if (hint.textContent !== text) hint.textContent = text
     const say = failure || (!view ? '' : view.available && !view.enabled ? 'The browser or system picker is used.' : view.available ? 'Recorded on this computer: other windows on that display are in the picture.' : 'The system picker applies.')

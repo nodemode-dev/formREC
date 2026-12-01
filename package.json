@@ -1,6 +1,6 @@
 {
   "name": "formrec",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Recording for walkthroughs, podcasts, corporate messages and live feeds, by a person or by an agent over MCP; walkthrough steps link to the UI and the code behind them.",
   "license": "Apache-2.0",
   "type": "module",
@@ -25,14 +25,19 @@
     "notices:check": "node setup/notices.mjs --check"
   },
   "dependencies": {
+    "@lydell/node-pty": "1.2.0-beta.18",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@node-saml/node-saml": "5.2.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "playwright": "1.65.0",
     "selfsigned": "5.5.0",
+    "ws": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/ws": "8.18.2",
     "@vitest/coverage-v8": "5.1.0",
     "typescript": "~5.9.3",
     "vitest": "5.1.0"

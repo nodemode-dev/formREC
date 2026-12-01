@@ -66,7 +66,7 @@ settingsSections.add({
     })
     return h('div', { class: 'settings-group lib-settings', 'data-library-settings': '' },
       h('div', { class: 'settings-row' }, h('div', { class: 'settings-label' }, h('strong', {}, 'Empty the Trash after'), h('span', {}, 'Days a recording stays in the Trash before it is deleted for good. 0 keeps it until you empty the Trash.')), days),
-      h('div', { class: 'settings-row' }, h('div', { class: 'settings-label' }, h('strong', {}, 'Watched folders'), h('span', {}, 'One folder per line, for example a Zoom recordings folder. New videos in them are imported when FormRec starts and every hour.')), folders),
+      h('div', { class: 'settings-row' }, h('div', { class: 'settings-label' }, h('strong', {}, 'Watched folders'), h('span', {}, 'One folder per line, for example a Zoom recordings folder. New videos in them are imported when FormREC starts and every hour.')), folders),
       h('div', { class: 'settings-row' }, note, save))
   },
 })

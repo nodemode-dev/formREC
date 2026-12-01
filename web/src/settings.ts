@@ -16,19 +16,20 @@ export type Section = string
 const SECTIONS: Section[] = ['appearance', 'recording', 'guests', 'library', 'agents', 'about']
 
 /** Feature sections join the rail and the page before About. The dialog is closed while this runs, so nothing moves. */
-function addFeatureSections(dialog: HTMLDialogElement): void {
+function addFeatureSections(dialog: HTMLDialogElement, titles: Record<string, string>): void {
   const nav = dialog.querySelector<HTMLElement>('.settings-nav')
   const aboutTab = nav?.querySelector<HTMLElement>('[data-settings-tab="about"]')
   const aboutPage = dialog.querySelector<HTMLElement>('[data-settings-page="about"]')
   if (!nav || !aboutTab || !aboutPage) return
   for (const s of settingsSections.all()) {
     if (SECTIONS.includes(s.id)) continue
+    const title = titles[s.id] ?? s.title
     const tab = h('button', { class: 'settings-tab', type: 'button', role: 'tab', 'aria-selected': 'false', 'data-settings-tab': s.id },
-      s.icon ? s.icon() : '', h('span', {}, s.title))
+      s.icon ? s.icon() : '', h('span', {}, title))
     nav.insertBefore(tab, aboutTab)
     const heading = `set-${s.id}`
     const page = h('section', { class: 'settings-page', 'data-settings-page': s.id, 'aria-labelledby': heading },
-      h('h3', { class: 'settings-sechead', id: heading }, s.title), s.render())
+      h('h3', { class: 'settings-sechead', id: heading }, title), s.render())
     aboutPage.before(page)
     SECTIONS.splice(SECTIONS.indexOf('about'), 0, s.id)
   }
@@ -103,11 +104,11 @@ function fillInfo(): void {
   void api.list().then((all) => setText('[data-settings-value="recordings"]', String(all.length)), () => undefined)
 }
 
-export function wireSettings(): void {
+export function wireSettings(titles: Record<string, string> = {}): void {
   dialog = document.querySelector<HTMLDialogElement>('[data-settings]')
   pages = dialog?.querySelector<HTMLElement>('[data-settings-pages]') ?? null
   if (!dialog || !pages) return
-  addFeatureSections(dialog)
+  addFeatureSections(dialog, titles)
   document.addEventListener('click', (e) => {
     const opener = (e.target as HTMLElement).closest<HTMLElement>('[data-settings-open]')
     if (!opener) return

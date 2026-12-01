@@ -44,7 +44,7 @@ async function make(domain: string, now: Date): Promise<Keys['keys'][number]> {
   const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const privateKey = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
   const publicKey = createPublicKey(pair.privateKey).export({ type: 'spki', format: 'pem' }).toString()
-  const made = await generate([{ name: 'commonName', value: `FormRec SAML ${domain}`.slice(0, 64) }], {
+  const made = await generate([{ name: 'commonName', value: `FormREC SAML ${domain}`.slice(0, 64) }], {
     keyType: 'rsa',
     algorithm: 'sha256',
     notAfterDate: new Date(now.getTime() + 10 * 365 * 86_400_000),

@@ -108,7 +108,7 @@ export async function exportPage(
     })
     html = fill(tpl, {
       title: shown.title,
-      description: (shown.summary || 'A recording shared with FormRec').slice(0, 300),
+      description: (shown.summary || 'A recording shared with FormREC').slice(0, 300),
       url: hostedUrl,
       image: hostedUrl && posterName ? new URL(`media/${posterName}`, hostedUrl).toString() : undefined,
     }, body, 's/')
@@ -127,7 +127,7 @@ export async function exportPage(
     const body = `${gateBody('encrypted', { shareId: share.shareId, mode: 'static' })}\n${viewerBody(skeleton, {
       mode: 'static', assets: 's/', media: 'media/', encrypted: true, logo: 's/logo.png', downloadHref: '#', boot,
     })}`
-    html = fill(tpl, { title: 'A protected FormRec recording', description: 'This recording is encrypted with a password.', url: hostedUrl }, body, 's/')
+    html = fill(tpl, { title: 'A protected FormREC recording', description: 'This recording is encrypted with a password.', url: hostedUrl }, body, 's/')
   }
   await put('index.html', html)
   if (hostedUrl) {

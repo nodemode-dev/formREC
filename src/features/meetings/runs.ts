@@ -78,7 +78,7 @@ export class Notetakers {
 
   /** Start a run. Throws NotetakerDisabled when the workspace policy turned the notetaker off, MeetingError for a bad link. */
   async start(input: { url: string; title?: string; meeting?: { id?: string; attendees?: string[]; organizer?: string; start?: string; end?: string } }): Promise<Run> {
-    if (!(await policy(this.ctx.dataDir)).notetaker) throw new NotetakerDisabled('the workspace turned FormRec Notetaker off (Settings, Policies); an admin can turn it back on')
+    if (!(await policy(this.ctx.dataDir)).notetaker) throw new NotetakerDisabled('the workspace turned FormREC Notetaker off (Settings, Policies); an admin can turn it back on')
     const url = httpsOrLoopback(input.url).toString()
     if (this.active().some((r) => r.url === url)) throw new MeetingError('the notetaker is already in that meeting', 'setup')
     if (this.active().length >= 2) throw new MeetingError('two notetakers are already running; stop one first', 'setup')

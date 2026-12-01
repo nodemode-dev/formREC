@@ -1,11 +1,11 @@
 ---
 name: features
-description: Add or change one of FormRec's feature modules (editing, transcripts, AI, sharing, comments, the library's folders, documents, workspace, integrations, the extension, desktop, agents, the runner, the phone) through the feature contract in src/features/types.ts and the client registry in web/src/features/registry.ts. Use for a new feature, its /api routes, per-recording files, sidecar data, MCP tools, player panels, actions and layers, library card actions, settings sections, routes, studio plugins and commands.
+description: Add or change one of FormREC's feature modules (editing, transcripts, AI, sharing, comments, the library's folders, documents, workspace, integrations, the extension, desktop, agents, the runner, the phone) through the feature contract in src/features/types.ts and the client registry in web/src/features/registry.ts. Use for a new feature, its /api routes, per-recording files, sidecar data, MCP tools, player panels, actions and layers, library card actions, settings sections, routes, studio plugins and commands.
 ---
 
 # features
 
-Everything FormRec grew past the 0.3.0 core is a feature module. A feature never edits shared files: the server and the client each read one list, and the feature registers what it adds.
+Everything FormREC grew past the 0.3.0 core is a feature module. A feature never edits shared files: the server and the client each read one list, and the feature registers what it adds.
 
 ## The server half: src/features/[id]/index.ts
 

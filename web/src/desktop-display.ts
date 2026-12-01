@@ -147,7 +147,7 @@ export function judgeCapture(chosen: DisplayInfo, got: CaptureSettings, all: rea
     const other = candidates[0]
     return { kind: 'other', candidates, say: other ? `This looks like ${other.name}, not ${chosen.name}. Stop, and choose ${chosen.name}'s screen in the picker.` : `The captured screen is ${got.width} x ${got.height}, which is none of your displays; stop and choose ${chosen.name}.` }
   }
-  if (candidates.length > 1) return { kind: 'ambiguous', candidates, say: `Captured a ${got.width} x ${got.height} screen. ${candidates.length} of your displays are that shape, so FormRec cannot tell which; check it is ${chosen.name}.` }
+  if (candidates.length > 1) return { kind: 'ambiguous', candidates, say: `Captured a ${got.width} x ${got.height} screen. ${candidates.length} of your displays are that shape, so FormREC cannot tell which; check it is ${chosen.name}.` }
   return { kind: 'match', candidates, say: `Capturing ${chosen.name}.` }
 }
 

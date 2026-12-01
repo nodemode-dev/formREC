@@ -1,0 +1,37 @@
+# setup HASHOUT log
+
+The release scripts' decisions and why, newest last. Read before changing `build_release` or `stage_desktop`.
+
+## v0.10.0 | the bundle is FormREC.app {#form-rec-name}
+
+- refers-to: build_release, stage_desktop, ../build_app, ../build_app.bat
+- logged: v0.10.0 | 2026-12-01 13:30 EST
+
+`build_release` reads `PRODUCT` from `tauri.conf.json` `productName`, so the paths it builds (`$RELEASE/bundle/macos/$PRODUCT.app`, `$PRODUCT.AppImage`, the Windows stage folder) follow the new name with no script change. Only text a person reads moved to FormREC.
+
+Removed lines, quoted:
+
+- build_release: `# Builds FormRec's desktop release`, `release-dist/*.zip of FormRec.app)`, `echo "the signed formrec-node runs FormRec $ran"`
+- stage_desktop: `# Lays out what the FormRec desktop app`, `echo "FormRec $pkg_version"`, `FormRec ships Node 22"`
+- build_app: the usage line `Builds FormRec start to finish`, `FormRec.app in a zip`, `say "FormRec v$version"`, `die "FormRec's desktop app builds`
+- build_app.bat: `echo [build_app] FormRec v%APPV%`, `echo Builds the FormRec desktop app`
+
+Not changed: the artifact names `formrec-<version>-<os>-<arch>.zip` (formcompiler's globs and the registry read them), `formrec-node`, `formrec-desktop`.
+
+`linux_desktop_run.mjs` finds the floating windows with `xdotool search --name '^FormRec$'` and expects the tray labels `Open FormRec` and `Quit FormRec`; they changed to `^FormREC$`, `Open FormREC` and `Quit FormREC` in the same commit as the Rust titles and labels (see ../src-tauri/HASHOUT_LOG.md).
+
+## v0.10.0 | the terminal addon ships and is checked at staging {#node-pty}
+
+- refers-to: stage_desktop `find ... -delete`, the sidecar check; build_release's macOS signing loop
+- logged: v0.10.0 | 2026-12-01 14:35 EST
+
+The agent dock's terminals load `@lydell/node-pty`, whose prebuilt addon for each platform is an optional package (`@lydell/node-pty-<os>-<cpu>`) that `npm ci --omit=dev --ignore-scripts` installs by `os` and `cpu` on each target's own runner, so no script step chooses it. What ships: `prebuilds/linux-x64/pty.node`; `prebuilds/darwin-<cpu>/pty.node` and `spawn-helper` (mode 755); `prebuilds/win32-x64/` with `conpty.node`, `conpty_console_list.node`, `conpty/conpty.dll` and `conpty/OpenConsole.exe`.
+
+macOS: the signing loop in `build_release` signs every Mach-O file under `src-tauri/app`, found with `file`, so `pty.node` (a bundle, signed without the sidecar's entitlements) and `spawn-helper` (an executable, signed with them) are covered with no change, under the same Developer ID as the sidecar, which is what library validation needs. Windows: formcompiler signs what is left unsigned in the zip; `conpty.dll`, `OpenConsole.exe` and the `.node` files sit in `app/node_modules` and go into the NSIS installer and the portable zip as resources.
+
+Added: `*.pdb` joins the files deleted from the staged app (about 10 MB of Windows debug symbols that only a debugger reads), and the sidecar now loads `@lydell/node-pty` from the staged app and stops the build if it cannot, because the dock reports "Terminals need a later version of FormREC" at run time instead.
+
+Removed lines, quoted:
+
+- `# What only a compiler or a debugger reads: source maps and type declarations.`
+- `find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete`

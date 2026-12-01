@@ -99,7 +99,7 @@ describe('Restricted (people)', () => {
 
   it('keeps previews closed for protected shares unless the workspace opens them', async () => {
     const gate = await page(space)
-    expect(gate.text).toContain('content="A FormRec recording"')
+    expect(gate.text).toContain('content="A FormREC recording"')
     expect((await w.viewer(`/oembed?format=json&url=${encodeURIComponent(`${w.origin}/v/${space}`)}`)).status).toBe(401)
   })
 })

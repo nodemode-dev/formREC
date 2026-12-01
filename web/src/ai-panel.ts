@@ -293,7 +293,7 @@ export function promptAction(ctx: PlayerContext): HTMLElement {
   const dialog = h('dialog', { class: 'ai-dialog', 'data-ai-prompt-dialog': '', 'aria-label': 'Prompt for agent' },
     h('div', { class: 'ai-editor-head' }, h('strong', { class: 'ai-editor-title' }, 'Prompt for agent'), target, status,
       h('span', { class: 'ai-editor-tools' }, copyButton(() => text.value, { 'data-ai-prompt-copy': '' }), remake, close)),
-    h('p', { class: 'ai-by' }, 'Paste it into your agent, or let an agent with FormRec\'s MCP server call formrec_agent_prompt with this recording\'s id.'),
+    h('p', { class: 'ai-by' }, 'Paste it into your agent, or let an agent with FormREC\'s MCP server call formrec_agent_prompt with this recording\'s id.'),
     text,
     jira.root,
   ) as HTMLDialogElement

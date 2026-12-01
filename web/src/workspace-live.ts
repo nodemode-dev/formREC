@@ -50,5 +50,5 @@ export async function moveToWorkspace(url: string, wait: (ms: number) => Promise
     }
     await wait(POLL_MS)
   }
-  throw new Error('The other workspace did not open. Reload this window to see where FormRec is.')
+  throw new Error('The other workspace did not open. Reload this window to see where FormREC is.')
 }

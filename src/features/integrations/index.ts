@@ -123,7 +123,7 @@ export async function testService(c: Connections, id: ServiceId, now = new Date(
     case 'slack':
     case 'teams': {
       const svc = service(c, id)!
-      const text = 'FormRec is connected. Recordings you send here will show their title, poster and link.'
+      const text = 'FormREC is connected. Recordings you send here will show their title, poster and link.'
       await sendOk(id === 'slack' ? 'Slack' : 'Teams', { url: svc.webhookUrl, json: id === 'slack' ? { text } : { type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: { type: 'AdaptiveCard', version: '1.4', body: [{ type: 'TextBlock', text, wrap: true }] } }] } })
       return 'a test message was posted'
     }
@@ -142,7 +142,7 @@ export async function testService(c: Connections, id: ServiceId, now = new Date(
     case 'github': {
       const g = service(c, 'github')!
       await sendOk('GitHub', { url: `${(g.apiBase ?? 'https://api.github.com').replace(/\/+$/, '')}/repos/${g.repo}`, headers: { Accept: 'application/vnd.github+json', ...(g.token ? { Authorization: `Bearer ${g.token}` } : {}) } })
-      return g.token ? `${g.repo} is reachable with the token` : `${g.repo} is reachable; without a token FormRec opens a prefilled new issue page`
+      return g.token ? `${g.repo} is reachable with the token` : `${g.repo} is reachable; without a token FormREC opens a prefilled new issue page`
     }
     case 'gitlab':
       return 'GitLab uses prefilled new issue links only (no token is kept)'
@@ -539,7 +539,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
   }, (input) => reply(async () => { const { c, s } = await mcpSubject(deps, input.recording); return targets(c, s) }))
   server.registerTool('formrec_webhook_test', {
     title: 'Send a webhook test',
-    description: 'Send one signed test delivery to an outgoing webhook (ids from formrec_integrations) and report the status. The receiver checks X-FormRec-Signature as docs/integrations.md shows.',
+    description: 'Send one signed test delivery to an outgoing webhook (ids from formrec_integrations) and report the status. The receiver checks X-FormREC-Signature as docs/integrations.md shows.',
     inputSchema: { id: z.string().regex(/^wh-[a-f0-9]{12}$/) },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, (input) => reply(() => testWebhook(deps.dataDir, input.id)))

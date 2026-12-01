@@ -1,6 +1,6 @@
-# FormRec MCP tools
+# FormREC MCP tools
 
-Generated from the FormRec MCP server by `formrec agents sync` (`npm run agents:sync`); do not edit by hand.
+Generated from the FormREC MCP server by `formrec agents sync` (`npm run agents:sync`); do not edit by hand.
 
 ## Contents
 
@@ -14,12 +14,12 @@ Generated from the FormRec MCP server by `formrec agents sync` (`npm run agents:
 | Tool | Title | Changes anything | What it does |
 | --- | --- | --- | --- |
 | `formrec_delete` | Delete a recording | yes, removes or overwrites | Delete a recording and every file in its folder (video, tracks, captions, feature files). It cannot be undone: ask the person first, and pass confirm with the id again. |
-| `formrec_demos` | List the demos | no | The demos that ship with FormRec: id, title, what each shows, its chapters, and the player link (`#/demo/<id>` on the running server) to point a person at. |
+| `formrec_demos` | List the demos | no | The demos that ship with FormREC: id, title, what each shows, its chapters, and the player link (`#/demo/<id>` on the running server) to point a person at. |
 | `formrec_get` | Read a recording | no | One recording: chapters with timestamps and captions, tracks, UI anchors and resolved code anchors (path, line, snippet, commit, link) when it has any, its files on disk and the player link. |
-| `formrec_guide` | How to record with FormRec | no | How to write a walkthrough that records any website or web app (yours or anyone's), and what the other tools do. Read this first. |
+| `formrec_guide` | How to record with FormREC | no | How to write a walkthrough that records any website or web app (yours or anyone's), and what the other tools do. Read this first. |
 | `formrec_list` | List recordings | no | The saved recordings, newest first: id, title, who made it (person or agent), mode, length, chapters and tracks. Filter with query (words in the title or summary) and source; cut with limit. |
-| `formrec_open_in_formcut` | Open in FormCut | yes, reaches outside FormRec | Hand a recording to FormCut, the Form family video editor, as a new project with each track (or the video) on its own timeline track. Needs FormCut running on this computer; the error says so when it is not. |
-| `formrec_record` | Record a walkthrough | yes, reaches outside FormRec | Play a walkthrough in a headless browser on any http(s) website or web app and save it as a recording: video, captions and chapters (with code anchors when the walkthrough names a codebase). Sends a progress notification per step when the request has a progressToken, stops when the request is cancelled (nothing is saved), and stops after maxMinutes. Check failedSteps before reporting. |
+| `formrec_open_in_formcut` | Open in FormCut | yes, reaches outside FormREC | Hand a recording to FormCut, the Form family video editor, as a new project with each track (or the video) on its own timeline track. Needs FormCut running on this computer; the error says so when it is not. |
+| `formrec_record` | Record a walkthrough | yes, reaches outside FormREC | Play a walkthrough in a headless browser on any http(s) website or web app and save it as a recording: video, captions and chapters (with code anchors when the walkthrough names a codebase). Sends a progress notification per step when the request has a progressToken, stops when the request is cancelled (nothing is saved), and stops after maxMinutes. Check failedSteps before reporting. |
 | `formrec_rename` | Rename a recording | yes | Set a recording's title and/or summary (what the library, the player and exports show). Nothing else changes. |
 | `formrec_validate` | Check a walkthrough | no | Parse a walkthrough and resolve its optional code anchors without recording. problems lists every anchor that is not ok; fix them (or drop the anchors) before formrec_record. An invalid walkthrough is an error naming each bad field. |
 
@@ -90,12 +90,13 @@ Returns structured content: `valid`, `title`, `steps`, `commit`, `problems`, `de
 
 ## Demos
 
-Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` returns the full link; demos need no token).
+Open one at `<player base>#/demo/<id>` while FormREC runs (`formrec_demos` returns the full link; demos need no token).
 
 | Id | Title | Kind | Chapters | Point a person at it for |
 | --- | --- | --- | --- | --- |
-| `self-tour` | A tour of FormRec | walkthrough | Home, The library, The studio, Marks carry code, A mark with code, Guests on this network, Made by an agent, The player | someone who wants to see what an agent-made walkthrough looks like, or how chapters carry code anchors |
+| `self-tour` | A tour of FormREC | walkthrough | Home, The library, The studio, Marks carry code, A mark with code, Guests on this network, Made by an agent, The player | someone who wants to see what an agent-made walkthrough looks like, or how chapters carry code anchors |
 | `studio-guest` | A studio take with a guest | studio | Mara opens the show, Ada answers | someone who wants to record a podcast or interview, or to see what guests and a track per source give them |
+| `podcast-episode` | A podcast episode with two speakers | studio | Welcome to Small Tracks, Why a track per voice, Levels before the take, Goodbye | someone planning a podcast or a two-person interview who wants to see the finished shape: tracks to edit apart and chapters to jump between |
 
 ## Command line equivalents
 

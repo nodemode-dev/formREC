@@ -132,7 +132,7 @@ export async function readSigned<T>(req: IncomingMessage, schema: z.ZodType<T>, 
   return parsed.data
 }
 
-const EnrollBody = z.object({ code: z.string().min(8).max(40), publicKey: z.string().min(40).max(200), name: z.string().max(80).default('FormRec') })
+const EnrollBody = z.object({ code: z.string().min(8).max(40), publicKey: z.string().min(40).max(200), name: z.string().max(80).default('FormREC') })
 const PublishBody = z.object({ files: z.array(z.object({ name: z.string().max(100), sha256: z.string().regex(SHA256) })).max(100) })
 const Tomb = z.object({ kind: z.enum(['comment', 'reaction', 'follow']), id: z.string().max(80), at: z.string().max(40) })
 const EngageBody = z.object({

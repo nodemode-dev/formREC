@@ -155,7 +155,7 @@ export function videoBlock(info: AppShareInfo): Record<string, unknown> | undefi
     video_url: info.embedUrl,
     alt_text: cut(`${info.title || 'Recording'} (${clock(info.durationMs)})`, 199),
     thumbnail_url: thumb,
-    provider_name: 'FormRec',
+    provider_name: 'FormREC',
     ...(info.ownerName ? { author_name: cut(info.ownerName, 49) } : {}),
   }
 }
@@ -179,10 +179,10 @@ function shareRow(info: AppShareInfo): Record<string, unknown> {
 
 async function shareList(ctx: AppContext): Promise<{ text: string; blocks: Record<string, unknown>[] }> {
   const recent = await ctx.recent(8)
-  if (recent.length === 0) return { text: 'No shared recordings yet.', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'No shared recordings yet. Share one in FormRec, then run `/formrec` again.' } }] }
+  if (recent.length === 0) return { text: 'No shared recordings yet.', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'No shared recordings yet. Share one in FormREC, then run `/formrec` again.' } }] }
   return {
-    text: 'Recent FormRec shares',
-    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '*Recent FormRec shares.* Post one to this channel:' } }, ...recent.map(shareRow)],
+    text: 'Recent FormREC shares',
+    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '*Recent FormREC shares.* Post one to this channel:' } }, ...recent.map(shareRow)],
   }
 }
 
@@ -238,10 +238,10 @@ async function publishHome(ctx: AppContext, s: Settings, install: Install, user:
   const blocks: Record<string, unknown>[] = [
     { type: 'header', text: { type: 'plain_text', text: 'Recent recordings' } },
     ...(recent.length === 0
-      ? [{ type: 'section', text: { type: 'mrkdwn', text: 'Nothing shared yet. Share a recording in FormRec and it appears here.' } }]
+      ? [{ type: 'section', text: { type: 'mrkdwn', text: 'Nothing shared yet. Share a recording in FormREC and it appears here.' } }]
       : recent.map((info) => ({ type: 'section', text: { type: 'mrkdwn', text: info.preview ? `*<${info.url}|${escape(info.title)}>*  ${clock(info.durationMs)}` : `<${info.url}>` } }))),
     { type: 'divider' },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `Record something new: <${recorderLink(ctx)}|open the FormRec recorder>, or type \`/formrec\` in any channel.` }] },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: `Record something new: <${recorderLink(ctx)}|open the FormREC recorder>, or type \`/formrec\` in any channel.` }] },
   ]
   await call(ctx, s, 'views.publish', install.botToken, { user_id: user, view: { type: 'home', blocks } })
 }
@@ -272,10 +272,10 @@ async function onCommand(ctx: AppContext, s: Settings, form: URLSearchParams): P
   }
   if (arg.toLowerCase() === 'record') {
     const link = recorderLink(ctx)
-    return respond(ctx, s, url, { response_type: 'ephemeral', text: `Open the FormRec recorder: ${link}`, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: `<${link}|Open the FormRec recorder> on your computer, record, then share it and paste the link here.` } }] })
+    return respond(ctx, s, url, { response_type: 'ephemeral', text: `Open the FormREC recorder: ${link}`, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: `<${link}|Open the FormREC recorder> on your computer, record, then share it and paste the link here.` } }] })
   }
   const info = await ctx.lookup(arg).catch(() => undefined)
-  if (!info) return respond(ctx, s, url, { response_type: 'ephemeral', text: 'That is not a link to a recording this FormRec shares. Run `/formrec` for the recent ones.' })
+  if (!info) return respond(ctx, s, url, { response_type: 'ephemeral', text: 'That is not a link to a recording this FormREC shares. Run `/formrec` for the recent ones.' })
   return respond(ctx, s, url, { response_type: 'in_channel', text: info.preview ? `${info.title}: ${info.url}` : info.url, blocks: unfurlBlocks(info) })
 }
 
@@ -313,7 +313,7 @@ const OAuthReply = z.object({
 
 async function oauth(ctx: AppContext, s: Settings, res: ServerResponse, url: URL): Promise<true> {
   const page = (status: number, message: string): true => {
-    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(`<!doctype html><meta charset="utf-8"><title>FormRec for Slack</title><p>${message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>`)
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(`<!doctype html><meta charset="utf-8"><title>FormREC for Slack</title><p>${message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>`)
     return true
   }
   if (url.searchParams.get('error')) return page(400, `Slack did not install the app: ${url.searchParams.get('error')}.`)
@@ -333,7 +333,7 @@ async function oauth(ctx: AppContext, s: Settings, res: ServerResponse, url: URL
   const teams = await installs(ctx)
   const install: Install = { teamId: reply.team.id, teamName: reply.team.name ?? '', botToken: reply.access_token, botUserId: reply.bot_user_id ?? '', installerId: reply.authed_user?.id ?? '', installedAt: ctx.now().toISOString() }
   await ctx.writeState('slack', 'installations', InstallsSchema, { teams: { ...teams, [install.teamId]: install } })
-  return page(200, `FormRec is installed in ${install.teamName || install.teamId}. You can close this page.`)
+  return page(200, `FormREC is installed in ${install.teamName || install.teamId}. You can close this page.`)
 }
 
 // ---- notifications -------------------------------------------------------------------------------------------
@@ -398,7 +398,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]
   const method = req.method ?? 'GET'
   const s = await settingsOf(ctx)
   if (method === 'GET' && route === 'record' && parts.length === 1) {
-    res.writeHead(302, { Location: 'formrec://record?mode=screen', 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8"><title>FormRec</title><p>Opening the FormRec recorder. If nothing happens, install FormRec on this computer.</p>')
+    res.writeHead(302, { Location: 'formrec://record?mode=screen', 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8"><title>FormREC</title><p>Opening the FormREC recorder. If nothing happens, install FormREC on this computer.</p>')
     return true
   }
   if (method === 'GET' && route === 'install' && parts.length === 1) {

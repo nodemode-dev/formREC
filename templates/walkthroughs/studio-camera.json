@@ -1,0 +1,12 @@
+{
+  "formrec": 1,
+  "title": "Record a camera message",
+  "summary": "The studio in camera mode, for a talking head or a corporate message. Record from the repo root with: formrec record templates/walkthroughs/studio-camera.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "studio", "title": "Camera mode", "say": "Camera mode records the camera and the microphone, with no screen.", "action": { "kind": "goto", "url": "#/record?mode=camera" }, "ui": { "route": "#/record?mode=camera", "label": "Camera" }, "code": [{ "path": "web/src/studio.ts", "symbol": "studioView" }] },
+    { "id": "levels", "title": "Levels", "say": "Speak at your normal volume and keep the meter in the green band before you start.", "action": { "kind": "wait", "ms": 800 }, "code": [{ "path": "web/src/levels.ts" }] },
+    { "id": "script", "title": "A script", "say": "Script mode shows your words one paragraph at a time, and each paragraph becomes a chapter.", "action": { "kind": "wait", "ms": 800 }, "code": [{ "path": "web/src/studio-script.ts", "symbol": "studioScript" }] }
+  ]
+}

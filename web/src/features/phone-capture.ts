@@ -57,8 +57,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
 async function shellCall<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const reply = await invoke<ShellReply<T>>(cmd, args)
-  if (!reply) throw new Error('the FormRec app did not answer')
-  if (!reply.ok) throw new Error(reply.error ?? 'the FormRec app refused')
+  if (!reply) throw new Error('the FormREC app did not answer')
+  if (!reply.ok) throw new Error(reply.error ?? 'the FormREC app refused')
   return reply.value as T
 }
 
@@ -80,7 +80,7 @@ export function loadSources(again = false): Promise<void> {
     const [s, devices] = await Promise.all([
       call<ServerSources>('GET', '/api/phone/sources').catch(() => undefined),
       inDesktop()
-        ? invoke<ShellReply<{ mac: boolean; devices: ShellView['devices']; seenByWindow?: boolean }>>('phone_ios_devices').then((r) => r ?? { ok: false, error: 'this FormRec app has no iPhone capture' })
+        ? invoke<ShellReply<{ mac: boolean; devices: ShellView['devices']; seenByWindow?: boolean }>>('phone_ios_devices').then((r) => r ?? { ok: false, error: 'this FormREC app has no iPhone capture' })
         : Promise.resolve(undefined),
     ])
     server = s
@@ -88,7 +88,7 @@ export function loadSources(again = false): Promise<void> {
     if (s) shell = { ...shell, mac: s.platform === 'darwin' }
     options = sourceOptions(server, shell)
     chosen = chosen === 'file' ? chosen : stillOffered(options, chosen)
-    note = s ? '' : 'FormRec could not ask this computer for phones.'
+    note = s ? '' : 'FormREC could not ask this computer for phones.'
     changed()
   })()
   return loading
@@ -154,7 +154,7 @@ async function chooseFile(input: HTMLInputElement): Promise<void> {
   const picked = input.files?.[0]
   input.value = ''
   if (!picked) return
-  note = `Sending ${picked.name} to FormRec...`
+  note = `Sending ${picked.name} to FormREC...`
   changed()
   try {
     const got = await call<FileChoice>('POST', `/api/phone/files?name=${encodeURIComponent(picked.name)}`, picked)
@@ -298,7 +298,7 @@ function phoneStage(): HTMLElement {
     }
     const t = o ? `Recording ${o.label}` : ''
     if (title.textContent !== t) title.textContent = t
-    const d = !o ? '' : o.kind === 'ios-usb' ? 'The FormRec app records the phone over USB at its own size; keep it unlocked. QuickTime must not be recording it at the same time.'
+    const d = !o ? '' : o.kind === 'ios-usb' ? 'The FormREC app records the phone over USB at its own size; keep it unlocked. QuickTime must not be recording it at the same time.'
       : o.kind === 'android' ? 'Recorded over adb at the phone\'s own size and frame rate; keep the screen on.'
         : o.kind === 'simulator' ? 'Recorded by the Simulator itself.' : 'The mirror window is recorded; keep it where it is during the take.'
     if (text.textContent !== d) text.textContent = d

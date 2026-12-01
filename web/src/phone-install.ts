@@ -28,27 +28,27 @@ export function installGuide(userAgent: string, maxTouchPoints: number, standalo
   if (standalone) return { platform, installed: true, title: 'Installed', steps: [] }
   if (platform === 'ios') {
     return {
-      platform, installed: false, title: 'Add FormRec to your Home Screen',
+      platform, installed: false, title: 'Add FormREC to your Home Screen',
       steps: [
         'Open this page in Safari (other iPhone browsers cannot add it).',
         'Tap the Share button at the bottom of the screen.',
         'Scroll down and tap Add to Home Screen, then Add.',
-        'Open FormRec from your Home Screen: it starts at once and keeps recordings safe while the connection drops.',
+        'Open FormREC from your Home Screen: it starts at once and keeps recordings safe while the connection drops.',
       ],
     }
   }
   if (platform === 'android') {
     return {
-      platform, installed: false, title: 'Install FormRec on this phone',
+      platform, installed: false, title: 'Install FormREC on this phone',
       steps: [
         'Tap Install below, or open the browser menu (three dots) and tap Install app (or Add to Home screen).',
-        'Confirm. FormRec appears with your other apps.',
+        'Confirm. FormREC appears with your other apps.',
         'Open it from there: it starts at once and keeps recordings safe while the connection drops.',
       ],
     }
   }
   return {
-    platform, installed: false, title: 'Add FormRec to your home screen',
+    platform, installed: false, title: 'Add FormREC to your home screen',
     steps: ['Use your browser menu: Install app or Add to Home screen.'],
   }
 }

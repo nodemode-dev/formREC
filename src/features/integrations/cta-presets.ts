@@ -48,7 +48,7 @@ export function checkCtaLink(link: string, presetId?: string): CtaCheck {
   const host = url.hostname.toLowerCase()
   const matches = (p: CtaPreset) => p.hosts.some((h) => host === h || host.endsWith(`.${h}`))
   const preset = presetId ? CTA_PRESETS.find((p) => p.id === presetId) : CTA_PRESETS.find(matches)
-  if (!preset) return { ok: false, reason: presetId ? `no preset ${presetId}` : 'not a scheduling link FormRec knows' }
+  if (!preset) return { ok: false, reason: presetId ? `no preset ${presetId}` : 'not a scheduling link FormREC knows' }
   if (!matches(preset)) return { ok: false, preset, reason: `a ${preset.label} link is on ${preset.hosts.join(' or ')}` }
   if (url.pathname === '/' || url.pathname === '') return { ok: false, preset, reason: `that is ${preset.label}'s home page, not your booking page` }
   return { ok: true, preset, url: url.toString() }

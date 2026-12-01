@@ -32,7 +32,7 @@
     const src = playerUrl(o)
     const frame = document.createElement('iframe')
     frame.src = src.toString()
-    frame.title = o.title ?? 'FormRec recording'
+    frame.title = o.title ?? 'FormREC recording'
     frame.allow = 'fullscreen; picture-in-picture'
     frame.setAttribute('allowfullscreen', '')
     frame.setAttribute('loading', 'lazy')

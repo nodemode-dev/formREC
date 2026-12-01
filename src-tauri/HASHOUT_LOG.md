@@ -1,0 +1,47 @@
+# src-tauri HASHOUT log
+
+The desktop shell's packaging decisions and why, newest last. Read before changing `tauri.conf.json`.
+
+## v0.10.0 | the app is named FormREC {#form-rec-name}
+
+- refers-to: tauri.conf.json `productName`, the splash window `title`, `longDescription`, `fileAssociations`; splash/index.html; Cargo.toml `description`
+- logged: v0.10.0 | 2026-12-01 13:30 EST
+
+The owner named the app and its bundle FormREC. Tauri builds the macOS bundle, the AppImage's file name and the Windows installer's product name from `productName`, so it changes here and nowhere else in the config.
+
+Kept as they were, because they are identifiers and not names a person reads: `identifier` `ai.nodemode.formrec`, `mainBinaryName` `formrec-desktop`, the sidecar `formrec-node`, the `formrec` URL scheme, the `application/x-formrec` type and the lowercase artifact names `formrec-<version>-<os>-<arch>.zip`.
+
+Removed lines, quoted:
+
+- `"productName": "FormRec",`
+- `"title": "FormRec",` (the splash window)
+- `"longDescription": "FormRec records each source ...`
+- `"name": "FormRec Recording",` and `"description": "A FormRec recording package",`
+- `"description": "A video FormRec can import",`
+- splash/index.html: `<title>FormRec</title>`, `alt="FormRec"`, `Starting FormRec` (text and aria-label); the splash is a fixed 360 by 200 window with the same one-line paragraph, so the longer word changes no layout.
+- Cargo.toml: `description = "FormRec desktop app: ...`
+
+The Rust shell followed in the next commit; the rule for each string is in the entry below.
+
+## v0.10.0 | the shell's strings follow the name by three rules {#form-rec-shell}
+
+- refers-to: src/main.rs, src/packaged.rs, src/desktop.rs, src/system.rs, src/phone.rs, Info.plist; ../setup/linux_desktop_run.mjs; ../src/agents/clients.ts, index.ts
+- logged: v0.10.0 | 2026-12-01 14:50 EST
+
+(a) Where the installer puts the app follows the bundle name: `lib/FormREC/app` in `app_folder` (Tauri's Linux folder is `usr/lib/<productName>`, seen in the built AppImage), `/Applications/FormREC.app`, `/opt/FormREC`, `%LOCALAPPDATA%\Programs\FormREC` and `\FormREC` and `Program Files\FormREC` in `desktopCandidates` (macOS and Windows paths are case-insensitive, so an install made under the old spelling still resolves).
+
+(b) A person's existing state does not move. The app's data folder is `~/formrec` and Tauri's app data directory is named from the identifier `ai.nodemode.formrec`, both unchanged. `command_folder` keeps `%LOCALAPPDATA%\FormRec\bin` for the `formrec.cmd` launcher: a person who put that folder on PATH under 0.9.0 would otherwise be told it is not on PATH, because the PATH comparison is case-sensitive. The macOS shortcuts `FormRec Focus On` and `FormRec Focus Off` are names a person typed into Shortcuts, matched exactly against `shortcuts list`, and `tests/desktop-native-plans.test.ts` pins them; the guidance sentence that tells a person to make them still names them so. `Add-Type -Namespace FormRec` and the Objective-C class `FormRecPhoneRecordingDelegate` are identifiers, not text.
+
+(c) Text a person reads says FormREC: both window titles, the dialog titles and messages, the tray labels, tooltip and menu items, the notification inhibitor's application name, the guidance sentences, the camera, microphone and local network prompts in `Info.plist`, the `formrec` launcher script's header line, and the agents kit's usage text. `linux_desktop_run.mjs` looks for `^FormREC$` and the tray labels `Open FormREC` and `Quit FormREC` in the same commit.
+
+Removed lines, quoted: `.title("FormRec")` (main.rs twice, desktop.rs once), `"Open FormRec"`, `"Quit FormRec"`, `"FormRec: recording"`, `"FormRec: paused"`, `.tooltip("FormRec")`, `candidates.push(prefix.join("lib/FormRec/app"));`, `/Applications/FormRec.app/Contents/MacOS/formrec-desktop`, `'/opt/FormRec/formrec-desktop'`, `path.join(local, 'Programs', 'FormRec', 'formrec-desktop.exe')`.
+
+## v0.10.0 | the macOS menu from the window's list {#menu-from-window}
+
+- refers-to: src/menu.rs `build` `menu_set` `menu_state` `handle` `assemble`, src/main.rs (`.manage(menu::Rows::default())`, the two commands), build.rs `APP_COMMANDS`, capabilities/main.json; ../web/src/native-menu.ts, ../web/src/menus.ts `MENUS`
+- logged: v0.10.0 | 2026-12-01 13:50 EST (rec-menus)
+- removed: the hand-kept File, View and Help submenus (`.item(&route(app, "#/record", "New Recording", Some("CmdOrCtrl+N"))?)`, `.item(&MenuItemBuilder::with_id("app:browser", "Install the Recorder Browser...").build(app)?)`, `MenuItemBuilder::with_id("app:reload", "Reload")`), the `route:` ids and `handle`'s `window.location.hash = ...` eval.
+
+The window's in-window bar and the system menu were two lists that had drifted (the window had Open, Open Recent, Export as FormREC Package, the theme and the agents rows; the system menu had none of them). The system menu is now built from the window's list: `native-menu.ts` sends it with `menu_set` (a sync command, so it runs on the main thread, where AppKit wants menus built), and the shell makes the window's first menu the application menu (its rows, then Services, Hide, Hide Others, Show All, Quit), puts the standard Edit after File and Window (now with Enter Full Screen and Close Window, which were in the old View and File) before Help, and ends Help with the disabled version row. Item ids are `cmd:<id>`; a chosen item goes back to the window as `window.dispatchEvent(new CustomEvent('formrec:menu', { detail: "<id>" }))`, except `help.browser`, which the shell runs itself (`install_browser`) as before. `menu_state` sets enabled and tick states the window sends after they change. An accelerator Tauri cannot read is left off its item instead of failing the menu.
+
+`menu_set` does nothing on Linux and Windows, and `setup` still sets a menu only on macOS: they keep the in-window bar and get no native bar. Until the window sends its list, and when the person keeps the menus in the window, the bar is `build`'s application, Edit and Window menus.

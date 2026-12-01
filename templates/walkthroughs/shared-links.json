@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "See what you shared",
+  "summary": "The Shared view: every link you made and who can open it. Record from the repo root with: formrec record templates/walkthroughs/shared-links.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Shared is in the sidebar under Share and follow.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "shared", "title": "Shared", "say": "Shared lists the links you made, on this network, your tunnel or your relay.", "action": { "kind": "click", "target": { "selector": "[data-side-view=\"shared\"]" } }, "ui": { "route": "#/shared", "label": "Shared" }, "code": [{ "path": "web/src/features/share.ts", "symbol": "sharedView" }] }
+  ]
+}

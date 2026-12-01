@@ -128,7 +128,7 @@ describe('/apps/figma on the public server', () => {
     const byId = new Map<string, any>(r.recordings.map((x: any) => [x.shareId, x]))
     expect(byId.get(open)).toMatchObject({ title: 'Billing tour', url: `${w.base}/v/${open}`, embedUrl: `${w.base}/e/${open}`, durationMs: 9000 })
     expect(byId.get(open).posterUrl).toContain('/media/poster')
-    expect(byId.get(locked)).toMatchObject({ title: 'A FormRec recording', durationMs: 0 })
+    expect(byId.get(locked)).toMatchObject({ title: 'A FormREC recording', durationMs: 0 })
     expect(byId.get(locked).posterUrl).toBeUndefined()
     expect(JSON.stringify(r)).not.toContain('Locked tour')
   })

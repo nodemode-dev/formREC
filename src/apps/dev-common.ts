@@ -75,7 +75,7 @@ export type PreviewPicture = 'gif' | 'video'
  */
 export function previewMarkdown(info: AppShareInfo, picture: PreviewPicture): string {
   if (!info.preview) return info.url
-  const title = mdText(info.title, 120) || 'FormRec recording'
+  const title = mdText(info.title, 120) || 'FormREC recording'
   const lines: string[] = []
   if (picture === 'video' && info.videoUrl) lines.push(`![${title}](${info.videoUrl})`)
   else if (info.gifUrl) lines.push(`[![${title}](${info.gifUrl})](${info.url})`)

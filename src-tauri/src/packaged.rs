@@ -32,7 +32,7 @@ pub fn app_folder(exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf>
     let dir = exe.parent()?;
     let mut candidates = vec![dir.join("../Resources/app"), dir.join("app"), dir.join("resources/app")];
     if let Some(prefix) = dir.parent() {
-        candidates.push(prefix.join("lib/FormRec/app"));
+        candidates.push(prefix.join("lib/FormREC/app"));
         candidates.push(prefix.join("lib/formrec-desktop/app"));
     }
     candidates
@@ -131,7 +131,7 @@ pub fn launcher_script(launcher: &Path, windows: bool) -> (&'static str, String)
         let quoted = path.replace('\'', r"'\''");
         (
             "formrec",
-            format!("#!/bin/sh\n# Installed by FormRec (Settings, Desktop).\nexec '{quoted}' cli \"$@\"\n"),
+            format!("#!/bin/sh\n# Installed by FormREC (Settings, Desktop).\nexec '{quoted}' cli \"$@\"\n"),
         )
     }
 }
@@ -151,7 +151,7 @@ pub fn command_folder(home: &Path, local_app_data: Option<&Path>, windows: bool)
 
 /// Writes the `formrec` command (asked for in Settings). Returns the path written and whether its folder is on PATH.
 pub fn install_command(home: &Path) -> Result<(PathBuf, bool), String> {
-    let launcher = launcher().ok_or("FormRec cannot tell where it is installed")?;
+    let launcher = launcher().ok_or("FormREC cannot tell where it is installed")?;
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     let folder = command_folder(home, local.as_deref(), cfg!(windows));
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn mcp_runs_the_bundled_node_on_cli_js_with_the_args() {
-        let exe = Path::new("/Applications/FormRec.app/Contents/MacOS/formrec-desktop");
+        let exe = Path::new("/Applications/FormREC.app/Contents/MacOS/formrec-desktop");
         let exists = |p: &Path| {
             let s = p.to_string_lossy();
             s.ends_with("Resources/app/dist/src/cli.js") || s.ends_with("MacOS/formrec-node")
@@ -188,7 +188,7 @@ mod tests {
         let plan = plan(&os(&["mcp", "--codebase", "/x"]), exe, &exists).unwrap().unwrap();
         assert_eq!(
             plan.program,
-            Path::new("/Applications/FormRec.app/Contents/MacOS").join(NODE)
+            Path::new("/Applications/FormREC.app/Contents/MacOS").join(NODE)
         );
         assert!(plan.args[0]
             .to_string_lossy()
@@ -233,9 +233,9 @@ mod tests {
         assert_eq!(name, "formrec");
         assert!(text.starts_with("#!/bin/sh\n"));
         assert!(text.contains(r"exec '/Apps/Form Rec'\''s/formrec-desktop' cli "));
-        let (name, text) = launcher_script(Path::new(r"C:\Users\a\FormRec\formrec-desktop.exe"), true);
+        let (name, text) = launcher_script(Path::new(r"C:\Users\a\FormREC\formrec-desktop.exe"), true);
         assert_eq!(name, "formrec.cmd");
-        assert!(text.contains(r#""C:\Users\a\FormRec\formrec-desktop.exe" cli %*"#));
+        assert!(text.contains(r#""C:\Users\a\FormREC\formrec-desktop.exe" cli %*"#));
         assert_eq!(
             command_folder(Path::new("/home/a"), None, false),
             Path::new("/home/a/.local/bin")

@@ -246,9 +246,9 @@ export async function sendSignInLink(deps: AuthDeps, origin: string, ip: string,
   const link = `${origin}/s-api/auth/magic/${token}`
   await mail.send(deps.dataDir, {
     to: [email],
-    subject: 'Your FormRec sign-in link',
+    subject: 'Your FormREC sign-in link',
     text: `Open this link to sign in and watch what was shared with you:\n\n${link}\n\nIt works once and expires in 15 minutes. If you did not ask for it, ignore this message.\n`,
-    html: `<p>Open this link to sign in and watch what was shared with you:</p><p><a href="${link}">Sign in to FormRec</a></p><p>It works once and expires in 15 minutes. If you did not ask for it, ignore this message.</p>`,
+    html: `<p>Open this link to sign in and watch what was shared with you:</p><p><a href="${link}">Sign in to FormREC</a></p><p>It works once and expires in 15 minutes. If you did not ask for it, ignore this message.</p>`,
   }).catch(() => undefined)
   return { status: 200, body: { ok: true, note } }
 }

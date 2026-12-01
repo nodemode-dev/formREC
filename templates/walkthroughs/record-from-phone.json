@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "Record from a phone",
+  "summary": "Home's phone card: a link and a pairing code for a phone on this network. Record from the repo root with: formrec record templates/walkthroughs/record-from-phone.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "The phone card is on Home.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "card", "title": "Record from your phone", "say": "Turn it on, scan the code with the phone's camera, enter the pairing code, and the take lands in this library.", "highlight": { "selector": "[data-home-section=\"phone\"]" }, "code": [{ "path": "web/src/features/phone.ts", "symbol": "phoneCard" }] }
+  ]
+}

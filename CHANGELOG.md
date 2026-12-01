@@ -1,6 +1,47 @@
 # Changelog
 
-FormRec's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
+FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
+
+## v0.10.0 · 2026-12-01
+
+- The Form shell, so FormREC looks and works like the rest of the family:
+  - A menu bar with the FormREC, File, View and Help menus. Every menu opens just under the bar and never over it, a menu longer than the window scrolls with a small hint at its foot, and the arrow keys, Home and End reach every row. On macOS the same menus are the system menu bar; View, Menus in Window (or Preferences, Appearance) keeps them in the window instead, from the next start.
+  - Home has four actions: New recording, New walkthrough (connect an agent over MCP), Go live (the Studio's Live panel) and Open library, with your recent recordings under them. Cmd+Shift+1 (Ctrl+Shift+1 elsewhere) goes there from any view.
+  - One Preferences window (Cmd+, or Ctrl+,) in place of the Settings dialog: a list of sections from Appearance, General, Guests, Library and Agents through Studio, Effects, Transcripts, Sharing and Relay to About. Appearance has the theme, a new accent colour and Menus in Window. What each setting stores is unchanged.
+  - The agent dock: View, Agent Dock (Cmd+J or Ctrl+J) opens terminal tabs for a shell, Claude Code, Codex, Cursor and Antigravity at the foot of the window, says whether each program is installed, and has Ask your recordings as its Chat tab. Preferences, Appearance shows or hides it. The terminals run on a prebuilt terminal add-on (`@lydell/node-pty`, MIT); where it cannot load, they answer that plainly and the rest of the dock keeps working.
+  - The Form look: the family's tokens and glass on menus, popups and panels, no scrollbars, one layer scale for the title bar, menus, dock, dialogs and toasts, and light and dark as before. The recorder's own red, meters and overlays keep their look.
+  - The app is named FormREC wherever a person reads it: the window, the app bundle (`FormREC.app`, `FormREC.AppImage`), the installer and the file types. The command, package, MCP tools and data folder keep the lower case `formrec`.
+- Recording, merged since 0.9.0 and released for the first time here:
+  - A phone as the take's picture: the Studio's Phone panel lists Android phones and emulators (through `adb`, never bundled), booted iOS Simulators and the AirPlay mirror window, and in the desktop app on a Mac an iPhone or iPad over USB; it says what is missing and how to fix it. The scrcpy server (3.3.1) is downloaded at first use and accepted only with its published SHA-256. A phone recording can be narrated over, laid out on export (portrait with a blurred fill, a device frame, beside the camera) and imported, and the phone page can send a video already on the phone.
+  - Voice master: a microphone preset that turns off echo cancellation, noise suppression and auto gain, asks for mono 48 kHz 24-bit, offers eight seconds of room tone and saves a lossless WAV beside the Opus track.
+  - Levels you can see: a dBFS meter under the stage and a compact one in the record bar, with a target band, a peak hold, a clip light and count, plain hints and a level check before the take; the clips are listed when the take stops.
+  - Script mode: load or paste a script, read it one paragraph at a time, and Space drops a chapter for each paragraph with its words as the chapter's text.
+  - Export with sound joins the camera or the screen with the microphone in one H.264 and AAC MP4 that QuickTime plays. The player's Tracks list says which files are pictures only and which are sound only, and a Capture panel shows what the browser applied to each track, the size asked for and delivered, and every file of the take.
+  - The Studio's microphone and camera lists follow the hardware: they refill when a device is plugged in, when the window is shown again and after permission is granted, and Refresh devices rebuilds them. `formrec_studio_refresh_devices` does the same for an agent.
+  - Player links: a link an agent gives for a recording opens that recording's player and nothing else, with a key for that one recording and never the app's own token. Preferences, Agents, Player links, Rotate (or `formrec url --rotate-player-links`) stops every link given so far.
+  - Windows: connecting an agent (Preferences, Agents, or `formrec agents install`) runs the agent program's command without `cmd.exe` where an npm shim can be run directly; an argument `cmd.exe` would treat specially is refused with a plain message.
+- 122 MCP tools, one more than 0.9.0: `formrec_studio_refresh_devices`.
+- A third demo and 41 templates:
+  - A podcast episode with two speakers opens beside the tour and the studio take, from Home, the sidebar's Learn list and Help: a short show with a host and a guest, each voice and camera on its own track, captions that name who speaks and a chapter for each part. It is made with FFmpeg alone, with invented names (`node scripts/make-podcast-demo.mjs` remakes it).
+  - `templates/` lists 41 starting points in `templates/index.json`: 26 scripts for the Studio's Script mode (product demo, bug report, code review, onboarding, weekly update, sales intro, podcast intro and outro, interview questions, course lesson and more), and 15 walkthroughs of FormREC's own views with each step linked to its code (`formrec validate templates/walkthroughs/FILE.json --codebase .`).
+- Licences: `THIRD-PARTY-NOTICES.txt` carries the full licence texts of everything the app ships or downloads, travels with the desktop app and the relay image, and is shown in Preferences, About; `npm run notices:check` keeps it exact.
+- Fixed:
+  - the share page changed the picture's source under a viewer when a larger quality finished, so the next range request failed; it now names the height it plays;
+  - pressing pause while a quality was loading started playback instead, and the end of the swap resumed whatever the person had chosen; the page now keeps the choice and applies it when the new source shows;
+  - a walkthrough chapter could start seconds before its page, because the runner's baseline picture drew a clipped frame into the recording that looked like a page change; the capture is held while the baseline is taken;
+  - the window could paint a half-parsed title bar under load, with the View menu's button empty, and the menu moved when the rest arrived; the first paint now waits for the shell;
+  - team folder sync: file names and folders another computer lists are followed only inside the recording's own folder, short Windows names, names that differ only in letter case, control characters and links are refused, and a file is staged privately, checked by its bytes and placed in one step, so a failed step cannot leave a file missing;
+  - player links stopped working when their secret file was damaged or the file system could not make hard links; a damaged file is now replaced, and where no secret can be kept an answer still arrives, with a link that has no key and no token.
+- Checks, run on Linux only:
+  - the type check of the server and the window, `npm run notices:check`, and the desktop shell's `cargo fmt --check`, `cargo check --locked` and `cargo test --locked` (39 tests) pass;
+  - the Linux release build (`setup/build_release --target x86_64-unknown-linux-gnu`) runs to the end, and its AppImage was started under a virtual display: the window is named FormREC and shows Home with the menu bar, the server answered, and a terminal opened through the dock's route ran a command and returned its output;
+  - the menus were measured in Chrome with the CPU slowed four times at four window sizes (just under the bar, at most three quarters of the window tall, bottom inside the window), and Home, Preferences, the accent and the dock's row showed no layout shift under the same slowdown;
+  - the full test suite ran before the last pass that spelled the name FormREC in the server's pages and messages: 247 of 359 files and 2250 tests pass, and 103 files and 9 tests fail, all of which also fail on the code before this release; 98 of those files need Playwright's Chromium 1254 and the machine used has 1243, so the real-browser tests are not part of this result. After that pass, the 27 files whose text it changed, and a second batch on the MCP tools, the agents kit, the phone server, the integrations and the workspaces, were run again and pass except the files that need that Chromium, and `npm run agents:check` passes with 122 tools;
+- Known issues:
+  - the macOS and Windows desktop apps were not built or run for this release by the people who made it: the macOS system menu, signing and notarisation, the Windows installer and the terminals' Windows path (ConPTY) are written and read but not run;
+  - the dock's Claude Code, Codex, Cursor and Antigravity tabs were not run with those programs installed, and no take was recorded in the AppImage's window;
+  - the bundled tour demo's video, and its title, are from the 0.9.0 recorder and still show the old window and the name FormRec.
+- Under the hood: CI runs the suite as four shards with merged coverage, installs FFmpeg and poppler for the media tests, and no longer fails when the Azure apt mirror is gone; the desktop build loads the terminal add-on while staging and stops if it cannot, and leaves debug symbols out of the app.
 
 ## v0.9.0 · 2026-11-11
 

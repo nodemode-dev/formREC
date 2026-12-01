@@ -47,8 +47,8 @@ export function validSignature(secret: string, body: Buffer, given: string): boo
 export function attachmentInput(issueId: string, info: AppShareInfo): Record<string, string> {
   return {
     issueId,
-    title: info.preview && info.title ? info.title.slice(0, 120) : 'FormRec recording',
-    subtitle: info.preview ? `FormRec, ${clock(info.durationMs)}` : 'FormRec recording',
+    title: info.preview && info.title ? info.title.slice(0, 120) : 'FormREC recording',
+    subtitle: info.preview ? `FormREC, ${clock(info.durationMs)}` : 'FormREC recording',
     url: info.url,
   }
 }
@@ -112,7 +112,7 @@ async function oauthCallback(res: Parameters<NonNullable<IntegrationApp['handle'
   const old = (await ctx.readState('linear', 'tokens', Tokens)) ?? { workspaces: {} }
   const expiresAt = new Date(ctx.now().getTime() + (token.expires_in ?? 86_399) * 1000).toISOString()
   await ctx.writeState('linear', 'tokens', Tokens, { workspaces: { ...old.workspaces, [data.organization.id]: { accessToken: token.access_token, refreshToken: token.refresh_token, expiresAt } } })
-  const text = 'FormRec is connected to Linear. You can close this tab.'
+  const text = 'FormREC is connected to Linear. You can close this tab.'
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
   res.end(text)
 }
@@ -170,7 +170,7 @@ async function webhook(req: Parameters<NonNullable<IntegrationApp['handle']>>[0]
 export const linearApp: IntegrationApp = {
   id: 'linear',
   title: 'Linear',
-  description: 'A FormRec link in a Linear issue or comment becomes a FormRec card on the issue.',
+  description: 'A FormREC link in a Linear issue or comment becomes a FormREC card on the issue.',
   folder: 'apps/linear',
   fields: [
     { key: 'clientId', label: 'OAuth client id', required: true },

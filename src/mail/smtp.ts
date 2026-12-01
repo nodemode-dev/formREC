@@ -231,7 +231,7 @@ async function authenticate(wire: Wire, creds: SmtpCredentials, offered: string[
   const method = want === 'xoauth2' || (want === 'auto' && creds.accessToken)
     ? 'XOAUTH2'
     : want === 'plain' ? 'PLAIN' : want === 'login' ? 'LOGIN' : has('PLAIN') ? 'PLAIN' : has('LOGIN') ? 'LOGIN' : undefined
-  if (!method) throw new SmtpError(`the server offers no AUTH method FormRec can use (it offers: ${offered.join(', ') || 'none'})`)
+  if (!method) throw new SmtpError(`the server offers no AUTH method FormREC can use (it offers: ${offered.join(', ') || 'none'})`)
   if (!has(method)) throw new SmtpError(`the server does not offer AUTH ${method} (it offers: ${offered.join(', ') || 'none'})`)
   if (method === 'XOAUTH2') {
     if (!creds.accessToken) throw new SmtpError('AUTH XOAUTH2 needs an access token')

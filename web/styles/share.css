@@ -136,7 +136,7 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 }
 
 /* ---- the owner's side ---- */
-.sh-modal { width: min(var(--sh-modal-w), calc(100vw - var(--space-8))); max-height: calc(100vh - var(--space-8)); padding: 0; border: 1px solid var(--border-light); border-radius: var(--radius-xl); background: var(--panel); color: var(--text); box-shadow: var(--shadow-window); z-index: var(--z-dialog); }
+.sh-modal { width: min(var(--sh-modal-w), calc(100vw - var(--space-8))); max-height: calc(100vh - var(--space-8)); padding: 0; border: 1px solid var(--border-light); border-radius: var(--radius-xl); background: var(--panel); color: var(--text); box-shadow: var(--shadow-window); z-index: var(--z-context); }
 .sh-modal::backdrop { background: var(--bg-scrim); }
 .sh-frame { display: flex; flex-direction: column; max-height: calc(100vh - var(--space-8)); }
 .sh-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }

@@ -146,7 +146,7 @@ describe('logging a Task', () => {
       Priority: 'Normal',
       ActivityDate: '2026-11-10',
       WhoId: '00Q000000000001AAA',
-      Description: `Watched 75% of Product tour in FormRec.\n${relay.base}/v/${share.shareId}`,
+      Description: `Watched 75% of Product tour in FormREC.\n${relay.base}/v/${share.shareId}`,
     })
   })
 

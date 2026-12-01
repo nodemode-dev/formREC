@@ -66,7 +66,7 @@ export function createAppsHost(o: AppsHostOptions): AppsHost {
   }
 
   const onShared = (dataDir: string, recordingId: string, _share: unknown, created: boolean): void => {
-    if (dataDir === o.dataDir && created) void announce(recordingId, { type: 'shared', who: 'FormRec' }).catch(() => undefined)
+    if (dataDir === o.dataDir && created) void announce(recordingId, { type: 'shared', who: 'FormREC' }).catch(() => undefined)
   }
   const onEvent = (dataDir: string, recordingId: string, event: ShareEvent): void => {
     if (dataDir !== o.dataDir) return

@@ -41,7 +41,7 @@ export function formmdBlock(name: string, run: Runner): HTMLElement {
       h('p', { class: 'settings-note' }, 'Publish a recording as a page in form.md, the Form family workspace: the share link as a card, the summary, chapters as links into the recording, and tasks. Publishing again updates the same page.'),
       h('p', { class: 'settings-note' }, 'Make a personal API token in form.md (Account settings, API tokens) that can write. Plain http is for form.md on this computer or your local network; use https for anything else.'),
       h('div', { class: 'ig-fields' }, field('Address', address), field('Personal API token', token), field('Workspace', workspace), field('Parent page (optional)', parent), field('Video in the page', video)),
-      h('p', { class: 'settings-note ig-note', 'data-ig-formmd-note': '' }, 'The video is a copy of the recording\'s MP4 stored in form.md. It plays in form.md and on its published sites, and the views there are form.md\'s, not FormRec\'s. Over form.md\'s upload limit, the page gets the card and says why.'),
+      h('p', { class: 'settings-note ig-note', 'data-ig-formmd-note': '' }, 'The video is a copy of the recording\'s MP4 stored in form.md. It plays in form.md and on its published sites, and the views there are form.md\'s, not FormREC\'s. Over form.md\'s upload limit, the page gets the card and says why.'),
       h('label', { class: 'ig-check' }, transcript, h('span', {}, 'Include the transcript when publishing')),
       h('div', { class: 'ig-buttons' }, load, save, test, remove),
       result))

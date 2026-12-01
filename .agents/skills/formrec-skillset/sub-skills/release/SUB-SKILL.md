@@ -1,6 +1,6 @@
 ---
 name: release
-description: FormRec releases and repository hygiene. Use for a version bump, the CHANGELOG, NOTICE.md rows, the HASHOUT logs, remaking the demos, CI workflows, and commit rules.
+description: FormREC releases and repository hygiene. Use for a version bump, the CHANGELOG, NOTICE.md rows, the HASHOUT logs, remaking the demos, CI workflows, and commit rules.
 ---
 
 # release

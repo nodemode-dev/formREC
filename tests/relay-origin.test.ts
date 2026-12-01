@@ -13,6 +13,7 @@ import { Library } from '../src/store/library.js'
 import { shareLinks } from '../src/features/share/origin.js'
 import { getShare } from '../src/features/share/store.js'
 import { trash } from '../src/features/library/store.js'
+import { queueFor } from '../src/features/share/renditions.js'
 import { connect, makeRecording, request, startTestApp, startTestRelay, stopTestApp, type TestApp, type TestRelay } from './relay-kit.js'
 
 let r: TestRelay
@@ -139,6 +140,7 @@ describe('MCP tools', () => {
     const off = (await client.callTool({ name: 'formrec_relay_unpublish', arguments: { id: REC } })) as Out
     expect(off.structuredContent).toEqual({ removed: true })
     expect((await request(`${r.base}/v/${shareId}`)).status).toBe(404)
+    await queueFor(t.app.features.library).idle()
     const on = (await client.callTool({ name: 'formrec_relay_publish', arguments: { id: REC } })) as Out
     expect(on.structuredContent!['link']).toBe(`${r.base}/v/${shareId}`)
     expect((await request(`${r.base}/v/${shareId}`)).status).toBe(200)

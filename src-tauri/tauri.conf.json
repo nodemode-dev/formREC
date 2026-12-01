@@ -1,15 +1,15 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FormRec",
+  "productName": "FormREC",
   "mainBinaryName": "formrec-desktop",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "identifier": "ai.nodemode.formrec",
   "build": { "frontendDist": "splash" },
   "app": {
     "windows": [
       {
         "label": "splash",
-        "title": "FormRec",
+        "title": "FormREC",
         "url": "index.html",
         "width": 360,
         "height": 200,
@@ -32,7 +32,7 @@
     "targets": "all",
     "category": "Video",
     "shortDescription": "Recording for walkthroughs, podcasts and messages",
-    "longDescription": "FormRec records each source to its own track, brings guests in from the local network, and makes walkthroughs an agent writes over MCP. The desktop app runs a private formrec server on this computer and keeps recordings in the formrec folder in your home folder.",
+    "longDescription": "FormREC records each source to its own track, brings guests in from the local network, and makes walkthroughs an agent writes over MCP. The desktop app runs a private formrec server on this computer and keeps recordings in the formrec folder in your home folder.",
     "publisher": "NodeAgentc, Inc.",
     "copyright": "Copyright 2026 NodeAgentc, Inc. Apache-2.0",
     "license": "Apache-2.0",
@@ -42,8 +42,8 @@
     "fileAssociations": [
       {
         "ext": ["frec"],
-        "name": "FormRec Recording",
-        "description": "A FormRec recording package",
+        "name": "FormREC Recording",
+        "description": "A FormREC recording package",
         "role": "Editor",
         "mimeType": "application/x-formrec",
         "exportedType": { "identifier": "ai.nodemode.formrec.frec", "conformsTo": ["public.data", "public.archive"] }
@@ -51,7 +51,7 @@
       {
         "ext": ["webm", "mp4", "mov", "m4v", "mkv"],
         "name": "Video",
-        "description": "A video FormRec can import",
+        "description": "A video FormREC can import",
         "role": "Viewer",
         "rank": "Alternate"
       }

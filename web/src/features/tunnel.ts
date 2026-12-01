@@ -109,7 +109,7 @@ function settingsPage(): HTMLElement {
 
   const page = h('div', { class: 'tn-settings', 'data-tunnel-settings': '' },
     h('div', { class: 'settings-group' },
-      row('Public link', 'A link anyone can open from anywhere, with no server. The recordings stay on this computer; the link works while FormRec and the tunnel run.', h('span', { class: 'tn-inline' }, state, toggle)),
+      row('Public link', 'A link anyone can open from anywhere, with no server. The recordings stay on this computer; the link works while FormREC and the tunnel run.', h('span', { class: 'tn-inline' }, state, toggle)),
       h('div', { class: 'settings-row tn-row tn-row-url' },
         h('div', { class: 'settings-label' }, h('strong', {}, 'Current link'), h('span', {}, 'The share links start with it.')),
         h('span', { class: 'tn-inline tn-full' }, url, copyButton)),
@@ -145,9 +145,9 @@ function settingsPage(): HTMLElement {
     for (const p of panels.querySelectorAll<HTMLElement>('[data-tunnel-panel]')) p.dataset['active'] = String(p.dataset['tunnelPanel'] === s.settings.provider)
     const need = s.settings.provider !== 'custom'
     cfState.closest<HTMLElement>('.tn-row')!.dataset['needed'] = String(need)
-    setText(cfState, st.cloudflared.found ? `Found: ${st.cloudflared.version ?? st.cloudflared.path}` : 'Not found on PATH or in the FormRec folder')
+    setText(cfState, st.cloudflared.found ? `Found: ${st.cloudflared.version ?? st.cloudflared.path}` : 'Not found on PATH or in the FormREC folder')
     download.disabled = busy || st.cloudflared.found || !need
-    setText(install, st.cloudflared.found || !need ? ' ' : `Install on ${st.install.os}: ${st.install.steps.join('; ')}. Or use the button to fetch the latest release from GitHub into the FormRec folder.`)
+    setText(install, st.cloudflared.found || !need ? ' ' : `Install on ${st.install.os}: ${st.install.steps.join('; ')}. Or use the button to fetch the latest release from GitHub into the FormREC folder.`)
     setText(changes, s.settings.provider === 'quick' ? 'A quick tunnel\'s link changes every time it starts; the link shown above is always the current one, and earlier links stop working.' : s.settings.provider === 'named' ? 'A named tunnel keeps its link: it is your own host name.' : ' ')
     if (document.activeElement !== hostname) hostname.value = s.settings.named.hostname
     if (document.activeElement !== command) command.value = s.settings.custom.command

@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "Who watched, and how far",
+  "summary": "Insights: views, completion and engagement across recordings. Record from the repo root with: formrec record templates/walkthroughs/insights.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Insights is in the sidebar.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "open", "title": "Insights", "say": "Insights shows views, how far people watched and what they clicked.", "action": { "kind": "click", "target": { "selector": "[data-side-view=\"insights\"]" } }, "ui": { "route": "#/insights", "label": "Insights" }, "code": [{ "path": "web/src/engage-views.ts", "symbol": "hubView" }] }
+  ]
+}

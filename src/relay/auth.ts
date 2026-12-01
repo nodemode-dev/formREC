@@ -138,7 +138,7 @@ export class RelayAuth {
       if (auth.keys.some((k) => k.keyId === keyId && !k.revokedAt)) throw new AuthError(409, 'this key is already enrolled')
       const owner = !auth.keys.some((k) => !k.revokedAt)
       const key: RelayKey = {
-        keyId, publicKey, name: name.trim().slice(0, 80) || 'FormRec', owner, createdAt: this.now().toISOString(),
+        keyId, publicKey, name: name.trim().slice(0, 80) || 'FormREC', owner, createdAt: this.now().toISOString(),
         ...(owner ? {} : { role: e.role ?? 'creator' }), ...(e.email ? { email: e.email } : {}),
       }
       return { auth: { ...auth, keys: [...auth.keys.filter((k) => k.keyId !== keyId), key], enrollment: null }, out: { keyId, relayId: auth.relayId, owner } }

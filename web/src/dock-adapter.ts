@@ -1,0 +1,156 @@
+import type { DockAdapter, DockAgentStatus, DockChannel, DockOwnChat, DockProgramStatus, DockTerminal, PtyKind } from './dock/adapter.js'
+import { Dock } from './dock/dock.js'
+import { askView } from './ai-ask.js'
+import { authHeaders } from './api.js'
+
+export type OwnKind = 'antigravity'
+export const DOCK_KEY = 'formrec.dock'
+export const DOCK_SIZES = { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 }
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity']
+const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+
+export class DockError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string) {
+    super(message)
+  }
+}
+
+async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { ...authHeaders(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }
+  const r = await fetch(path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const said = (await r.json().catch(() => ({}))) as { detail?: unknown; error?: unknown; code?: unknown }
+  if (!r.ok) {
+    const text = typeof said.detail === 'string' ? said.detail : typeof said.error === 'string' ? said.error : r.statusText
+    throw new DockError(text, r.status, typeof said.code === 'string' ? said.code : '')
+  }
+  return said as T
+}
+
+function socketChannel(socket: WebSocket): DockChannel {
+  let data = (_chunk: string | Uint8Array): void => undefined
+  let exit = (): void => undefined
+  let closed = (): void => undefined
+  socket.binaryType = 'arraybuffer'
+  socket.addEventListener('message', (msg) => {
+    if (typeof msg.data === 'string') { data(msg.data); return }
+    try { if ((JSON.parse(new TextDecoder().decode(msg.data as ArrayBuffer)) as { type?: string }).type === 'exit') exit() } catch { return }
+  })
+  socket.addEventListener('close', () => closed())
+  const send = (frame: string): void => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(frame)
+    else if (socket.readyState === WebSocket.CONNECTING) socket.addEventListener('open', () => socket.send(frame), { once: true })
+  }
+  return {
+    send: (chunk) => send(JSON.stringify({ type: 'input', data: chunk })),
+    resize: (cols, rows) => send(JSON.stringify({ type: 'resize', cols, rows })),
+    onData: (handler) => { data = handler },
+    onExit: (handler) => { exit = handler },
+    onClose: (handler) => { closed = handler },
+    close: () => socket.close(),
+  }
+}
+
+interface EngineTerminal { id: string; title: string; kind?: string; alive?: boolean; tip?: string; cwd?: string }
+const record = (x: EngineTerminal): DockTerminal<OwnKind> => ({ id: x.id, title: x.title, alive: x.alive !== false, kind: KINDS.find((k) => k === x.kind) ?? 'shell', ...(x.tip ?? x.cwd ? { tip: x.tip ?? x.cwd ?? '' } : {}) })
+type Said = { installed?: unknown; version?: unknown; install?: unknown; signedIn?: unknown; said?: unknown; finding?: unknown }
+const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+const program = (s: Said | undefined): DockProgramStatus | undefined => s && {
+  installed: s.installed === true, version: text(s.version) || null, install: text(s.install), signedIn: typeof s.signedIn === 'boolean' ? s.signedIn : null,
+  ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}),
+}
+
+function askPane(host: HTMLElement): DockOwnChat {
+  const view = askView()
+  view.classList.add('rec-dock-ask')
+  host.append(view)
+  const input = view.querySelector<HTMLInputElement>('[data-ai-ask-input]')
+  const form = view.querySelector<HTMLFormElement>('[data-ai-ask]')
+  const go = view.querySelector<HTMLButtonElement>('[data-ai-ask-go]')
+  return {
+    send: (question) => {
+      if (!input || !form || go?.disabled) return false
+      input.value = question
+      form.requestSubmit()
+      return true
+    },
+    busy: () => go?.disabled === true,
+  }
+}
+
+export function formrecDock(): DockAdapter<OwnKind> {
+  return {
+    words: {
+      app: 'FormREC', noun: 'recordings', example: 'what did we decide about the release?',
+      lead: 'Ask your recordings in the line below. FormREC answers from every transcript, chapter, comment and document in your library, and cites the moments it used.',
+    },
+    strings: {
+      chatAbout: 'Ask your recordings',
+      chatWith: 'Ask your recordings',
+      chat: 'Ask',
+      closeChat: 'Close the Ask tab',
+      chatPlaceholder: 'Ask your recordings (Enter to send)',
+      empty: 'No terminal is open. Start a shell with the plus button, Claude Code with the agent button, or ask your recordings with the speech bubble.',
+      tourPanelBody: 'This panel holds terminals, Claude Code and the other agent programs on this computer, and Ask, which answers questions from your {noun}. It stays out of the way until you open it.',
+      tourChatBody: 'Type a question in this line, for example "{example}", and press Enter. {app} answers from your {noun} and links each moment it used.',
+    },
+    placement: { mode: 'own', storage: { key: DOCK_KEY }, sizes: DOCK_SIZES },
+    isDockChord: (e) => e.code === 'KeyJ' && !e.shiftKey && !e.altKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey),
+    chordLabel: () => (mac ? 'Cmd+J' : 'Ctrl+J'),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    classes: { iconButton: 'icon-button', button: 'btn btn-ghost', primaryButton: 'rec-dock-primary', input: 'rec-dock-input', select: 'rec-dock-select', note: 'muted' },
+    t: (_key, english) => english,
+    onTheme: () => undefined,
+    errors: {
+      message: (err) => (err instanceof DockError ? err.message : null),
+      kind: (err) => {
+        if (err instanceof TypeError) return 'unreachable'
+        if (!(err instanceof DockError)) return null
+        if (err.code === 'no-pty' || err.status === 403) return 'refused'
+        if (err.code === 'not-installed' || err.status === 409) return 'notInstalled'
+        if (err.status === 429) return 'busy'
+        if (err.status === 404 && err.code === '') return 'oldEngine'
+        return err.status === 502 || err.status === 503 || err.status === 504 ? 'unreachable' : null
+      },
+    },
+    terminal: {
+      list: async () => (await call<{ terminals: EngineTerminal[] }>('/api/terminal')).terminals.map(record),
+      open: async (kind, o) => {
+        const size = { cols: o.cols, rows: o.rows }
+        if (kind === 'shell') return record(await call<EngineTerminal>('/api/terminal', 'POST', size))
+        if (kind === 'claude') return record(await call<EngineTerminal>('/api/terminal/claude', 'POST', { ...size, ...(o.prompt ? { prompt: o.prompt } : {}), ...(o.resume ? { resume: o.resume } : {}) }))
+        return record(await call<EngineTerminal>('/api/terminal/agent', 'POST', { ...size, kind }))
+      },
+      restart: async (id) => { await call<EngineTerminal>(`/api/terminal/${encodeURIComponent(id)}/restart`, 'POST', {}) },
+      close: async (id) => { await call<{ ok: boolean }>(`/api/terminal/${encodeURIComponent(id)}`, 'DELETE') },
+      channel: async (id) => {
+        const { ticket } = await call<{ ticket: string }>('/api/terminal/ticket', 'POST', {})
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+        return socketChannel(new WebSocket(`${proto}//${location.host}/api/terminal/${encodeURIComponent(id)}/stream?ticket=${encodeURIComponent(ticket)}`))
+      },
+    },
+    agentStatus: async () => {
+      let now: Said & { agents?: Partial<Record<'codex' | 'cursor' | 'antigravity', Said>> }
+      try { now = await call('/api/claude-code/status') } catch { return null }
+      const out: DockAgentStatus<OwnKind> = {}
+      const claude = program(now)
+      if (claude) out.claude = claude
+      for (const kind of ['codex', 'cursor', 'antigravity'] as const) {
+        const st = program(now.agents?.[kind])
+        if (st) out[kind] = st
+      }
+      return out
+    },
+    chat: { pane: askPane, ask: 'line' },
+  }
+}
+
+let mounted: Dock<OwnKind> | null = null
+
+export function mountDock(host: HTMLElement): { toggle(): void; open(): void; close(): void } {
+  const dock = mounted ?? new Dock<OwnKind>(formrecDock())
+  if (!mounted) {
+    mounted = dock
+    dock.mount(host, host.querySelector(':scope > .statusbar'))
+  }
+  return { toggle: () => dock.toggle(), open: () => dock.toggle(true), close: () => dock.toggle(false) }
+}

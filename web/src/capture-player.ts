@@ -109,7 +109,7 @@ function capturePanel(ctx: PlayerContext): HTMLElement {
     const check = cap.levels?.check
     if (check) rows.push(row('Level check', `${check.advice === 'ok' ? 'in the band' : check.advice === 'up' ? 'too quiet' : check.advice === 'down' ? 'too loud' : 'nothing heard'}${check.peakDb === null ? '' : `, peaks about ${check.peakDb} dBFS`}`, 'data-capture-check'))
   } else {
-    rows.push(row('Capture', 'This recording was made before FormRec wrote down how it was captured.', 'data-capture-none'))
+    rows.push(row('Capture', 'This recording was made before FormREC wrote down how it was captured.', 'data-capture-none'))
   }
   const files: HTMLElement[] = (rec.tracks ?? []).map((t) => h('li', { class: 'rv-cap-file', 'data-capture-file': t.file },
     icon(t.kind, 14), h('span', { class: 'rv-cap-file-name' }, t.file), h('span', { class: 'rv-cap-file-what' }, fileLabel(t))))

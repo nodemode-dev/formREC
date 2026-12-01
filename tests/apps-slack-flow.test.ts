@@ -36,7 +36,7 @@ describe('slack app: unfurl and playback', () => {
       video_url: `${BASE}/e/${id}`,
       alt_text: 'Quarterly "tour" <b>x</b> (1:23)',
       thumbnail_url: `${BASE}/s-api/${id}/media/poster`,
-      provider_name: 'FormRec',
+      provider_name: 'FormREC',
       author_name: 'Mack',
     })
     expect(block.video_url.startsWith('https://')).toBe(true)

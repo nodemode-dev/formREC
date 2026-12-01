@@ -34,7 +34,7 @@ export const RecordOutput = {
   title: z.string(),
   durationMs: z.number(),
   files: RecordingFiles,
-  player: z.string().optional().describe('the player link on the running FormRec, when one runs'),
+  player: z.string().optional().describe('the player link on the running FormREC, when one runs'),
   chapters: z.array(
     z.object({
       stepId: z.string(),

@@ -156,7 +156,7 @@ export function redirect(res: ServerResponse, location: string): void {
 }
 
 export function sendPage(res: ServerResponse, status: number, message: string): void {
-  const text = `<!doctype html><meta charset="utf-8"><title>FormRec</title><p>${message.replace(/[<>&]/g, '')}</p>`
+  const text = `<!doctype html><meta charset="utf-8"><title>FormREC</title><p>${message.replace(/[<>&]/g, '')}</p>`
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(text)
 }

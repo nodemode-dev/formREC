@@ -20,10 +20,10 @@ export interface DemoEntry {
 export const DEMOS: readonly DemoEntry[] = [
   {
     id: 'self-tour',
-    title: 'A tour of FormRec',
+    title: 'A tour of FormREC',
     kind: 'walkthrough',
     shows:
-      'A walkthrough an agent made with no person: FormRec played examples/formrec-self-tour.json headless with a cursor, a highlight ring and captions. Home, the library, the studio, guests and the player, each chapter linked to the route it shows and the code that draws it.',
+      'A walkthrough an agent made with no person: FormREC played examples/formrec-self-tour.json headless with a cursor, a highlight ring and captions. Home, the library, the studio, guests and the player, each chapter linked to the route it shows and the code that draws it.',
     pointAt: 'someone who wants to see what an agent-made walkthrough looks like, or how chapters carry code anchors',
   },
   {
@@ -33,6 +33,14 @@ export const DEMOS: readonly DemoEntry[] = [
     shows:
       'A camera take with a host and one guest on the same network: the guest paired with a six-digit code over HTTPS and recorded their own camera and microphone. Every camera and microphone is its own track at its offset, the guest camera a tile beside the host picture, marks as chapters.',
     pointAt: 'someone who wants to record a podcast or interview, or to see what guests and a track per source give them',
+  },
+  {
+    id: 'podcast-episode',
+    title: 'A podcast episode with two speakers',
+    kind: 'studio',
+    shows:
+      'A short episode of an invented show, Small Tracks: a host and a guest, each with a camera and a microphone on its own track, captions naming who speaks, and a chapter for each part of the episode (welcome, why a track per voice, levels, goodbye).',
+    pointAt: 'someone planning a podcast or a two-person interview who wants to see the finished shape: tracks to edit apart and chapters to jump between',
   },
 ]
 
@@ -81,7 +89,7 @@ export async function demosTool(deps: { playerBase?: PlayerBase; demosDir?: stri
     }),
   )
   return {
-    note: 'The player links open while FormRec is running (formrec serve, or the desktop app); in FormRec they are also on Home under Demos and in Help > Demo. A demo opens under a Demo bar and is never added to the library.',
+    note: 'The player links open while FormREC is running (formrec serve, or the desktop app); in FormREC they are also on Home under Demos and in Help > Demo. A demo opens under a Demo bar and is never added to the library.',
     demos,
   }
 }
@@ -89,7 +97,7 @@ export async function demosTool(deps: { playerBase?: PlayerBase; demosDir?: stri
 /** The demos section of formrec_guide. */
 export function demosGuide(): string {
   const lines = DEMOS.map((d) => `- ${d.id}: ${d.title} (${d.kind}). ${d.shows} Point at it for ${d.pointAt}.`)
-  return `Demos that ship with FormRec (formrec_demos lists them with chapters and the player link,
+  return `Demos that ship with FormREC (formrec_demos lists them with chapters and the player link,
 <player>#/demo/<id> on the running server):
 ${lines.join('\n')}`
 }

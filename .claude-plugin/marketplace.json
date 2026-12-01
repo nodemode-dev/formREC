@@ -1,12 +1,12 @@
 {
   "name": "formrec",
   "owner": { "name": "nodemode-ai", "email": "mackin@nodemode.ai" },
-  "metadata": { "description": "FormRec, the Form family recorder, for Claude Code." },
+  "metadata": { "description": "FormREC, the Form family recorder, for Claude Code." },
   "plugins": [
     {
       "name": "formrec",
       "source": "./",
-      "description": "Record any app, website or desktop with FormRec: the formrec MCP server and the formrec-harness and formrec-skillset skills.",
+      "description": "Record any app, website or desktop with FormREC: the formrec MCP server and the formrec-harness and formrec-skillset skills.",
       "category": "productivity"
     }
   ]

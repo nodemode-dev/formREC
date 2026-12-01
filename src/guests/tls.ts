@@ -55,7 +55,7 @@ export async function loadTls(dataDir: string, addresses: readonly string[] = la
   // Keep the key when only the addresses changed, so the fingerprint a guest
   // checked stays recognisable in the key, and the key file is not rotated needlessly.
   const keyPair = key ? reuseKey(key) : undefined
-  const made = await generate([{ name: 'commonName', value: `FormRec on ${os.hostname()}`.slice(0, 64) }], {
+  const made = await generate([{ name: 'commonName', value: `FormREC on ${os.hostname()}`.slice(0, 64) }], {
     keyType: 'ec',
     curve: 'P-256',
     algorithm: 'sha256',

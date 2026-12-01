@@ -57,7 +57,7 @@ export function issueSections(report: BugReport | undefined, markdownHeading: (t
     markdownHeading('Console errors'), ...(errors.length > 0 ? errors.map((l) => `- ${l}`) : ['- None seen']), ...(warnings > 0 ? [`- (${warnings} warnings, in the recording's Bug report panel)`] : []), '',
     markdownHeading('Failed requests'), ...(failed.length > 0 ? failed.map((l) => `- ${l}`) : ['- None seen']), '',
     ...codeLines(code, markdownHeading),
-    `_Console, requests and device captured by the FormRec browser extension during the recording${report.truncated ? '; some lines were dropped to keep it small' : ''}._`, '',
+    `_Console, requests and device captured by the FormREC browser extension during the recording${report.truncated ? '; some lines were dropped to keep it small' : ''}._`, '',
   ]
 }
 

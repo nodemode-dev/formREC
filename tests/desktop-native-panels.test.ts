@@ -148,7 +148,7 @@ describe('the panels in a browser tab', () => {
         { label: 'Studio Display', left: 1440, top: 0, width: 2560, height: 1440, devicePixelRatio: 1, isPrimary: false },
       ] })
     }))
-    await expect.poll(() => page.locator('[data-desktop-display-status]').textContent()).toContain('Allow FormRec to see your displays')
+    await expect.poll(() => page.locator('[data-desktop-display-status]').textContent()).toContain('Allow FormREC to see your displays')
     await page.locator('[data-desktop-display-refresh]').click()
     await page.locator('[data-desktop-display="1440,0,2560x1440"]').waitFor()
     expect(await page.locator('[data-desktop-display="0,0,2880x1800"] [data-desktop-display-name]').textContent()).toBe('Laptop, 1440 x 900 (main)')

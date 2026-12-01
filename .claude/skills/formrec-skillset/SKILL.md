@@ -1,11 +1,11 @@
 ---
 name: formrec-skillset
-description: Use for any change to FormRec's own code, the Form family's local recorder for any app, website or desktop. Covers the feature modules (src/features and web/src/features, their contract and registry), the Node 22 TypeScript server in src (formats, code anchors, the headless runner, the library and sessions store, studio finish, the guest listener, the FormCut hand-off, the loopback API and its token), the vanilla TypeScript client in web (the shell in index.html, tokens, Home, demos, library, studio, capture and upload, the call, the player), the MCP server in src/mcp and the agent kit (src/agents, formrec agents, Settings then Agents, client configs, the plugin, the skills and their sync), the Tauri shell in src-tauri, the demos, tests, CI and releases. Trigger on FormRec source files, a new feature, route, tool, view, format field or demo, a recording, upload or guest bug, port 8770 or 8771, HASHOUT_LOG, or npm run check and npm test. Not for making recordings with FormRec (use formrec-harness).
+description: Use for any change to FormREC's own code, the Form family's local recorder for any app, website or desktop. Covers the feature modules (src/features and web/src/features, their contract and registry), the Node 22 TypeScript server in src (formats, code anchors, the headless runner, the library and sessions store, studio finish, the guest listener, the FormCut hand-off, the loopback API and its token), the vanilla TypeScript client in web (the shell in index.html, tokens, Home, demos, library, studio, capture and upload, the call, the player), the MCP server in src/mcp and the agent kit (src/agents, formrec agents, Settings then Agents, client configs, the plugin, the skills and their sync), the Tauri shell in src-tauri, the demos, tests, CI and releases. Trigger on FormREC source files, a new feature, route, tool, view, format field or demo, a recording, upload or guest bug, port 8770 or 8771, HASHOUT_LOG, or npm run check and npm test. Not for making recordings with FormREC (use formrec-harness).
 ---
 
 # formrec skillset
 
-FormRec is a local Loom alternative for any app, website or desktop. A person records in the studio (any screen, window or app, camera and microphone, a track per source, uploaded as it records, guests on the local network who record themselves); an agent writes a walkthrough of any website and the headless runner records it, with chapters that can link to code when there is a codebase. Everything past the 0.3.0 core (editing, transcripts, sharing, comments, folders and more) is a feature module: `sub-skills/features/SUB-SKILL.md`. Node 22, TypeScript, no framework, no bundler.
+FormREC is a local Loom alternative for any app, website or desktop. A person records in the studio (any screen, window or app, camera and microphone, a track per source, uploaded as it records, guests on the local network who record themselves); an agent writes a walkthrough of any website and the headless runner records it, with chapters that can link to code when there is a codebase. Everything past the 0.3.0 core (editing, transcripts, sharing, comments, folders and more) is a feature module: `sub-skills/features/SUB-SKILL.md`. Node 22, TypeScript, no framework, no bundler.
 
 ## Shape of the project
 
@@ -14,11 +14,11 @@ formrec/
   src/            the server and CLI (dist/src/cli.js): model, anchors, runner, store, studio, guests, handoff, server, mcp
   web/            the client, compiled by tsc to dist/web, copied by scripts/copy-web.mjs; index.html holds the static shell
   demos/<id>/     the shipped demos (finished recordings), copied to dist/web/demos; remade by scripts/make-demos.mjs
-  examples/       walkthroughs; formrec-self-tour.json tours FormRec's own UI
+  examples/       walkthroughs; formrec-self-tour.json tours FormREC's own UI
   src-tauri/      the Tauri 2 desktop shell (in progress for 0.3.0)
   scripts/        copy-web.mjs, make-demos.mjs, agents.mjs (the agent kit)
   tests/          vitest: unit, server, MCP, real headless recordings, the studio in Chromium with fake devices
-  .claude/skills/ formrec-harness (using FormRec) and formrec-skillset (this); .agents/skills mirrors them
+  .claude/skills/ formrec-harness (using FormREC) and formrec-skillset (this); .agents/skills mirrors them
 ```
 
 ## Subsystem map

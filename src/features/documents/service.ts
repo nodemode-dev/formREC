@@ -42,16 +42,16 @@ export async function sniff(file: string): Promise<Kind | undefined> {
 /** Check a path a person or the desktop shell named: absolute, an openable kind, a regular file, not too large. */
 export async function checkOpenPath(file: string, dataDir: string, roots?: readonly string[]): Promise<string> {
   if (!path.isAbsolute(file) || /[\0\r\n]/.test(file)) throw new PackageError('give an absolute path')
-  if (!OPENABLE.test(file)) throw new PackageError('FormRec opens .frec packages and .webm, .mp4, .m4v, .mov, .wmv or .avi videos')
+  if (!OPENABLE.test(file)) throw new PackageError('FormREC opens .frec packages and .webm, .mp4, .m4v, .mov, .wmv or .avi videos')
   const real = await realpath(file).catch(() => { throw new PackageError(`${file} does not exist`) })
-  if (!OPENABLE.test(real)) throw new PackageError(`${file} points at a file FormRec does not open`)
+  if (!OPENABLE.test(real)) throw new PackageError(`${file} points at a file FormREC does not open`)
   const info = await lstat(real)
   if (!info.isFile()) throw new PackageError(`${file} is not a file`)
   if (info.size > OPEN_LIMIT) throw new PackageError(`${file} is larger than ${OPEN_LIMIT} bytes`)
   const data = await realpath(dataDir).catch(() => path.resolve(dataDir))
-  if (inside(real, data)) throw new PackageError('that file is inside the FormRec data folder already')
+  if (inside(real, data)) throw new PackageError('that file is inside the FormREC data folder already')
   if (roots && !(await Promise.all(roots.map((r) => realpath(r).catch(() => r)))).some((r) => inside(real, r))) {
-    throw new PackageError(`FormRec reads and writes packages under ${roots.join(' or ')} only`)
+    throw new PackageError(`FormREC reads and writes packages under ${roots.join(' or ')} only`)
   }
   return real
 }
@@ -71,10 +71,10 @@ export async function checkExportPath(file: string, roots: readonly string[]): P
   if (!path.isAbsolute(file) || !file.toLowerCase().endsWith('.frec') || /[\0\r\n]/.test(file)) throw new PackageError('give an absolute path ending in .frec')
   const dir = await realpath(path.dirname(file)).catch(() => { throw new PackageError(`the folder ${path.dirname(file)} does not exist`) })
   if (!(await Promise.all(roots.map((r) => realpath(r).catch(() => r)))).some((r) => inside(path.join(dir, 'x'), r))) {
-    throw new PackageError(`FormRec reads and writes packages under ${roots.join(' or ')} only`)
+    throw new PackageError(`FormREC reads and writes packages under ${roots.join(' or ')} only`)
   }
   const out = path.join(dir, path.basename(file))
-  if (await lstat(out).then(() => true, () => false)) throw new PackageError(`${out} exists; FormRec never replaces a file`)
+  if (await lstat(out).then(() => true, () => false)) throw new PackageError(`${out} exists; FormREC never replaces a file`)
   return out
 }
 

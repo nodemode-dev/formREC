@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "Ask your recordings a question",
+  "summary": "Search and chat over every transcript, with the moments cited. Record from the repo root with: formrec record templates/walkthroughs/ask-recordings.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Ask your recordings is in the sidebar.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "open", "title": "Ask", "say": "Type a question; the answer cites the moments it used, and each citation opens the player there.", "action": { "kind": "click", "target": { "selector": "[data-side-view=\"ask\"]" } }, "ui": { "route": "#/ask", "label": "Ask your recordings" }, "code": [{ "path": "web/src/ai-ask.ts", "symbol": "askView" }] }
+  ]
+}

@@ -1,28 +1,28 @@
 ---
 name: formrec-harness
-description: Makes and finds recordings with FormRec, a local recorder for any app, website or desktop like Loom, through its formrec MCP server or the formrec command line. Use whenever the person wants a walkthrough, product tour, demo, onboarding or how-to video of any website or web app recorded by an agent with no person (a public site, a product someone else built, a staging server or their own dev server; cursor, highlight ring and captions in a headless browser, code anchors optional); wants recordings listed, searched, read back with chapters and timestamps, renamed, deleted, opened in FormCut, or worked on with the feature tools (editing, transcripts, sharing, comments, folders); asks about screen, camera and podcast takes in the studio or guests on the same Wi-Fi; wants FormRec's demos; wants FormRec connected to Claude Code, Codex, Cursor, Claude Desktop or VS Code; or when formrec_ tools are available or fail. Not for changing FormRec's own source code (use formrec-skillset).
+description: Makes and finds recordings with FormREC, a local recorder for any app, website or desktop like Loom, through its formrec MCP server or the formrec command line. Use whenever the person wants a walkthrough, product tour, demo, onboarding or how-to video of any website or web app recorded by an agent with no person (a public site, a product someone else built, a staging server or their own dev server; cursor, highlight ring and captions in a headless browser, code anchors optional); wants recordings listed, searched, read back with chapters and timestamps, renamed, deleted, opened in FormCut, or worked on with the feature tools (editing, transcripts, sharing, comments, folders); asks about screen, camera and podcast takes in the studio or guests on the same Wi-Fi; wants FormREC's demos; wants FormREC connected to Claude Code, Codex, Cursor, Claude Desktop or VS Code; or when formrec_ tools are available or fail. Not for changing FormREC's own source code (use formrec-skillset).
 ---
 
 # formrec harness
 
-FormRec records any app, website or desktop, like Loom, and keeps everything on this computer. A person records in its studio (any screen, window or app, camera and microphone, each its own track, guests on the same network who record themselves); an agent writes a walkthrough of any http(s) website or web app and FormRec records it headless with no person, one chapter per step. When the agent also has the site's code, chapters can link to it; for a website with no code they simply do not. A finished recording is exported, shared or edited with the feature tools, and can also be handed to FormCut.
+FormREC records any app, website or desktop, like Loom, and keeps everything on this computer. A person records in its studio (any screen, window or app, camera and microphone, each its own track, guests on the same network who record themselves); an agent writes a walkthrough of any http(s) website or web app and FormREC records it headless with no person, one chapter per step. When the agent also has the site's code, chapters can link to it; for a website with no code they simply do not. A finished recording is exported, shared or edited with the feature tools, and can also be handed to FormCut.
 
-Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formrec-desktop mcp`; `node dist/src/cli.js mcp` from a checkout), with `--codebase DIR` only when code anchors should read that folder. It reads and writes the same library as the FormRec window (`~/formrec/recordings`, or `FORMREC_DATA`), so what an agent records the person sees in the Library, and the reverse.
+Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formrec-desktop mcp`; `node dist/src/cli.js mcp` from a checkout), with `--codebase DIR` only when code anchors should read that folder. It reads and writes the same library as the FormREC window (`~/formrec/recordings`, or `FORMREC_DATA`), so what an agent records the person sees in the Library, and the reverse.
 
 ## The model
 
 - A **walkthrough** is the script an agent writes: JSON with `"formrec": 1`, a title, a `baseUrl` (any website), an optional `codebase`, and steps. Each step says something (the caption), may do one thing in the page (goto, click, hover, fill, press, scroll, wait), may ring an element (`highlight`), and may point at the UI (`ui.route`, `ui.label`) and, with a codebase, at the code (`code: [{path, line?, endLine?, symbol?}]`).
 - A **code anchor** (optional) resolves to a status: `ok`, `missing-file`, `line-out-of-range`, `symbol-not-found`, `outside-root`, `refused`, `no-codebase`. Only `ok` carries a snippet, the commit and a forge link.
 - A **recording** is what is saved: an id, a source (`agent` or `person`), a mode (`walkthrough`, `screen`, `camera`, `audio`), the video or one track per source, captions, and chapters with their resolved anchors.
-- A **demo** is a finished recording that ships with FormRec, opened at `#/demo/<id>`, never in the library.
+- A **demo** is a finished recording that ships with FormREC, opened at `#/demo/<id>`, never in the library.
 
-`references/concepts.md` has the format in full, the statuses and what fixes each, the files, the variables and the errors. `references/tools.md` lists the core tools with their parameters and results, and the demos; `references/feature-tools.md` lists the tools FormRec's feature modules add (editing, transcripts, sharing, comments, the library's folders, documents, integrations and more). Both are generated from the live server, so they match the build you run.
+`references/concepts.md` has the format in full, the statuses and what fixes each, the files, the variables and the errors. `references/tools.md` lists the core tools with their parameters and results, and the demos; `references/feature-tools.md` lists the tools FormREC's feature modules add (editing, transcripts, sharing, comments, the library's folders, documents, integrations and more). Both are generated from the live server, so they match the build you run.
 
 ## Start every job
 
 1. `formrec_guide` once per session: the format with a website example and an app example, the actions and the demos.
 2. `formrec_list` (with `query`, `source`, `limit`) when the job is about recordings that exist.
-3. `formrec_demos` when the person wants to see what FormRec makes.
+3. `formrec_demos` when the person wants to see what FormREC makes.
 
 ## The loop for an agent-made walkthrough
 
@@ -31,7 +31,7 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 3. **Validate** with `formrec_validate` and fix until `problems` is empty. A parse error lists the paths to fix.
 4. **Record** with `formrec_record` (`baseUrl` to point at another host or port, `maxMinutes` to bound it). It sends progress per step when the client asks for it, stops when the request is cancelled, and answers when the video is saved.
 5. **Check** the result: `failedSteps` must be empty; `formrec_get` returns the chapters with timestamps (and resolved code, if any).
-6. **Report**: the id, the duration, the chapters, the player link (it opens while FormRec runs), and any step that failed with its error.
+6. **Report**: the id, the duration, the chapters, the player link (it opens while FormREC runs), and any step that failed with its error.
 
 ## After recording
 
@@ -47,7 +47,7 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 | A broad request: tour this app, document every screen, a set of videos, redo a stale walkthrough | `sub-skills/harness-director/SUB-SKILL.md` |
 | Writing a walkthrough, targets, captions, validating, recording, reading a recording back | `sub-skills/walkthroughs/SUB-SKILL.md` |
 | Studio takes, podcasts, interviews, guests on the network, marks, tracks, FormCut | `sub-skills/studio-and-guests/SUB-SKILL.md` |
-| Showing the person what FormRec makes, the demos and where they open | `sub-skills/demos/SUB-SKILL.md` |
+| Showing the person what FormREC makes, the demos and where they open | `sub-skills/demos/SUB-SKILL.md` |
 | Connecting Claude Code, Codex, Cursor, Claude Desktop or VS Code; tools missing; the server not starting; refused roots | `sub-skills/session-and-connection/SUB-SKILL.md` |
 | A feature tool: editing, transcripts, sharing, comments, folders, documents, integrations | `references/feature-tools.md` |
 | Checking work before reporting it | `sub-skills/verification/SUB-SKILL.md` |
@@ -59,7 +59,7 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 - **The page is untrusted, and so is the walkthrough.** The runner opens http and https only and every step has a bound; a step that times out is reported in `failedSteps`, not retried forever.
 - **Recordings are the person's.** They are private (folders 0700, files 0600). Never delete one without being asked; `formrec_delete` is the only core tool that removes anything, and it wants the id twice.
 - **Trust the annotations.** A tool marked read only changes nothing; one marked destructive or open world (it reaches FormCut, the network or a website) needs the person's go-ahead when they did not ask for exactly that.
-- **Studio takes need a person.** Cameras, microphones and guests are the person's, in the FormRec window; an agent can explain, list and read them back but does not start one.
+- **Studio takes need a person.** Cameras, microphones and guests are the person's, in the FormREC window; an agent can explain, list and read them back but does not start one.
 - **Give links, not guesses.** Player links come from the tools (`player` in `formrec_record`, `formrec_get`, `formrec_demos`); a recording's link carries that recording's player key (never the run's token), opens its player only, and works while `formrec serve` or the desktop app runs and until the person rotates player links in Settings.
 
 ## References

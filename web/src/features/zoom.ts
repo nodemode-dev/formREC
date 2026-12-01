@@ -129,7 +129,7 @@ export function zoomSettings(): HTMLElement {
   const persist = async (): Promise<void> => { await zoomApi.save(values()); secret.value = '' }
 
   saveBtn.addEventListener('click', () => run('Saving...', async () => { await persist(); return 'Saved.' }))
-  auto.addEventListener('change', () => run('Saving...', async () => { await zoomApi.save({ autoImport: auto.checked }); return auto.checked ? 'New recordings will be imported while FormRec runs.' : 'Auto-import is off.' }))
+  auto.addEventListener('change', () => run('Saving...', async () => { await zoomApi.save({ autoImport: auto.checked }); return auto.checked ? 'New recordings will be imported while FormREC runs.' : 'Auto-import is off.' }))
   connectBtn.addEventListener('click', () => run('Connecting...', async () => {
     await persist()
     if (method.value === 's2s') { await zoomApi.test(); return 'Connected.' }
@@ -197,7 +197,7 @@ export function zoomSettings(): HTMLElement {
     h('h4', { class: 'ig-subhead' }, 'Zoom cloud recordings'),
     h('p', { class: 'settings-note' }, 'Import meetings recorded to the Zoom cloud with your own Zoom app. A Server-to-Server OAuth app needs the account id, client id and secret and the scope recording:read:admin (or recording:read); a General app signs in with PKCE and lists http://127.0.0.1/ as a redirect URL. The video, transcript, chat and audio come to this computer; the secret stays in your data folder and is never shown again.'),
     h('div', { class: 'settings-group' },
-      row('Method', 'How FormRec signs in to your Zoom app.', method),
+      row('Method', 'How FormREC signs in to your Zoom app.', method),
       row('Account ID', 'Server-to-Server app only.', account),
       row('Client ID', 'From your app in the Zoom App Marketplace.', client),
       row('Client secret', 'Write-only.', secret),
@@ -206,7 +206,7 @@ export function zoomSettings(): HTMLElement {
       row('Status', '', status)),
     h('div', { class: 'zm-actions' }, saveBtn, connectBtn, checkBtn, offBtn),
     h('div', { class: 'settings-group' },
-      row('Auto-import', 'Import recordings made after you turn this on, while FormRec runs.', h('span', { class: 'rv ig-switch' }, toggle(auto))),
+      row('Auto-import', 'Import recordings made after you turn this on, while FormREC runs.', h('span', { class: 'rv ig-switch' }, toggle(auto))),
       row('Check every', 'Minutes between checks.', poll),
       row('Last check', '', last)),
     errorLine,

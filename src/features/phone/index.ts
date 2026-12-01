@@ -43,7 +43,7 @@ type Fetch = (url: string, init: { method: string; headers: Record<string, strin
 export async function phoneTool(dataDir: string, input: { enable?: boolean; newCode?: boolean }, fetcher: Fetch = fetch as unknown as Fetch): Promise<Record<string, unknown>> {
   const token = await loadToken(dataDir)
   const [server] = await liveServers(dataDir, token)
-  if (!server) return { running: false, hint: 'FormRec is not running. Start it (formrec serve, or open the desktop app), then ask again.' }
+  if (!server) return { running: false, hint: 'FormREC is not running. Start it (formrec serve, or open the desktop app), then ask again.' }
   const base = `http://127.0.0.1:${server.port}`
   const call = async (path: string, method = 'GET', body?: unknown): Promise<any> => {
     const res = await fetcher(`${base}${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -59,8 +59,8 @@ export async function phoneTool(dataDir: string, input: { enable?: boolean; newC
     ...status,
     ...(code ? { code: code.code, codeExpires: new Date(code.expiresAt).toISOString() } : {}),
     howTo: status.enabled
-      ? 'Open the link on a phone on the same network (or scan the QR code in FormRec Home or Settings > Phone), accept the certificate warning once (check the fingerprint), enter the six-digit code, then record. The take is saved into this library.'
-      : 'Phone recording is off: call again with enable true, or turn it on in FormRec Home or Settings > Phone.',
+      ? 'Open the link on a phone on the same network (or scan the QR code in FormREC Home or Settings > Phone), accept the certificate warning once (check the fingerprint), enter the six-digit code, then record. The take is saved into this library.'
+      : 'Phone recording is off: call again with enable true, or turn it on in FormREC Home or Settings > Phone.',
   }
 }
 
@@ -89,7 +89,7 @@ export const feature: Feature = {
       {
         title: 'Record from a phone',
         description:
-          'The link a person opens on their phone to record into this FormRec library over the local network (camera front or back, audio only, or screen where the browser allows), and whether a pairing code is live. enable turns on the HTTPS listener on this network; newCode makes a fresh six-digit code (it lasts five minutes, works once, and replaces the code the Studio shows). Tell the person the link and the code; never guess either.',
+          'The link a person opens on their phone to record into this FormREC library over the local network (camera front or back, audio only, or screen where the browser allows), and whether a pairing code is live. enable turns on the HTTPS listener on this network; newCode makes a fresh six-digit code (it lasts five minutes, works once, and replaces the code the Studio shows). Tell the person the link and the code; never guess either.',
         inputSchema: {
           enable: z.boolean().optional().describe('turn on the network listener first (it serves only the guest and phone pages)'),
           newCode: z.boolean().optional().describe('make a new one-time pairing code and return it'),

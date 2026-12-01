@@ -7,7 +7,7 @@
  */
 .kc-layer {
   --kc-fg: #ffffff; --kc-bg: #14171cdb; --kc-edge: #ffffff33; --kc-share: 0.075; --kc-fade: 140ms;
-  position: absolute; inset: 0; z-index: var(--z-raised, 8); overflow: hidden; pointer-events: none; container-type: size;
+  position: absolute; inset: 0; z-index: var(--z-raised); overflow: hidden; pointer-events: none; container-type: size;
 }
 .kc-layer[hidden] { display: none; }
 .kc-layer .kc-cap {

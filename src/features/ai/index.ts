@@ -258,7 +258,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }))
   server.registerTool('formrec_ai_generate', {
     title: 'Make AI outputs with the configured provider',
-    description: 'Make outputs for a recording with the provider chosen in FormRec Settings: local templates (no network) or the Anthropic API with the saved key (sends the transcript to Anthropic). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
+    description: 'Make outputs for a recording with the provider chosen in FormREC Settings: local templates (no network) or the Anthropic API with the saved key (sends the transcript to Anthropic). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
     inputSchema: { id: rid, kinds: z.array(KindSchema).min(1).max(KINDS.length), tone: ToneSchema.optional(), target: TargetSchema.optional(), provider: z.enum(['local', 'anthropic']).optional().describe('override the provider in Settings') },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, (input) => reply(async () => {

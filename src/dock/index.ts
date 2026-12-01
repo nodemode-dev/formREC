@@ -1,0 +1,198 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import type { Duplex } from 'node:stream'
+import { z } from 'zod'
+import { readJsonBody } from '../server/files.js'
+import { ptyMissing } from './pty.js'
+import { AGENT_TABS, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, writeTabEntry, type AgentTab } from './programs.js'
+import { originAllowed, TerminalSockets, Tickets } from './socket.js'
+import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
+
+export const DOCK_CONTRACT = '2.2.1'
+
+export interface DockServerOptions {
+  dataDir: string
+  port(): number | undefined
+  codebase?: { root: string }
+}
+
+export interface DockServer {
+  routes(req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean>
+  owns(req: IncomingMessage): boolean
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
+  tabTokens(): string[]
+  close(): void
+}
+
+class Refusal extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message)
+  }
+}
+
+const Size = { cols: z.number().int().optional(), rows: z.number().int().optional() }
+const OpenBody = z.object({ ...Size, title: z.string().max(60).optional() }).passthrough()
+const ClaudeBody = z.object({ ...Size, prompt: z.string().max(100_000).optional(), resume: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).optional(), fresh: z.boolean().optional() }).passthrough()
+const AgentBody = z.object({ ...Size, kind: z.enum(AGENT_TABS) }).passthrough()
+const SizeBody = z.object({ cols: z.number().int(), rows: z.number().int() }).passthrough()
+const ResultBody = z.object({ id: z.unknown().optional(), result: z.unknown().optional() }).passthrough()
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body))
+}
+
+function refuse(res: ServerResponse, status: number, code: string, message: string): void {
+  sendJson(res, status, { error: message, detail: message, code })
+}
+
+async function body<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
+  let raw: unknown = {}
+  try {
+    raw = await readJsonBody(req, 256 * 1024)
+  } catch {
+    raw = {}
+  }
+  const parsed = schema.safeParse(raw ?? {})
+  if (!parsed.success) throw new Refusal(422, 'bad-request', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
+  return parsed.data
+}
+
+export function createDock(o: DockServerOptions): DockServer {
+  const terminals = new Terminals()
+  const tickets = new Tickets()
+  const sockets = new TerminalSockets(terminals, tickets)
+  const tokens = new Set<string>()
+  const home = (): string => o.codebase?.root ?? os.homedir()
+  const tabsDir = (): string => path.join(o.dataDir, 'agent-tabs')
+  const mcpUrl = (): string => `http://127.0.0.1:${o.port() ?? 8770}/mcp`
+
+  const open = (start: () => Session): Session => {
+    const missing = ptyMissing()
+    if (missing) throw new Refusal(503, 'no-pty', missing)
+    try {
+      return start()
+    } catch (error) {
+      if (error instanceof NoPty) throw new Refusal(503, 'no-pty', error.message)
+      if (error instanceof TooMany) throw new Refusal(429, 'too-many', error.message)
+      throw new Refusal(500, 'not-started', `The program could not start: ${(error as Error).message}`)
+    }
+  }
+
+  const withToken = (start: (token: string) => Session, undo: (token: string) => void = () => undefined): Session => {
+    const token = tabToken()
+    tokens.add(token)
+    try {
+      const session = start(token)
+      session.onClose.push(() => { tokens.delete(token); undo(token) })
+      return session
+    } catch (error) {
+      tokens.delete(token)
+      undo(token)
+      throw error
+    }
+  }
+
+  const openShell = (cols?: number, rows?: number, title?: string): Session =>
+    open(() => terminals.open('shell', title || `Terminal ${terminals.shells() + 1}`, home(), shellLaunch(), childEnv(), cols ?? 100, rows ?? 30))
+
+  const openClaude = (b: z.infer<typeof ClaudeBody>): Session => {
+    const file = locate('claude')
+    if (!file) throw new Refusal(409, 'not-installed', 'Claude Code is not installed. Install it with npm install -g @anthropic-ai/claude-code, then sign in once by running claude in a terminal.')
+    let config = ''
+    return withToken((token) => open(() => {
+      config = claudeConfig(path.join(tabsDir(), 'claude'), tabToken().slice(0, 12), mcpUrl(), token)
+      const args = ['--mcp-config', config, ...(b.resume ? ['--resume', b.resume] : []), ...(b.prompt ? [b.prompt] : [])]
+      return terminals.open('claude', 'Claude Code', home(), programLaunch(file, args), childEnv({ FORMREC_MCP_URL: mcpUrl() }), b.cols ?? 100, b.rows ?? 30)
+    }), () => { if (config) removeFile(config) })
+  }
+
+  const openAgent = (kind: AgentTab, cols?: number, rows?: number): Session => {
+    const file = locate(kind)
+    if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${PROGRAMS[kind].install ? ` Install it with ${PROGRAMS[kind].install}.` : ''}`)
+    const own = kind === 'antigravity' ? path.join(tabsDir(), kind) : undefined
+    return withToken((token) => open(() => {
+      if (own) writeTabEntry(own, mcpUrl(), token)
+      return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, []), childEnv({ FORMREC_MCP_URL: mcpUrl(), FORMREC_INAPP_TOKEN: token }), cols ?? 100, rows ?? 30)
+    }), (token) => { if (own) removeTabEntry(own, token) })
+  }
+
+  const status = async (): Promise<Record<string, unknown>> => {
+    const [claude, codex, cursor, antigravity] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity'] as const).map(programStatus))
+    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity } }
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<boolean> {
+    const [, area, a, b] = parts
+    const method = req.method ?? 'GET'
+    if (area === 'claude-code' && a === 'status' && parts.length === 3 && method === 'GET') {
+      sendJson(res, 200, await status())
+      return true
+    }
+    if (area === 'mcp' && a === 'bridge' && parts.length === 4) {
+      if (b === 'questions' && method === 'GET') { sendJson(res, 200, { questions: [] }); return true }
+      if (b === 'result' && method === 'POST') { await body(req, ResultBody); sendJson(res, 200, { ok: true }); return true }
+      return false
+    }
+    if (area !== 'terminal') return false
+    if (parts.length === 2 && method === 'GET') { sendJson(res, 200, { terminals: terminals.list() }); return true }
+    if (parts.length === 2 && method === 'POST') {
+      const o2 = await body(req, OpenBody)
+      sendJson(res, 200, openShell(o2.cols, o2.rows, o2.title).describe())
+      return true
+    }
+    if (parts.length === 3 && a === 'ticket' && method === 'POST') { sendJson(res, 200, { ticket: tickets.issue() }); return true }
+    if (parts.length === 3 && a === 'claude' && method === 'POST') { sendJson(res, 200, openClaude(await body(req, ClaudeBody)).describe()); return true }
+    if (parts.length === 3 && a === 'agent' && method === 'POST') {
+      const o2 = await body(req, AgentBody)
+      sendJson(res, 200, openAgent(o2.kind, o2.cols, o2.rows).describe())
+      return true
+    }
+    if (!a) return false
+    const session = terminals.get(a)
+    if (parts.length === 3 && method === 'DELETE') { terminals.close(a); sendJson(res, 200, { ok: true }); return true }
+    if (parts.length !== 4 || method !== 'POST') return false
+    if (!session) throw new Refusal(404, 'no-terminal', 'There is no such terminal.')
+    if (b === 'resize') {
+      const s = await body(req, SizeBody)
+      session.resize(s.cols, s.rows)
+      sendJson(res, 200, { ok: true })
+      return true
+    }
+    if (b === 'restart') {
+      try {
+        session.restart()
+      } catch (error) {
+        throw new Refusal(error instanceof NoPty ? 503 : 500, error instanceof NoPty ? 'no-pty' : 'not-started', (error as Error).message)
+      }
+      sendJson(res, 200, session.describe())
+      return true
+    }
+    return false
+  }
+
+  return {
+    async routes(req, res, parts) {
+      const area = parts[1]
+      if (area !== 'terminal' && area !== 'claude-code' && !(area === 'mcp' && parts[2] === 'bridge')) return false
+      if (!originAllowed(req.headers.origin)) {
+        refuse(res, 403, 'refused', 'Only the FormREC window may use the terminals.')
+        return true
+      }
+      try {
+        return await handle(req, res, parts)
+      } catch (error) {
+        if (error instanceof Refusal) refuse(res, error.status, error.code, error.message)
+        else refuse(res, 500, 'failed', (error as Error).message)
+        return true
+      }
+    },
+    owns: (req) => sockets.owns(req),
+    upgrade: (req, socket, head) => sockets.upgrade(req, socket, head),
+    tabTokens: () => [...tokens],
+    close() {
+      terminals.closeAll()
+      sockets.close()
+    },
+  }
+}

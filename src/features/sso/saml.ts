@@ -315,7 +315,7 @@ export async function parseIdpMetadata(xml: string): Promise<IdpMetadata> {
   const idp = xpath.selectElements(entity, "./*[local-name()='IDPSSODescriptor']")[0]!
   const entityId = entity.getAttribute('entityID')?.trim() ?? ''
   if (!entityId) throw new SamlError('the metadata has no entityID')
-  if (idp.getAttribute('WantAuthnRequestsSigned') === 'true') throw new SamlError('this identity provider requires signed sign-in requests, which FormRec does not send; turn that off at the provider')
+  if (idp.getAttribute('WantAuthnRequestsSigned') === 'true') throw new SamlError('this identity provider requires signed sign-in requests, which FormREC does not send; turn that off at the provider')
   const service = xpath.selectElements(idp, "./*[local-name()='SingleSignOnService']").find((s) => s.getAttribute('Binding') === REDIRECT)
   const ssoUrl = service?.getAttribute('Location')?.trim() ?? ''
   if (!ssoUrl) throw new SamlError('the metadata has no single sign-on address for the HTTP-Redirect binding')

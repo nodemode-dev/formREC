@@ -73,7 +73,7 @@ export function buildOembed(i: OembedInput): OembedResponse {
   return {
     version: '1.0',
     type: 'video',
-    provider_name: 'FormRec',
+    provider_name: 'FormREC',
     provider_url: i.origin,
     title: i.title,
     width: i.player.width,

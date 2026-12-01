@@ -199,7 +199,7 @@ export function avatarSettings(): HTMLElement {
   void api.json<Settings>('/api/ai/settings', 'GET').then(apply, () => { state.textContent = 'Not available' })
   return h('div', { class: 'ai-settings av-settings', 'data-avatar-settings': '' },
     h('div', { class: 'settings-group' },
-      row('Look', 'The avatar is drawn by FormRec, labelled "AI avatar" wherever it shows, and never a real person unless you give it your own photo.', looks),
+      row('Look', 'The avatar is drawn by FormREC, labelled "AI avatar" wherever it shows, and never a real person unless you give it your own photo.', looks),
       h('div', { class: 'settings-row av-row' }, h('div', { class: 'settings-label' }, h('strong', {}, 'Preview'), h('span', {}, 'A photo is animated on this computer; nothing is uploaded.')), h('div', { class: 'av-side' }, frame, file)),
       row('State', 'What the last change did.', state),
     ),
@@ -208,7 +208,7 @@ export function avatarSettings(): HTMLElement {
       row('Service URL', 'Your own server, or the vendor\'s.', url),
       row('Model and voice', 'As the service names them.', h('div', { class: 'ai-keyrow' }, model, voice)),
       row('Service key', 'Saved in ai/tts-key.json, yours only; never shown again.', h('div', { class: 'ai-keyrow' }, key, saveKey, forgetKey, keyState)),
-      row('How it is called', 'The request FormRec makes.', hint),
+      row('How it is called', 'The request FormREC makes.', hint),
       row('Browser voices', 'Listen to a local voice from your browser.', h('div', { class: 'ai-keyrow' }, browser, listen)),
     ),
   )

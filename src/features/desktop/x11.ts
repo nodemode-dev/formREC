@@ -62,7 +62,7 @@ export function onX11(env: NodeJS.ProcessEnv = process.env, platform: string = p
 export async function x11Support(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform): Promise<X11Support> {
   if (platform !== 'linux') return { available: false, reason: 'Native display capture is built for Linux X11; the system picker applies here.' }
   if (env.WAYLAND_DISPLAY) return { available: false, reason: 'This session is Wayland; the system picker (the screen-cast portal) applies.' }
-  if (!env.DISPLAY) return { available: false, reason: 'FormRec was started without an X display; the system picker applies.' }
+  if (!env.DISPLAY) return { available: false, reason: 'FormREC was started without an X display; the system picker applies.' }
   if (!(await ffmpegHasX11grab(ffmpegPath(env)))) return { available: false, reason: 'FFmpeg on this computer has no x11grab; the system picker applies.' }
   try {
     await run(xrandrPath(env), ['--version'], { timeout: 10_000 })

@@ -1,6 +1,6 @@
 ---
 name: session-and-connection
-description: Connect FormRec's MCP server to Claude Code, Codex, Cursor, Claude Desktop or VS Code, and diagnose a connection that fails. Use for adding the server to a client, Settings then Agents in the app, the Claude Code plugin, FormPortal, the formrec tools not showing up, the server not starting, a missing build, outside-root refusals, and player links that do not open.
+description: Connect FormREC's MCP server to Claude Code, Codex, Cursor, Claude Desktop or VS Code, and diagnose a connection that fails. Use for adding the server to a client, Settings then Agents in the app, the Claude Code plugin, FormPortal, the formrec tools not showing up, the server not starting, a missing build, outside-root refusals, and player links that do not open.
 ---
 
 # session-and-connection
@@ -9,17 +9,17 @@ description: Connect FormRec's MCP server to Claude Code, Codex, Cursor, Claude 
 
 One of, in this order of preference:
 
-- **The installed app:** `formrec-desktop mcp` (macOS `/Applications/FormRec.app/Contents/MacOS/formrec-desktop`, Windows `%LOCALAPPDATA%\Programs\FormRec\formrec-desktop.exe`, Linux the AppImage or `/usr/bin/formrec-desktop`). It brings its own Node, so GUI clients started outside a shell find it. FormPortal registers this one for every client it connects.
+- **The installed app:** `formrec-desktop mcp` (macOS `/Applications/FormREC.app/Contents/MacOS/formrec-desktop`, Windows `%LOCALAPPDATA%\Programs\FormREC\formrec-desktop.exe`, Linux the AppImage or `/usr/bin/formrec-desktop`). It brings its own Node, so GUI clients started outside a shell find it. FormPortal registers this one for every client it connects.
 - **The command line:** `formrec mcp` where the package is installed.
 - **A checkout:** `node dist/src/cli.js mcp` after `npm ci && npm run build`.
 
-Transport: stdio. It needs no running FormRec to validate, record, list or get; player links open only while `formrec serve` or the desktop app runs, and are worked out on every call, so reopening the app breaks no link.
+Transport: stdio. It needs no running FormREC to validate, record, list or get; player links open only while `formrec serve` or the desktop app runs, and are worked out on every call, so reopening the app breaks no link.
 
 `--codebase DIR` is optional: it names the root code anchors and walkthrough files may be read from. Recording a website needs none. Without it, `FORMREC_CODEBASES` (a path list, for several), else the folder the server started in (none when that is the home folder or `/`).
 
 ## A checkout is already connected
 
-Opened in a FormRec checkout, Claude Code reads `.mcp.json`, Codex `.codex/config.toml` and Cursor `.cursor/mcp.json` (with the rule in `.cursor/rules/formrec.mdc`); all three run `node dist/src/cli.js mcp --codebase` on the checkout. Build first (`npm run build`). The checkout is also a Claude Code plugin (`.claude-plugin/plugin.json`, with both skills and the server): `/plugin marketplace add <checkout or repository>` then `/plugin install formrec@formrec`.
+Opened in a FormREC checkout, Claude Code reads `.mcp.json`, Codex `.codex/config.toml` and Cursor `.cursor/mcp.json` (with the rule in `.cursor/rules/formrec.mdc`); all three run `node dist/src/cli.js mcp --codebase` on the checkout. Build first (`npm run build`). The checkout is also a Claude Code plugin (`.claude-plugin/plugin.json`, with both skills and the server): `/plugin marketplace add <checkout or repository>` then `/plugin install formrec@formrec`.
 
 ## Set the clients up for the user account
 
@@ -42,7 +42,7 @@ Without a `--codebase`, a user-account server reads anchors from the folder the 
 2. **Every anchor is `outside-root` or `no-codebase`.** The walkthrough's `codebase.root` is not inside a root the server was given. Restart the server with `--codebase` on that repo, or set `FORMREC_CODEBASES`. Do not move files into the root.
 3. **A walkthrough `file` is refused.** Files are read only inside the roots, as regular files of at most 1 MB, never secret-looking names.
 4. **Recording fails at once.** The headless browser is missing: `npx playwright install chromium` in the checkout.
-5. **A player link does not open.** FormRec is not running (`formrec serve`), or it runs on another port (`FORMREC_PORT`) or data folder (`FORMREC_DATA`, which holds the token) than the MCP server.
+5. **A player link does not open.** FormREC is not running (`formrec serve`), or it runs on another port (`FORMREC_PORT`) or data folder (`FORMREC_DATA`, which holds the token) than the MCP server.
 
 ## Gate
 

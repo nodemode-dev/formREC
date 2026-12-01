@@ -81,9 +81,9 @@ function render(): HTMLElement {
         h('span', {}, 'Each has its own token: it can start recordings and upload them, list and play recordings, and make links. It cannot read Settings or delete anything.')), count)),
     list,
     h('ol', { class: 'settings-steps' },
-      h('li', {}, 'Install: in Chrome or Edge open the extensions page, turn on Developer mode, Load unpacked, and choose the extension folder of FormRec (or the zip that node scripts/extension-pack.mjs makes, unzipped).'),
+      h('li', {}, 'Install: in Chrome or Edge open the extensions page, turn on Developer mode, Load unpacked, and choose the extension folder of FormREC (or the zip that node scripts/extension-pack.mjs makes, unzipped).'),
       h('li', {}, 'Pair: make a code here and paste it into the extension\'s popup.'),
-      h('li', {}, 'Record: the popup records this tab, a screen, the camera or audio; Alt+Shift+Q is Quick Record. Turn on Bug report in the popup to keep the tab\'s console errors, failed requests and browser details with a tab recording. On Gmail, GitHub, GitLab, Jira, Linear, HubSpot and Zendesk a record button sits on each compose box and FormRec links play inline.')))
+      h('li', {}, 'Record: the popup records this tab, a screen, the camera or audio; Alt+Shift+Q is Quick Record. Turn on Bug report in the popup to keep the tab\'s console errors, failed requests and browser details with a tab recording. On Gmail, GitHub, GitLab, Jira, Linear, HubSpot and Zendesk a record button sits on each compose box and FormREC links play inline.')))
 
   // Fill the list each time Settings opens (the dialog is static in index.html).
   const watch = (): void => {

@@ -111,7 +111,7 @@ export async function forgetProfile(dataDir: string, id: string): Promise<void> 
   if (!found) throw new ProfileError(404, `no profile ${id}`)
   if (path.resolve(found.dir) === home) throw new ProfileError(409, 'the home profile keeps the list and cannot be removed')
   if (list.active === id) throw new ProfileError(409, 'switch to another profile first')
-  if (path.resolve(found.dir) === path.resolve(dataDir)) throw new ProfileError(409, 'FormRec is reading this profile now')
+  if (path.resolve(found.dir) === path.resolve(dataDir)) throw new ProfileError(409, 'FormREC is reading this profile now')
   await save(home, { ...list, profiles: list.profiles.filter((p) => p.id !== id) })
 }
 

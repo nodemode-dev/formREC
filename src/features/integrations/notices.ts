@@ -80,7 +80,7 @@ export function subscribe(ctx: FeatureContext, fire: Fire, describe: Describe): 
       const expiresAt = new Date(code.until).toISOString()
       fire('code', {
         to: code.email,
-        subject: recording ? `Your code to watch "${recording.title}"` : 'Your FormRec code',
+        subject: recording ? `Your code to watch "${recording.title}"` : 'Your FormREC code',
         text: `Your one-time code is ${code.code}. It works until ${expiresAt}.${recording ? `\n\n${recording.link}` : ''}`,
         code: code.code, expiresAt, shareId: code.shareId, ...(recording ? { recording } : {}),
       })
@@ -106,7 +106,7 @@ export function subscribe(ctx: FeatureContext, fire: Fire, describe: Describe): 
     run(async () => {
       const to = (await store.settings()).ownerEmail
       const lines = d.recordings.map((r) => `- ${r.title}: ${r.views} ${r.views === 1 ? 'view' : 'views'}, ${r.comments} ${r.comments === 1 ? 'comment' : 'comments'}`)
-      fire('digest', { ...(to ? { to } : {}), subject: 'Your FormRec daily digest', text: [digestText(d), '', ...lines].join('\n').trim(), digest: d })
+      fire('digest', { ...(to ? { to } : {}), subject: 'Your FormREC daily digest', text: [digestText(d), '', ...lines].join('\n').trim(), digest: d })
     })
   }
 

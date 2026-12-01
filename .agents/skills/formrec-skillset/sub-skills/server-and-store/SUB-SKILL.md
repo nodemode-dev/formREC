@@ -1,6 +1,6 @@
 ---
 name: server-and-store
-description: Changes to FormRec's formats, code anchors, headless runner, store and loopback HTTP API. Use for src/model, src/anchors, src/runner, src/store, src/server, src/app.ts and src/cli.ts, a new route or format field, anchor resolution, the token, ranged media, uploads, or the recording deadline.
+description: Changes to FormREC's formats, code anchors, headless runner, store and loopback HTTP API. Use for src/model, src/anchors, src/runner, src/store, src/server, src/app.ts and src/cli.ts, a new route or format field, anchor resolution, the token, ranged media, uploads, or the recording deadline.
 ---
 
 # server-and-store

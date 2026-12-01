@@ -103,7 +103,7 @@ describe('documents package', () => {
     const broken = json({ ...REC, formrec: 9 })
     badRec[0] = { name: 'manifest.json', data: manifest([{ name: 'recording.json', bytes: broken.length }, { name: 'video.webm', bytes: 1 }]) }
     badRec[1] = { name: 'recording.json', data: broken }
-    await refuse(badRec, /not a FormRec recording/)
+    await refuse(badRec, /not a FormREC recording/)
     await refuse([{ name: 'manifest.json', data: Buffer.from('not json'), method: 8 }, ...good().slice(1)], /manifest\.json is not JSON/)
     await refuse(good().map((e) => (e.name === 'video.webm' ? { ...e, external: (0o120777 << 16) >>> 0 } : e)), /symlink/)
     await expect(importPackage(library, await pkg([{ name: 'a', data: Buffer.from('x') }]))).rejects.toBeInstanceOf(PackageError)

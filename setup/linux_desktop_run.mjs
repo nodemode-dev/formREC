@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runs the built FormRec desktop app (the Linux AppImage setup/build_release makes) on a virtual desktop and checks
+ * Runs the built FormREC desktop app (the Linux AppImage setup/build_release makes) on a virtual desktop and checks
  * what a person would see and what the shell does to the system. Repeatable: everything it starts it stops, in a
  * private HOME, a private session bus and its own Xvfb, so it touches nothing of the machine's own desktop.
  *
@@ -257,7 +257,7 @@ function skip(scenario, name, why) {
 }
 
 async function xwindows(desk) {
-  const r = await desk.run(['xdotool', 'search', '--name', '^FormRec$'])
+  const r = await desk.run(['xdotool', 'search', '--name', '^FormREC$'])
   const list = []
   for (const id of r.stdout.split(/\s+/).filter(Boolean)) {
     const props = (await desk.run(['xprop', '-id', id, '_NET_WM_STATE', '_NET_WM_WINDOW_TYPE', '_NET_WM_DESKTOP', 'WM_CLASS'])).stdout
@@ -437,7 +437,7 @@ async function tray(desk, app, hostRunning, folder) {
   const layout = got.stdout
   writeFileSync(path.join(folder, 'tray-menu-layout.txt'), `${got.stdout}\n${got.stderr}\n${menuPath}\n`)
   const labels = [...layout.matchAll(/'label': <'([^']+)'>/g)].map((m) => m[1])
-  const want = ['Quick Record: Screen and Camera', 'Quick Record: Camera', 'Quick Record: Audio', 'Open FormRec', 'Quit FormRec']
+  const want = ['Quick Record: Screen and Camera', 'Quick Record: Camera', 'Quick Record: Audio', 'Open FormREC', 'Quit FormREC']
   check('window', 'the tray menu lists Quick Record, take controls, Open and Quit', want.every((w) => labels.some((l) => l.replace('_', '') === w)), labels)
   const idOf = (label) => {
     const m = new RegExp(`\\((\\d+), \\{[^)]*?'label': <'${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'>`).exec(layout)

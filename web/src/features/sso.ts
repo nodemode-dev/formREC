@@ -115,7 +115,7 @@ function settingsPage(): HTMLElement {
   const offBtn = button('data-scim-off', 'Turn off')
   const copyBtn = button('data-scim-copy', 'Copy')
   const scimRole = select('data-scim-default-role', 'SCIM default role', ROLES)
-  const groupMap = h('textarea', { class: 'so-input so-area', 'data-scim-groups': '', 'aria-label': 'Group to role map', rows: '3', spellcheck: 'false', placeholder: 'FormRec Admins = admin' }) as HTMLTextAreaElement
+  const groupMap = h('textarea', { class: 'so-input so-area', 'data-scim-groups': '', 'aria-label': 'Group to role map', rows: '3', spellcheck: 'false', placeholder: 'FormREC Admins = admin' }) as HTMLTextAreaElement
   const scimSave = button('data-scim-save', 'Save role mapping')
 
   const page = h('div', { class: 'so-settings', 'data-sso-settings': '' },

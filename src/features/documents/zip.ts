@@ -228,7 +228,7 @@ export async function readZip(file: string, limits: ReadLimits): Promise<ZipRead
       }
       p += 46 + nameLength + extraLength + commentLength
       if (flags & 0x1) throw new ZipError(`${JSON.stringify(name)} is encrypted`)
-      if (method !== 0 && method !== 8) throw new ZipError(`${JSON.stringify(name)} uses a compression FormRec does not read`)
+      if (method !== 0 && method !== 8) throw new ZipError(`${JSON.stringify(name)} uses a compression FormREC does not read`)
       if (csize === MAX32 || usize === MAX32 || offset === MAX32) throw new ZipError('zip64 entries are not packages')
       if (!flatName(name)) throw new ZipError(`${JSON.stringify(name)} is not a flat file name (folders, absolute paths and ".." are refused)`)
       const mode = (external >>> 16) & 0o170000

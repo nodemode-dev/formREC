@@ -91,7 +91,7 @@ export class Browsers {
     const now = this.clock()
     const live = this.code && this.code.expiresAt > now ? this.code.code : undefined
     const given = codeOf(input.code)
-    if (!live) throw new ExtensionError(403, 'no pairing code is live; make one in FormRec, Settings, Browser extension')
+    if (!live) throw new ExtensionError(403, 'no pairing code is live; make one in FormREC, Settings, Browser extension')
     if (!CODE.test(given) || !timingSafeEqual(Buffer.from(given.padEnd(8, '?')), Buffer.from(live))) {
       this.failures += 1
       if (this.failures >= FAILURES) this.code = undefined

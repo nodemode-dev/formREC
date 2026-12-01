@@ -101,7 +101,7 @@ export function aiSettings(): HTMLElement {
       h('div', { class: 'settings-row ai-auto-row' }, h('div', { class: 'settings-label' }, h('strong', {}, 'After a recording is saved'), h('span', {}, 'Made automatically with local templates or the Anthropic API (never your agent).')),
         h('div', { class: 'ai-auto-grid' }, ...boxes))),
     h('ol', { class: 'settings-steps' },
-      h('li', {}, 'Your agent: connect FormRec\'s MCP server (Agents, above), then ask it to "write the summary of recording <id> with formrec_ai_material and save it with formrec_ai_set".'),
+      h('li', {}, 'Your agent: connect FormREC\'s MCP server (Agents, above), then ask it to "write the summary of recording <id> with formrec_ai_material and save it with formrec_ai_set".'),
       h('li', {}, 'Record for agent: in the player, Prompt for agent turns a recording into a step-by-step task for Claude Code, Cursor or Codex.'),
       h('li', {}, h('a', { href: '#/ask', 'data-ai-ask-link': '' }, 'Ask your recordings'), ' searches every transcript and cites the moments.')),
   )

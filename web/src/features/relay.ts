@@ -68,7 +68,7 @@ function settingsPage(): HTMLElement {
     h('p', { class: 'settings-note' }, 'A relay is a small server you run (Cloud Run, a VPS, Docker) that makes share links work for anyone on the internet. This computer stays the source of truth: it pushes only what a share page needs, and brings views and comments home. See docs/relay.md.'),
     h('div', { class: 'settings-group' },
       row('Status', 'Whether this computer is enrolled at a relay.', state),
-      row('Last sync', 'Every 30 seconds while FormRec runs.', syncState),
+      row('Last sync', 'Every 30 seconds while FormREC runs.', syncState),
       row('Relay address', 'The https address of your relay.', url),
       row('Enrollment code', 'Printed by the relay on its first start, or by "formrec relay enroll". Single use, valid for 24 hours.', code),
       row('Name', 'How this computer is listed on the relay.', name),

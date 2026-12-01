@@ -70,7 +70,7 @@ describe('auto-record rules', () => {
     expect(SettingsPatchSchema.safeParse({ rule: 'sometimes' }).success).toBe(false)
     expect(SettingsPatchSchema.safeParse({ unknown: 1 }).success).toBe(false)
     expect(DEFAULT_SETTINGS.rule).toBe('manual')
-    expect(DEFAULT_SETTINGS.notetaker.name).toBe('FormRec Notetaker (recording)')
+    expect(DEFAULT_SETTINGS.notetaker.name).toBe('FormREC Notetaker (recording)')
     expect(DEFAULT_SETTINGS.consent.notice).toBe(true)
   })
 })
@@ -146,11 +146,11 @@ describe('consent and the recap', () => {
   })
 
   it('writes the recap document with attendees and the link', () => {
-    const doc = recapDocument({ title: 'Sync', createdAt: '2026-11-10T10:00:00Z', durationMs: 31 * 60_000 }, { meetings: 1, via: 'notetaker', title: 'Sync', attendees: ['a@acme.com'], startedAt: 'x', consent: { posted: true }, product: 'Zoom', notetakerName: 'FormRec Notetaker (recording)' }, { notes: '# Sync: notes\n\n## Recap\nWe agreed.\n\n## Action items\n- [ ] Ship', summary: 's' }, 'http://127.0.0.1:1/#/f/x')
+    const doc = recapDocument({ title: 'Sync', createdAt: '2026-11-10T10:00:00Z', durationMs: 31 * 60_000 }, { meetings: 1, via: 'notetaker', title: 'Sync', attendees: ['a@acme.com'], startedAt: 'x', consent: { posted: true }, product: 'Zoom', notetakerName: 'FormREC Notetaker (recording)' }, { notes: '# Sync: notes\n\n## Recap\nWe agreed.\n\n## Action items\n- [ ] Ship', summary: 's' }, 'http://127.0.0.1:1/#/f/x')
     expect(doc).toMatch(/^# Sync: meeting recap/)
     expect(doc).toContain('Attendees: a@acme.com')
     expect(doc).toContain('## Action items')
-    expect(doc).toContain('31 min, Zoom, recorded by FormRec Notetaker (recording)')
+    expect(doc).toContain('31 min, Zoom, recorded by FormREC Notetaker (recording)')
     expect(doc).not.toMatch(/# Sync: notes/)
   })
 })

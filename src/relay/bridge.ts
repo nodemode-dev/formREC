@@ -62,7 +62,7 @@ export interface BridgeReply {
 
 export class BridgeOffline extends Error {
   constructor() {
-    super('FormRec on the owner\'s computer is offline: it is not running or not connected to this relay')
+    super('FormREC on the owner\'s computer is offline: it is not running or not connected to this relay')
   }
 }
 

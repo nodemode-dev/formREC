@@ -40,20 +40,20 @@
 .mt-settings .settings-row .mt-message { flex: none; width: 360px; max-width: 100%; }
 
 /* Fixed pieces: they do not take part in the page's layout. */
-.mt-indicator { position: fixed; top: var(--space-2); right: var(--space-4); z-index: var(--z-menu); display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--bad); border-radius: var(--radius-pill); background: var(--bg-secondary); color: var(--text); font-size: var(--fs-12); box-shadow: var(--shadow-menu); }
+.mt-indicator { position: fixed; top: var(--space-2); right: var(--space-4); z-index: var(--z-chrome); display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--bad); border-radius: var(--radius-pill); background: var(--bg-secondary); color: var(--text); font-size: var(--fs-12); box-shadow: var(--shadow-menu); }
 .mt-indicator[hidden] { display: none; }
 .mt-indicator-dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--bad); }
 .mt-indicator-where { color: var(--text-muted); }
 .mt-indicator-stop { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--ctl-sm); padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-pill); background: var(--bg-tertiary); color: var(--text); font-size: var(--fs-11); cursor: pointer; }
 
-.mt-consent { width: min(520px, calc(100vw - var(--space-8))); padding: var(--space-5); border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--bg-secondary); color: var(--text); z-index: var(--z-dialog); }
+.mt-consent { width: min(520px, calc(100vw - var(--space-8))); padding: var(--space-5); border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--bg-secondary); color: var(--text); z-index: var(--z-context); }
 .mt-consent::backdrop { background: color-mix(in srgb, var(--bg-primary) 70%, transparent); }
 .mt-consent .mt-consent-title { margin: 0 0 var(--space-3); font-size: var(--fs-16); }
 .mt-consent .mt-consent-points { margin: 0 0 var(--space-3); padding-left: var(--space-5); font-size: var(--fs-13); color: var(--text-secondary); }
 .mt-consent .mt-consent-message { width: 100%; padding: var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); font: var(--fs-13) var(--font); resize: none; box-sizing: border-box; }
 .mt-consent .mt-consent-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
 
-.mt-offer { position: fixed; right: var(--space-4); bottom: calc(var(--ctl-xl) + var(--space-2)); z-index: var(--z-menu); display: flex; flex-direction: column; gap: var(--space-2); width: min(360px, calc(100vw - var(--space-8))); padding: var(--space-3) var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-lg); background: var(--bg-secondary); box-shadow: var(--shadow-menu); }
+.mt-offer { position: fixed; right: var(--space-4); bottom: calc(var(--ctl-xl) + var(--space-2)); z-index: var(--z-chrome); display: flex; flex-direction: column; gap: var(--space-2); width: min(360px, calc(100vw - var(--space-8))); padding: var(--space-3) var(--space-4); border: 1px solid var(--accent-line); border-radius: var(--radius-lg); background: var(--bg-secondary); box-shadow: var(--shadow-menu); }
 .mt-offer[hidden] { display: none; }
 .mt-offer .mt-offer-main { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-13); }
 .mt-offer .mt-offer-text { font-size: var(--fs-12); color: var(--text-secondary); }

@@ -114,15 +114,15 @@ export function readResolved(value: unknown): { hash: string } | { open: string 
   const v = value as Record<string, unknown>
   // The documents feature's DeepLink (src/features/documents/deeplink.ts): { action: 'route' | 'open' | 'none', ... }.
   if (v.action === 'open') return typeof v.file === 'string' ? { open: v.file } : { error: 'the link names no file' }
-  if (v.action === 'none') return { error: typeof v.error === 'string' ? v.error : 'the link names no FormRec page' }
+  if (v.action === 'none') return { error: typeof v.error === 'string' ? v.error : 'the link names no FormREC page' }
   const route = typeof v.hash === 'string' ? v.hash : typeof v.route === 'string' ? v.route : undefined
   if (route !== undefined) {
     const hash = route.startsWith('#/') ? route : route.startsWith('/') ? `#${route}` : undefined
     if (hash && hash.length <= 512 && !/[\s<>"']/.test(hash)) return { hash }
-    return { error: 'the link names no FormRec page' }
+    return { error: 'the link names no FormREC page' }
   }
   if (typeof v.open === 'string') return { open: v.open }
-  return { error: typeof v.error === 'string' ? v.error : 'the link names no FormRec page' }
+  return { error: typeof v.error === 'string' ? v.error : 'the link names no FormREC page' }
 }
 
 /** The token of a floating page (it is opened with ?token=, like the main window). */

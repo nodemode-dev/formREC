@@ -115,7 +115,7 @@ export async function testWebhook(dataDir: string, id: string, opts: DeliverOpti
   const c = await readConnections(dataDir)
   const hook = c.webhooks.find((w) => w.id === id)
   if (!hook) throw new Error(`no webhook ${id}`)
-  const d = await deliver(hook, 'test', { message: 'A test from FormRec. Your receiver got a signed delivery.' }, { delays: [], ...opts })
+  const d = await deliver(hook, 'test', { message: 'A test from FormREC. Your receiver got a signed delivery.' }, { delays: [], ...opts })
   await logDelivery(dataDir, d)
   await recordTest(dataDir, hook.id, d.ok, d.detail)
   return d

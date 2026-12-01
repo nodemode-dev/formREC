@@ -222,7 +222,7 @@ describe('the agent request', () => {
     await writeReport(dir, { mics: [], cameras: [], cameraInUse: false, permission: 'needed', text: '' }, new Date())
     const outcome = await requestRefresh(dir, {}, { waitMs: 60, everyMs: 20 })
     expect(outcome.refreshed).toBe(false)
-    expect(outcome.reason).toMatch(/open the FormRec studio/)
+    expect(outcome.reason).toMatch(/open the FormREC studio/)
     expect(outcome.devices?.permission).toBe('needed')
     expect(await pendingRequest(dir, new Date(Date.now() + REQUEST_TTL_MS + 1000))).toBeUndefined()
     expect((await readReport(dir))?.reportedAt).toBeTypeOf('string')

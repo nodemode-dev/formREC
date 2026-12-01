@@ -97,7 +97,7 @@ describe('AppContext on the relay', () => {
   it('shows a protected share as a plain link: no title, picture or video, as oEmbed does', async () => {
     const info = (await get(`/apps/slack/lookup?link=${encodeURIComponent(`${r.base}/v/${shares.secret}`)}`)).body.info
     expect(info.preview).toBe(false)
-    expect(info.title).toBe('A FormRec recording')
+    expect(info.title).toBe('A FormREC recording')
     expect(info.summary).toBe('')
     expect(info.posterUrl).toBeUndefined()
     expect(info.videoUrl).toBeUndefined()
@@ -118,7 +118,7 @@ describe('AppContext on the relay', () => {
     await t.owner('/api/relay/sync', 'POST')
     const open = (await get(`/apps/slack/lookup?link=${encodeURIComponent(`${r.base}/v/${shares.open}`)}`)).body.info
     expect(open.preview).toBe(false)
-    expect(open.title).toBe('A FormRec recording')
+    expect(open.title).toBe('A FormREC recording')
     expect(open.posterUrl).toBeUndefined()
     expect((await get(`/oembed?url=${encodeURIComponent(`${r.base}/v/${shares.open}`)}`)).status).toBe(401)
     await t.owner('/api/workspace/policy', 'PATCH', { previews: 'public' })

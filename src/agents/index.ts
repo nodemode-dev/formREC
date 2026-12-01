@@ -25,12 +25,12 @@ export * from './clients.js'
 export * from './relay-clients.js'
 export * from './sync.js'
 
-export const AGENTS_USAGE = `formrec agents: connect Claude Code, Codex, Cursor, Claude Desktop and VS Code to FormRec.
+export const AGENTS_USAGE = `formrec agents: connect Claude Code, Codex, Cursor, Claude Desktop and VS Code to FormREC.
 
   formrec agents install [claude|codex|cursor|desktop|vscode ...] [--codebase DIR] [--node] [--dry-run]
                     write the formrec MCP server into each client for this user account (Claude Code, Codex and
                     Cursor by default), with a backup of every file changed, and copy the skills. It runs the
-                    installed FormRec app (formrec-desktop mcp) when there is one, else this Node and build
+                    installed FormREC app (formrec-desktop mcp) when there is one, else this Node and build
                     (--node forces that). --codebase lets code anchors read that folder; any website records without.
   formrec agents install [claude|codex|cursor|vscode ...] --http [--url URL] [--dry-run]
                     connect over Streamable HTTP instead: the endpoint (default http://127.0.0.1:8775/mcp, from
@@ -67,7 +67,7 @@ export async function runAgents(argv: readonly string[], o: AgentsOptions = {}):
   }
   if (action === 'sync') return sync(root, rest.includes('--check'), log)
   if (action === 'status') {
-    log(`server: ${entry.via === 'desktop' ? `the FormRec app, ${entry.command}` : existsSync(cliPath(root)) ? `${cliPath(root)} (Node ${process.version})` : 'not built (npm run build)'}`)
+    log(`server: ${entry.via === 'desktop' ? `the FormREC app, ${entry.command}` : existsSync(cliPath(root)) ? `${cliPath(root)} (Node ${process.version})` : 'not built (npm run build)'}`)
     for (const c of clientStatus(entry, e)) log(`${c.id}: ${c.found ? 'found' : 'not found'}, ${c.state === 'connected' ? 'connected' : c.state === 'different' ? 'formrec set to something else' : 'not connected'} (${c.config})`)
     if (rest.includes('--snippets')) for (const c of clientStatus(entry, e)) log(`\n${c.name}:\n${c.snippet}`)
     return 0

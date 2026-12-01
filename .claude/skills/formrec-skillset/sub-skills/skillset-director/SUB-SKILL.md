@@ -1,6 +1,6 @@
 ---
 name: skillset-director
-description: Plans a change to FormRec's code before it is made. Use for an unscoped request, a new feature, a bug with no obvious owner, or a change that crosses the server, the client, MCP and the desktop shell.
+description: Plans a change to FormREC's code before it is made. Use for an unscoped request, a new feature, a bug with no obvious owner, or a change that crosses the server, the client, MCP and the desktop shell.
 ---
 
 # skillset-director

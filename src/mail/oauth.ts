@@ -112,7 +112,7 @@ export async function finishOAuth(query: URLSearchParams): Promise<{ provider: O
   const state = query.get('state') ?? ''
   const p = pending.get(state)
   pending.delete(state)
-  if (!p || Date.now() - p.at > TTL) throw new OAuthError('this sign-in link is not one FormRec started, or it expired; start again from Settings, Email')
+  if (!p || Date.now() - p.at > TTL) throw new OAuthError('this sign-in link is not one FormREC started, or it expired; start again from Settings, Email')
   const denied = query.get('error')
   if (denied) throw new OAuthError(`the sign-in was not completed: ${denied.slice(0, 100)}`)
   const code = query.get('code')
@@ -126,7 +126,7 @@ export async function finishOAuth(query: URLSearchParams): Promise<{ provider: O
   }, tenant)
   const refresh = body['refresh_token']
   if (typeof refresh !== 'string' || !refresh) {
-    throw new OAuthError(p.provider === 'gmail' ? 'Google returned no refresh token; remove FormRec from your Google account permissions and connect again' : 'Microsoft returned no refresh token; check the offline_access permission')
+    throw new OAuthError(p.provider === 'gmail' ? 'Google returned no refresh token; remove FormREC from your Google account permissions and connect again' : 'Microsoft returned no refresh token; check the offline_access permission')
   }
   const email = emailOfIdToken(body['id_token'])
   await updateMailSettings(p.dataDir, (cur) => ({ ...cur, [p.provider]: { ...cur[p.provider], refreshToken: refresh, email } }))

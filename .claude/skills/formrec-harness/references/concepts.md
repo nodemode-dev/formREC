@@ -1,4 +1,4 @@
-# FormRec concepts
+# FormREC concepts
 
 ## Contents
 
@@ -77,7 +77,7 @@ A target is `{ "role": "button", "name": "New Project" }` (best: survives restyl
 
 ## Code anchors and their statuses
 
-`{ "path": "src/app.ts", "line": 10, "endLine": 30, "symbol": "handleSave", "note": "why it matters" }`. The path is relative to `codebase.root`. With a symbol and no line, FormRec finds the definition. `endLine` needs a `line` and must not come before it.
+`{ "path": "src/app.ts", "line": 10, "endLine": 30, "symbol": "handleSave", "note": "why it matters" }`. The path is relative to `codebase.root`. With a symbol and no line, FormREC finds the definition. `endLine` needs a `line` and must not come before it.
 
 | Status | Means | Fix |
 | --- | --- | --- |

@@ -34,7 +34,7 @@ export function redactSettings(): HTMLElement {
   void call('GET').then((v) => { if (box.checked !== v.autoRedact) box.checked = v.autoRedact }).catch((error: Error) => say(error.message))
 
   return h('div', { class: 'prv-settings', 'data-redact-settings': '' },
-    h('p', { class: 'settings-note' }, 'When FormRec records a walkthrough of a website it covers passwords, card and one-time-code fields, and anything that looks like a key, token, card number or email address, before the picture is captured. What it covers never leaves the page.'),
+    h('p', { class: 'settings-note' }, 'When FormREC records a walkthrough of a website it covers passwords, card and one-time-code fields, and anything that looks like a key, token, card number or email address, before the picture is captured. What it covers never leaves the page.'),
     h('div', { class: 'settings-row' },
       h('div', { class: 'settings-label' }, h('strong', {}, 'Cover secrets on the page'), h('span', {}, 'On by default. One recording can skip it with formrec record --no-redact, or autoRedact: false in the MCP record tool.')),
       toggle(box)),

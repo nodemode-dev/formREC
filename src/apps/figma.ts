@@ -102,7 +102,7 @@ async function recent(res: ServerResponse, ctx: AppContext): Promise<void> {
   send(res, 200, {
     recordings: list.map((s) => ({
       shareId: s.shareId,
-      title: s.preview ? s.title : 'A FormRec recording',
+      title: s.preview ? s.title : 'A FormREC recording',
       url: s.url,
       embedUrl: s.embedUrl,
       durationMs: s.preview ? s.durationMs : 0,

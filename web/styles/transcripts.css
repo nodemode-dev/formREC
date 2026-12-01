@@ -58,7 +58,7 @@
 
 /* Captions over the picture: a box of fixed size centred on the chosen point; only the lines inside change. */
 .rv .tx-cap {
-  position: absolute; z-index: var(--z-above);
+  position: absolute; z-index: var(--z-local-2);
   left: var(--tx-x, 50%); top: var(--tx-y, 88%);
   width: var(--tx-cap-w); height: var(--tx-cap-h);
   transform: translate(-50%, -50%);
@@ -102,7 +102,7 @@
    the page only (the recorded picture is made from the tracks), and showing text changes nothing but its text. */
 .rv .tx-live {
   --tx-live-h: 3.2em;
-  position: absolute; z-index: var(--z-above);
+  position: absolute; z-index: var(--z-local-2);
   left: 10%; right: 10%; bottom: calc(var(--space-3) + var(--ctl-sm) + var(--space-2));
   height: var(--tx-live-h);
   display: flex; align-items: center; justify-content: center; text-align: center;

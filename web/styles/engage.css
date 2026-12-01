@@ -31,9 +31,9 @@
   --eg-chart-h: 140px;
   --eg-time-w: 5ch;
   --eg-list-min: 96px;
-  --eg-z-marker: var(--z-raised, 8);
-  --eg-z-cta: var(--z-raised, 8);
-  --eg-z-suggest: var(--z-menu, 200);
+  --eg-z-marker: var(--z-raised);
+  --eg-z-cta: var(--z-raised);
+  --eg-z-suggest: var(--z-menu);
   --eg-font: var(--font, system-ui, sans-serif);
   --eg-mono: var(--mono, ui-monospace, monospace);
   color: var(--eg-text);

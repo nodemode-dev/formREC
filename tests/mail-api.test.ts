@@ -87,7 +87,7 @@ describe('/api/mail', () => {
     expect(got.to).toEqual(['ana@example.com'])
     const mime = parseMime(got.raw)
     expect(mime.type).toBe('multipart/alternative')
-    expect(mime.headers['subject']).toBe('FormRec test email')
+    expect(mime.headers['subject']).toBe('FormREC test email')
     expect((await owner('/api/mail/test', 'POST', { to: 'not an address' })).status).toBe(502)
     expect((await owner('/api/mail')).body.recent[0]).toMatchObject({ to: ['ana@example.com'], ok: true, via: 'smtp' })
     await owner('/api/mail/settings', 'PUT', { smtp: { password: 'wrong' } })

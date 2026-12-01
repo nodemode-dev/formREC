@@ -11,7 +11,7 @@ import { NAME, SKILLS, cliPath, sameTree } from './clients.js'
 
 export const REFERENCE = path.join('.claude', 'skills', 'formrec-harness', 'references', 'tools.md')
 export const FEATURE_REFERENCE = path.join('.claude', 'skills', 'formrec-harness', 'references', 'feature-tools.md')
-const HEAD = 'Generated from the FormRec MCP server by `formrec agents sync` (`npm run agents:sync`); do not edit by hand.'
+const HEAD = 'Generated from the FormREC MCP server by `formrec agents sync` (`npm run agents:sync`); do not edit by hand.'
 
 /** The family's skill limits (formvis setup/agents.py, the skill format contract). */
 export const LIMITS = { name: 64, description: 1024, files: 200, bytes: 30 * 1024 * 1024, skillLines: 500 }
@@ -77,7 +77,7 @@ export function changes(t: ToolInfo): string {
   const a = t.annotations ?? {}
   if (a.readOnlyHint) return 'no'
   if (a.destructiveHint) return 'yes, removes or overwrites'
-  if (a.openWorldHint) return 'yes, reaches outside FormRec'
+  if (a.openWorldHint) return 'yes, reaches outside FormREC'
   return 'yes'
 }
 
@@ -103,10 +103,10 @@ const sortTools = (tools: ToolInfo[]): ToolInfo[] => [...tools].sort((a, b) => a
 /** tools.md (the core tools) from a tools/list result and the formrec_demos listing. Pure, so tests can feed it. */
 export function toolsMarkdown(tools: ToolInfo[], demos: DemoInfo[]): string {
   const core = sortTools(tools.filter((t) => (CORE_TOOLS as readonly string[]).includes(t.name) || !t.name.startsWith('formrec_')))
-  const out = ['# FormRec MCP tools', '', HEAD, '', '## Contents', '', '- The core tools, below (the feature tools are in feature-tools.md)', '- Parameters and results, one heading per tool', '- The demos, as formrec_demos returns them', '- Command line equivalents', '']
+  const out = ['# FormREC MCP tools', '', HEAD, '', '## Contents', '', '- The core tools, below (the feature tools are in feature-tools.md)', '- Parameters and results, one heading per tool', '- The demos, as formrec_demos returns them', '- Command line equivalents', '']
   out.push('## Tools', '')
   toolSections(core, out)
-  out.push('## Demos', '', 'Open one at `<player base>#/demo/<id>` while FormRec runs (`formrec_demos` returns the full link; demos need no token).', '')
+  out.push('## Demos', '', 'Open one at `<player base>#/demo/<id>` while FormREC runs (`formrec_demos` returns the full link; demos need no token).', '')
   out.push('| Id | Title | Kind | Chapters | Point a person at it for |', '| --- | --- | --- | --- | --- |')
   for (const d of demos) {
     const chapters = (d.chapters ?? []).map((c) => c.title).join(', ') || 'none'
@@ -120,9 +120,9 @@ export function toolsMarkdown(tools: ToolInfo[], demos: DemoInfo[]): string {
 /** feature-tools.md: every tool a feature module registers (src/features/<id>/index.ts), from the live server. */
 export function featureToolsMarkdown(tools: ToolInfo[]): string {
   const features = sortTools(tools.filter((t) => t.name.startsWith('formrec_') && !(CORE_TOOLS as readonly string[]).includes(t.name)))
-  const out = ['# FormRec feature tools', '', HEAD, '']
+  const out = ['# FormREC feature tools', '', HEAD, '']
   out.push(
-    'The tools FormRec\'s feature modules add next to the core tools in tools.md: editing, transcripts, sharing, comments, the library, documents, integrations and the rest. Each carries a title and annotations; trust "Changes anything" and ask the person before a tool that removes or reaches outside FormRec. They take a recording id from `formrec_list` or `formrec_record` unless they say otherwise.',
+    'The tools FormREC\'s feature modules add next to the core tools in tools.md: editing, transcripts, sharing, comments, the library, documents, integrations and the rest. Each carries a title and annotations; trust "Changes anything" and ask the person before a tool that removes or reaches outside FormREC. They take a recording id from `formrec_list` or `formrec_record` unless they say otherwise.',
     '',
   )
   if (features.length === 0) {
@@ -292,7 +292,7 @@ export function references(tools: ToolInfo[], demos: DemoInfo[]): Record<string,
 /** sync [--check]: 0 when in step (or brought in step), 1 on drift or a format problem. */
 export async function sync(root: string, check: boolean, log: (line: string) => void = console.log): Promise<number> {
   if (!existsSync(path.join(root, '.claude', 'skills'))) {
-    log('agents: sync works in a FormRec checkout (it regenerates .claude/skills); this install has none')
+    log('agents: sync works in a FormREC checkout (it regenerates .claude/skills); this install has none')
     return 1
   }
   const { tools, demos } = await readServer(root)

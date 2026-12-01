@@ -1,0 +1,13 @@
+{
+  "formrec": 1,
+  "title": "The menu bar",
+  "summary": "File, View and Help, and the same list in the macOS menu bar. Record from the repo root with: formrec record templates/walkthroughs/menu-bar.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "The menus are in the title bar.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/menus.ts", "symbol": "mountMenus" }] },
+    { "id": "file", "title": "File", "say": "File starts a recording, opens a package and lists what you opened recently.", "action": { "kind": "click", "target": { "selector": "[data-menu=\"file\"] .menu-button" } }, "code": [{ "path": "web/src/menus.ts", "symbol": "MENUS" }] },
+    { "id": "view", "title": "View", "say": "View moves between Home, the library and the studio, sets the theme and shows the agent dock.", "action": { "kind": "click", "target": { "selector": "[data-menu=\"view\"] .menu-button" } }, "code": [{ "path": "web/src/menus.ts", "symbol": "MENUS" }] },
+    { "id": "close", "title": "Close", "say": "Escape closes the menu.", "action": { "kind": "press", "key": "Escape" }, "code": [{ "path": "web/src/menu.ts", "symbol": "MenuBar" }] }
+  ]
+}

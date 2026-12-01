@@ -15,7 +15,7 @@ const Body = z.object({ link: z.string().url().max(2000) })
 export const jiraApp: IntegrationApp = {
   id: 'jira',
   title: 'Jira',
-  description: 'A Forge panel on Jira issues plays the FormRec links in the description and comments inline.',
+  description: 'A Forge panel on Jira issues plays the FormREC links in the description and comments inline.',
   folder: 'apps/jira',
   fields: [{ key: 'secret', label: 'Shared secret', secret: true, required: true, help: 'Also set as the Forge variable FORMREC_SECRET (forge variables set --encrypt).' }],
   async handle(req, res, parts, _url, ctx) {

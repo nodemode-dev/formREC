@@ -137,7 +137,7 @@ Limits: ${RUN_DEADLINE_MS / 60_000} minutes per recording, 200 steps, ${ACTION_T
 Walkthrough files and code anchors must be inside FORMREC_CODEBASES / --codebase / the folder formrec started in; a
 client started from / or the home folder (Claude Desktop) passes the walkthrough inline instead of as a file.
 Recording happens in a browser page: an agent cannot record the person's desktop or another app; the person presses
-Record in the FormRec window for that.
+Record in the FormREC window for that.
 
 Example, a public site with no codebase:
 ${JSON.stringify(FORMAT_EXAMPLES.publicSite, null, 1)}

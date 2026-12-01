@@ -46,7 +46,7 @@ describe('the sources the Phone panel offers', () => {
       expect.stringContaining('needs a Mac'), 'Android: Install it.',
     ])
     const browser = missingNotes(server(), { desktop: false, mac: true, devices: [] })
-    expect(browser[0]).toContain('FormRec app')
+    expect(browser[0]).toContain('FormREC app')
     expect(browser.some((l) => l.includes('USB debugging'))).toBe(true)
     expect(browser.some((l) => l.includes('Screen Mirroring'))).toBe(true)
     expect(missingNotes(server(), { ...mac, error: 'no access' })[0]).toBe('iPhone over USB: no access')

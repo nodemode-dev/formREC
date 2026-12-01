@@ -21,7 +21,7 @@ import { formmdMarkdown } from '../features/integrations/formmd.js'
 import type { Subject } from '../features/integrations/subject.js'
 import type { AppContext, AppShareInfo, IntegrationApp } from './types.js'
 
-const GENERIC_TITLE = 'A FormRec recording'
+const GENERIC_TITLE = 'A FormREC recording'
 
 function cors(res: ServerResponse): void {
   res.setHeader('Access-Control-Allow-Origin', '*')
@@ -38,7 +38,7 @@ export function cardOf(info: AppShareInfo) {
     kind: 'page',
     title: info.preview ? info.title : GENERIC_TITLE,
     description: info.preview ? info.summary : '',
-    site: 'FormRec',
+    site: 'FormREC',
     ...(info.preview && info.posterUrl ? { image: info.posterUrl } : {}),
     embedUrl: info.embedUrl,
   }

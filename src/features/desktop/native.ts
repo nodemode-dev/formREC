@@ -90,12 +90,12 @@ export const SHELL_REFRESH: string[] = [
  * cookie when the call worked and exits printing nothing when the daemon has no Inhibit (GNOME Shell has none; KDE
  * Plasma has). The inhibition ends with the connection, so it also ends if FormRec dies.
  */
-export const INHIBIT_SCRIPT = "import sys\nfrom gi.repository import Gio, GLib\nc = Gio.bus_get_sync(Gio.BusType.SESSION, None)\nr = c.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'Inhibit', GLib.Variant('(ssa{sv})', ('FormRec', 'Recording a take', {})), GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 2000, None)\nprint(r.unpack()[0], flush=True)\nsys.stdin.read()\n"
+export const INHIBIT_SCRIPT = "import sys\nfrom gi.repository import Gio, GLib\nc = Gio.bus_get_sync(Gio.BusType.SESSION, None)\nr = c.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'Inhibit', GLib.Variant('(ssa{sv})', ('FormREC', 'Recording a take', {})), GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 2000, None)\nprint(r.unpack()[0], flush=True)\nsys.stdin.read()\n"
 
 /** The same call by hand, for the guidance and the tests. */
 export const INHIBIT_CALL: string[] = [
   'gdbus', 'call', '--session', '--dest', 'org.freedesktop.Notifications', '--object-path', '/org/freedesktop/Notifications',
-  '--method', 'org.freedesktop.Notifications.Inhibit', 'FormRec', 'Recording a take', '{}',
+  '--method', 'org.freedesktop.Notifications.Inhibit', 'FormREC', 'Recording a take', '{}',
 ]
 
 // ---------- the plans ----------
@@ -186,7 +186,7 @@ export function hidePlan(env: Env): Plan {
   }
   return {
     steps: [],
-    guidance: 'This desktop has no setting FormRec knows to change: hide its desktop icons and panel by hand, or record one window instead of the whole screen.',
+    guidance: 'This desktop has no setting FormREC knows to change: hide its desktop icons and panel by hand, or record one window instead of the whole screen.',
   }
 }
 
@@ -200,7 +200,7 @@ export function quietPlan(env: Env): Plan {
         set: [['shortcuts', 'run', 'FormRec Focus On']],
         undo: { kind: 'fixed', commands: [['shortcuts', 'run', 'FormRec Focus Off']] },
       }],
-      guidance: 'macOS gives apps no Focus switch, but Shortcuts can set one. Choose Set up Focus, and in the Shortcuts window make two shortcuts, FormRec Focus On and FormRec Focus Off, each with one Set Focus action (Do Not Disturb, turn on or off); FormRec runs them around a take. Or turn on Do Not Disturb in Control Center.',
+      guidance: 'macOS gives apps no Focus switch, but Shortcuts can set one. Choose Set up Focus, and in the Shortcuts window make two shortcuts, FormRec Focus On and FormRec Focus Off, each with one Set Focus action (Do Not Disturb, turn on or off); FormREC runs them around a take. Or turn on Do Not Disturb in Control Center.',
       setup: { label: 'Set up Focus', command: ['open', 'shortcuts://create-shortcut'] },
     }
   }
@@ -213,7 +213,7 @@ export function quietPlan(env: Env): Plan {
         set: [regSet(NOTIFY_SETTINGS, 'NOC_GLOBAL_SETTING_TOASTS_ENABLED', 0)],
         undo: { kind: 'reg', key: NOTIFY_SETTINGS, name: 'NOC_GLOBAL_SETTING_TOASTS_ENABLED' },
       }],
-      guidance: 'FormRec turns the Notifications switch (Settings, System, Notifications) off for the take and back on after. If it cannot, turn on Do not disturb there, or from the notification center; Windows 11 can also turn it on by itself while you share your screen (Settings, System, Notifications, Turn on do not disturb automatically).',
+      guidance: 'FormREC turns the Notifications switch (Settings, System, Notifications) off for the take and back on after. If it cannot, turn on Do not disturb there, or from the notification center; Windows 11 can also turn it on by itself while you share your screen (Settings, System, Notifications, Turn on do not disturb automatically).',
       setup: { label: 'Open notification settings', command: ['cmd', '/C', 'start', '', 'ms-settings:notifications'] },
     }
   }
@@ -226,7 +226,7 @@ export function quietPlan(env: Env): Plan {
         set: [['gsettings', 'set', 'org.gnome.desktop.notifications', 'show-banners', 'false']],
         undo: { kind: 'fixed', commands: [['gsettings', 'set', 'org.gnome.desktop.notifications', 'show-banners', 'true']] },
       }],
-      guidance: 'FormRec turns notification banners off for the take and back on after (GNOME, Settings, Notifications, Do Not Disturb is the same switch).',
+      guidance: 'FormREC turns notification banners off for the take and back on after (GNOME, Settings, Notifications, Do Not Disturb is the same switch).',
     }
   }
   return {
@@ -247,7 +247,7 @@ export function quietPlan(env: Env): Plan {
         undo: { kind: 'fixed', commands: [['dunstctl', 'set-paused', 'false']] },
       },
     ],
-    guidance: 'FormRec asks the notification daemon to hold notifications (the freedesktop Inhibit call, which KDE Plasma answers) for the take. If yours does not, turn on Do Not Disturb from the notification area.',
+    guidance: 'FormREC asks the notification daemon to hold notifications (the freedesktop Inhibit call, which KDE Plasma answers) for the take. If yours does not, turn on Do Not Disturb from the notification area.',
   }
 }
 

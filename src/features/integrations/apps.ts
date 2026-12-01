@@ -64,7 +64,7 @@ export async function appsBase(env: Pick<AppsEnv, 'dataDir'>): Promise<AppsBase>
   const conn = await readConnection(env.dataDir)
   if (conn) return { kind: 'relay', url: conn.url, note: conn.owner ? `The relay ${conn.url} answers the apps.` : `The relay ${conn.url} answers the apps, but this connection is not the owner's, so settings cannot be pushed to it.` }
   const tunnel = await liveState(env.dataDir)
-  if (tunnel) return { kind: 'tunnel', url: tunnel.url, note: `The public link ${tunnel.url} answers the apps while FormRec and the tunnel run.` }
+  if (tunnel) return { kind: 'tunnel', url: tunnel.url, note: `The public link ${tunnel.url} answers the apps while FormREC and the tunnel run.` }
   return { kind: 'none', note: 'Connect a relay or turn on the public link (Settings, Sharing) so the other products have an address to call.' }
 }
 

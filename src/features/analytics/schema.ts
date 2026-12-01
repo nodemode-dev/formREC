@@ -125,7 +125,7 @@ export const TABLES: readonly TableSpec[] = [
   },
   {
     name: 'dim_people', kind: 'dimension', key: ['person_id'],
-    description: 'The owner, the workspace\'s people and the viewers FormRec has seen.',
+    description: 'The owner, the workspace\'s people and the viewers FormREC has seen.',
     columns: [
       col('person_id', 'text', 'The id facts use as viewer_id and author_id.'), col('name', 'text', 'The name.'), col('email', 'text', 'The email, when known.', true),
       col('kind', 'text', 'owner or viewer.'), col('groups', 'text', 'Workspace groups, separated by semicolons.'), col('first_seen', 'timestamp', 'First seen; empty for the owner.', true), col('last_seen', 'timestamp', 'Last seen; empty for the owner.', true),

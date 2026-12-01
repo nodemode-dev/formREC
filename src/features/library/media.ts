@@ -108,7 +108,7 @@ async function playable(dir: string, original: string, type: ImportType, info: P
     }
     throw new LibraryError(422, `FFmpeg could not convert this ${type.toUpperCase()}: ${conv.err.trim().split('\n').pop() ?? ''}`)
   }
-  if (type === 'wmv' || type === 'avi') throw new LibraryError(422, `${type.toUpperCase()} needs FFmpeg to play in FormRec; install FFmpeg (ffmpeg.org) and import again`)
+  if (type === 'wmv' || type === 'avi') throw new LibraryError(422, `${type.toUpperCase()} needs FFmpeg to play in FormREC; install FFmpeg (ffmpeg.org) and import again`)
   const kept = `library-import.${type}`
   await rename(original, path.join(dir, kept))
   return kept
@@ -138,7 +138,7 @@ export interface ImportResult { recording: Recording; probed: boolean; converted
  */
 export async function importVideo(library: Library, body: Readable, name: string, opts: { title?: string; now?: Date; limit?: number } = {}): Promise<ImportResult> {
   const type = importType(name)
-  if (!type) throw new LibraryError(415, `FormRec imports ${IMPORT_TYPES.map((t) => t.toUpperCase()).join(', ')}; ${path.basename(name)} is not one of them`)
+  if (!type) throw new LibraryError(415, `FormREC imports ${IMPORT_TYPES.map((t) => t.toUpperCase()).join(', ')}; ${path.basename(name)} is not one of them`)
   const title = (opts.title?.trim() || titleFromName(name)).slice(0, 200)
   const now = opts.now ?? new Date()
   const id = newId(title, now)

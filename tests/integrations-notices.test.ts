@@ -86,7 +86,7 @@ describe('webhooks from share and engage', () => {
     const value = await maybeDigest(store)
     expect(value).toBeDefined()
     await expect.poll(() => got('digest').length, { timeout: 5000 }).toBe(1)
-    expect(got('digest')[0]).toMatchObject({ to: 'owner@example.com', subject: 'Your FormRec daily digest', digest: { comments: value!.comments } })
+    expect(got('digest')[0]).toMatchObject({ to: 'owner@example.com', subject: 'Your FormREC daily digest', digest: { comments: value!.comments } })
     expect(got('digest')[0].text).toContain('comment')
     // The digest's own notification is not sent a second time as a notification event.
     expect(got('notification').some((n) => n.kind === 'digest')).toBe(false)

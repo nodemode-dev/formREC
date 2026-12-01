@@ -50,7 +50,7 @@ function glyph(name: string, size = 16): SVGSVGElement {
 /** The page's frame: the brand over one card, the same on a phone and a laptop. */
 function frame(card: HTMLElement): HTMLElement {
   return h('div', { class: 'rv rv-guest', 'data-view': 'guest' },
-    h('header', { class: 'rv-guest-brand' }, h('span', { class: 'rv-guest-mark' }, glyph('mark', 20)), h('strong', {}, 'FormRec'), h('span', { class: 'rv-guest-role' }, 'Guest')),
+    h('header', { class: 'rv-guest-brand' }, h('span', { class: 'rv-guest-mark' }, glyph('mark', 20)), h('strong', {}, 'FormREC'), h('span', { class: 'rv-guest-role' }, 'Guest')),
     card,
     h('p', { class: 'rv-guest-foot' }, glyph('shield', 12), ' Only on this network: your recording goes straight to the host\'s computer.'),
   )

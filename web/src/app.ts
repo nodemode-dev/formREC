@@ -3,11 +3,12 @@ import { DEMOS } from './demos.js'
 import { h } from './dom.js'
 import { homeView } from './home.js'
 import { libraryView } from './library.js'
-import { markRoute, wireChrome } from './menus.js'
+import { markRoute, mountMenus, wireChrome } from './menus.js'
 import { demoView, linkView, playerView } from './player.js'
 import { playerKeyFor, takePlayerKey } from './player-link.js'
 import { defaultMode } from './prefs.js'
-import { wireSettings } from './settings.js'
+import { attachDock, canChooseMenus, menusInWindow, openPreferences, setMenusInWindow, toggleDock, wirePreferences } from './preferences.js'
+import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
 // Every feature registers its slots before the first view is drawn.
@@ -90,11 +91,19 @@ takePlayerKey()
 token()
 wireTheme()
 wireChrome()
-wireSettings()
+wirePreferences()
+commands.add({ id: 'app.home', label: 'Home', shortcut: 'mod+shift+1', run: () => { location.hash = '#/' } })
+commands.add({ id: 'app.preferences', label: 'Preferences...', run: () => openPreferences() })
+commands.add({ id: 'view.dock', label: 'Agent Dock', run: () => toggleDock() })
+commands.add({ id: 'view.menus-in-window', label: 'Menus in Window', run: () => { if (canChooseMenus()) setMenusInWindow(!menusInWindow()) } })
 wireCommands()
+const menubar = document.querySelector<HTMLElement>('[data-menubar]')
+if (menubar) mountMenus(menubar, (id) => void commands.all().find((c) => c.id === id)?.run())
+const shell = document.querySelector<HTMLElement>('.shell')
+if (shell) attachDock(mountDock(shell))
 void api.info().then((info) => {
   const slot = document.querySelector('[data-status="version"]')
-  if (slot) slot.textContent = `FormRec ${info.version}`
+  if (slot) slot.textContent = `FormREC ${info.version}`
 }, () => undefined)
 countRecordings()
 window.addEventListener('hashchange', countRecordings)

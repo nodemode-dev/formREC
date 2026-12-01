@@ -86,7 +86,7 @@ describe('linear app', () => {
       expect(ln.mutations[0]!.variables.input).toEqual({
         issueId: 'issue-uuid',
         title: 'Checkout [flow] @alice',
-        subtitle: 'FormRec, 2:05',
+        subtitle: 'FormREC, 2:05',
         url: `${PUBLIC}/v/${shareId}`,
         iconUrl: `${PUBLIC}/brand/mark-dark-128.png`,
       })

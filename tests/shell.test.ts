@@ -89,9 +89,12 @@ describe('the shell page', () => {
       expect(page).toContain(`data-settings-page="${section}"`)
     }
     expect(page).toContain('data-tool="settings"')
+    const menus = readFileSync(path.join(ROOT, 'web/src/menus.ts'), 'utf8')
     for (const menu of ['app', 'file', 'help']) {
-      const start = page.indexOf(`data-menu="${menu}"`)
-      expect(page.slice(start, page.indexOf('</div>\n        </div>', start)), menu).toContain('data-settings-open')
+      const start = menus.indexOf(`{ key: '${menu}'`)
+      expect(start, menu).toBeGreaterThan(0)
+      const def = menus.slice(start, menus.indexOf('] },', start))
+      expect(/settings\('[a-z]+'\)|id: 'app\.preferences'/.test(def), menu).toBe(true)
     }
     for (const mode of ['system', 'dark', 'light']) expect(page).toContain(`data-theme-set="${mode}"`)
   })

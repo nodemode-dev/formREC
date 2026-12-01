@@ -69,11 +69,11 @@ body.phone main { max-width: none; padding: var(--space-3); padding-bottom: calc
 .rv .rv-phone-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4); color: var(--veil-ink); text-align: center; font-size: var(--fs-13); opacity: .7; }
 .rv-phone:not([data-phone-mode="camera"]) .rv-phone-video { visibility: hidden; }
 .rv-phone[data-phone-mode="camera"] .rv-phone-empty { visibility: hidden; }
-.rv .rv-phone-hud { position: absolute; top: var(--space-3); left: var(--space-3); display: flex; align-items: center; gap: var(--space-2); height: var(--ctl); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--veil); color: var(--veil-ink); font: 600 var(--fs-15)/1 var(--mono); font-variant-numeric: tabular-nums; z-index: var(--z-above); }
+.rv .rv-phone-hud { position: absolute; top: var(--space-3); left: var(--space-3); display: flex; align-items: center; gap: var(--space-2); height: var(--ctl); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--veil); color: var(--veil-ink); font: 600 var(--fs-15)/1 var(--mono); font-variant-numeric: tabular-nums; z-index: var(--z-local-2); }
 .rv .rv-phone-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-muted); }
 .rv-phone[data-phone-step="recording"] .rv-phone-dot { background: var(--rec); animation: rv-pulse var(--pulse) ease-in-out infinite; }
 .rv-phone[data-phone-step="paused"] .rv-phone-dot { background: var(--warn); }
-.rv .rv-phone-count { position: absolute; inset: 0; display: grid; place-items: center; font: 700 var(--phone-count-size)/1 var(--font); color: var(--veil-ink); background: var(--veil); visibility: hidden; z-index: var(--z-above); }
+.rv .rv-phone-count { position: absolute; inset: 0; display: grid; place-items: center; font: 700 var(--phone-count-size)/1 var(--font); color: var(--veil-ink); background: var(--veil); visibility: hidden; z-index: var(--z-local-2); }
 .rv-phone[data-phone-step="countdown"] .rv-phone-count { visibility: visible; }
 
 .rv .rv-phone-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-lg); background: var(--bg-input); }

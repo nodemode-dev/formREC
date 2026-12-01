@@ -76,7 +76,7 @@ export async function requestRefresh(
   const last = await readReport(dataDir).catch(() => undefined)
   return {
     refreshed: false,
-    reason: 'The studio did not answer: open the FormRec studio (Record) on this computer, then ask again.',
+    reason: 'The studio did not answer: open the FormREC studio (Record) on this computer, then ask again.',
     ...(last ? { devices: last } : {}),
   }
 }

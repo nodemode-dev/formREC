@@ -141,7 +141,7 @@ async function webhook(req: Parameters<NonNullable<IntegrationApp['handle']>>[0]
 export const githubApp: IntegrationApp = {
   id: 'github',
   title: 'GitHub',
-  description: 'Paste a FormRec link in an issue or pull request and a comment shows its animated preview, chapters and summary.',
+  description: 'Paste a FormREC link in an issue or pull request and a comment shows its animated preview, chapters and summary.',
   folder: 'apps/github',
   fields: [
     { key: 'appId', label: 'App ID', required: true, help: 'From the GitHub App page after the manifest flow.' },
@@ -153,7 +153,7 @@ export const githubApp: IntegrationApp = {
     if (parts[0] === 'registered' && parts.length === 1 && req.method === 'GET') {
       const code = /^[A-Za-z0-9]{1,64}$/.exec(url.searchParams.get('code') ?? '')?.[0]
       const text = code
-        ? `GitHub created the app. Within one hour run:\ncurl -X POST ${GITHUB_API}/app-manifests/${code}/conversions\nand put id, pem and webhook_secret in FormRec, Settings, Apps, GitHub.\n`
+        ? `GitHub created the app. Within one hour run:\ncurl -X POST ${GITHUB_API}/app-manifests/${code}/conversions\nand put id, pem and webhook_secret in FormREC, Settings, Apps, GitHub.\n`
         : 'Register the app from apps/github/register.html first.\n'
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
       res.end(text)

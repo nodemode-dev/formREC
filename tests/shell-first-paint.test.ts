@@ -34,7 +34,7 @@ beforeAll(async () => {
       const type = r.headers.get('content-type') ?? ''
       const cookie = r.headers.get('set-cookie')
       res.writeHead(r.status, { 'Content-Type': type, ...(cookie ? { 'Set-Cookie': cookie } : {}) })
-      const mark = 'aria-expanded="false">View'
+      const mark = '<span class="menu-bar-label">View'
       const at = type.includes('text/html') ? body.indexOf(mark) : -1
       if (at < 0) return void res.end(body)
       const cut = at + mark.length - 'View'.length

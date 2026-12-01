@@ -349,7 +349,7 @@ export class RecSdk {
       await rename(staged, path.join(dir, name))
     }
     const rec = await this.o.library.save({
-      formrec: 1, id, title, summary: `Recorded from ${meta.host} with the FormRec recorder SDK (${app.name}).`, source: 'person',
+      formrec: 1, id, title, summary: `Recorded from ${meta.host} with the FormREC recorder SDK (${app.name}).`, source: 'person',
       createdAt: meta.startedAt, mode: meta.kind === 'camera' ? 'camera' : 'screen', video: name, durationMs: Math.round(body.durationMs), chapters: [],
     })
     await writeSidecar(this.o.library, id, 'share', ShareSchema, share)

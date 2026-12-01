@@ -77,7 +77,7 @@ export function phoneCard(where: 'home' | 'settings'): HTMLElement {
     qrBox.dataset['ready'] = String(Boolean(target))
     if (!target) {
       path.setAttribute('d', '')
-      setText(link, status ? 'Off: turn on to show the link and QR code' : 'FormRec could not read the network listener')
+      setText(link, status ? 'Off: turn on to show the link and QR code' : 'FormREC could not read the network listener')
     } else {
       const live = code && code.expiresAt > Date.now() ? code.code : undefined
       const matrix = encodeQr(qrLink(target, live))

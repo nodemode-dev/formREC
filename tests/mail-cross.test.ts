@@ -197,7 +197,7 @@ describe.skipIf(!ffmpeg)('with mail set up', () => {
     expect(textOf(mime)).toContain('The total is wrong here')
     const html = htmlOf(mime)
     expect(html).toContain('The total is wrong here')
-    expect(html).toContain('Open in FormRec')
+    expect(html).toContain('Open in FormREC')
     expect(html).toContain(`href="${link}"`)
   })
 })

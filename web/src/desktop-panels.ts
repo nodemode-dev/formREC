@@ -118,8 +118,8 @@ export async function loadDisplays(quietly = false): Promise<void> {
       note = ''
     } else {
       note = typeof (window as unknown as { getScreenDetails?: unknown }).getScreenDetails === 'function'
-        ? 'Allow FormRec to see your displays to list them here.'
-        : 'This browser cannot list displays. Pick the screen in the browser\'s own picker when you start; FormRec then tells you which one it captured.'
+        ? 'Allow FormREC to see your displays to list them here.'
+        : 'This browser cannot list displays. Pick the screen in the browser\'s own picker when you start; FormREC then tells you which one it captured.'
     }
   }
   if (displays.length && host) {
@@ -151,7 +151,7 @@ export function screenHook(stream: MediaStream): MediaStream {
   const s = track.getSettings() as MediaTrackSettings & { displaySurface?: string }
   verdict = judgeCapture(chosen, { width: s.width, height: s.height, displaySurface: s.displaySurface }, displays)
   if (verdict.kind === 'other' || verdict.kind === 'not-a-screen') {
-    window.dispatchEvent(new CustomEvent('formrec:notify', { detail: { title: 'FormRec', body: verdict.say } }))
+    window.dispatchEvent(new CustomEvent('formrec:notify', { detail: { title: 'FormREC', body: verdict.say } }))
   }
   redraw()
   return stream
@@ -159,7 +159,7 @@ export function screenHook(stream: MediaStream): MediaStream {
 
 /** One frame of whichever display the person answers the picker with, kept as that display's thumbnail. */
 async function preview(): Promise<void> {
-  note = 'Choose a screen in the picker; FormRec takes one picture and stops.'
+  note = 'Choose a screen in the picker; FormREC takes one picture and stops.'
   redraw()
   let stream: MediaStream | undefined
   try {
@@ -180,7 +180,7 @@ async function preview(): Promise<void> {
       thumbs.set(found[0].id, canvas.toDataURL('image/jpeg', 0.6))
       note = `That was ${found[0].name}.`
     } else {
-      note = found.length > 1 ? `That is one of ${found.length} displays of the same shape; FormRec cannot tell which.` : 'That picture matches none of the listed displays.'
+      note = found.length > 1 ? `That is one of ${found.length} displays of the same shape; FormREC cannot tell which.` : 'That picture matches none of the listed displays.'
     }
   } catch {
     note = 'No picture was taken.'
@@ -262,7 +262,7 @@ function switchRow(key: 'hideSystemUi' | 'quiet', label: string, what: string): 
       if (input.checked !== on) input.checked = on
       const changes = key === 'hideSystemUi' ? caps?.hideChanges : caps?.quietChanges
       const guidance = key === 'hideSystemUi' ? caps?.hideGuidance : caps?.quietGuidance
-      const text = changes?.length ? `FormRec changes ${changes.join(', ')} for the take and puts it back after.` : caps ? what : ''
+      const text = changes?.length ? `FormREC changes ${changes.join(', ')} for the take and puts it back after.` : caps ? what : ''
       if (hint.textContent !== text) hint.textContent = text
       const more2 = changes?.length ? '' : (guidance ?? '')
       if (more.textContent !== more2) more.textContent = more2
@@ -271,8 +271,8 @@ function switchRow(key: 'hideSystemUi' | 'quiet', label: string, what: string): 
 }
 
 export function distractionPanel(): HTMLElement {
-  const hide = switchRow('hideSystemUi', 'Hide desktop icons', 'Nothing FormRec may change here; the steps are below.')
-  const quiet = switchRow('quiet', 'Do not disturb', 'Nothing FormRec may change here; the steps are below.')
+  const hide = switchRow('hideSystemUi', 'Hide desktop icons', 'Nothing FormREC may change here; the steps are below.')
+  const quiet = switchRow('quiet', 'Do not disturb', 'Nothing FormREC may change here; the steps are below.')
   const setup = h('button', { class: 'btn btn-ghost', type: 'button', 'data-desktop-quiet-setup': '', 'data-empty': '', onclick: () => void openSetup() }, icon('external', 14), '')
   const status = h('p', { class: 'desktop-distraction-status', 'data-desktop-distraction-status': '', 'aria-live': 'polite' })
   const root = h('section', { class: 'rv-panel', 'data-desktop-panel': 'distractions' },
