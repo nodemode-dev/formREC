@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.9.0
-Last updated: 2026-11-11 · v0.9.0 the live link, variants, guides, bridge scope and MP4 tracks (#track-mp4)
+Current build version: v0.10.0
+Last updated: 2026-12-01 · v0.10.0 the agent dock's terminals and routes
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 

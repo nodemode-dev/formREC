@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.9.0
-Last updated: 2026-11-11 · v0.9.0 the 0.9.0 views (#views-090)
+Current build version: v0.10.0
+Last updated: 2026-12-01 · v0.10.0 the Form shell: menu bar, Home, Preferences and the agent dock
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
