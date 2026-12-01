@@ -15,4 +15,8 @@
   const light = mode === 'light' || (mode === 'system' && matchMedia('(prefers-color-scheme: light)').matches)
   root.setAttribute('data-theme', light ? 'light' : 'dark')
   root.setAttribute('data-theme-mode', mode)
+  try {
+    const accent = localStorage.getItem('formrec.accent')
+    if (accent && /^#[0-9a-f]{6}$/.test(accent)) root.style.setProperty('--accent-color', accent)
+  } catch {}
 })()

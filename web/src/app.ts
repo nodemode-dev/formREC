@@ -7,7 +7,7 @@ import { markRoute, wireChrome } from './menus.js'
 import { demoView, linkView, playerView } from './player.js'
 import { playerKeyFor, takePlayerKey } from './player-link.js'
 import { defaultMode } from './prefs.js'
-import { wireSettings } from './settings.js'
+import { canChooseMenus, menusInWindow, openPreferences, setMenusInWindow, toggleDock, wirePreferences } from './preferences.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
 // Every feature registers its slots before the first view is drawn.
@@ -90,7 +90,11 @@ takePlayerKey()
 token()
 wireTheme()
 wireChrome()
-wireSettings()
+wirePreferences()
+commands.add({ id: 'app.home', label: 'Home', run: () => { location.hash = '#/' } })
+commands.add({ id: 'app.preferences', label: 'Preferences...', shortcut: 'mod+,', run: () => openPreferences() })
+commands.add({ id: 'view.dock', label: 'Agent Dock', run: () => toggleDock() })
+commands.add({ id: 'view.menus-in-window', label: 'Menus in Window', run: () => { if (canChooseMenus()) setMenusInWindow(!menusInWindow()) } })
 wireCommands()
 void api.info().then((info) => {
   const slot = document.querySelector('[data-status="version"]')
