@@ -21,11 +21,22 @@ function glyph(shapes: [string, Record<string, string>][]): SVGSVGElement {
   return svg
 }
 
-const START = [
-  { mode: 'screen', title: 'Screen recording', line: 'Screen, camera and microphone, each on its own track.', icon: glyph([['rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' }], ['path', { d: 'M8 20h8M12 16v4' }], ['circle', { cx: '12', cy: '10', r: '2.5' }]]) },
-  { mode: 'camera', title: 'Camera and microphone', line: 'A talking head, a corporate message or an interview.', icon: glyph([['rect', { x: '3', y: '6', width: '13', height: '12', rx: '2' }], ['path', { d: 'M16 10l5-3v10l-5-3z' }]]) },
-  { mode: 'audio', title: 'Audio only', line: 'A podcast: every microphone, and guests on this network.', icon: glyph([['rect', { x: '9', y: '3', width: '6', height: '11', rx: '3' }], ['path', { d: 'M5 11a7 7 0 0 0 14 0M12 18v3' }]]) },
+interface HomeAction { id: string; title: string; line: string; icon: SVGSVGElement; href?: string; settings?: string }
+
+const ACTIONS: HomeAction[] = [
+  { id: 'new-recording', href: '#/record', title: 'New recording', line: 'Screen, camera and microphone, each on its own track.', icon: glyph([['circle', { cx: '12', cy: '12', r: '8' }], ['circle', { cx: '12', cy: '12', r: '3.5', fill: 'currentColor' }]]) },
+  { id: 'new-walkthrough', settings: 'agents', title: 'New walkthrough', line: 'Connect an agent over MCP; it records the steps and links them to code.', icon: glyph([['rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }], ['path', { d: 'M7 9l3 3-3 3M13 15h4' }]]) },
+  { id: 'go-live', href: '#/record', title: 'Go live', line: 'Stream from the Studio\'s Live panel to RTMP or a live link.', icon: glyph([['circle', { cx: '12', cy: '12', r: '2' }], ['path', { d: 'M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8' }]]) },
+  { id: 'open-library', href: '#/library', title: 'Open library', line: 'Every take, walkthrough and import on this computer.', icon: glyph([['rect', { x: '3', y: '4', width: '7', height: '7', rx: '1.5' }], ['rect', { x: '14', y: '4', width: '7', height: '7', rx: '1.5' }], ['rect', { x: '3', y: '14', width: '7', height: '7', rx: '1.5' }], ['rect', { x: '14', y: '14', width: '7', height: '7', rx: '1.5' }]]) },
 ]
+
+function action(a: HomeAction, primary: boolean): HTMLElement {
+  const cls = `home-action${primary ? ' is-primary' : ''}`
+  const body = [a.icon, h('span', { class: 'home-action-text' }, h('strong', {}, a.title), h('span', {}, a.line))]
+  return a.settings
+    ? h('button', { class: cls, type: 'button', 'data-home-action': a.id, 'data-settings-open': a.settings }, ...body)
+    : h('a', { class: cls, href: a.href ?? '#/', 'data-home-action': a.id }, ...body)
+}
 
 const GEAR: [string, Record<string, string>][] = [['circle', { cx: '12', cy: '12', r: '3' }], ['path', { d: 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' }]]
 
@@ -45,13 +56,13 @@ function settingsMenu(): HTMLElement {
   icon.setAttribute('width', '16')
   icon.setAttribute('height', '16')
   return h('div', { class: 'menu home-menu', 'data-menu': 'home-settings' },
-    h('button', { class: 'menu-button btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-home-settings': '' }, icon, h('span', {}, 'Settings')),
+    h('button', { class: 'menu-button btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-home-settings': '' }, icon, h('span', {}, 'Preferences')),
     h('div', { class: 'menu-list menu-list-end', role: 'menu', hidden: true },
       h('div', { class: 'menu-label' }, 'Theme'),
       theme('system', 'Match the System'), theme('dark', 'Dark'), theme('light', 'Light'),
       h('div', { class: 'menu-sep', role: 'separator' }),
-      open('appearance', 'Settings...'),
-      open('recording', 'Recording Defaults...'),
+      open('appearance', 'Preferences...'),
+      open('recording', 'General...'),
       open('guests', 'Guests...'),
       open('library', 'Library Folder...'),
       open('agents', 'Connect an Agent...'),
@@ -113,10 +124,7 @@ export function homeView(): HTMLElement {
         h('p', { class: 'muted' }, 'Record any app, website or your whole screen, with camera and microphone on their own tracks. Guests on this network record themselves, and agents record walkthroughs of any website.'),
         h('div', { class: 'hero-tags' }, h('span', { class: 'hero-tag' }, 'Track per source'), h('span', { class: 'hero-tag' }, 'Local network guests'), h('span', { class: 'hero-tag' }, 'Agents over MCP')),
       ),
-      h('div', { class: 'hero-actions' }, ...START.map((s, i) =>
-        h('a', { class: `home-action${i === 0 ? ' is-primary' : ''}`, href: `#/record?mode=${s.mode}`, 'data-start': s.mode },
-          s.icon, h('span', { class: 'home-action-text' }, h('strong', {}, s.title), h('span', {}, s.line))),
-      )),
+      h('div', { class: 'hero-actions' }, ...ACTIONS.map((a, i) => action(a, i === 0))),
     ),
     h('section', { class: 'home-section', 'data-home-section': 'phone' }, phoneCard('home')),
     h('section', { class: 'home-section', 'data-home-section': 'demos' },
