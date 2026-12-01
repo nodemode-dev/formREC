@@ -43,6 +43,8 @@ FormREC's releases, newest first. Versions are X.YY.Z; the release commit is las
   - the bundled tour demo's video, and its title, are from the 0.9.0 recorder and still show the old window and the name FormRec.
 - Under the hood: CI runs the suite as four shards with merged coverage, installs FFmpeg and poppler for the media tests, and no longer fails when the Azure apt mirror is gone; the desktop build loads the terminal add-on while staging and stops if it cannot, and leaves debug symbols out of the app.
 
+## v0.9.0 · 2026-11-11
+
 - Beyond Loom, each checked against Loom's own pages in `docs/beyond-loom.md`:
   - A live link: while a take records, viewers watch it at `/l/<liveId>` on this network and through the tunnel, behind a link, a password or a list of people, answered by the same gates as a recording's share page. The picture is HLS with fragmented MP4 segments from the feed the destinations already get, played with a loader of our own and no new dependency. The delay is about 8 to 12 seconds (11.5 measured once on an idle machine). When the take ends the link shows the recording's share page if it is shared with the viewer, else that the live ended. The relay does not carry the live link. Loom's live screen recorder page says Loom does not offer live streaming.
   - Live streaming, changed: the stream key is no longer in FFmpeg's command line or environment. FFmpeg publishes to a one-use loopback forwarder, and FormRec connects to the real server itself (doing the TLS for rtmps) and puts the real key in the RTMP commands. RTMPS was run through a local TLS front. A paused take no longer stalls the stream: a slate keeps the feed and the link going on one growing clock. No vendor's real ingest was reached.
