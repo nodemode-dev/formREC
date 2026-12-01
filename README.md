@@ -31,8 +31,11 @@
 <br>
 
 <p align="center">
-  <img src="docs/images/formrec-home.png" alt="FormREC's Home: start a screen, camera or audio recording, the two demos with their posters, and the recent recordings" width="100%"><br>
-  <sub>Home: start a recording, open a demo, or pick up a recent recording. The sidebar and the Settings menu are on every view.</sub>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/screens/studio-light.webp">
+    <img src="assets/screens/studio.webp" alt="FormREC's Studio in camera mode, ready to record: a 16:9 stage showing the test camera with its drawing toolbar, the input level meter with its target band, the Get ready, Record, Pause and Stop bar with the 0:00 timer, and the Source panel on the right, under the menu bar with the sidebar on the left" width="100%">
+  </picture><br>
+  <sub>The Studio: the stage, the level meter, the record bar and a track per source, with the menu bar above and the sidebar beside it.</sub>
 </p>
 
 <br>
@@ -53,22 +56,34 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-tour.png" alt="The player on the self tour: the video with captions low on the picture, FormREC's control bar under it with the chapters marked on the scrubber, and the chapters beside it with the code each one shows" width="100%">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/screens/tour-light.webp">
+        <img src="assets/screens/tour.webp" alt="A walkthrough an agent made, open in FormREC's player at 0:29: the video of the app with its control bar and chapter marks, and the Chapters panel on the right showing the chapter Marks carry code with the code each step is linked to, a file path, a line number and its snippet marked current" width="100%">
+      </picture>
       <br><sub>An agent-made walkthrough: chapters with their routes and code, marked on the player's own control bar.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-studio-guest.png" alt="The player on a studio take: the host's camera as the main picture, the guest's camera as a tile, and the chapters" width="100%">
-      <br><sub>A studio take: the host and a guest, every camera and microphone its own track.</sub>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/screens/share-light.webp">
+        <img src="assets/screens/share.webp" alt="The public share page for the same walkthrough, a page of its own with no app menu bar: the title and the sender's message, the video with its control bar at 0:29, quality and speed pickers, and a list of eight chapters beside it with Marks carry code highlighted" width="100%">
+      </picture>
+      <br><sub>The share page: the same player and chapters for anyone with the link, from this network, a relay or a tunnel.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-studio.png" alt="The Studio: the 16:9 stage, the record bar with Get ready, Record, Pause, Stop and the timer, the guest strip, and the Source, Guests and Tracks panels" width="100%">
-      <br><sub>The Studio: the stage, the record bar, guests and a track per source.</sub>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/screens/library-light.webp">
+        <img src="assets/screens/library.webp" alt="FormREC's Library with three recordings on this computer: the cards for a podcast episode with two speakers and the agent-made tour, with their lengths, chapter counts and kinds, beside the folders, spaces, playlists and tags lists" width="100%">
+      </picture>
+      <br><sub>The Library: folders, spaces, playlists and tags, and a card for every recording.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-settings.png" alt="Settings open on Relay: the relay's address, the enrollment code and Connect, beside the list of sections (Appearance, Recording, Guests, Library, Agents, Effects, Transcripts, Sharing, Viewer sign-in, Relay, Public link, SSO and provisioning, Editing, AI, Notifications and more)" width="100%">
-      <br><sub>Settings: every feature's section, here the relay that makes share links public.</sub>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/screens/preferences-light.webp">
+        <img src="assets/screens/preferences.webp" alt="FormREC's Preferences window over Home, with the list of sections down the left, from Appearance and General through Guests, Library, Agents and Studio to Editing, and on the right the Appearance section with the theme choice, seven accent colours and Menus in Window, then General with the default recording mode" width="100%">
+      </picture>
+      <br><sub>Preferences: every feature's section in one window, here Appearance with the theme, an accent and Menus in Window.</sub>
     </td>
   </tr>
 </table>
@@ -79,10 +94,10 @@ FormREC records anything on your screen and finishes it itself; FormCut and Form
 - **Guests on this network.** Turn on guests and a phone or computer on the same Wi-Fi opens the link, enters a six-digit code and joins the call. Each guest records their own camera and microphone at full quality and sends it as it goes; the call is only for talking (each guest hears everyone but themselves). Nothing leaves the network: HTTPS with a certificate this computer makes, no tunnel, no outside server.
 - **Open in FormCut.** One button places every track on its own FormCut timeline track at the right offset.
 - **Settings.** System, dark or light theme (applied before the window draws), the default recording mode, how guests join, the library folder, and the lines that connect Claude Code, Codex or Cursor. Open it from the gear, the sidebar, Home's Settings menu or Ctrl+, (Cmd+, on a Mac).
-- **Menu bar (from 0.10.0).** The window's menu bar is the Form family's: every menu opens just under the bar, and a menu longer than the room scrolls instead of covering the bar. The right-click menus on library rows, clips and takes open at the pointer under the same rule. On macOS the same menus are the system menu bar, built from the same list, and View, Menus in window chooses the in-window bar instead.
-- **Home (from 0.10.0).** Home opens in front of the library with New recording, New walkthrough, Go live and your recent takes.
-- **Preferences (from 0.10.0).** Every setting is in one Preferences window (Ctrl+, or Cmd+,), as sections: the places that held settings before are gathered there, and what each setting stores has not changed. Where this README says "Settings, X", from 0.10.0 it means the X section of Preferences.
-- **Agent dock (from 0.10.0).** View, Dock opens a panel beside the window with a terminal for Claude Code, Codex or another agent program, whether each one is installed, and the window's own question when an outside agent over MCP asks to act.
+- **Menu bar (from 0.10.0).** The window has the Form family's menu bar: the FormREC, File, View and Help menus open just under the bar, never over it, and a menu longer than the room scrolls, with a small hint at its foot while there is more below. On macOS the same menus are the system menu bar, built from the same list; View, Menus in Window, or Preferences, Appearance, keeps them in the window instead, from the next start.
+- **Home (from 0.10.0).** Home has four actions: New recording, New walkthrough (connect an agent over MCP, which records the steps), Go live (the Studio's Live panel) and Open library, and under them your recent recordings and the demos. Press Cmd+Shift+H (Ctrl+Shift+H elsewhere) from any view.
+- **Preferences (from 0.10.0).** Every setting is in one Preferences window (Ctrl+, or Cmd+,; also FormREC, Preferences, and Home's Preferences menu), with a list of sections from Appearance, General, Guests, Library and Agents through Studio, Effects, Transcripts, Sharing, Relay, Integrations and Redaction to About. Appearance has the theme, an accent colour and Menus in Window. What each setting stores has not changed, and "Settings, X" in this README means the X section.
+- **Agent dock (from 0.10.0).** View, Agent Dock (Cmd+J, or Ctrl+J) opens a dock at the foot of the window with terminal tabs for a shell, Claude Code, Codex, Cursor and Antigravity, says whether each program is installed, and has Ask your recordings as its Chat tab. Preferences, Appearance shows or hides it. Terminals need the terminal add-on that ships with the app; where it cannot load, the dock says so and the rest of it still works.
 - **Walkthroughs.** Record in the studio and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
 - **Made by an agent, no person.** An agent looks at any website or web app (a public site, a product someone else built, a staging or dev server), writes a walkthrough (JSON), and FormREC plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
 - **Linked to code, when there is code.** Optional: when FormREC has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
@@ -132,7 +147,7 @@ Which file is for my computer? On a release page each file is named `formrec-<ve
 | Your computer | File to download | What it is |
 |---|---|---|
 | Mac with Apple silicon (M1 or newer) | `formrec-<version>-macos-arm64.zip` | Portable copy. Unzip it and open FormREC; nothing is installed. |
-| Mac with an Intel processor | `formrec-<version>-macos-x86_64.zip` | The same for Intel Macs. This build is experimental. |
+| Mac with an Intel processor | `formrec-<version>-macos-x86_64.zip` | The same for Intel Macs. |
 | Windows PC (64-bit Intel or AMD) | `formrec-<version>-windows-x86_64-setup.exe` | Installer. The one most people on Windows want. |
 | Windows PC (64-bit Intel or AMD) | `formrec-<version>-windows-x86_64.zip` | Portable copy. Unzip it and run; nothing is installed. |
 | Linux PC (64-bit Intel or AMD) | `formrec-<version>-linux-x86_64.zip` | Portable copy. The zip holds the AppImage, which runs on most Linux systems with no install. |
@@ -147,14 +162,22 @@ To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-da
 
 ## Demos
 
-Two demos ship inside FormREC, each a finished recording made by FormREC itself. Open them from Home (Demos) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
+Three demos ship inside FormREC, each a finished recording. Open them from Home (Demos), the sidebar (Learn) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
 
 | Demo | What it shows |
 |---|---|
 | [A tour of FormRec](demos/self-tour/README.md) | A walkthrough an agent made with no person: Home, the library, the studio and the player, each chapter linked to the code that draws it. |
 | [A studio take with a guest](demos/studio-guest/README.md) | A host and a guest on the same network, every camera and microphone on its own track at its offset. |
+| [A podcast episode with two speakers](demos/podcast-episode/README.md) | A short show with a host and a guest: each voice and camera on its own track, captions naming who speaks, a chapter per part. |
 
-`npm run build && node scripts/make-demos.mjs` remakes both from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless); see each demo's CREDITS.md.
+`npm run build && node scripts/make-demos.mjs` remakes the first two from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless), and `node scripts/make-podcast-demo.mjs` remakes the podcast with ffmpeg alone; see each demo's CREDITS.md.
+
+### Templates
+
+[`templates/`](templates/README.md) holds 41 starting points, listed with a name and description in `templates/index.json`:
+
+- 26 scripts for the studio's Script mode (product demo, bug report, code review, onboarding, weekly update, sales intro, podcast intro and outro, interview questions, course lesson and more). Load one with Script file; each paragraph becomes a chapter as you read it.
+- 15 walkthroughs of FormREC's own views, with each step linked to its code. `formrec validate templates/walkthroughs/FILE.json --codebase .` checks one, and `formrec record templates/walkthroughs/FILE.json --base-url "$(formrec url)"` records it. Copy one as the start of a walkthrough of your own app.
 
 ## Run it from source
 
@@ -203,7 +226,7 @@ Connect an agent in one of three ways, or over HTTP:
 By hand, any MCP client:
 
 ```json
-{ "mcpServers": { "formrec": { "command": "/Applications/FormRec.app/Contents/MacOS/formrec-desktop", "args": ["mcp"] } } }
+{ "mcpServers": { "formrec": { "command": "/Applications/FormREC.app/Contents/MacOS/formrec-desktop", "args": ["mcp"] } } }
 ```
 
 or `"command": "/abs/path/to/node", "args": ["/path/to/formrec/dist/src/cli.js", "mcp"]`. Add `"--codebase", "/path/to/your/repo"` only if chapters should link to code: recording a website needs none. Code anchors are read only inside the codebases FormREC was given (`--codebase`, `FORMREC_CODEBASES`, else the folder it started in, unless that is your home folder or `/`); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) are never shown.
@@ -289,3 +312,5 @@ Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 ## License
 
 FormREC is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md).
+
+<sub>Screenshot content: the bundled demo recordings, made with this project's own tools, and Chrome's built-in test camera.</sub>
