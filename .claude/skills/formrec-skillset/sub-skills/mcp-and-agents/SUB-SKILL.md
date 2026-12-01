@@ -1,6 +1,6 @@
 ---
 name: mcp-and-agents
-description: Changes to FormRec's MCP server and its agent kit. Use for src/mcp (tools.ts handlers, server.ts registration and CORE_TOOLS, reply.ts, schemas.ts, guide.ts, demos.ts), adding or changing a formrec_* tool, annotations, output schemas, progress and cancellation, the guide agents read first, src/agents and formrec agents install, status and sync, Settings then Agents and /api/agents, .mcp.json, .codex/config.toml, .cursor, .claude-plugin, AGENTS.md, the skills, EVALS.json and the .agents/skills mirror.
+description: Changes to FormREC's MCP server and its agent kit. Use for src/mcp (tools.ts handlers, server.ts registration and CORE_TOOLS, reply.ts, schemas.ts, guide.ts, demos.ts), adding or changing a formrec_* tool, annotations, output schemas, progress and cancellation, the guide agents read first, src/agents and formrec agents install, status and sync, Settings then Agents and /api/agents, .mcp.json, .codex/config.toml, .cursor, .claude-plugin, AGENTS.md, the skills, EVALS.json and the .agents/skills mirror.
 ---
 
 # mcp-and-agents

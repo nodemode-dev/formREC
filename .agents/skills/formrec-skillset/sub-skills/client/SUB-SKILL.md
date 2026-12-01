@@ -1,6 +1,6 @@
 ---
 name: client
-description: Changes to FormRec's web client. Use for web/index.html (the static family shell, title bar, File and Help menus, view tabs, status bar), web/app.css tokens, Home, the demos, the library, the player and track sync, the guest page, menus, or any flash, flicker or layout shift.
+description: Changes to FormREC's web client. Use for web/index.html (the static family shell, title bar, File and Help menus, view tabs, status bar), web/app.css tokens, Home, the demos, the library, the player and track sync, the guest page, menus, or any flash, flicker or layout shift.
 ---
 
 # client

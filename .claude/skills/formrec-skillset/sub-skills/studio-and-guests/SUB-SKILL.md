@@ -1,6 +1,6 @@
 ---
 name: studio-and-guests
-description: Changes to FormRec's studio, uploads, guests and the FormCut hand-off. Use for web/src/studio.ts, capture.ts, uploader.ts, rtc.ts, marks.ts, studio-guests.ts, guest.ts, src/server/studio-routes.ts, src/store/sessions.ts, src/studio, src/guests and src/handoff, pairing codes, device cookies, signalling, mix-minus, offsets, or a lost chunk.
+description: Changes to FormREC's studio, uploads, guests and the FormCut hand-off. Use for web/src/studio.ts, capture.ts, uploader.ts, rtc.ts, marks.ts, studio-guests.ts, guest.ts, src/server/studio-routes.ts, src/store/sessions.ts, src/studio, src/guests and src/handoff, pairing codes, device cookies, signalling, mix-minus, offsets, or a lost chunk.
 ---
 
 # studio-and-guests
