@@ -15,6 +15,8 @@ const APP_COMMANDS: &[&str] = &[
     "phone_ios_pause",
     "phone_ios_resume",
     "phone_ios_stop",
+    "menu_set",
+    "menu_state",
 ];
 
 fn main() {

@@ -406,6 +406,7 @@ fn main() {
         })
         .manage(desktop::Desktop::<tauri::Wry>::default())
         .manage(phone::Phone::default())
+        .manage(menu::Rows::default())
         .on_menu_event(menu::handle)
         .invoke_handler(tauri::generate_handler![
             reveal::app_ready,
@@ -424,6 +425,8 @@ fn main() {
             phone::phone_ios_pause,
             phone::phone_ios_resume,
             phone::phone_ios_stop,
+            menu::menu_set,
+            menu::menu_state,
         ])
         .setup(|app| {
             // An iPhone or iPad on USB is listed as a capture device only after this opt-in (src/phone.rs).

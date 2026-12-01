@@ -19,6 +19,8 @@
     "allow-phone-ios-start",
     "allow-phone-ios-pause",
     "allow-phone-ios-resume",
-    "allow-phone-ios-stop"
+    "allow-phone-ios-stop",
+    "allow-menu-set",
+    "allow-menu-state"
   ]
 }
