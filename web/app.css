@@ -20,7 +20,7 @@
   --titlebar-h: 40px; --statusbar-h: 24px; --sidebar-w: 232px; --settings-rail-w: 208px;
   --z-under: -1; --z-base: 0; --z-local-2: 2; --z-local-4: 4; --z-local-5: 5; --z-raised: 8; --z-selected: 9; --z-rail: 10;
   --z-chrome: 100; --z-menu: 200; --z-temp: 500; --z-companion: 800; --z-dock: 810; --z-dock-flyout: 821; --z-taskbar: 900;
-  --z-modal: 1000; --z-settings: 1500; --z-context: 2000; --z-dialog: var(--z-context); --z-toast: 3000; --z-portal: 4000;
+  --z-modal: 1000; --z-settings: 1500; --z-context: 2000; --z-toast: 3000; --z-portal: 4000;
   --z-home: 10000; --z-home-modal: 10010; --z-home-preview: 10100; --z-account-panel: 10500;
   --z-overlay: 50000; --z-overlay-modal: 60000; --z-debug: 100000;
   /* The family scales (formvis tokens): spacing, type, controls, shadows, surfaces. */
