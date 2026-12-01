@@ -1,0 +1,38 @@
+:root, .ft-dock, .ft-tour, .ft-consent {
+  --dock-bg: var(--bg-primary);
+  --dock-bar-bg: var(--bg-secondary);
+  --dock-raised: var(--bg-tertiary);
+  --dock-hover: var(--bg-hover);
+  --dock-input-bg: var(--bg-input);
+  --dock-border: var(--border-color);
+  --dock-tab-border: var(--border-light);
+  --dock-text: var(--text-primary);
+  --dock-text-dim: var(--text-secondary);
+  --dock-text-muted: var(--text-muted);
+  --dock-accent: var(--accent-color);
+  --dock-accent-line: var(--accent-line);
+  --dock-accent-ink: var(--accent-color);
+  --dock-danger: var(--danger);
+  --dock-danger-text: var(--danger);
+  --dock-space-1: var(--space-1);
+  --dock-space-2: var(--space-2);
+  --dock-space-3: var(--space-3);
+  --dock-space-4: var(--space-4);
+  --dock-radius-xs: var(--radius-sm);
+  --dock-radius-sm: var(--radius-sm);
+  --dock-radius: var(--radius);
+  --dock-radius-md: var(--radius-md);
+  --dock-head-h: var(--ctl-lg);
+  --dock-fs-xs: var(--fs-11);
+  --dock-fs-sm: var(--fs-12);
+  --dock-fs-md: var(--fs-14);
+  --dock-font-mono: var(--mono);
+  --dock-term-bg: var(--bg-primary);
+  --dock-term-fg: var(--text-primary);
+  --dock-term-cursor: var(--accent-color);
+  --dock-term-selection: color-mix(in srgb, var(--accent-color) 30%, transparent);
+  --dock-term-font-size: var(--fs-13);
+  --dock-term-line-height: 1.25;
+  --dock-scrim: var(--bg-scrim);
+  --dock-outline: var(--border-light);
+}
