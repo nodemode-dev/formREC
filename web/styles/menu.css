@@ -1,0 +1,21 @@
+@property --menu-more { syntax: '<number>'; inherits: false; initial-value: 0; }
+.menu-bar-item { position: relative; display: flex; }
+.menu-bar-label { display: inline-block; }
+.is-menu-mnemonics .menu-bar-label::first-letter { text-decoration: underline; }
+.has-native-menus .menu-bar-item { display: none; }
+.menu > .menu-list { overflow-y: auto; overscroll-behavior: contain; }
+.menu-list.menu-pop { position: fixed; top: 0; left: 0; right: auto; z-index: var(--z-menu); }
+.menu-list.menu-pop:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.menu-pop-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --menu-more: 0; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--menu-more))) calc(100% - min(22px, 10%))); mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--menu-more))) calc(100% - min(22px, 10%))); transition: --menu-more 160ms ease-out; }
+.menu-pop-list > .menu-item { flex: none; }
+.menu-more { position: absolute; left: 50%; bottom: 6px; width: 56px; height: 12px; margin-left: -28px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px solid var(--glass-border, var(--border-light)); border-radius: var(--radius-pill); background: var(--glass-bg, var(--bg-secondary)); color: var(--text-secondary); pointer-events: none; opacity: 0; transition: opacity 160ms ease-out; }
+.menu-more-arrow { width: 12px; height: 8px; }
+.menu-pop.has-more > .menu-pop-list { --menu-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
+.menu-pop.has-more > .menu-more { opacity: 1; transition-duration: 490ms; }
+.menu-pop.no-fade > .menu-pop-list, .menu-pop.no-fade > .menu-more { transition: none; }
+@media (prefers-reduced-motion: reduce) { .menu-pop-list, .menu-more { transition: none; } }
+.menu-text { overflow: hidden; text-overflow: ellipsis; }
+.menu-sub-arrow { display: inline-flex; align-items: center; }
+.menu-sub-chevron { width: 8px; height: 12px; }
+.menu-sub.is-open { background: var(--accent); color: var(--text-on-accent); }
+.menu-sub.is-open .menu-key { color: inherit; }
