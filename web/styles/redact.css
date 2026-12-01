@@ -26,7 +26,7 @@
 .prv-setting-status { height: calc(var(--fs-12) * 1.5); margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The Settings dialog is not an .rv, so the family switch (views.css) is drawn here for this page. */
 .prv-settings .rv-switch { position: relative; display: inline-flex; flex: none; width: 36px; height: 20px; }
-.prv-settings .rv-switch-input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.prv-settings .rv-switch-input { position: absolute; inset: 0; z-index: var(--z-local-2); width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .prv-settings .rv-switch-track { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--bg-tertiary); box-shadow: inset 0 0 0 1px var(--border-light); }
 .prv-settings .rv-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text-primary); }
 .prv-settings .rv-switch-input:checked + .rv-switch-track { background: var(--accent-color); box-shadow: none; }

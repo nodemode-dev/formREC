@@ -83,10 +83,10 @@
 .lib .lib-empty { min-height: var(--lib-empty-h); justify-content: center; }
 
 /* Bulk bar, uploads, drop target: overlays, so they never move the page */
-.lib .lib-bulk { position: fixed; left: 50%; bottom: calc(var(--statusbar-h) + var(--space-4)); z-index: var(--z-menu); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); max-width: min(var(--lib-bulk-w), calc(100vw - var(--space-8))); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-menu); flex-wrap: nowrap; overflow-x: auto; }
+.lib .lib-bulk { position: fixed; left: 50%; bottom: calc(var(--statusbar-h) + var(--space-4)); z-index: var(--z-chrome); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); max-width: min(var(--lib-bulk-w), calc(100vw - var(--space-8))); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-menu); flex-wrap: nowrap; overflow-x: auto; }
 .lib .lib-bulk .rv-btn { flex: none; }
 .lib .lib-bulk strong { margin-right: var(--space-2); font-size: var(--fs-13); white-space: nowrap; }
-.lib .lib-uploads { position: fixed; right: var(--space-4); bottom: calc(var(--statusbar-h) + var(--space-4)); z-index: var(--z-menu); width: var(--lib-uploads-w); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
+.lib .lib-uploads { position: fixed; right: var(--space-4); bottom: calc(var(--statusbar-h) + var(--space-4)); z-index: var(--z-chrome); width: var(--lib-uploads-w); border: 1px solid var(--line-2); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
 .lib .lib-uploads-head { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-lg); padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--line); font-size: var(--fs-13); font-weight: 600; }
 .lib .lib-uploads-head button { margin-left: auto; }
 .lib .lib-uploads-list { margin: 0; padding: var(--space-1) 0; list-style: none; max-height: var(--lib-uploads-h); overflow: auto; }
@@ -96,7 +96,7 @@
 .lib .lib-upload[data-state="done"] .lib-upload-note { color: var(--ok); }
 .lib .lib-upload[data-state="failed"] .lib-upload-note { color: var(--bad); }
 .lib .lib-upload-bar { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-1); height: 2px; background: var(--accent); transform-origin: left; transform: scaleX(var(--lib-progress, 0)); }
-.lib .lib-drop { position: fixed; inset: var(--titlebar-h) 0 var(--statusbar-h) var(--sidebar-w); z-index: var(--z-menu); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border: 2px dashed var(--accent); background: var(--bg-scrim); color: var(--text); pointer-events: none; }
+.lib .lib-drop { position: fixed; inset: var(--titlebar-h) 0 var(--statusbar-h) var(--sidebar-w); z-index: var(--z-chrome); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border: 2px dashed var(--accent); background: var(--bg-scrim); color: var(--text); pointer-events: none; }
 .lib .lib-drop .rv-icon { color: var(--accent); }
 
 /* The dialog */

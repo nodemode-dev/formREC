@@ -10,11 +10,10 @@
   --line-2: var(--border-light);
   --surface-raised: color-mix(in srgb, var(--bg-node) 70%, var(--text-primary) 8%);
   --accent-ink: color-mix(in srgb, var(--accent-color) 80%, var(--text-primary));
-  --z-above: 1;
 }
 /* A refused play (data-play-error, set by the bar) says so over the picture's top edge; nothing is inserted, so nothing moves. */
 [data-pc-frame][data-play-error] { position: relative; }
-[data-pc-frame][data-play-error]::after { content: "This recording could not be played here."; position: absolute; top: var(--space-3); left: var(--space-3); right: var(--space-3); z-index: var(--z-above); box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--bad); border-radius: var(--radius-md); background: var(--panel); color: var(--text-primary); font-size: var(--fs-12); line-height: 1.4; text-align: center; pointer-events: none; }
+[data-pc-frame][data-play-error]::after { content: "This recording could not be played here."; position: absolute; top: var(--space-3); left: var(--space-3); right: var(--space-3); z-index: var(--z-local-2); box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--bad); border-radius: var(--radius-md); background: var(--panel); color: var(--text-primary); font-size: var(--fs-12); line-height: 1.4; text-align: center; pointer-events: none; }
 [data-pc-frame][data-play-error="NotAllowedError"]::after { content: "The browser did not allow playing. Press Play again."; }
 [data-pc-frame] .rv-pc { --pc-h: 44px; --pc-played: 0; --pc-loaded: 0; --pc-hover: 0; flex: none; display: flex; align-items: center; gap: 2px; height: var(--pc-h); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); container-type: inline-size; box-sizing: border-box; }
 [data-pc-frame] .rv-pc-btn { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
@@ -76,7 +75,7 @@
 /* Over the picture: a surface that plays or pauses on a click (features' layers sit above it), and the big play button
    while paused. */
 [data-pc-frame] .rv-pc-surface { position: absolute; inset: 0; cursor: pointer; }
-[data-pc-frame] .rv-pc-bigplay { position: absolute; left: 50%; top: 50%; z-index: var(--z-above); width: var(--mark-lg); height: var(--mark-lg); margin: calc(var(--mark-lg) / -2) 0 0 calc(var(--mark-lg) / -2); display: grid; place-items: center; padding: 0 0 0 4px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-sm); cursor: pointer; transition: transform .12s ease, opacity .12s ease; }
+[data-pc-frame] .rv-pc-bigplay { position: absolute; left: 50%; top: 50%; z-index: var(--z-local-2); width: var(--mark-lg); height: var(--mark-lg); margin: calc(var(--mark-lg) / -2) 0 0 calc(var(--mark-lg) / -2); display: grid; place-items: center; padding: 0 0 0 4px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); box-shadow: var(--shadow-sm); cursor: pointer; transition: transform .12s ease, opacity .12s ease; }
 [data-pc-frame] .rv-pc-surface ~ .rv-pc-bigplay:hover { background: var(--accent); color: var(--text-on-accent); transform: scale(1.06); }
 [data-pc-frame][data-playing] .rv-pc-bigplay { opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { [data-pc-frame] .rv-pc-track, [data-pc-frame] .rv-pc-knob, [data-pc-frame] .rv-pc-bigplay { transition: none; } }

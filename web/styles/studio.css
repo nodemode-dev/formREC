@@ -8,8 +8,8 @@
   --studio-canvas-ink-soft: color-mix(in srgb, var(--rec-ink, var(--text-primary)) 72%, transparent);
   --studio-canvas-grid: color-mix(in srgb, var(--text-muted) 30%, transparent);
   --studio-canvas-frame: var(--media-bg);
-  --studio-z-overlay: calc(var(--z-above) + 2);
-  --studio-z-prompter: calc(var(--z-above) + 1);
+  --studio-z-overlay: var(--z-local-5);
+  --studio-z-prompter: var(--z-local-4);
   --studio-prompter-h: 34%;
   --studio-count-size: 96px;
   --studio-thumb-w: 64px;
