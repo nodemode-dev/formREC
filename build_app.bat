@@ -18,7 +18,7 @@ where node >nul 2>nul || (echo [build_app] Node 22 or newer is required: https:/
 for /f "delims=" %%v in ('node -p "process.versions.node.split('.')[0]"') do set "NODE_MAJOR=%%v"
 if !NODE_MAJOR! LSS 22 (echo [build_app] Node 22 or newer is required: https://nodejs.org/ & exit /b 1)
 for /f "delims=" %%v in ('node -p "require('./package.json').version"') do set "APPV=%%v"
-echo [build_app] FormRec v%APPV%
+echo [build_app] FormREC v%APPV%
 
 if not exist node_modules (
   echo [build_app] installing the packages
@@ -48,7 +48,7 @@ exit /b 0
 
 :usage
 echo usage: build_app.bat [--server-only] [--skip-web]
-echo Builds the FormRec desktop app for Windows with the server inside it: the -setup.exe and a portable zip in release-dist\.
+echo Builds the FormREC desktop app for Windows with the server inside it: the -setup.exe and a portable zip in release-dist\.
 echo   --server-only    stop after building dist\ (run it with formrec.bat serve)
 echo   --skip-web       reuse the client already in dist\web
 exit /b 0
