@@ -1,6 +1,6 @@
 {
   "name": "formrec",
-  "description": "Record any app, website or desktop with FormRec, a local Loom alternative: the formrec MCP server (agent walkthroughs of any website, the library, rename, delete, hand-offs and the feature tools) and the skills that drive it and that change its code.",
+  "description": "Record any app, website or desktop with FormREC, a local Loom alternative: the formrec MCP server (agent walkthroughs of any website, the library, rename, delete, hand-offs and the feature tools) and the skills that drive it and that change its code.",
   "author": { "name": "nodemode-ai", "email": "mackin@nodemode.ai" },
   "homepage": "https://github.com/nodemode-dev/formREC",
   "repository": "https://github.com/nodemode-dev/formREC",
