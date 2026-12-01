@@ -30,7 +30,7 @@ const CLI = path.join(ROOT, 'dist', 'src', 'cli.js')
 
 describe('which server a client runs', () => {
   it('registers the installed app binary when it is there, else this Node with the build', () => {
-    const app = '/Applications/FormRec.app/Contents/MacOS/formrec-desktop'
+    const app = '/Applications/FormREC.app/Contents/MacOS/formrec-desktop'
     const mac: Env = { home: '/h', platform: 'darwin', env: {}, exists: (f) => f === app }
     expect(desktopBinary(mac)).toBe(app)
     expect(serverEntry({ root: ROOT, e: mac })).toEqual({ command: app, args: ['mcp'], via: 'desktop' })
@@ -42,11 +42,11 @@ describe('which server a client runs', () => {
   })
 
   it('looks in each platform install place, and FORMREC_DESKTOP_BIN first', () => {
-    expect(desktopCandidates({ home: '/h', platform: 'linux', env: { APPIMAGE: '/apps/FormRec_0.4.0_amd64.AppImage' } })).toEqual([
-      '/apps/FormRec_0.4.0_amd64.AppImage', '/usr/bin/formrec-desktop', '/opt/FormRec/formrec-desktop', '/h/.local/bin/formrec-desktop',
+    expect(desktopCandidates({ home: '/h', platform: 'linux', env: { APPIMAGE: '/apps/FormREC_0.4.0_amd64.AppImage' } })).toEqual([
+      '/apps/FormREC_0.4.0_amd64.AppImage', '/usr/bin/formrec-desktop', '/opt/FormREC/formrec-desktop', '/h/.local/bin/formrec-desktop',
     ])
     expect(desktopCandidates({ home: '/h', platform: 'linux', env: { APPIMAGE: '/apps/Other.AppImage' } })[0]).toBe('/usr/bin/formrec-desktop')
-    expect(desktopCandidates({ home: 'C:\\U', platform: 'win32', env: { LOCALAPPDATA: 'L' } })[0]).toBe(path.join('L', 'Programs', 'FormRec', 'formrec-desktop.exe'))
+    expect(desktopCandidates({ home: 'C:\\U', platform: 'win32', env: { LOCALAPPDATA: 'L' } })[0]).toBe(path.join('L', 'Programs', 'FormREC', 'formrec-desktop.exe'))
     expect(desktopCandidates({ home: '/h', platform: 'darwin', env: { FORMREC_DESKTOP_BIN: '/x/formrec-desktop' } })[0]).toBe('/x/formrec-desktop')
   })
 })

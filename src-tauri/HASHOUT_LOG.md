@@ -21,7 +21,20 @@ Removed lines, quoted:
 - splash/index.html: `<title>FormRec</title>`, `alt="FormRec"`, `Starting FormRec` (text and aria-label); the splash is a fixed 360 by 200 window with the same one-line paragraph, so the longer word changes no layout.
 - Cargo.toml: `description = "FormRec desktop app: ...`
 
-Not changed here, because they are Rust and server code that other owners hold: `src/packaged.rs` and `src/main.rs` still name `FormRec` (the Linux `lib/FormRec/app` candidate follows Tauri's `productName` directory, `/Applications/FormRec.app`, `%LOCALAPPDATA%\FormRec`, the main window title). They must follow `productName` or the packaged app will not find its files.
+The Rust shell followed in the next commit; the rule for each string is in the entry below.
+
+## v0.10.0 | the shell's strings follow the name by three rules {#form-rec-shell}
+
+- refers-to: src/main.rs, src/packaged.rs, src/desktop.rs, src/system.rs, src/phone.rs, Info.plist; ../setup/linux_desktop_run.mjs; ../src/agents/clients.ts, index.ts
+- logged: v0.10.0 | 2026-12-01 14:50 EST
+
+(a) Where the installer puts the app follows the bundle name: `lib/FormREC/app` in `app_folder` (Tauri's Linux folder is `usr/lib/<productName>`, seen in the built AppImage), `/Applications/FormREC.app`, `/opt/FormREC`, `%LOCALAPPDATA%\Programs\FormREC` and `\FormREC` and `Program Files\FormREC` in `desktopCandidates` (macOS and Windows paths are case-insensitive, so an install made under the old spelling still resolves).
+
+(b) A person's existing state does not move. The app's data folder is `~/formrec` and Tauri's app data directory is named from the identifier `ai.nodemode.formrec`, both unchanged. `command_folder` keeps `%LOCALAPPDATA%\FormRec\bin` for the `formrec.cmd` launcher: a person who put that folder on PATH under 0.9.0 would otherwise be told it is not on PATH, because the PATH comparison is case-sensitive. The macOS shortcuts `FormRec Focus On` and `FormRec Focus Off` are names a person typed into Shortcuts, matched exactly against `shortcuts list`, and `tests/desktop-native-plans.test.ts` pins them; the guidance sentence that tells a person to make them still names them so. `Add-Type -Namespace FormRec` and the Objective-C class `FormRecPhoneRecordingDelegate` are identifiers, not text.
+
+(c) Text a person reads says FormREC: both window titles, the dialog titles and messages, the tray labels, tooltip and menu items, the notification inhibitor's application name, the guidance sentences, the camera, microphone and local network prompts in `Info.plist`, the `formrec` launcher script's header line, and the agents kit's usage text. `linux_desktop_run.mjs` looks for `^FormREC$` and the tray labels `Open FormREC` and `Quit FormREC` in the same commit.
+
+Removed lines, quoted: `.title("FormRec")` (main.rs twice, desktop.rs once), `"Open FormRec"`, `"Quit FormRec"`, `"FormRec: recording"`, `"FormRec: paused"`, `.tooltip("FormRec")`, `candidates.push(prefix.join("lib/FormRec/app"));`, `/Applications/FormRec.app/Contents/MacOS/formrec-desktop`, `'/opt/FormRec/formrec-desktop'`, `path.join(local, 'Programs', 'FormRec', 'formrec-desktop.exe')`.
 
 ## v0.10.0 | the macOS menu from the window's list {#menu-from-window}
 

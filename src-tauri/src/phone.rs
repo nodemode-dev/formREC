@@ -131,10 +131,10 @@ pub async fn phone_ios_devices() -> Reply<DeviceList> {
 #[tauri::command]
 pub async fn phone_ios_start<R: Runtime>(app: AppHandle<R>, device: String, capture: String) -> Reply<String> {
     let Some(data) = app.state::<Phone>().data.lock().unwrap().clone() else {
-        return Reply::fail("the FormRec server has not said where its data folder is");
+        return Reply::fail("the FormREC server has not said where its data folder is");
     };
     let Some(path) = capture_path(&data, &capture) else {
-        return Reply::fail("not a capture id from the FormRec server");
+        return Reply::fail("not a capture id from the FormREC server");
     };
     if device.is_empty() || device.len() > 200 {
         return Reply::fail("not a device id");
@@ -392,7 +392,7 @@ mod mac {
             "Camera"
         };
         format!(
-            "FormRec may not use the {what}: allow it in System Settings, Privacy and Security, {what}, then try again"
+            "FormREC may not use the {what}: allow it in System Settings, Privacy and Security, {what}, then try again"
         )
     }
 

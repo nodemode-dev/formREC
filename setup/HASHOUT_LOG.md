@@ -18,7 +18,7 @@ Removed lines, quoted:
 
 Not changed: the artifact names `formrec-<version>-<os>-<arch>.zip` (formcompiler's globs and the registry read them), `formrec-node`, `formrec-desktop`.
 
-Left for the owners of the Rust shell: `linux_desktop_run.mjs` finds the main window with `xdotool search --name '^FormRec$'` and expects the tray labels `Open FormRec` and `Quit FormRec`. Those strings come from `src-tauri/src/main.rs` and `menu.rs`; the script changes in the same step as they do.
+`linux_desktop_run.mjs` finds the floating windows with `xdotool search --name '^FormRec$'` and expects the tray labels `Open FormRec` and `Quit FormRec`; they changed to `^FormREC$`, `Open FormREC` and `Quit FormREC` in the same commit as the Rust titles and labels (see ../src-tauri/HASHOUT_LOG.md).
 
 ## v0.10.0 | the terminal addon ships and is checked at staging {#node-pty}
 

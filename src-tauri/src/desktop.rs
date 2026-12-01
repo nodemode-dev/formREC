@@ -241,7 +241,7 @@ fn float<R: Runtime>(
     };
     let url = page_url(&base, page)?;
     let builder = WebviewWindowBuilder::new(app, page, WebviewUrl::External(url))
-        .title("FormRec")
+        .title("FormREC")
         // Size and place at creation: GTK keeps a non-resizable window at the 800x600 default when it is resized
         // before it is mapped (seen on X11 under Openbox: the bubble and the controls opened 800x600), so the
         // set_size and set_position below are only for a window that already exists.
@@ -405,9 +405,9 @@ fn set_tray<R: Runtime>(app: &AppHandle<R>, state: &str) {
     }
     if let Some(tray) = app.tray_by_id("formrec") {
         let tip = match state {
-            "recording" => "FormRec: recording",
-            "paused" => "FormRec: paused",
-            _ => "FormRec",
+            "recording" => "FormREC: recording",
+            "paused" => "FormREC: paused",
+            _ => "FormREC",
         };
         let _ = tray.set_tooltip(Some(tip));
     }
@@ -762,8 +762,8 @@ pub fn tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         item("tray:ctl:stop", "Stop and Save", false)?,
         item("tray:ctl:restart", "Restart", false)?,
         item("tray:ctl:cancel", "Cancel", false)?,
-        item("tray:open", "Open FormRec", true)?,
-        item("tray:quit", "Quit FormRec", true)?,
+        item("tray:open", "Open FormREC", true)?,
+        item("tray:quit", "Quit FormREC", true)?,
     ];
     let menu = MenuBuilder::new(app)
         .items(&[&items[0], &items[1], &items[2]])
@@ -773,7 +773,7 @@ pub fn tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .items(&[&items[7], &items[8]])
         .build()?;
     let mut builder = TrayIconBuilder::with_id("formrec")
-        .tooltip("FormRec")
+        .tooltip("FormREC")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| tray_event(app, event.id().as_ref()));

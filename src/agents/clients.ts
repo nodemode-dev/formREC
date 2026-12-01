@@ -64,15 +64,15 @@ export function desktopCandidates({ home, platform, env }: Env): string[] {
   const list: string[] = []
   if (env.FORMREC_DESKTOP_BIN) list.push(env.FORMREC_DESKTOP_BIN)
   if (platform === 'darwin') {
-    list.push('/Applications/FormRec.app/Contents/MacOS/formrec-desktop', path.join(home, 'Applications', 'FormRec.app', 'Contents', 'MacOS', 'formrec-desktop'))
+    list.push('/Applications/FormREC.app/Contents/MacOS/formrec-desktop', path.join(home, 'Applications', 'FormREC.app', 'Contents', 'MacOS', 'formrec-desktop'))
   } else if (platform === 'win32') {
     const local = env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local')
-    list.push(path.join(local, 'Programs', 'FormRec', 'formrec-desktop.exe'), path.join(local, 'FormRec', 'formrec-desktop.exe'))
-    if (env.ProgramFiles) list.push(path.join(env.ProgramFiles, 'FormRec', 'formrec-desktop.exe'))
+    list.push(path.join(local, 'Programs', 'FormREC', 'formrec-desktop.exe'), path.join(local, 'FormREC', 'formrec-desktop.exe'))
+    if (env.ProgramFiles) list.push(path.join(env.ProgramFiles, 'FormREC', 'formrec-desktop.exe'))
   } else {
     // The AppImage the app runs from (Tauri sets APPIMAGE), then the deb's and a user install.
     if (env.APPIMAGE && /formrec/i.test(path.basename(env.APPIMAGE))) list.push(env.APPIMAGE)
-    list.push('/usr/bin/formrec-desktop', '/opt/FormRec/formrec-desktop', path.join(home, '.local', 'bin', 'formrec-desktop'))
+    list.push('/usr/bin/formrec-desktop', '/opt/FormREC/formrec-desktop', path.join(home, '.local', 'bin', 'formrec-desktop'))
   }
   return list
 }
@@ -308,7 +308,7 @@ function copySkills(root: string, skillsDir: string, dry: boolean, said: string[
     const from = path.join(root, '.claude', 'skills', skill)
     const to = path.join(skillsDir, skill)
     if (!existsSync(path.join(from, 'SKILL.md'))) {
-      said.push(`  skill ${skill} is not in this install; get it from the FormRec repository (.claude/skills) or the Claude Code plugin`)
+      said.push(`  skill ${skill} is not in this install; get it from the FormREC repository (.claude/skills) or the Claude Code plugin`)
       continue
     }
     if (sameTree(from, to)) {

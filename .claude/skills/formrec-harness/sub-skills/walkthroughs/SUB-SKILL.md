@@ -1,6 +1,6 @@
 ---
 name: walkthroughs
-description: Write, validate, record and read back a FormRec walkthrough of any website or web app. Use for the walkthrough JSON, choosing targets and captions, fixing formrec_validate problems, optional code anchors, formrec_record and its baseUrl, headed and maxMinutes options, progress and cancelling, failed steps, and formrec_get's chapters with timestamps.
+description: Write, validate, record and read back a FormREC walkthrough of any website or web app. Use for the walkthrough JSON, choosing targets and captions, fixing formrec_validate problems, optional code anchors, formrec_record and its baseUrl, headed and maxMinutes options, progress and cancelling, failed steps, and formrec_get's chapters with timestamps.
 ---
 
 # walkthroughs
@@ -22,7 +22,7 @@ Any http(s) site can be recorded: a public website, a product someone else built
 - `ui`: the route (`#/library`, `/settings`) and a label; the player shows them per chapter.
 - `code` (optional, with a `codebase`): 1 to 3 anchors per step, the ones a developer would open next. Leave it out for a website you do not have the code of.
 
-`examples/formrec-self-tour.json` in a FormRec checkout is a complete, working walkthrough of FormRec's own UI.
+`examples/formrec-self-tour.json` in a FormREC checkout is a complete, working walkthrough of FormREC's own UI.
 
 ## Validate until clean
 
