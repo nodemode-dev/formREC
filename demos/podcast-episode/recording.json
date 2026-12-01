@@ -1,0 +1,92 @@
+{
+  "formrec": 1,
+  "id": "podcast-episode",
+  "title": "A podcast episode with two speakers",
+  "summary": "Juno hosts and Theo guests on Small Tracks, a short episode about recording. Each voice and each camera is its own track, so a cough on one never costs the other, and each part of the episode is a chapter.",
+  "source": "person",
+  "createdAt": "2026-12-01T19:00:00.000Z",
+  "mode": "camera",
+  "video": "track-host-camera.webm",
+  "tracks": [
+    {
+      "id": "host-mic",
+      "kind": "mic",
+      "person": "Host",
+      "host": true,
+      "file": "track-host-mic.webm",
+      "offsetMs": 0,
+      "durationMs": 34908,
+      "bytes": 136323,
+      "complete": true
+    },
+    {
+      "id": "guest-mic",
+      "kind": "mic",
+      "person": "Theo",
+      "host": false,
+      "file": "track-guest-mic.webm",
+      "offsetMs": 0,
+      "durationMs": 34908,
+      "bytes": 228501,
+      "complete": true
+    },
+    {
+      "id": "host-camera",
+      "kind": "camera",
+      "person": "Host",
+      "host": true,
+      "file": "track-host-camera.webm",
+      "offsetMs": 0,
+      "durationMs": 34934,
+      "bytes": 617365,
+      "complete": true
+    },
+    {
+      "id": "guest-camera",
+      "kind": "camera",
+      "person": "Theo",
+      "host": false,
+      "file": "track-guest-camera.webm",
+      "offsetMs": 0,
+      "durationMs": 34934,
+      "bytes": 1042347,
+      "complete": true
+    }
+  ],
+  "pauses": [],
+  "durationMs": 34900,
+  "chapters": [
+    {
+      "stepId": "welcome",
+      "title": "Welcome to Small Tracks",
+      "say": "Juno: Welcome to Small Tracks, the show about recording things well. I am Juno. Theo: And I am Theo. Today we talk about why every voice gets its own track.",
+      "startMs": 0,
+      "endMs": 10642,
+      "code": []
+    },
+    {
+      "stepId": "why-tracks",
+      "title": "Why a track per voice",
+      "say": "Juno: So Theo, why not record the whole room as one file? Theo: Because when one of us coughs, you can cut the cough and keep the other voice. One file cannot do that.",
+      "startMs": 10642,
+      "endMs": 21112,
+      "code": []
+    },
+    {
+      "stepId": "levels",
+      "title": "Levels before the take",
+      "say": "Juno: And the levels? Theo: Speak at your normal volume before you press record, and keep the meter in the green band.",
+      "startMs": 21112,
+      "endMs": 28447,
+      "code": []
+    },
+    {
+      "stepId": "goodbye",
+      "title": "Goodbye",
+      "say": "Juno: That is the show. Thanks, Theo. Theo: Thanks for having me. Bye for now.",
+      "startMs": 28447,
+      "endMs": 34900,
+      "code": []
+    }
+  ]
+}

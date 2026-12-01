@@ -34,6 +34,14 @@ export const DEMOS: readonly DemoEntry[] = [
       'A camera take with a host and one guest on the same network: the guest paired with a six-digit code over HTTPS and recorded their own camera and microphone. Every camera and microphone is its own track at its offset, the guest camera a tile beside the host picture, marks as chapters.',
     pointAt: 'someone who wants to record a podcast or interview, or to see what guests and a track per source give them',
   },
+  {
+    id: 'podcast-episode',
+    title: 'A podcast episode with two speakers',
+    kind: 'studio',
+    shows:
+      'A short episode of an invented show, Small Tracks: a host and a guest, each with a camera and a microphone on its own track, captions naming who speaks, and a chapter for each part of the episode (welcome, why a track per voice, levels, goodbye).',
+    pointAt: 'someone planning a podcast or a two-person interview who wants to see the finished shape: tracks to edit apart and chapters to jump between',
+  },
 ]
 
 /** The player route of a demo, relative to the page FormRec serves. */

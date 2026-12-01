@@ -87,7 +87,7 @@ const go = (hash: string) => (): void => { location.hash = hash }
 const command = (id: string) => (): void => { void commands.all().find((c) => c.id === id)?.run() }
 const settings = (section: string) => ({ data: { 'settings-open': section }, act: () => openSettings(section) })
 const theme = (mode: ThemeMode, label: string): MenuItem => ({ id: `view.theme-${mode}`, label, radio: true, data: { 'theme-set': mode }, act: () => setTheme(mode), checked: () => themeMode() === mode })
-const DEMO_LABELS: Record<string, string> = { 'self-tour': 'Demo: A Tour of FormREC', 'studio-guest': 'Demo: A Studio Take with a Guest' }
+const DEMO_LABELS: Record<string, string> = { 'self-tour': 'Demo: A Tour of FormREC', 'studio-guest': 'Demo: A Studio Take with a Guest', 'podcast-episode': 'Demo: A Podcast Episode with Two Speakers' }
 
 /** The menu bar: the window's in-window bar and the macOS system menu are both drawn from this one list. */
 export const MENUS: MenuDef[] = [
