@@ -19,3 +19,19 @@ Removed lines, quoted:
 Not changed: the artifact names `formrec-<version>-<os>-<arch>.zip` (formcompiler's globs and the registry read them), `formrec-node`, `formrec-desktop`.
 
 Left for the owners of the Rust shell: `linux_desktop_run.mjs` finds the main window with `xdotool search --name '^FormRec$'` and expects the tray labels `Open FormRec` and `Quit FormRec`. Those strings come from `src-tauri/src/main.rs` and `menu.rs`; the script changes in the same step as they do.
+
+## v0.10.0 | the terminal addon ships and is checked at staging {#node-pty}
+
+- refers-to: stage_desktop `find ... -delete`, the sidecar check; build_release's macOS signing loop
+- logged: v0.10.0 | 2026-12-01 14:35 EST
+
+The agent dock's terminals load `@lydell/node-pty`, whose prebuilt addon for each platform is an optional package (`@lydell/node-pty-<os>-<cpu>`) that `npm ci --omit=dev --ignore-scripts` installs by `os` and `cpu` on each target's own runner, so no script step chooses it. What ships: `prebuilds/linux-x64/pty.node`; `prebuilds/darwin-<cpu>/pty.node` and `spawn-helper` (mode 755); `prebuilds/win32-x64/` with `conpty.node`, `conpty_console_list.node`, `conpty/conpty.dll` and `conpty/OpenConsole.exe`.
+
+macOS: the signing loop in `build_release` signs every Mach-O file under `src-tauri/app`, found with `file`, so `pty.node` (a bundle, signed without the sidecar's entitlements) and `spawn-helper` (an executable, signed with them) are covered with no change, under the same Developer ID as the sidecar, which is what library validation needs. Windows: formcompiler signs what is left unsigned in the zip; `conpty.dll`, `OpenConsole.exe` and the `.node` files sit in `app/node_modules` and go into the NSIS installer and the portable zip as resources.
+
+Added: `*.pdb` joins the files deleted from the staged app (about 10 MB of Windows debug symbols that only a debugger reads), and the sidecar now loads `@lydell/node-pty` from the staged app and stops the build if it cannot, because the dock reports "Terminals need a later version of FormREC" at run time instead.
+
+Removed lines, quoted:
+
+- `# What only a compiler or a debugger reads: source maps and type declarations.`
+- `find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete`

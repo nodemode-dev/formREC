@@ -67,8 +67,8 @@ cp package.json package-lock.json LICENSE NOTICE.md THIRD-PARTY-NOTICES.txt "$AP
   cd "$APP"
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 )
-# What only a compiler or a debugger reads: source maps and type declarations.
-find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
+# What only a compiler or a debugger reads: source maps, type declarations and debug symbols.
+find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.pdb' \) -delete
 rm -f "$APP/package-lock.json" "$APP/node_modules/.package-lock.json"
 
 say "the Node runtime"
@@ -106,4 +106,5 @@ say "the staged app starts"
 staged_version=$("$sidecar" "$APP/dist/src/cli.js" version)
 if [ "$staged_version" != "$pkg_version" ]; then echo "the staged app reports $staged_version, not $pkg_version"; exit 1; fi
 echo "formrec-node runs the staged app: $staged_version"
+(cd "$APP" && "$ROOT/$sidecar" -e 'require("@lydell/node-pty"); console.log("the terminal addon loads on " + process.platform + "-" + process.arch)')
 du -sh "$APP" "$sidecar"
