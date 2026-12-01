@@ -72,8 +72,8 @@ export function sourceOptions(server: ServerSources | undefined, shell: ShellVie
 /** The panel's notes about what is not there, one line each. */
 export function missingNotes(server: ServerSources | undefined, shell: ShellView): string[] {
   const notes: string[] = []
-  if (!shell.mac) notes.push('An iPhone or iPad over USB needs a Mac (the FormRec app on macOS). Use AirPlay to a Mac, or import a recording made on the phone.')
-  else if (!shell.desktop) notes.push('An iPhone or iPad over USB is recorded by the FormRec app: open it, plug the phone in, unlock it and tap Trust.')
+  if (!shell.mac) notes.push('An iPhone or iPad over USB needs a Mac (the FormREC app on macOS). Use AirPlay to a Mac, or import a recording made on the phone.')
+  else if (!shell.desktop) notes.push('An iPhone or iPad over USB is recorded by the FormREC app: open it, plug the phone in, unlock it and tap Trust.')
   else if (shell.error) notes.push(`iPhone over USB: ${shell.error}`)
   else if (!shell.devices.length) notes.push('No iPhone or iPad on USB: plug it in, unlock it, tap Trust, wait a few seconds, then click Refresh.')
   if (server && !server.adb.found) notes.push(`Android: ${server.adb.howTo}`)

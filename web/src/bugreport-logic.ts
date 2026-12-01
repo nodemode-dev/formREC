@@ -83,7 +83,7 @@ export interface BugCode {
 
 /** The Code box's text: the files and lines the report points at, each with its snippet; what could not be read, counted. */
 export function codeText(code: BugCode | null): string {
-  if (!code) return 'No codebase to look in: start FormRec with --codebase DIR to see where in the code a report points.'
+  if (!code) return 'No codebase to look in: start FormREC with --codebase DIR to see where in the code a report points.'
   const place = (a: CodeAnchor): string => `${a.path}${a.line ? `:${a.line}` : ''}`
   const out: string[] = []
   for (const f of code.frames) {

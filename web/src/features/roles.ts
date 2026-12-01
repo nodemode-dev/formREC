@@ -50,7 +50,7 @@ async function drawSwitcher(root: HTMLElement): Promise<void> {
           await moveToWorkspace(r.url, undefined, r.profile.dir)
           return
         }
-        setText(note, r.restart ?`${r.profile.name} opens the next time FormRec starts. Its people, policies and relay are its own.` : `${r.profile.name} is open.`)
+        setText(note, r.restart ?`${r.profile.name} opens the next time FormREC starts. Its people, policies and relay are its own.` : `${r.profile.name} is open.`)
       } catch (error) {
         setText(note, (error as Error).message)
       }

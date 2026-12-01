@@ -28,7 +28,7 @@ const ITEMS: [ExportItem, string][] = [
   ['webm', 'WebM video...'],
   ['m4a', 'M4A audio...'],
   ['wav', 'WAV audio...'],
-  ['package', 'FormRec package (.frec)'],
+  ['package', 'FormREC package (.frec)'],
 ]
 
 export function exportControl(o: ExportControlOptions): HTMLElement {

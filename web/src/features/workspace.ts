@@ -111,7 +111,7 @@ function profilesSection(): HTMLElement {
     const next = view.profiles.find((p) => p.active)
     setText(reading, now ? `${now.name}: ${now.dir}` : 'a folder outside the list (FORMREC_DATA)')
     reading.title = now?.dir ?? ''
-    setText(opens, next ? (next.current ? `${next.name} (open now)` : `${next.name} (reopen FormRec to switch)`) : '')
+    setText(opens, next ? (next.current ? `${next.name} (open now)` : `${next.name} (reopen FormREC to switch)`) : '')
     fill(box, view.profiles.map((p) => h('div', { class: 'ws-item', 'data-ws-profile': p.id },
       h('div', { class: 'ws-item-main' }, h('strong', {}, p.name), h('span', { class: 'mono ws-item-sub', title: p.dir }, p.dir)),
       p.current ? h('span', { class: 'ws-badge', 'data-ws-badge': 'current' }, 'Open now') : null,
@@ -123,7 +123,7 @@ function profilesSection(): HTMLElement {
           return
         }
         await draw()
-        return r.restart ? `${p.name} is active. FormRec opens it the next time it starts.` : `${p.name} is active.`
+        return r.restart ? `${p.name} is active. FormREC opens it the next time it starts.` : `${p.name} is active.`
       }) }),
       p.current || p.active || p.dir === view?.home ? null : btn('Remove', { 'data-ws-act': 'forget', title: 'Take off the list; the folder stays', onclick: () => void attempt(status, async () => {
         await ws(`profiles/${p.id}`, { method: 'DELETE' })
@@ -140,10 +140,10 @@ function profilesSection(): HTMLElement {
   refreshers.push(draw)
 
   return h('div', { class: 'ws', 'data-ws': 'profiles' },
-    h('p', { class: 'settings-note' }, 'A profile is a separate library: its own data folder with its own recordings, people, policies and token, like a Loom workspace. FormRec opens the active profile when it starts, unless FORMREC_DATA names a folder.'),
+    h('p', { class: 'settings-note' }, 'A profile is a separate library: its own data folder with its own recordings, people, policies and token, like a Loom workspace. FormREC opens the active profile when it starts, unless FORMREC_DATA names a folder.'),
     h('div', { class: 'settings-group' },
       row('Open now', 'The folder this window reads.', reading),
-      row('Active', 'What FormRec opens when it starts.', opens)),
+      row('Active', 'What FormREC opens when it starts.', opens)),
     box,
     h('div', { class: 'ws-form', 'data-ws-form': 'add-profile' }, name, dir, btn('Add profile', { 'data-ws-act': 'add-profile', onclick: () => void attempt(status, async () => {
       const body: { name: string; dir?: string } = { name: name.value }
@@ -395,7 +395,7 @@ function policiesSection(): HTMLElement {
     h('h4', { class: 'ws-sub' }, 'Retention'),
     h('div', { class: 'settings-group' },
       row('Library rule', 'Counted from each recording\'s creation; at most 2000 per daily sweep.', retAction, retDays),
-      row('Due now', 'Runs when FormRec starts and daily.', plan, btn('Sweep now', { 'data-ws-act': 'sweep', onclick: () => void attempt(status, async () => {
+      row('Due now', 'Runs when FormREC starts and daily.', plan, btn('Sweep now', { 'data-ws-act': 'sweep', onclick: () => void attempt(status, async () => {
         const r = await ws<{ done: unknown[] }>('retention/sweep', { method: 'POST' })
         await draw()
         return `Swept: ${r.done.length} recordings changed.`
@@ -433,7 +433,7 @@ function brandingSection(): HTMLElement {
   const logoFile = h('input', { type: 'file', accept: 'image/png,image/jpeg', class: 'ws-file', 'data-ws-field': 'logo-file' }) as HTMLInputElement
   const previewLogo = h('img', { class: 'ws-preview-logo', width: '48', height: '30', alt: '' }) as HTMLImageElement
   const previewName = h('span', { class: 'ws-preview-name', 'data-ws-value': 'preview-name' }, '')
-  const previewMade = h('span', { class: 'ws-preview-made', 'data-ws-value': 'preview-made' }, 'Made with FormRec')
+  const previewMade = h('span', { class: 'ws-preview-made', 'data-ws-value': 'preview-made' }, 'Made with FormREC')
   const preview = h('div', { class: 'ws-preview', 'data-ws-preview': '' },
     h('div', { class: 'ws-preview-head' }, previewLogo, previewName),
     h('div', { class: 'ws-preview-stage' }, h('span', { class: 'ws-preview-play' }, ic(['M8 5.5v13l10-6.5z']))),
@@ -484,8 +484,8 @@ function brandingSection(): HTMLElement {
         row('Name', 'Beside the logo.', name),
         row('Logo', 'PNG or JPEG, up to 2 MB; shown at the top left.', logo, h('label', { class: 'btn ws-file-btn' }, 'Choose', logoFile),
           btn('Remove', { 'data-ws-act': 'remove-logo', onclick: () => void attempt(status, async () => { await ws('branding/logo', { method: 'DELETE' }); await draw(); return 'Removed the logo.' }) })),
-        row('Hide Made with FormRec', 'Share pages carry no FormRec mark.', sw(hide)),
-        row('Invite viewers to record', 'A small "Record your own with FormRec" link for viewers.', sw(prompt))),
+        row('Hide Made with FormREC', 'Share pages carry no FormREC mark.', sw(hide)),
+        row('Invite viewers to record', 'A small "Record your own with FormREC" link for viewers.', sw(prompt))),
       preview),
     status.el,
   )
@@ -584,23 +584,23 @@ function privacySection(): HTMLElement {
   }
   refreshers.push(draw)
   const does = [
-    'Everything stays on this computer: recordings, transcripts, comments, people, policies and the activity log are files in the data folder. FormRec has no account server. Nothing leaves the computer on its own: only what you turn on does (a share listener, the tunnel, a relay you run, mail, an integration app or a webhook).',
+    'Everything stays on this computer: recordings, transcripts, comments, people, policies and the activity log are files in the data folder. FormREC has no account server. Nothing leaves the computer on its own: only what you turn on does (a share listener, the tunnel, a relay you run, mail, an integration app or a webhook).',
     'The data folder and every folder in it are 0700 and every file 0600: only your user account can read them.',
     'The app\'s server listens on 127.0.0.1 only, answers only loopback host names, and every API call needs this run\'s token.',
     'Only what you share leaves the computer: guests and share links are served by their own listeners on this network, over TLS with a certificate made on this computer, on fixed routes with no access to the token.',
     'Policies here decide what a share may be: network links, expiry, passcodes, downloads, allowed email domains.',
   ]
   const doesNot = [
-    'Encryption at rest on this computer is your disk\'s: FormRec does not encrypt files itself. Turn on FileVault, BitLocker or LUKS. A relay you run can seal the media it keeps with AES-256-GCM when you set its seal key.',
+    'Encryption at rest on this computer is your disk\'s: FormREC does not encrypt files itself. Turn on FileVault, BitLocker or LUKS. A relay you run can seal the media it keeps with AES-256-GCM when you set its seal key.',
     'No data residency choice is needed: data stays where this computer is. A share is reachable only from the networks this computer is on.',
-    'FormRec makes no SOC 2, ISO 27001, HIPAA, GDPR or CCPA certification claim, and no uptime promise: it is software you run, not a service. Your organisation\'s controls over this computer apply.',
+    'FormREC makes no SOC 2, ISO 27001, HIPAA, GDPR or CCPA certification claim, and no uptime promise: it is software you run, not a service. Your organisation\'s controls over this computer apply.',
     'Single sign-on and directory sync (SCIM) exist only on a relay you run, set up from Settings; on this computer people are the contacts you add or import here.',
   ]
   return h('div', { class: 'ws', 'data-ws': 'privacy' },
     h('div', { class: 'settings-group' },
       row('Data folder mode', 'Should be 0700.', mode),
       row('Readable by others', 'Files or folders in the data folder other accounts could read.', loose)),
-    h('h4', { class: 'ws-sub' }, 'What FormRec does'),
+    h('h4', { class: 'ws-sub' }, 'What FormREC does'),
     h('ul', { class: 'ws-claims', 'data-ws-claims': 'does' }, ...does.map((t) => h('li', {}, t))),
     h('h4', { class: 'ws-sub' }, 'What it does not claim'),
     h('ul', { class: 'ws-claims', 'data-ws-claims': 'does-not' }, ...doesNot.map((t) => h('li', {}, t))),

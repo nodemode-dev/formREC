@@ -56,7 +56,7 @@
       if (await paired().catch(() => false)) { set('ready'); return }
       set('pairing')
       const res = await fetch(`${server}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: opts.name ?? document.title }) })
-      if (!res.ok) { set('idle'); throw new Error(`FormRec refused to pair (${res.status})`) }
+      if (!res.ok) { set('idle'); throw new Error(`FormREC refused to pair (${res.status})`) }
       const { pairing, code } = (await res.json()) as { pairing: string; code: string }
       opts.onCode?.(code)
       const until = Date.now() + timeoutMs
@@ -72,7 +72,7 @@
         if (poll.status === 'denied' || poll.status === 'expired') break
       }
       set('idle')
-      throw new Error('pairing was not approved in FormRec')
+      throw new Error('pairing was not approved in FormREC')
     }
 
     async function start(o: StartOptions = {}): Promise<void> {
@@ -123,7 +123,7 @@
       const q = new URLSearchParams({ title: o.title ?? document.title ?? 'Page recording', durationMs: String(durationMs) })
       const res = await fetch(`${server}/recordings?${q.toString()}`, { method: 'POST', headers: { ...auth(), 'Content-Type': 'video/webm' }, body: blob })
       set('ready')
-      if (!res.ok) throw new Error(`FormRec did not save the recording (${res.status})`)
+      if (!res.ok) throw new Error(`FormREC did not save the recording (${res.status})`)
       return (await res.json()) as { id: string; player?: string }
     }
 

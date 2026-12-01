@@ -15,7 +15,7 @@ import { clock, codeText, counts, deviceLine, markAt, rows, type BugCode, type B
 
 async function load(id: string, signal: AbortSignal): Promise<{ report: BugReport | null; code: BugCode | null }> {
   const res = await fetch(`/api/extension/recordings/${encodeURIComponent(id)}/bugreport`, { headers: { Authorization: `Bearer ${token()}` }, signal })
-  if (!res.ok) throw new Error(`FormRec answered ${res.status}`)
+  if (!res.ok) throw new Error(`FormREC answered ${res.status}`)
   const body = (await res.json()) as { bugReport: BugReport | null; code?: BugCode | null }
   return { report: body.bugReport, code: body.code ?? null }
 }

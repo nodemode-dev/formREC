@@ -837,7 +837,7 @@ function preview(sources: Sources, native = false): HTMLElement {
     return h('div', { class: 'audio-only rv-stage-empty', 'data-stage-native': '' },
       icon('screen', 40),
       h('strong', {}, 'Recording the display directly'),
-      h('span', {}, 'FormRec records the chosen display on this computer; there is no preview here.'))
+      h('span', {}, 'FormREC records the chosen display on this computer; there is no preview here.'))
   }
   return h('div', { class: 'audio-only rv-stage-empty', 'data-stage-audio': '' },
     icon('mic', 40),

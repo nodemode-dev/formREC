@@ -16,7 +16,7 @@ type Provider = 'google' | 'microsoft'
 const GUIDE: Record<Provider, { name: string; steps: string; secret: boolean }> = {
   google: {
     name: 'Google Calendar', secret: true,
-    steps: 'In the Google Cloud console create an OAuth client of type Desktop app, turn on the Google Calendar API, and paste its client id and client secret. FormRec asks only to read your calendar (calendar.readonly).',
+    steps: 'In the Google Cloud console create an OAuth client of type Desktop app, turn on the Google Calendar API, and paste its client id and client secret. FormREC asks only to read your calendar (calendar.readonly).',
   },
   microsoft: {
     name: 'Microsoft Outlook calendar', secret: false,
@@ -83,7 +83,7 @@ export function meetingsSettings(): HTMLElement {
     ...([['manual', 'Only the meetings I choose'], ['all', 'All meetings'], ['internal', 'Internal meetings only'], ['internal-no-1on1', 'Internal meetings without one-to-ones']] as [Rule, string][]).map(([v, l]) => h('option', { value: v }, l))) as HTMLSelectElement
   const domains = input('data-mt-set-domains', 'Internal email domains', 'text', 'example.com, example.org')
   const message = h('textarea', { class: 'ig-input mt-message', rows: '4', 'data-mt-set-message': '', 'aria-label': 'Consent message', maxlength: '1000' }) as HTMLTextAreaElement
-  const name = input('data-mt-set-name', 'Notetaker name', 'text', 'FormRec Notetaker (recording)')
+  const name = input('data-mt-set-name', 'Notetaker name', 'text', 'FormREC Notetaker (recording)')
   const saveText = h('button', { class: 'btn', type: 'button', 'data-mt-save-text': '' }, 'Save')
   const saved = h('p', { class: 'ig-result', 'data-mt-saved': '', 'aria-live': 'polite' }, '')
 
@@ -94,16 +94,16 @@ export function meetingsSettings(): HTMLElement {
 
   const view = h('div', { class: 'ig-settings mt-settings', 'data-meetings-settings': '' },
     h('h3', { class: 'ig-subhead' }, 'Calendars'),
-    h('p', { class: 'settings-note' }, 'Your own OAuth client talks to Google or Microsoft straight from this computer; nothing passes through FormRec servers. An iCalendar link is added in Integrations.'),
+    h('p', { class: 'settings-note' }, 'Your own OAuth client talks to Google or Microsoft straight from this computer; nothing passes through FormREC servers. An iCalendar link is added in Integrations.'),
     accountBlock('google'), accountBlock('microsoft'),
     h('h3', { class: 'ig-subhead' }, 'Auto-record'),
     row('Which meetings are marked to record', 'Like Loom AI for Meetings. A switch on a single meeting always wins.', rule),
     row('Your email domains', 'Internal means every attendee is on one of these (your connected accounts add theirs).', domains),
     h('h3', { class: 'ig-subhead' }, 'Consent'),
-    row('Show a notice before recording', 'Before FormRec records a call on this computer, ask you to tell the others. The Recording indicator is always on while it records.', check('data-mt-set-notice', 'Show a notice')),
+    row('Show a notice before recording', 'Before FormREC records a call on this computer, ask you to tell the others. The Recording indicator is always on while it records.', check('data-mt-set-notice', 'Show a notice')),
     row('Message for the meeting chat', 'Ready to paste; the notetaker posts it by itself. {owner} becomes your name.', message),
     row('Notetaker posts it in the chat', 'When the meeting page has a chat the notetaker can reach.', check('data-mt-set-post', 'Post in chat')),
-    h('h3', { class: 'ig-subhead' }, 'FormRec Notetaker'),
+    h('h3', { class: 'ig-subhead' }, 'FormREC Notetaker'),
     row('Allow the notetaker in this workspace', 'Workspace policy: an admin can turn the notetaker off for everyone using this library.', check('data-mt-policy', 'Allow notetaker')),
     row('Join marked meetings by itself', 'About a minute before a marked meeting starts, if it has a link. Off: only when you send it.', check('data-mt-set-auto', 'Auto join')),
     row('Run it without a window', 'Off: a browser window opens on this computer while it is in the meeting.', check('data-mt-set-headless', 'Headless')),

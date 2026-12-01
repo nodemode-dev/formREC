@@ -53,7 +53,7 @@ function mediaUrl(id: string, file: string): string {
 
 // The drop sheet: a fixed overlay, hidden until a file is dragged over the window or an open is under way.
 
-const sheetText = h('span', { class: 'documents-sheet-text', 'data-documents-sheet-text': '' }, 'Drop a FormRec package or a video to open it')
+const sheetText = h('span', { class: 'documents-sheet-text', 'data-documents-sheet-text': '' }, 'Drop a FormREC package or a video to open it')
 const sheet = h('div', { class: 'documents-sheet', 'data-documents-sheet': '', hidden: true, role: 'status', 'aria-live': 'polite' },
   h('div', { class: 'documents-sheet-card' }, icon('download', 28), sheetText))
 let sheetTimer: number | undefined
@@ -75,7 +75,7 @@ function say(text: string, holdMs = 0): void {
  * video to the library's (POST /api/library/import, the one importer), and is then put first in Open Recent.
  */
 export async function openUpload(file: File): Promise<void> {
-  if (!openable(file.name)) { say('FormRec opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos.', 3500); return }
+  if (!openable(file.name)) { say('FormREC opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos.', 3500); return }
   say(`Opening ${file.name}...`)
   sheet.dataset['state'] = 'busy'
   try {
@@ -198,7 +198,7 @@ export async function exportDialog(id: string, preset?: { format: string }): Pro
   const status = h('p', { class: 'documents-status', 'data-documents-status': '' }, info.ffmpeg ? 'Ready.' : 'Video export needs FFmpeg on this computer (FORMREC_FFMPEG or the PATH). The package below always works.')
   const links = h('div', { class: 'documents-links', 'data-documents-links': '' })
   const start = h('button', { type: 'button', class: 'btn documents-primary', 'data-documents-start': '', disabled: !info.ffmpeg }, 'Export') as HTMLButtonElement
-  const pkg = h('a', { class: 'btn', href: `/api/documents/package/${encodeURIComponent(id)}`, 'data-documents-package': id }, icon('download', 14), 'FormRec Package (.frec)')
+  const pkg = h('a', { class: 'btn', href: `/api/documents/package/${encodeURIComponent(id)}`, 'data-documents-package': id }, icon('download', 14), 'FormREC Package (.frec)')
   // The package route needs the bearer token, which a plain link cannot send: download through fetch instead.
   pkg.addEventListener('click', (e) => { e.preventDefault(); void downloadPackage(id, rec.title) })
   const box = dialog('export', `Export "${rec.title}"`, [
@@ -367,7 +367,7 @@ export async function openLink(link: string): Promise<void> {
     } catch (error) {
       say((error as Error).message, 6000)
     }
-  } else say(`FormRec cannot open that link: ${parsed.error}`, 5000)
+  } else say(`FormREC cannot open that link: ${parsed.error}`, 5000)
 }
 
 function withRecording(run: (id: string) => void | Promise<void>): () => void | Promise<void> {
@@ -379,7 +379,7 @@ function withRecording(run: (id: string) => void | Promise<void>): () => void | 
 }
 
 commands.add({ id: 'documents-open', label: 'Open...', shortcut: 'mod+o', run: () => picker.click() })
-commands.add({ id: 'documents-export-package', label: 'Export as FormRec Package...', run: withRecording(async (id) => downloadPackage(id, (await recording(id)).title)) })
+commands.add({ id: 'documents-export-package', label: 'Export as FormREC Package...', run: withRecording(async (id) => downloadPackage(id, (await recording(id)).title)) })
 commands.add({ id: 'documents-export', label: 'Export...', shortcut: 'mod+e', run: withRecording(exportDialog) })
 commands.add({ id: 'documents-reveal', label: revealLabel(), run: withRecording(revealRecording) })
 commands.add({ id: 'documents-rename', label: 'Rename...', run: withRecording(renameDialog) })
@@ -440,7 +440,7 @@ function wire(): void {
   const files = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') === true
   // The library view takes drops of videos itself (its own overlay says so); this sheet stays out of its way.
   const overLibrary = (e: DragEvent): boolean => (e.target as Element | null)?.closest?.('[data-view="library"]') != null
-  window.addEventListener('dragenter', (e) => { if (!files(e)) return; depth++; if (!overLibrary(e)) say('Drop a FormRec package or a video to open it'); else if (sheet.dataset['state'] !== 'busy') sheet.hidden = true })
+  window.addEventListener('dragenter', (e) => { if (!files(e)) return; depth++; if (!overLibrary(e)) say('Drop a FormREC package or a video to open it'); else if (sheet.dataset['state'] !== 'busy') sheet.hidden = true })
   window.addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } })
   window.addEventListener('dragleave', (e) => { if (!files(e)) return; depth = Math.max(0, depth - 1); if (depth === 0 && sheet.dataset['state'] !== 'busy') sheet.hidden = true })
   window.addEventListener('drop', (e) => {

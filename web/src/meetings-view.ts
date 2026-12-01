@@ -43,7 +43,7 @@ function row(m: MeetingRow, view: View, onSend: (m: MeetingRow) => void): HTMLEl
   const mark = h('input', { 'data-mt-mark': m.id, 'aria-label': `Record ${m.title}` }) as HTMLInputElement
   mark.checked = m.marked
   mark.addEventListener('change', () => void meetings.mark(m.id, mark.checked).catch(() => { mark.checked = !mark.checked }))
-  const send = button('Notetaker', 'agent', { class: 'rv-btn', 'data-mt-send-meeting': m.id, title: 'Send FormRec Notetaker into this meeting' })
+  const send = button('Notetaker', 'agent', { class: 'rv-btn', 'data-mt-send-meeting': m.id, title: 'Send FormREC Notetaker into this meeting' })
   send.addEventListener('click', () => onSend(m))
   send.hidden = !join || !view.notetakerAllowed
   const meta = [m.organizer, m.attendees?.length ? `${m.attendees.length} people` : undefined, sourceLabel(m.source)].filter(Boolean).join('  ')
@@ -86,7 +86,7 @@ export async function meetingsView(): Promise<HTMLElement> {
   // Record a meeting by pasting a link.
   const status = h('p', { class: 'mt-status', 'data-mt-link-status': '', 'aria-live': 'polite' }, ' ')
   const link = h('input', { class: 'mt-input', type: 'url', placeholder: 'Paste a Zoom, Meet or Teams link', 'aria-label': 'Meeting link', 'data-mt-link': '', autocomplete: 'off', spellcheck: 'false' }) as HTMLInputElement
-  const sendLink = button('Send FormRec Notetaker', 'agent', { class: 'rv-btn rv-cta', 'data-mt-send': '' })
+  const sendLink = button('Send FormREC Notetaker', 'agent', { class: 'rv-btn rv-cta', 'data-mt-send': '' })
   sendLink.disabled = !data.notetakerAllowed
   const local = h('a', { class: 'rv-btn', href: '#/record/meeting', 'data-mt-local': '' }, icon('record', 14), h('span', { class: 'rv-label' }, 'Record on this computer'))
   const send = async (url: string, title?: string, meeting?: MeetingRow): Promise<void> => {
@@ -110,7 +110,7 @@ export async function meetingsView(): Promise<HTMLElement> {
   const domains = h('p', { class: 'rv-hint mt-domains', 'data-mt-domains': '' }, data.domains.length ? `Internal means every attendee is on: ${data.domains.join(', ')}` : 'Internal needs your email domain: connect Google or Microsoft, or add it in Settings, Meetings.')
 
   const runs = h('ul', { class: 'mt-runs', 'data-mt-runs': '' })
-  const noRuns = h('p', { class: 'mt-runs-empty', 'data-mt-runs-empty': '' }, data.notetakerAllowed ? 'No notetaker runs yet.' : 'The workspace turned FormRec Notetaker off. An admin can turn it back on in Settings, Meetings.')
+  const noRuns = h('p', { class: 'mt-runs-empty', 'data-mt-runs-empty': '' }, data.notetakerAllowed ? 'No notetaker runs yet.' : 'The workspace turned FormREC Notetaker off. An admin can turn it back on in Settings, Meetings.')
   const rows = new Map<string, HTMLElement>()
   const showRuns = (list: Run[]): void => {
     for (const r of [...list].reverse()) {

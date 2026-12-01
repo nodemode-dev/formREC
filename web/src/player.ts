@@ -50,7 +50,7 @@ export async function demoView(id: string): Promise<HTMLElement> {
   const name = DEMOS.find((d) => d.id === id)?.title ?? rec.title
   const bar = h('div', { class: 'demo-bar', 'data-demo-bar': id },
     h('span', { class: 'demo-flag' }, 'Demo'),
-    h('span', {}, `${name}. A recording that ships with FormRec; your library is not changed.`),
+    h('span', {}, `${name}. A recording that ships with FormREC; your library is not changed.`),
     h('a', { href: '#/' }, 'Back to Home'),
   )
   return view(rec, (file) => demoFile(id, file), true, h('div', {}, bar, heading(rec, null)), null)
@@ -64,7 +64,7 @@ export async function linkView(id: string, key: string): Promise<HTMLElement> {
   const rec = await playerLinkApi.get(id, key)
   const bar = h('div', { class: 'demo-bar', 'data-link-bar': id },
     h('span', { class: 'demo-flag' }, 'Player link'),
-    h('span', {}, 'This link opens this recording only. Open FormRec itself for your library and the rest.'),
+    h('span', {}, 'This link opens this recording only. Open FormREC itself for your library and the rest.'),
   )
   return view(rec, (file) => playerLinkApi.media(id, file, key), true, h('div', {}, bar, heading(rec, null)), null, 'link')
 }
@@ -271,7 +271,7 @@ function codebaseLine(rec: Recording, demo: boolean): HTMLElement | null {
   const cb = rec.codebase
   if (!cb) return null
   const text = demo
-    ? "Code from FormRec's own repository, as it was when this demo was made"
+    ? "Code from FormREC's own repository, as it was when this demo was made"
     : `Code at ${cb.commit ? cb.commit.slice(0, 10) : 'an uncommitted tree'}${cb.root ? ` in ${cb.root}` : ''}`
   return h('p', { class: 'rv-codebase', 'data-player-codebase': '' }, icon('code', 12), h('span', {}, text))
 }

@@ -144,7 +144,7 @@ export function fill(state: State): void {
   const pairingList = root.querySelector<HTMLElement>('[data-ig-pairings]')
   if (pairingList && changed(pairingList, JSON.stringify([state.sdk.waiting, state.sdk.paired]))) pairingList.replaceChildren(...(state.sdk.waiting.length === 0 && state.sdk.paired.length === 0 ? [h('li', { class: 'ig-empty' }, 'No pages are paired or waiting.')] : [
     ...state.sdk.waiting.map((p) => h('li', { class: 'ig-item', 'data-ig-pairing': p.id },
-      h('span', { class: 'ig-item-main' }, h('strong', {}, `${p.code}  ${p.name}`), h('span', {}, `${p.origin} asks to record into FormRec. Approve only if the page shows this code.`)),
+      h('span', { class: 'ig-item-main' }, h('strong', {}, `${p.code}  ${p.name}`), h('span', {}, `${p.origin} asks to record into FormREC. Approve only if the page shows this code.`)),
       h('button', { class: 'btn', type: 'button', 'data-ig-approve': p.id }, 'Approve'),
       h('button', { class: 'btn ig-quiet', type: 'button', 'data-ig-deny': p.id }, 'Deny'))),
     ...state.sdk.paired.map((p) => h('li', { class: 'ig-item', 'data-ig-paired': p.origin },

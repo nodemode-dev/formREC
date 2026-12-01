@@ -38,7 +38,7 @@ export function startReminders(): void {
     connected = data.sources.length > 0
     for (const m of due(data.meetings, data.remindMinutes, told)) {
       told.add(m.id)
-      const n = new Notification(`${m.title} ${soon(m.start, m.end)}`, { body: 'Open FormRec to record it.', tag: `formrec-${m.id}` })
+      const n = new Notification(`${m.title} ${soon(m.start, m.end)}`, { body: 'Open FormREC to record it.', tag: `formrec-${m.id}` })
       n.onclick = () => { window.focus(); location.hash = m.record; n.close() }
     }
   }

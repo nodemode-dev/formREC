@@ -504,7 +504,7 @@
       } else {
         const frame = document.createElement('iframe')
         frame.src = url
-        frame.title = 'FormRec recorder'
+        frame.title = 'FormREC recorder'
         frame.setAttribute('allow', FRAME_ALLOW)
         frame.setAttribute('data-formrec-recorder', '')
         Object.assign(frame.style, { width: '100%', height: '100%', border: '0', background: 'transparent', colorScheme: 'normal' })

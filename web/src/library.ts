@@ -362,7 +362,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
       trash: ov.settings.trashDays > 0 ? `Restore anything here. Deleted for good after ${plural(ov.settings.trashDays, 'day')} (Settings).` : 'Restore anything here. Kept until you empty the Trash.',
     }
     setText(whereSub, folder ? (folder.spaceId ? 'A folder in a space' : 'A folder in your library')
-      : scope.spaceId === ALL_SPACE ? 'Every recording shared to everyone using FormRec on this computer. Membership is fixed.'
+      : scope.spaceId === ALL_SPACE ? 'Every recording shared to everyone using FormREC on this computer. Membership is fixed.'
       : space ? `${space.visibility === 'open' ? 'Open' : 'Closed'} space, ${plural(space.members.length, 'member')}${space.kind === 'synced' ? `, synced through ${space.syncPath ?? ''}` : ', on this computer'}${space.archived ? ', archived' : ''}`
       : playlist ? (playlist.description || `${plural(playlist.items.length, 'recording')}, played in order`)
       : scope.tag ? 'Recordings with this tag' : subs[scope.tab] ?? '')
@@ -605,7 +605,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
         intro: 'A space gathers recordings for a team. On this computer it is a shared shelf; synced, a copy of each recording goes to a folder your team already syncs (Dropbox, iCloud Drive, OneDrive, Syncthing or a network share) and theirs come back.',
         fields: [
           { name: 'name', label: 'Name' },
-          { name: 'visibility', label: 'Who can find it', type: 'select', options: [{ value: 'open', label: 'Open: anyone using FormRec here' }, { value: 'closed', label: 'Closed: members only' }] },
+          { name: 'visibility', label: 'Who can find it', type: 'select', options: [{ value: 'open', label: 'Open: anyone using FormREC here' }, { value: 'closed', label: 'Closed: members only' }] },
           { name: 'kind', label: 'Where it lives', type: 'select', options: [{ value: 'local', label: 'On this computer' }, { value: 'synced', label: 'Synced through a folder' }] },
           { name: 'syncPath', label: 'Team folder (for a synced space)', placeholder: '~/Dropbox/Team recordings' },
         ],
@@ -721,7 +721,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
       uploadList.append(row)
       if (!IMPORT_EXT.test(file.name)) {
         row.dataset['state'] = 'failed'
-        setText(row.querySelector('[data-library-upload-note]'), 'Not a video FormRec imports (MP4, MOV, WebM, M4V, WMV, AVI)')
+        setText(row.querySelector('[data-library-upload-note]'), 'Not a video FormREC imports (MP4, MOV, WebM, M4V, WMV, AVI)')
         continue
       }
       queue.push({ file, row })
@@ -734,7 +734,7 @@ export async function libraryView(initial: Partial<Scope> = {}): Promise<HTMLEle
       intro: 'Every video in the folder and its subfolders becomes a recording; files imported before are skipped. A Zoom recordings folder works well.',
       fields: [
         { name: 'path', label: 'Folder', placeholder: '~/Documents/Zoom' },
-        { name: 'watch', label: 'Keep watching it (checked when FormRec starts and every hour)', type: 'checkbox' },
+        { name: 'watch', label: 'Keep watching it (checked when FormREC starts and every hour)', type: 'checkbox' },
       ],
     })
     const path = v?.['path']?.trim()

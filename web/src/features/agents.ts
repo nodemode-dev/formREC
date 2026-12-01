@@ -165,7 +165,7 @@ function paint(root: ParentNode, info: Pick<AgentsInfo, 'clients'> & Partial<Age
   if (info.relay) paintRelay(root, info.relay)
   if (info.server) {
     setText(root.querySelector('[data-settings-value="agents-server"]'), [info.server.command, ...info.server.args].join(' '))
-    setText(root.querySelector('[data-agents-via]'), info.server.via === 'desktop' ? 'The FormRec app on this computer, with its own Node.' : 'This Node and build, by absolute path (no FormRec app found).')
+    setText(root.querySelector('[data-agents-via]'), info.server.via === 'desktop' ? 'The FormREC app on this computer, with its own Node.' : 'This Node and build, by absolute path (no FormREC app found).')
   }
   for (const c of info.clients) {
     setText(root.querySelector(`[data-settings-value="agents-${c.id}"]`), c.snippet)

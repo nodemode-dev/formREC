@@ -178,11 +178,11 @@ const againButton = h('button', { type: 'button', class: 'primary rv-cta rv-phon
 const field = (label: string, control: HTMLElement): HTMLElement => h('div', { class: 'rv-field' }, h('label', {}, label), control)
 
 root.append(
-  h('header', { class: 'rv-phone-brand' }, h('span', { class: 'rv-phone-mark' }, glyph('mark')), h('strong', {}, 'FormRec'), h('span', { class: 'rv-phone-role', 'data-phone-device': '' }, 'Phone')),
+  h('header', { class: 'rv-phone-brand' }, h('span', { class: 'rv-phone-mark' }, glyph('mark')), h('strong', {}, 'FormREC'), h('span', { class: 'rv-phone-role', 'data-phone-device': '' }, 'Phone')),
   h('section', { class: 'rv-panel rv-phone-card', 'data-phone-section': 'pair' },
     h('div', { class: 'rv-panel-body' },
       h('h1', {}, 'Record from your phone'),
-      h('p', { class: 'rv-sub' }, 'Enter the six-digit code FormRec shows on your computer (Home, or Settings, Phone). This phone is remembered afterwards.'),
+      h('p', { class: 'rv-sub' }, 'Enter the six-digit code FormREC shows on your computer (Home, or Settings, Phone). This phone is remembered afterwards.'),
       field('Code from the computer', codeInput),
       field('Name for this phone', nameInput),
       pairButton,
@@ -232,9 +232,9 @@ let wakeLock: { release(): Promise<void> } | undefined
 let counting: number | undefined
 
 function noteMode(): void {
-  const webm = abilities.webm ? '' : ' This browser cannot record WebM or MP4, which FormRec stores; update the phone (iOS 14.3 or later, or a current Chrome) to record here.'
+  const webm = abilities.webm ? '' : ' This browser cannot record WebM or MP4, which FormREC stores; update the phone (iOS 14.3 or later, or a current Chrome) to record here.'
   const text = mode === 'screen'
-    ? 'Records this phone\'s screen with your voice. Android Chrome asks which screen to share; keep FormRec open in the background.'
+    ? 'Records this phone\'s screen with your voice. Android Chrome asks which screen to share; keep FormREC open in the background.'
     : abilities.screen
       ? mode === 'camera' ? 'Records the camera and microphone. Flip between front and back at any time.' : 'Records the microphone only.'
       : mode === 'camera'
@@ -454,7 +454,7 @@ function startSystemControls(): void {
   if (!flags.mediaSession) return
   const session = (navigator as unknown as { mediaSession: { metadata: unknown; playbackState: string; setActionHandler(a: string, f: (() => void) | null): void } }).mediaSession
   const Meta = (window as unknown as { MediaMetadata?: new (init: unknown) => unknown }).MediaMetadata
-  if (Meta) session.metadata = new Meta({ title: 'FormRec is recording', artist: 'Tap pause or stop here, not on the recorded screen', artwork: [{ src: '/phone/icon-192.png', sizes: '192x192', type: 'image/png' }] })
+  if (Meta) session.metadata = new Meta({ title: 'FormREC is recording', artist: 'Tap pause or stop here, not on the recorded screen', artwork: [{ src: '/phone/icon-192.png', sizes: '192x192', type: 'image/png' }] })
   keepAlive ??= Object.assign(new Audio(), { loop: true, src: silence() })
   void keepAlive.play().catch(() => undefined)
   session.playbackState = 'playing'
