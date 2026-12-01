@@ -62,7 +62,7 @@ const MENU_SHARE = 0.75, MENU_PAD = 4
 export const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)))
 
 let barHost: HTMLElement | null = null
-export function setBarHost(host: HTMLElement): void { barHost = host }
+export function setBarHost(host: HTMLElement): void { barHost = host.closest<HTMLElement>('.titlebar') ?? host }
 /** The line a menu opened at a point may not go above: just under the in-window menu bar when it shows, else the window's top. */
 export const barFloor = (): number => { const r = barHost?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD }
 
@@ -428,7 +428,7 @@ export class MenuBar {
     this.openIndex = i
     b.btn.setAttribute('aria-expanded', 'true')
     const r = b.btn.getBoundingClientRect()
-    b.menu.openUnder(r.left, r.bottom + MENU_PAD)
+    b.menu.openUnder(r.left, Math.max(r.bottom + MENU_PAD, barFloor()))
     if (keyboard) b.menu.items()[0]?.focus()
   }
 

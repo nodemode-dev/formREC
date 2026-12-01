@@ -113,7 +113,7 @@ export const MENUS: MenuDef[] = [
     { id: 'app.preferences', label: 'Preferences...' },
   ] },
   { key: 'view', label: 'View', items: [
-    { id: 'app.home', label: 'Home', accel: 'Mod+Shift+H' },
+    { id: 'app.home', label: 'Home', keys: 'Mod+Shift+1' },
     { id: 'view.library', label: 'Library', accel: 'Mod+L', act: go('#/library') },
     { id: 'view.studio', label: 'Studio', act: go('#/record') },
     '-',
@@ -125,7 +125,7 @@ export const MENUS: MenuDef[] = [
   ] },
   { key: 'help', label: 'Help', items: [
     { heading: 'Demos' },
-    ...DEMOS.map((d): MenuItem => ({ id: `help.demo-${d.id}`, label: DEMO_LABELS[d.id] ?? `Demo: ${d.title}`, data: { demo: d.id }, act: go(`#/demo/${d.id}`) })),
+    ...DEMOS.map((d): MenuItem => ({ id: `help.demo-${d.id}`, label: DEMO_LABELS[d.id] ?? `Demo: ${d.title}`, act: go(`#/demo/${d.id}`) })),
     '-',
     { id: 'help.agents', label: 'Connect an Agent over MCP', ...settings('agents') },
     { id: 'help.readme', label: 'FormREC on GitHub', act: () => void window.open('https://github.com/nodemode-dev/formrec#readme', '_blank', 'noopener,noreferrer') },

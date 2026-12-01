@@ -71,8 +71,10 @@ describe('the demos in the repository', () => {
   it('keeps one Help menu item per demo, and an About item', () => {
     const source = readFileSync(path.join(ROOT, 'web/src/menus.ts'), 'utf8')
     const help = source.slice(source.indexOf("{ key: 'help'"), source.indexOf(']\n\n', source.indexOf("{ key: 'help'")))
-    const demoRows = [...help.matchAll(/\.\.\.DEMOS\.map\(\(d\)[^\n]*data: \{ demo: d\.id \}, act: go\(`#\/demo\/\$\{d\.id\}`\)/g)]
+    const demoRows = [...help.matchAll(/\.\.\.DEMOS\.map\(\(d\)[^\n]*/g)].map((m) => m[0])
     expect(demoRows).toHaveLength(1)
+    expect(demoRows[0]).toContain('act: go(`#/demo/${d.id}`)')
+    expect(demoRows[0]).not.toContain('data:')
     expect(source).toContain("import { DEMOS } from './demos.js'")
     expect(listed.length).toBeGreaterThan(0)
     expect(help).toContain("settings('about')")
