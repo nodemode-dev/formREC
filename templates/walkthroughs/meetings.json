@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "Record your meetings",
+  "summary": "Meetings: the calendar's meetings with a Record link for each. Record from the repo root with: formrec record templates/walkthroughs/meetings.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Meetings is in the sidebar.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "open", "title": "Meetings", "say": "Connect a calendar and each meeting gets a Record link that opens the studio in meeting layout.", "action": { "kind": "click", "target": { "selector": "[data-side-view=\"meetings\"]" } }, "ui": { "route": "#/meetings", "label": "Meetings" }, "code": [{ "path": "web/src/meetings-view.ts", "symbol": "meetingsView" }] }
+  ]
+}

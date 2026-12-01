@@ -1,0 +1,13 @@
+{
+  "formrec": 1,
+  "title": "Change the theme and the accent",
+  "summary": "Preferences, Appearance: dark, light or the system's, and seven accents. Record from the repo root with: formrec record templates/walkthroughs/preferences-appearance.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Preferences opens from the gear in the title bar.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "open", "title": "Preferences", "say": "Preferences is one window with a rail of sections.", "action": { "kind": "click", "target": { "selector": "[data-tool=\"settings\"]" } }, "code": [{ "path": "web/src/preferences.ts", "symbol": "wirePreferences" }, { "path": "web/src/settings.ts", "symbol": "openSettings" }] },
+    { "id": "accent", "title": "The accent", "say": "Pick an accent; it is applied before the window draws, so it never flashes.", "action": { "kind": "click", "target": { "selector": "[data-accent-set=\"#38bdf8\"]" } }, "code": [{ "path": "web/src/theme.ts", "symbol": "setAccent" }] },
+    { "id": "back", "title": "Back to orange", "say": "Orange is the default.", "action": { "kind": "click", "target": { "selector": "[data-accent-set=\"#f97316\"]" } }, "code": [{ "path": "web/src/theme.ts", "symbol": "setAccent" }] }
+  ]
+}

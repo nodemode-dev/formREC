@@ -1,0 +1,12 @@
+{
+  "formrec": 1,
+  "title": "Get ready for a screen recording",
+  "summary": "The studio in screen mode: sources, tracks and the record bar. Record from the repo root with: formrec record templates/walkthroughs/studio-screen.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "studio", "title": "The studio", "say": "The studio records the screen, the camera and the microphone, each on its own track.", "action": { "kind": "goto", "url": "#/record?mode=screen" }, "ui": { "route": "#/record?mode=screen", "label": "Screen" }, "code": [{ "path": "web/src/studio.ts", "symbol": "studioView" }] },
+    { "id": "sidebar", "title": "Modes in the sidebar", "say": "The sidebar's Record section opens the same studio in each mode.", "highlight": { "selector": "[data-side-start=\"screen\"]" }, "code": [{ "path": "web/src/menus.ts", "symbol": "markRoute" }] },
+    { "id": "done", "title": "Ready", "say": "Press Record when the screen you want is chosen.", "action": { "kind": "wait", "ms": 800 }, "code": [{ "path": "web/src/studio.ts", "symbol": "studioView" }] }
+  ]
+}

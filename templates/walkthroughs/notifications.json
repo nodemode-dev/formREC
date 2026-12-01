@@ -1,0 +1,11 @@
+{
+  "formrec": 1,
+  "title": "Read your notifications",
+  "summary": "Comments, reactions and video requests in one place. Record from the repo root with: formrec record templates/walkthroughs/notifications.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Notifications sit in the sidebar with their count.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "open", "title": "Notifications", "say": "Viewers' comments, reactions and requests for a video arrive here.", "action": { "kind": "click", "target": { "selector": "[data-side-view=\"notifications\"]" } }, "ui": { "route": "#/notifications", "label": "Notifications" }, "code": [{ "path": "web/src/engage-views.ts", "symbol": "notificationsView" }] }
+  ]
+}

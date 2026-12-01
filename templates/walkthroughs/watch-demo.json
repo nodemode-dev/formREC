@@ -1,0 +1,12 @@
+{
+  "formrec": 1,
+  "title": "Watch a demo in the player",
+  "summary": "A demo in the player: chapters, captions and the control bar. Record from the repo root with: formrec record templates/walkthroughs/watch-demo.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "demo", "title": "A demo", "say": "A demo opens in the player under a Demo bar.", "action": { "kind": "goto", "url": "#/demo/studio-guest" }, "ui": { "route": "#/demo/studio-guest", "label": "Demo" }, "code": [{ "path": "web/src/player.ts", "symbol": "demoView" }] },
+    { "id": "bar", "title": "The control bar", "say": "Play, the time, the scrubber with chapters marked, volume, captions and speed are on one bar.", "highlight": { "selector": "[data-pc-frame]" }, "code": [{ "path": "web/src/player-controls.ts", "symbol": "controlBar" }] },
+    { "id": "home", "title": "Back to Home", "say": "Back to Home leaves the demo; nothing was added to your library.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "formrec": 1,
+  "title": "Home and where to start",
+  "summary": "Home's four starting actions, the demos and the recent recordings. Record from the repo root with: formrec record templates/walkthroughs/tour-home.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "Home is where FormREC opens: a recording, a walkthrough, a live stream or the library, one click each.", "action": { "kind": "goto", "url": "#/" }, "ui": { "route": "#/", "label": "Home" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "actions", "title": "Start something", "say": "New recording opens the studio in your default mode.", "highlight": { "selector": "[data-home-action=\"new-recording\"]" }, "code": [{ "path": "web/src/home.ts", "symbol": "ACTIONS" }] },
+    { "id": "demos", "title": "The demos", "say": "The demos are finished recordings that ship with FormREC; opening one never touches your library.", "highlight": { "selector": "[data-home-section=\"demos\"]" }, "code": [{ "path": "web/src/demos.ts", "symbol": "DEMOS" }] },
+    { "id": "recent", "title": "Recent recordings", "say": "Your latest recordings are at the foot of Home.", "highlight": { "selector": "[data-home-section=\"recent\"]" }, "code": [{ "path": "web/src/home.ts", "symbol": "recentCard" }] }
+  ]
+}

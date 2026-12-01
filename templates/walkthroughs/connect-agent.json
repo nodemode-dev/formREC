@@ -1,0 +1,12 @@
+{
+  "formrec": 1,
+  "title": "Connect an agent over MCP",
+  "summary": "Preferences, Agents: connect Claude Code, Codex, Cursor or VS Code. Record from the repo root with: formrec record templates/walkthroughs/connect-agent.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Home", "say": "New walkthrough on Home starts here, because an agent records walkthroughs.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "agents", "title": "Agents", "say": "Agents shows how to connect each client, and Connect writes its settings for you.", "action": { "kind": "click", "target": { "selector": "[data-home-action=\"new-walkthrough\"]" } }, "code": [{ "path": "web/src/features/agents.ts", "symbol": "wireAgents" }] },
+    { "id": "dock", "title": "The agent dock", "say": "The agent dock keeps a terminal for each agent at the window's edge.", "highlight": { "selector": "[data-prefs-group=\"dock\"]" }, "code": [{ "path": "web/src/dock-adapter.ts", "symbol": "mountDock" }] }
+  ]
+}

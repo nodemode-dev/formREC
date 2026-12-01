@@ -1,0 +1,12 @@
+{
+  "formrec": 1,
+  "title": "Set up a podcast take",
+  "summary": "The studio in audio-only mode, with guests on this network. Record from the repo root with: formrec record templates/walkthroughs/studio-audio.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "studio", "title": "Audio only", "say": "Audio-only mode records every microphone on its own track.", "action": { "kind": "goto", "url": "#/record?mode=audio" }, "ui": { "route": "#/record?mode=audio", "label": "Audio only" }, "code": [{ "path": "web/src/studio.ts", "symbol": "studioView" }] },
+    { "id": "guests", "title": "Guests", "say": "Turn guests on and a guest on the same Wi-Fi joins with a six-digit code.", "action": { "kind": "wait", "ms": 800 }, "code": [{ "path": "web/src/studio-guests.ts" }] },
+    { "id": "demo", "title": "What it gives you", "say": "The podcast demo shows the finished shape: a track per voice and a chapter per part.", "action": { "kind": "goto", "url": "#/demo/podcast-episode" }, "ui": { "route": "#/demo/podcast-episode", "label": "Demo" }, "code": [{ "path": "web/src/player.ts", "symbol": "demoView" }] }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "formrec": 1,
+  "title": "Find a recording in the library",
+  "summary": "The library's tabs and filters. Record from the repo root with: formrec record templates/walkthroughs/library-browse.json --base-url \"$(formrec url)\"",
+  "viewport": { "width": 1280, "height": 800 },
+  "codebase": { "root": "." },
+  "steps": [
+    { "id": "home", "title": "Start at Home", "say": "Every recording lands in the library.", "action": { "kind": "goto", "url": "#/" }, "code": [{ "path": "web/src/home.ts", "symbol": "homeView" }] },
+    { "id": "library", "title": "The library", "say": "The library lists recordings newest first, made by a person or by an agent.", "action": { "kind": "click", "target": { "selector": ".tabs [data-route=\"library\"]" } }, "ui": { "route": "#/library", "label": "Library" }, "code": [{ "path": "web/src/library.ts", "symbol": "libraryView" }] },
+    { "id": "history", "title": "Recently watched", "say": "History lists what you watched last.", "action": { "kind": "goto", "url": "#/library/history" }, "ui": { "route": "#/library/history", "label": "History" }, "code": [{ "path": "web/src/library.ts", "symbol": "libraryView" }] },
+    { "id": "trash", "title": "The Trash", "say": "Deleted recordings wait in the Trash until you empty it.", "action": { "kind": "goto", "url": "#/library/trash" }, "ui": { "route": "#/library/trash", "label": "Trash" }, "code": [{ "path": "web/src/library.ts", "symbol": "libraryView" }] }
+  ]
+}
