@@ -69,12 +69,13 @@ describe('the demos in the repository', () => {
   })
 
   it('keeps one Help menu item per demo, and an About item', () => {
-    const page = readFileSync(path.join(ROOT, 'web/index.html'), 'utf8')
-    const help = page.slice(page.indexOf('data-menu="help"'), page.indexOf('</nav>', page.indexOf('data-menu="help"')))
-    const items = [...help.matchAll(/href="#\/demo\/([a-z0-9-]+)" data-demo="([a-z0-9-]+)"/g)]
-    expect(items.map((m) => m[1]).sort()).toEqual(listed.sort())
-    for (const m of items) expect(m[1]).toBe(m[2])
-    expect(help).toContain('data-settings-open="about"')
+    const source = readFileSync(path.join(ROOT, 'web/src/menus.ts'), 'utf8')
+    const help = source.slice(source.indexOf("{ key: 'help'"), source.indexOf(']\n\n', source.indexOf("{ key: 'help'")))
+    const demoRows = [...help.matchAll(/\.\.\.DEMOS\.map\(\(d\)[^\n]*data: \{ demo: d\.id \}, act: go\(`#\/demo\/\$\{d\.id\}`\)/g)]
+    expect(demoRows).toHaveLength(1)
+    expect(source).toContain("import { DEMOS } from './demos.js'")
+    expect(listed.length).toBeGreaterThan(0)
+    expect(help).toContain("settings('about')")
   })
 
   it('ships each demo with its recording, its media, a poster, a README and credits', () => {
