@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="assets/app-icon/formrec-icon-light-256.png">
-    <img src="assets/app-icon/formrec-icon-dark-256.png" width="128" height="128" alt="FormRec icon">
+    <img src="assets/app-icon/formrec-icon-dark-256.png" width="128" height="128" alt="FormREC icon">
   </picture>
 </p>
 
-<h1 align="center">FormRec</h1>
+<h1 align="center">FormREC</h1>
 
 <p align="center">
   <b>Record any app, website or desktop, like Loom; walkthroughs, podcasts and messages, by a person or by an agent.</b><br>
@@ -19,18 +19,19 @@
   <img alt="Node 22+" src="https://img.shields.io/badge/Node-22%2B-5fa04e?style=flat-square&logo=node.js&logoColor=white">
   <img alt="TypeScript, no framework" src="https://img.shields.io/badge/TypeScript-no%20framework-3178c6?style=flat-square">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-formrec__*-8b5cf6?style=flat-square">
+  <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
   <img alt="Status: early" src="https://img.shields.io/badge/status-early-d69e2e?style=flat-square">
 </p>
 
 <p align="center">
-  <a href="#demos">Demos</a> · <a href="#desktop-app">Desktop app</a> · <a href="#use-it">Run it from source</a> · <a href="#public-links">Public links</a> · <a href="#mcp">MCP</a> · <a href="#develop">Develop</a>
+  <a href="#features">Features</a> · <a href="#download">Download</a> · <a href="#demos">Demos</a> · <a href="#run-it-from-source">Run it from source</a> · <a href="#built-for-agents">Agents</a> · <a href="#public-links">Public links</a> · <a href="#develop">Develop</a>
 </p>
 
 <br>
 
 <p align="center">
-  <img src="docs/images/formrec-home.png" alt="FormRec's Home: start a screen, camera or audio recording, the two demos with their posters, and the recent recordings" width="100%"><br>
+  <img src="docs/images/formrec-home.png" alt="FormREC's Home: start a screen, camera or audio recording, the two demos with their posters, and the recent recordings" width="100%"><br>
   <sub>Home: start a recording, open a demo, or pick up a recent recording. The sidebar and the Settings menu are on every view.</sub>
 </p>
 
@@ -41,7 +42,7 @@
     <td width="25%" valign="top"><h3>A track per source</h3>Screen, cameras and microphones each record to their own track, uploaded in two-second chunks as they go.</td>
     <td width="25%" valign="top"><h3>Guests on this network</h3>A phone or laptop on the same Wi-Fi joins with a six-digit code and records itself at full quality.</td>
     <td width="25%" valign="top"><h3>Linked to the code</h3>Every chapter can carry the route it shows and the code behind it, checked for staleness.</td>
-    <td width="25%" valign="top"><h3>Made by an agent</h3>Over MCP an agent writes a walkthrough and FormRec records it headless, with no person.</td>
+    <td width="25%" valign="top"><h3>Made by an agent</h3>Over MCP an agent writes a walkthrough and FormREC records it headless, with no person.</td>
   </tr>
 </table>
 
@@ -52,7 +53,7 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/formrec-tour.png" alt="The player on the self tour: the video with captions low on the picture, FormRec's control bar under it with the chapters marked on the scrubber, and the chapters beside it with the code each one shows" width="100%">
+      <img src="docs/images/formrec-tour.png" alt="The player on the self tour: the video with captions low on the picture, FormREC's control bar under it with the chapters marked on the scrubber, and the chapters beside it with the code each one shows" width="100%">
       <br><sub>An agent-made walkthrough: chapters with their routes and code, marked on the player's own control bar.</sub>
     </td>
     <td width="50%" valign="top">
@@ -72,20 +73,23 @@
   </tr>
 </table>
 
-FormRec records anything on your screen and finishes it itself; FormCut and FormWav are there when you want the family's full editors.
+FormREC records anything on your screen and finishes it itself; FormCut and FormWav are there when you want the family's full editors.
 
 - **Studio.** Screen, camera and microphone, camera and microphone, or audio only. Every source is its own track, uploaded in two-second chunks while it records, so a closed tab loses at most one chunk. Pause and resume. Marks become chapters. A dBFS level meter is always on screen (target band, peak hold, a clip light and count, plain hints), with a level check before the take and the clips listed after it. The Voice master preset turns off every browser process on the microphone and writes a lossless 48 kHz 24-bit WAV beside the Opus track, with room tone first; script mode shows a script one paragraph at a time and Space drops a chapter for each. Export with sound joins the camera or the screen with the microphone in one MP4.
 - **Guests on this network.** Turn on guests and a phone or computer on the same Wi-Fi opens the link, enters a six-digit code and joins the call. Each guest records their own camera and microphone at full quality and sends it as it goes; the call is only for talking (each guest hears everyone but themselves). Nothing leaves the network: HTTPS with a certificate this computer makes, no tunnel, no outside server.
 - **Open in FormCut.** One button places every track on its own FormCut timeline track at the right offset.
 - **Settings.** System, dark or light theme (applied before the window draws), the default recording mode, how guests join, the library folder, and the lines that connect Claude Code, Codex or Cursor. Open it from the gear, the sidebar, Home's Settings menu or Ctrl+, (Cmd+, on a Mac).
-
+- **Menu bar (from 0.10.0).** The window's menu bar is the Form family's: every menu opens just under the bar, and a menu longer than the room scrolls instead of covering the bar. The right-click menus on library rows, clips and takes open at the pointer under the same rule. On macOS the same menus are the system menu bar, built from the same list, and View, Menus in window chooses the in-window bar instead.
+- **Home (from 0.10.0).** Home opens in front of the library with New recording, New walkthrough, Go live and your recent takes.
+- **Preferences (from 0.10.0).** Every setting is in one Preferences window (Ctrl+, or Cmd+,), as sections: the places that held settings before are gathered there, and what each setting stores has not changed. Where this README says "Settings, X", from 0.10.0 it means the X section of Preferences.
+- **Agent dock (from 0.10.0).** View, Dock opens a panel beside the window with a terminal for Claude Code, Codex or another agent program, whether each one is installed, and the window's own question when an outside agent over MCP asks to act.
 - **Walkthroughs.** Record in the studio and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
-- **Made by an agent, no person.** An agent looks at any website or web app (a public site, a product someone else built, a staging or dev server), writes a walkthrough (JSON), and FormRec plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
-- **Linked to code, when there is code.** Optional: when formrec has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
+- **Made by an agent, no person.** An agent looks at any website or web app (a public site, a product someone else built, a staging or dev server), writes a walkthrough (JSON), and FormREC plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
+- **Linked to code, when there is code.** Optional: when FormREC has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
 
 ### Everything Loom does, on your computer
 
-FormRec 0.9.0 covers every feature in Loom's Help Center, loom.com and Atlassian's Loom pages: 289 rows (264 Loom features and the 25 Form family gaps), each checked against the code and a test by the people who built it and again by an independent audit. 269 rows work the way Loom's do, 12 reach Loom's outcome another way or need hardware or a vendor's approval this project cannot test with (each says which), 8 do not apply to an app on your computer, and none is partial or missing. [`docs/LOOM_PARITY.md`](docs/LOOM_PARITY.md) is the row-by-row table with sources, and [`docs/parity/`](docs/parity) maps each feature's rows to its code and tests. Loom's cloud parts run on servers you choose: a relay you deploy, a tunnel, or this network.
+FormREC 0.9.0 covers every feature in Loom's Help Center, loom.com and Atlassian's Loom pages: 289 rows (264 Loom features and the 25 Form family gaps), each checked against the code and a test by the people who built it and again by an independent audit. 269 rows work the way Loom's do, 12 reach Loom's outcome another way or need hardware or a vendor's approval this project cannot test with (each says which), 8 do not apply to an app on your computer, and none is partial or missing. [`docs/LOOM_PARITY.md`](docs/LOOM_PARITY.md) is the row-by-row table with sources, and [`docs/parity/`](docs/parity) maps each feature's rows to its code and tests. Loom's cloud parts run on servers you choose: a relay you deploy, a tunnel, or this network.
 
 - **Record.** Seven layouts (screen and camera, screen, camera, audio, meeting, slides, canvas), the whole screen, a window, a tab or part of the screen, up to 4K, a countdown, pause, restart, cancel, Live Rewind, screenshots, speaker notes and a teleprompter, image slides that become chapters as you step through them, crash recovery. The camera bubble in five shapes (circle, rounded, square, portrait and landscape) and five sizes anywhere on the picture, with frames drawn into exports too, filters, touch-up, auto lighting, background blur or a picture, mirror and noise suppression. Drawing, click highlights, confetti and blurred areas while recording. In the desktop app the bubble, the controls and the drawing float over every app, with a tray Quick Record and global shortcuts; a browser extension records a tab with a Bug report mode (console and failed requests); a phone records in its browser on the same Wi-Fi.
 - **Edit.** Trim, split, stitch and add clips, edit by deleting words in the transcript, remove filler words and silences, noise reduction, music, a frame, overlays (text, arrows, boxes, blur, zoom), a synthesised voice to fix a line, versions and revert, custom and automatic thumbnails, GIF previews. One exporter: MP4, WebM, GIF, M4A and WAV with burnt-in captions, the bubble and the drawings; hand-offs to FormCut, FormEncoder and FormWav.
@@ -93,12 +97,12 @@ FormRec 0.9.0 covers every feature in Loom's Help Center, loom.com and Atlassian
 - **Share.** A public link through your relay or a tunnel, a link on this network (HTTPS, unguessable) or a page you host anywhere (encrypted with a password), with privacy by link, password, people or your company's domain, viewers who sign in with a magic link or your identity provider, expiry, an email gate, downloads, branding, recommended speed, quality from 360p to 4K, embeds and oEmbed, GIFs for email, a viewer page with speed, captions, transcript, chapters, theatre, picture in picture and keyboard shortcuts. Invitations, notifications and digests go out through your own SMTP, Gmail or Microsoft 365 account.
 - **Engage.** Timestamped comments with threads, mentions and resolving, reactions, recorded replies, tasks, call-to-action buttons, video requests, viewer insights (views, completion, heatmap, CSV), notifications and a daily digest.
 - **Library and workspace.** Folders, spaces, tags, playlists, search across transcripts and comments, five sorts, archive, a Trash you can restore from, bulk actions, imports of MP4, MOV, WebM, M4V, WMV and AVI and of your Zoom cloud recordings (by hand or as they appear, with their transcript and chat), bulk export, `.frec` packages with Open and Open Recent, workspaces you switch between live in the same window, people and groups, policies, retention, branding, an activity log and insights.
-- **Accounts and teams.** Owner, admin, creator and viewer roles with seats, invitations and hand-over when someone leaves; single sign-on with SAML 2.0 (from FormRec or from the identity provider's app tile, with single logout) or OpenID Connect (Okta, Microsoft Entra, Google Workspace or any other identity provider) and SCIM 2.0 provisioning on the relay; team spaces that several FormRec installs share through one relay, with conflicted copies instead of lost edits.
+- **Accounts and teams.** Owner, admin, creator and viewer roles with seats, invitations and hand-over when someone leaves; single sign-on with SAML 2.0 (from FormREC or from the identity provider's app tile, with single logout) or OpenID Connect (Okta, Microsoft Entra, Google Workspace or any other identity provider) and SCIM 2.0 provisioning on the relay; team spaces that several FormREC installs share through one relay, with conflicted copies instead of lost edits.
 - **Integrations.** Twelve apps that open and post your recordings where you work: Slack, Google (Gmail, Docs, Slides, Calendar), Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md (the Form family's workspace, in Notion's place: a recording becomes a form.md page with its link, summary, chapters and transcript) and Figma, plus Teams messages, Confluence pages, signed webhooks (Zapier, Make, n8n), calendar meetings and a meeting notetaker, a recorder SDK and an embed SDK for your own pages, analytics export, and the documented local API ([`docs/api.md`](docs/api.md)). A form.md page can carry the video itself, so it plays in the page.
 
 ### Beyond Loom
 
-What FormRec does that Loom's own pages do not offer, each checked against Loom's documentation in [`docs/beyond-loom.md`](docs/beyond-loom.md):
+What FormREC does that Loom's own pages do not offer, each checked against Loom's documentation in [`docs/beyond-loom.md`](docs/beyond-loom.md):
 
 <img src="docs/images/formrec-interactive.png" alt="The self tour as an interactive demo in the app: the step's picture with a hotspot on the Studio item, its words under it, Back, the progress line, 3 of 8 and Next, and beside it the steps with their words, Hide and Remove hotspot" width="100%">
 
@@ -113,9 +117,37 @@ What FormRec does that Loom's own pages do not offer, each checked against Loom'
 - **Variants.** A walkthrough that declares `{{variables}}` is recorded once for each row of a JSON or CSV file (`formrec variants`, the Variants panel, an MCP tool): one recording per set of values, each linked to its source, with the same redaction and no variable allowed to carry a secret. It is not Loom's personalised video, whose spoken variables Loom is deprecating; nothing here is spoken.
 - **Linux.** On X11 the desktop app records the display you pick directly, with no system picker. 0.9.0 built the Linux app and ran that feed inside it; the same run found that the Linux app's window cannot yet use a microphone or camera, which is open.
 
+## Download
+
+| Platform | Download | Release |
+|---|---|---|
+| macOS | [Download FormREC for macOS](https://formai.studio/get/formrec/macos) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
+| Windows | [Download FormREC for Windows](https://formai.studio/get/formrec/windows) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
+| Linux | [Download FormREC for Linux](https://formai.studio/get/formrec/linux) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
+
+All FormREC builds are compiled, signed and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) and installed from FormPortal; this repo holds the source.
+
+Which file is for my computer? On a release page each file is named `formrec-<version>-<platform>`:
+
+| Your computer | File to download | What it is |
+|---|---|---|
+| Mac with Apple silicon (M1 or newer) | `formrec-<version>-macos-arm64.zip` | Portable copy. Unzip it and open FormREC; nothing is installed. |
+| Mac with an Intel processor | `formrec-<version>-macos-x86_64.zip` | The same for Intel Macs. This build is experimental. |
+| Windows PC (64-bit Intel or AMD) | `formrec-<version>-windows-x86_64-setup.exe` | Installer. The one most people on Windows want. |
+| Windows PC (64-bit Intel or AMD) | `formrec-<version>-windows-x86_64.zip` | Portable copy. Unzip it and run; nothing is installed. |
+| Linux PC (64-bit Intel or AMD) | `formrec-<version>-linux-x86_64.zip` | Portable copy. The zip holds the AppImage, which runs on most Linux systems with no install. |
+
+Needs macOS 14 or newer, Windows 10 or newer, or Linux with glibc 2.35 or newer.
+
+FormREC is a desktop app for macOS (Apple silicon and Intel), Windows and Linux. The app is a Tauri 2 window around the same server the command line runs: it starts `formrec serve --desktop` with a bundled Node 22 runtime, on 127.0.0.1 only, and shows the window once the page is ready, so there is no white flash. From 0.10.0 the macOS menu bar is built from the same list as the window's menu bar. Guests still join over HTTPS on this network while guests are on.
+
+Walkthroughs an agent records headless need Playwright's Chromium, which is not bundled: Help > Install the Recorder Browser downloads it once. The studio does not need it.
+
+To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc` or `x86_64-unknown-linux-gnu`) writes `release-dist/formrec-<version>-<platform>.zip`, and on Windows the `-setup.exe` too. With `APPLE_SIGNING_IDENTITY` set it signs with the hardened runtime, notarizes and staples; without it the app is signed ad hoc.
+
 ## Demos
 
-Two demos ship inside FormRec, each a finished recording made by FormRec itself. Open them from Home (Demos) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
+Two demos ship inside FormREC, each a finished recording made by FormREC itself. Open them from Home (Demos) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
 
 | Demo | What it shows |
 |---|---|
@@ -124,17 +156,11 @@ Two demos ship inside FormRec, each a finished recording made by FormRec itself.
 
 `npm run build && node scripts/make-demos.mjs` remakes both from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless); see each demo's CREDITS.md.
 
-## Desktop app
+## Run it from source
 
-FormRec is a desktop app for macOS (Apple silicon and Intel), Windows and Linux, built, signed and released by the family's FormCompiler and installed from FormPortal. The app is a Tauri 2 window around the same server the command line runs: it starts `formrec serve --desktop` with a bundled Node 22 runtime, on 127.0.0.1 only, and shows the window once the page is ready, so there is no white flash. The menus match the window's File and Help menus. Guests still join over HTTPS on this network while guests are on.
+Prefer it in your browser, or want to contribute? Run the app straight from this repo.
 
-Walkthroughs an agent records headless need Playwright's Chromium, which is not bundled: Help > Install the Recorder Browser downloads it once. The studio does not need it.
-
-To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc` or `x86_64-unknown-linux-gnu`) writes `release-dist/formrec-<version>-<platform>.zip`, and on Windows the `-setup.exe` too. With `APPLE_SIGNING_IDENTITY` set it signs with the hardened runtime, notarizes and staples; without it the app is signed ad hoc.
-
-## Use it
-
-**Requires:** Node.js 22 or newer. FFmpeg is optional (it adds MP4 export).
+**Requires:** Node.js 22 or newer. FFmpeg is optional (it adds MP4 export). The desktop shell also needs Rust and the Tauri 2 system packages.
 
 ```sh
 git clone git@github.com:nodemode-dev/formREC.git
@@ -161,28 +187,18 @@ node dist/src/cli.js validate examples/formrec-self-tour.json
 node dist/src/cli.js record examples/formrec-self-tour.json --base-url "$(node dist/src/cli.js url)"
 ```
 
-That example tours formrec's own UI with anchors into this repo (run `serve` first).
+That example tours FormREC's own UI with anchors into this repo (run `serve` first).
 
-## Public links
+## Built for agents
 
-A share link works on this network by default. Two ways make it work for anyone on the internet, and the share dialog shows the public link first once either is on:
-
-- **A relay you run.** `formrec relay` is a small server you deploy ([Cloud Run](relay/cloudrun.md), [a VPS](relay/vps.md) or the [Dockerfile](relay/Dockerfile)). In FormRec, Settings, Relay, paste its address and the enrollment code it printed, then choose "Publish to the relay" when you share. Your computer stays the source of truth: it pushes only what a share page reads, signed with its own key, and pulls back the views, comments and replies. With a seal key everything the relay keeps is sealed at rest (AES-256-GCM), media and every record alike. The relay also carries viewer sign-in, single sign-on and SCIM, team spaces, the hosted recorder SDK and remote agents over MCP. [`docs/relay.md`](docs/relay.md) has every setting.
-- **A tunnel, no server.** Settings, Public link starts a Cloudflare quick tunnel (or your named tunnel, Tailscale Funnel or ngrok) to a share-only server on 127.0.0.1:8776. Links work while this computer is on.
-
-Either way the public server answers the share routes only, with lower limits than the app, and never the library or the API.
-
-## MCP
-
-Connect an agent in one of three ways:
+Connect an agent in one of three ways, or over HTTP:
 
 - **In the app:** Settings, Agents. Claude Code, Codex, Cursor, Claude Desktop and VS Code each have the exact text to paste, a Copy button, Connect (writes it for you, with a backup) and whether it is connected.
 - **From a terminal:** `formrec agents install` (from a checkout, `npm run agents -- install`) connects Claude Code, Codex and Cursor for your account; name `desktop` or `vscode` to add those, `--dry-run` to see what it would change. `formrec agents status` says what is connected. It registers the installed app's `formrec-desktop mcp` when the app is on this computer (it brings its own Node), else this Node by its absolute path.
 - **As a Claude Code plugin:** `.claude-plugin/` carries the server and both skills (`/plugin marketplace add nodemode-dev/formREC`, then `/plugin install formrec@formrec`; it runs the checkout's build).
-
 - **Over HTTP:** the app serves the same tools at `/mcp` (Streamable HTTP, with a bearer token), and `formrec mcp --http` runs them on port 8775. An agent somewhere else connects to your relay with OAuth 2.1: its `/mcp` works over what is published there, as the person who approved the agent, and when you turn the bridge on, `/mcp/bridge` passes every call to this computer while it is online.
 
-**Player links.** A link an agent gives you for a recording opens that recording's player and nothing else: it carries a key for that one recording, never the app's own token, so it cannot open your library, Settings or any other part of FormRec. To stop every player link given so far, choose Settings, Agents, Player links, Rotate (or run `formrec url --rotate-player-links`); agents give new links in their next answers. `formrec url` still prints the app's own address for you.
+**Player links.** A link an agent gives you for a recording opens that recording's player and nothing else: it carries a key for that one recording, never the app's own token, so it cannot open your library, Settings or any other part of FormREC. To stop every player link given so far, choose Settings, Agents, Player links, Rotate (or run `formrec url --rotate-player-links`); agents give new links in their next answers. `formrec url` still prints the app's own address for you.
 
 By hand, any MCP client:
 
@@ -190,7 +206,7 @@ By hand, any MCP client:
 { "mcpServers": { "formrec": { "command": "/Applications/FormRec.app/Contents/MacOS/formrec-desktop", "args": ["mcp"] } } }
 ```
 
-or `"command": "/abs/path/to/node", "args": ["/path/to/formrec/dist/src/cli.js", "mcp"]`. Add `"--codebase", "/path/to/your/repo"` only if chapters should link to code: recording a website needs none. Code anchors are read only inside the codebases formrec was given (`--codebase`, `FORMREC_CODEBASES`, else the folder it started in, unless that is your home folder or `/`); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) are never shown.
+or `"command": "/abs/path/to/node", "args": ["/path/to/formrec/dist/src/cli.js", "mcp"]`. Add `"--codebase", "/path/to/your/repo"` only if chapters should link to code: recording a website needs none. Code anchors are read only inside the codebases FormREC was given (`--codebase`, `FORMREC_CODEBASES`, else the folder it started in, unless that is your home folder or `/`); a walkthrough naming any other root is refused, and secret-looking files (`.env`, keys, credentials, `.git/`, `.ssh/`, `.aws/`) are never shown.
 
 Core tools, each with a title, annotations (read only, destructive, open world) and structured output:
 
@@ -204,15 +220,24 @@ Core tools, each with a title, annotations (read only, destructive, open world) 
 | `formrec_rename` | a new title or summary |
 | `formrec_delete` | removes a recording for good (destructive; `confirm` repeats the id) |
 | `formrec_open_in_formcut` | hands a recording to FormCut as a new project |
-| `formrec_demos` | the demos that ship with FormRec, with a player link for each |
+| `formrec_demos` | the demos that ship with FormREC, with a player link for each |
 
-The feature modules add their own tools (editing, transcripts, sharing, comments, folders and more), listed from the live server in `.claude/skills/formrec-harness/references/feature-tools.md`. Two skills ship in `.claude/skills/` (mirrored in `.agents/skills/`, each with `EVALS.json`): `formrec-harness` for using FormRec through its tools and `formrec-skillset` for changing FormRec's code. This checkout carries `.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json` and `.cursor/rules/formrec.mdc`.
+The feature modules add their own tools (editing, transcripts, sharing, comments, folders and more), listed from the live server in `.claude/skills/formrec-harness/references/feature-tools.md`. Two skills ship in `.claude/skills/` (mirrored in `.agents/skills/`, each with `EVALS.json`): `formrec-harness` for using FormREC through its tools and `formrec-skillset` for changing FormREC's code. This checkout carries `.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json` and `.cursor/rules/formrec.mdc`.
+
+## Public links
+
+A share link works on this network by default. Two ways make it work for anyone on the internet, and the share dialog shows the public link first once either is on:
+
+- **A relay you run.** `formrec relay` is a small server you deploy ([Cloud Run](relay/cloudrun.md), [a VPS](relay/vps.md) or the [Dockerfile](relay/Dockerfile)). In FormREC, Settings, Relay, paste its address and the enrollment code it printed, then choose "Publish to the relay" when you share. Your computer stays the source of truth: it pushes only what a share page reads, signed with its own key, and pulls back the views, comments and replies. With a seal key everything the relay keeps is sealed at rest (AES-256-GCM), media and every record alike. The relay also carries viewer sign-in, single sign-on and SCIM, team spaces, the hosted recorder SDK and remote agents over MCP. [`docs/relay.md`](docs/relay.md) has every setting.
+- **A tunnel, no server.** Settings, Public link starts a Cloudflare quick tunnel (or your named tunnel, Tailscale Funnel or ngrok) to a share-only server on 127.0.0.1:8776. Links work while this computer is on.
+
+Either way the public server answers the share routes only, with lower limits than the app, and never the library or the API.
 
 ## What it writes
 
-`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio; the camera and screen files are pictures only, with no sound) or `video.webm` (walkthroughs), `master-host-mic.wav` for a Voice master take, `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`; feature modules add their own files beside them. The video and the tracks are plain WebM: export or share them from FormRec, or open them in FormCut.
+`~/formrec/recordings/<id>/` (or `FORMREC_DATA`, folders 0700, files 0600): `recording.json`, one `track-<id>.webm` per source (studio; the camera and screen files are pictures only, with no sound) or `video.webm` (walkthroughs), `master-host-mic.wav` for a Voice master take, `captions.vtt`, `chapters.vtt`, `session.json` while recording and, for agent-made recordings, `walkthrough.json`; feature modules add their own files beside them. The video and the tracks are plain WebM: export or share them from FormREC, or open them in FormCut.
 
-## Settings
+## Environment variables and ports
 
 | Variable | Default | |
 |---|---|---|
@@ -231,7 +256,24 @@ Ports: 8770 the command line's app, 8772 the desktop app, 8775 `formrec mcp --ht
 
 ## Develop
 
-`npm run check` type-checks the server and the client; `npm test` runs the suite (unit, server, MCP and real headless recordings); `npm run coverage` adds coverage; `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where formrec is going.
+`npm run check` type-checks the server and the client; `npm test` runs the suite (unit, server, MCP and real headless recordings); `npm run coverage` adds coverage; `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where FormREC is going.
+
+**Contributing:** fork, keep changes to one thing, and open a pull request into `main`; packaging and releases are left to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`SECURITY.md`](SECURITY.md) (security problems are reported privately, never in a public issue).
+
+## Repository
+
+| Path | What it is |
+|---|---|
+| `src/` · `shared/` | The server (Node 22, TypeScript) and the modules it shares with the window |
+| `web/` | The window: vanilla TypeScript, no framework |
+| `src-tauri/` | The Tauri 2 desktop shell, which runs the server as a Node sidecar |
+| `extension/` · `relay/` | The browser extension · the files for deploying the relay |
+| `setup/` · `tools/` · `scripts/` · `tests/` | Build and packaging · the launchers' halves · agent and demo scripts · the vitest suite |
+| `docs/` · `demos/` · `examples/` | The manual and parity tables · the two bundled demos · example walkthroughs |
+
+Agents: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)
+
+<br>
 
 ---
 
@@ -239,11 +281,11 @@ Ports: 8770 the command line's app, 8772 the desktop app, 8775 `formrec mcp --ht
 
 | Maintainer | Role |
 |---|---|
-| [@gbarnai](https://github.com/gbarnai) | Owner |
-| [@nodemode-ai](https://github.com/nodemode-ai) | Co-Owner |
+| [@nodemode-ai](https://github.com/nodemode-ai) | Owner |
+| [@gbarnai](https://github.com/gbarnai) | Co-owner |
 
 Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 
-## Licence
+## License
 
-Apache-2.0, the family default, pending the owner's decision.
+FormREC is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md).
