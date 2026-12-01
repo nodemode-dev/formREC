@@ -25,28 +25,27 @@ export function setMenusInWindow(on: boolean): void {
 }
 
 let dock: DockHandle | null = null
-let dockShown = false
+
+const dockOpen = (): boolean => document.documentElement.getAttribute('data-ft-dock') === 'open'
 
 function markDock(): void {
-  press('[data-dock-set]', 'data-dock-set', dockShown ? 'show' : 'hide')
+  press('[data-dock-set]', 'data-dock-set', dockOpen() ? 'show' : 'hide')
 }
 
 export function showDock(on: boolean): void {
-  if (!dock) return
+  if (!dock || dockOpen() === on) return
   if (on) dock.open()
   else dock.close()
-  dockShown = on
-  markDock()
 }
 
 export function toggleDock(): void {
-  showDock(!dockShown)
+  dock?.toggle()
 }
 
-export function attachDock(handle: DockHandle, shown: boolean): void {
+export function attachDock(handle: DockHandle): void {
   dock = handle
-  dockShown = shown
   markDock()
+  new MutationObserver(markDock).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ft-dock'] })
 }
 
 export function openPreferences(section?: Section): void {

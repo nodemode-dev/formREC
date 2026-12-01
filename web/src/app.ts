@@ -7,7 +7,8 @@ import { markRoute, mountMenus, wireChrome } from './menus.js'
 import { demoView, linkView, playerView } from './player.js'
 import { playerKeyFor, takePlayerKey } from './player-link.js'
 import { defaultMode } from './prefs.js'
-import { canChooseMenus, menusInWindow, openPreferences, setMenusInWindow, toggleDock, wirePreferences } from './preferences.js'
+import { attachDock, canChooseMenus, menusInWindow, openPreferences, setMenusInWindow, toggleDock, wirePreferences } from './preferences.js'
+import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
 // Every feature registers its slots before the first view is drawn.
@@ -98,6 +99,8 @@ commands.add({ id: 'view.menus-in-window', label: 'Menus in Window', run: () => 
 wireCommands()
 const menubar = document.querySelector<HTMLElement>('[data-menubar]')
 if (menubar) mountMenus(menubar, (id) => void commands.all().find((c) => c.id === id)?.run())
+const shell = document.querySelector<HTMLElement>('.shell')
+if (shell) attachDock(mountDock(shell))
 void api.info().then((info) => {
   const slot = document.querySelector('[data-status="version"]')
   if (slot) slot.textContent = `FormREC ${info.version}`
