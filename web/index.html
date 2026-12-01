@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FormRec</title>
+  <title>FormREC</title>
   <script src="/prepaint.js"></script>
   <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-dark-32.png">
   <link rel="stylesheet" href="/app.css">
@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="/styles/redact.css">
   <link rel="stylesheet" href="/styles/clips.css">
   <link rel="stylesheet" href="/styles/variants.css">
+  <link rel="stylesheet" href="/styles/menu.css">
   <link rel="stylesheet" href="/styles/home.css">
   <script type="module" src="/app.js"></script>
   <!-- The first frame waits for the whole shell: under CPU load Chrome otherwise paints a half-parsed title bar. -->
@@ -56,63 +57,15 @@
 <body>
   <div class="shell">
     <header class="titlebar">
-      <nav class="menubar" aria-label="Menus">
-        <div class="menu" data-menu="app">
-          <button class="menu-button menu-app" type="button" aria-haspopup="menu" aria-expanded="false"><img class="mark mark-dark" src="/brand/mark-dark-40.png" width="20" height="20" alt=""><img class="mark mark-light" src="/brand/mark-light-40.png" width="20" height="20" alt=""><span>FormRec</span></button>
-          <div class="menu-list" role="menu" hidden>
-            <button class="menu-item" role="menuitem" type="button" data-settings-open="about">About FormRec</button>
-            <div class="menu-sep" role="separator"></div>
-            <button class="menu-item" role="menuitem" type="button" data-settings-open="appearance">Settings...<kbd class="menu-key" data-key="settings">Ctrl ,</kbd></button>
-            <button class="menu-item" role="menuitem" type="button" data-settings-open="agents">Connect an Agent...</button>
-          </div>
-        </div>
-        <div class="menu" data-menu="file">
-          <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false">File</button>
-          <div class="menu-list" role="menu" hidden>
-            <a class="menu-item" role="menuitem" href="#/record" data-cmd="new">New Recording</a>
-            <a class="menu-item" role="menuitem" href="#/record?mode=screen" data-cmd="new-screen">New Screen Recording</a>
-            <a class="menu-item" role="menuitem" href="#/record?mode=camera" data-cmd="new-camera">New Camera Recording</a>
-            <a class="menu-item" role="menuitem" href="#/record?mode=audio" data-cmd="new-audio">New Audio Recording</a>
-            <div class="menu-sep" role="separator"></div>
-            <button class="menu-item" role="menuitem" type="button" data-documents-cmd="documents-open">Open...<kbd class="menu-key" data-key="open">Ctrl O</kbd></button>
-            <div class="menu-label">Open Recent</div>
-            <div class="documents-recent" role="group" aria-label="Open Recent" data-documents-recent></div>
-            <a class="menu-item" role="menuitem" href="#/library" data-cmd="library">Open the Library</a>
-            <div class="menu-sep" role="separator"></div>
-            <button class="menu-item" role="menuitem" type="button" data-documents-cmd="documents-export-package" data-documents-needs-recording>Export as FormRec Package...</button>
-            <div class="menu-sep" role="separator"></div>
-            <button class="menu-item" role="menuitem" type="button" data-settings-open="appearance" data-cmd="settings">Settings...</button>
-          </div>
-        </div>
-        <div class="menu" data-menu="view">
-          <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false">View</button>
-          <div class="menu-list" role="menu" hidden>
-            <a class="menu-item" role="menuitem" href="#/" data-cmd="home">Home</a>
-            <a class="menu-item" role="menuitem" href="#/library" data-cmd="view-library">Library</a>
-            <a class="menu-item" role="menuitem" href="#/record" data-cmd="studio">Studio</a>
-            <div class="menu-sep" role="separator"></div>
-            <div class="menu-label">Theme</div>
-            <button class="menu-item" role="menuitemradio" type="button" aria-checked="false" data-theme-set="system">Match the System</button>
-            <button class="menu-item" role="menuitemradio" type="button" aria-checked="false" data-theme-set="dark">Dark</button>
-            <button class="menu-item" role="menuitemradio" type="button" aria-checked="false" data-theme-set="light">Light</button>
-          </div>
-        </div>
-        <div class="menu" data-menu="help">
-          <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false">Help</button>
-          <div class="menu-list" role="menu" hidden>
-            <div class="menu-label">Demos</div>
-            <a class="menu-item" role="menuitem" href="#/demo/self-tour" data-demo="self-tour">Demo: A Tour of FormRec</a>
-            <a class="menu-item" role="menuitem" href="#/demo/studio-guest" data-demo="studio-guest">Demo: A Studio Take with a Guest</a>
-            <div class="menu-sep" role="separator"></div>
-            <button class="menu-item" role="menuitem" type="button" data-settings-open="agents" data-cmd="agents">Connect an Agent over MCP</button>
-            <a class="menu-item" role="menuitem" href="https://github.com/nodemode-dev/formrec#readme" target="_blank" rel="noopener noreferrer" data-cmd="readme">FormRec on GitHub</a>
-            <div class="menu-sep" role="separator"></div>
-            <button class="menu-item" role="menuitem" type="button" data-settings-open="about" data-cmd="about">About FormRec</button>
-          </div>
-        </div>
-        <div class="menu menu-workspace" data-menu="workspace" data-ws-switcher>
+      <nav class="menubar" aria-label="Menus" data-menubar>
+        <div class="menu-bar-item" data-menu="app"><button class="menu-button menu-app" type="button" aria-haspopup="menu" aria-expanded="false"><img class="mark mark-dark" src="/brand/mark-dark-40.png" width="20" height="20" alt=""><img class="mark mark-light" src="/brand/mark-light-40.png" width="20" height="20" alt=""><span class="menu-bar-label">FormREC</span></button></div>
+        <div class="menu-bar-item" data-menu="file"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">File</span></button></div>
+        <div class="menu-bar-item" data-menu="view"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">View</span></button></div>
+        <div class="menu-bar-item" data-menu="help"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">Help</span></button></div>
+      </nav>
+        <div class="menu menu-workspace menu-titlebar-end" data-menu="workspace" data-ws-switcher>
           <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace" data-ws-switcher-button><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v5H4zM4 13h16v5H4z"/><path d="M7 8.5h.01M7 15.5h.01"/></svg><span class="ws-switcher-name" data-ws-switcher-name>Personal</span></button>
-          <div class="menu-list" role="menu" hidden>
+          <div class="menu-list menu-list-end" role="menu" hidden>
             <div class="menu-label">Workspaces</div>
             <div class="ws-switcher-items" role="group" aria-label="Workspaces" data-ws-switcher-items></div>
             <div class="menu-sep" role="separator"></div>
@@ -120,7 +73,6 @@
             <button class="menu-item" role="menuitem" type="button" data-settings-open="profiles">Manage workspaces...</button>
           </div>
         </div>
-      </nav>
       <span class="titlebar-title" data-title>Home</span>
       <div class="titlebar-tools">
         <a class="icon-button" href="#/" data-tool="home" title="Home" aria-label="Home"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg></a>
@@ -129,8 +81,8 @@
       </div>
     </header>
     <div class="workspace">
-      <aside class="sidebar" aria-label="FormRec">
-        <a class="side-brand" href="#/" data-side="brand"><img class="mark mark-dark" src="/brand/mark-dark-64.png" width="32" height="32" alt=""><img class="mark mark-light" src="/brand/mark-light-64.png" width="32" height="32" alt=""><span class="side-brand-text"><strong>FormRec</strong><small>by nodemode.ai</small></span></a>
+      <aside class="sidebar" aria-label="FormREC">
+        <a class="side-brand" href="#/" data-side="brand"><img class="mark mark-dark" src="/brand/mark-dark-64.png" width="32" height="32" alt=""><img class="mark mark-light" src="/brand/mark-light-64.png" width="32" height="32" alt=""><span class="side-brand-text"><strong>FormREC</strong><small>by nodemode.ai</small></span></a>
         <nav class="tabs side-nav" aria-label="Views">
           <a class="side-item" href="#/" data-route="home"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
           <a class="side-item" href="#/library" data-route="library"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Library</span><span class="side-count" data-count="library"></span></a>
@@ -152,7 +104,7 @@
         </nav>
         <div class="side-label">Learn</div>
         <nav class="side-nav" aria-label="Learn">
-          <a class="side-item" href="#/demo/self-tour" data-side-demo="self-tour"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span>A tour of FormRec</span></a>
+          <a class="side-item" href="#/demo/self-tour" data-side-demo="self-tour"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span>A tour of FormREC</span></a>
           <a class="side-item" href="#/demo/studio-guest" data-side-demo="studio-guest"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><span>A take with a guest</span></a>
         </nav>
         <div class="side-foot">
@@ -243,7 +195,7 @@
           <h3 class="settings-sechead" id="set-guests">Guests</h3>
           <div class="settings-group">
             <div class="settings-row"><div class="settings-label"><strong>Guests</strong><span>Turned on and off in the Studio, for one take at a time.</span></div><span class="settings-value" data-settings-value="guests-state">Off</span></div>
-            <div class="settings-row"><div class="settings-label"><strong>Guest port</strong><span>HTTPS on this computer's network addresses, only while guests are on. 8771 unless FormRec started with formrec serve --guest-port N.</span></div><span class="settings-value mono" data-settings-value="guests-port" data-titled>8771</span></div>
+            <div class="settings-row"><div class="settings-label"><strong>Guest port</strong><span>HTTPS on this computer's network addresses, only while guests are on. 8771 unless FormREC started with formrec serve --guest-port N.</span></div><span class="settings-value mono" data-settings-value="guests-port" data-titled>8771</span></div>
             <div class="settings-row"><div class="settings-label"><strong>Paired devices</strong><span>Forget a device in the Studio's Guests panel.</span></div><span class="settings-value mono" data-settings-value="guests-devices">0</span></div>
           </div>
           <ol class="settings-steps">
@@ -255,7 +207,7 @@
         <section class="settings-page" data-settings-page="library" aria-labelledby="set-library">
           <h3 class="settings-sechead" id="set-library">Library</h3>
           <div class="settings-group">
-            <div class="settings-row"><div class="settings-label"><strong>Data folder</strong><span>Set with FORMREC_DATA when FormRec starts.</span></div><span class="settings-value mono" data-settings-value="data-dir" data-titled>~/formrec</span><button class="btn btn-copy" type="button" data-copy="data-dir"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
+            <div class="settings-row"><div class="settings-label"><strong>Data folder</strong><span>Set with FORMREC_DATA when FormREC starts.</span></div><span class="settings-value mono" data-settings-value="data-dir" data-titled>~/formrec</span><button class="btn btn-copy" type="button" data-copy="data-dir"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
             <div class="settings-row"><div class="settings-label"><strong>Recordings</strong><span>One folder per recording; folders 0700 and files 0600, private to you.</span></div><span class="settings-value mono" data-settings-value="recordings">0</span><a class="btn" href="#/library" data-settings-link="library">Open</a></div>
           </div>
         </section>
@@ -272,7 +224,7 @@
           </div>
           <p class="settings-note">Connect an agent over MCP and it can record walkthroughs of any website or web app, list, read, rename and hand off your recordings, and use every feature's tools. Connect writes the client's settings for this user account and keeps a backup; Copy gives you the same text to paste. A codebase is optional: add <code>--codebase DIR</code> only for chapters linked to code.</p>
           <div class="settings-group" data-agents>
-            <div class="settings-row"><div class="settings-label"><strong>Runs</strong><span data-agents-via>The FormRec app when it is installed, else this Node.</span></div><span class="settings-value mono" data-settings-value="agents-server" data-titled>formrec mcp</span><button class="btn btn-copy" type="button" data-copy="agents-server"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
+            <div class="settings-row"><div class="settings-label"><strong>Runs</strong><span data-agents-via>The FormREC app when it is installed, else this Node.</span></div><span class="settings-value mono" data-settings-value="agents-server" data-titled>formrec mcp</span><button class="btn btn-copy" type="button" data-copy="agents-server"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button></div>
           </div>
           <div class="settings-code" data-agents-client="claude">
             <div class="settings-code-head"><strong>Claude Code</strong><span class="agents-actions"><span class="agents-state" data-agents-state="claude">Checking</span><button class="btn btn-copy" type="button" data-copy="agents-claude"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect="claude">Connect</button></span></div>
@@ -321,7 +273,7 @@ tool_timeout_sec = 1200</pre>
 }</pre>
           </div>
           <h4 class="settings-sechead">Over HTTP</h4>
-          <p class="settings-note">The same tools at a URL, for agents that connect by address instead of starting a program. Every request needs the MCP token as <code>Authorization: Bearer</code>; the endpoint answers on this computer only. Connect over HTTP replaces the client's <code>formrec</code> entry, so a client uses one way at a time. Rotate makes a new token and stops the old one at once. A link an agent gives you opens that recording's player only, never the rest of FormRec; Rotate on Player links stops every link given so far.</p>
+          <p class="settings-note">The same tools at a URL, for agents that connect by address instead of starting a program. Every request needs the MCP token as <code>Authorization: Bearer</code>; the endpoint answers on this computer only. Connect over HTTP replaces the client's <code>formrec</code> entry, so a client uses one way at a time. Rotate makes a new token and stops the old one at once. A link an agent gives you opens that recording's player only, never the rest of FormREC; Rotate on Player links stops every link given so far.</p>
           <div class="settings-group" data-agents-http>
             <div class="settings-row"><div class="settings-label"><strong>Endpoint</strong><span>Streamable HTTP, also <code>formrec mcp --http</code> on port 8775.</span></div><span class="settings-value mono" data-settings-value="agents-http-url" data-titled>http://127.0.0.1:8770/mcp</span><button class="btn btn-copy" type="button" data-copy="agents-http-url"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><span class="agents-spacer" aria-hidden="true"></span></div>
             <div class="settings-row"><div class="settings-label"><strong>MCP token</strong><span>Kept in the data folder, private to you.</span></div><span class="settings-value mono" data-settings-value="agents-http-token" data-titled>Loading</span><button class="btn btn-copy" type="button" data-copy="agents-http-token"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-rotate>Rotate</button></div>
@@ -332,7 +284,7 @@ tool_timeout_sec = 1200</pre>
             <div class="settings-row" data-agents-http-client="vscode"><div class="settings-label"><strong>VS Code</strong></div><span class="agents-state" data-agents-http-state="vscode">Checking</span><pre hidden data-settings-value="agents-http-vscode"></pre><button class="btn btn-copy" type="button" data-copy="agents-http-vscode"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect-http="vscode">Connect</button></div>
           </div>
           <h4 class="settings-sechead">Through the relay</h4>
-          <p class="settings-note">Agents that are not on this computer reach what you published on your relay. They sign in with the email you use on the relay (OAuth 2.1 with PKCE, no token to paste), see only what that person may open, and can comment and react as them. <strong>Reach this computer</strong> lets only you, signed in as the address below, use every FormRec tool here through the relay while FormRec is open; this computer only calls out, nothing connects in.</p>
+          <p class="settings-note">Agents that are not on this computer reach what you published on your relay. They sign in with the email you use on the relay (OAuth 2.1 with PKCE, no token to paste), see only what that person may open, and can comment and react as them. <strong>Reach this computer</strong> lets only you, signed in as the address below, use every FormREC tool here through the relay while FormRec is open; this computer only calls out, nothing connects in.</p>
           <div class="settings-group" data-agents-relay>
             <div class="settings-row"><div class="settings-label"><strong>Relay MCP address</strong><span data-agents-relay-note>Connect a relay in Settings, Relay first.</span></div><span class="settings-value mono" data-settings-value="agents-relay-url" data-titled>Not connected</span><button class="btn btn-copy" type="button" data-copy="agents-relay-url"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><span class="agents-spacer" aria-hidden="true"></span></div>
             <div class="settings-row" data-agents-relay-client="claude"><div class="settings-label"><strong>Claude Code</strong></div><span class="agents-state" data-agents-relay-state="claude">Checking</span><pre hidden data-settings-value="agents-relay-claude"></pre><button class="btn btn-copy" type="button" data-copy="agents-relay-claude"><span class="copy-label">Copy</span><span class="copied-label">Copied</span></button><button class="btn agents-connect" type="button" data-agents-connect-relay="claude">Connect</button></div>
@@ -359,10 +311,10 @@ tool_timeout_sec = 1200</pre>
         <section class="settings-page" data-settings-page="about" aria-labelledby="set-about">
           <h3 class="settings-sechead" id="set-about">About</h3>
           <div class="about">
-            <img class="mark mark-dark" src="/brand/mark-dark-128.png" width="64" height="64" alt="FormRec">
-            <img class="mark mark-light" src="/brand/mark-light-128.png" width="64" height="64" alt="FormRec">
+            <img class="mark mark-dark" src="/brand/mark-dark-128.png" width="64" height="64" alt="FormREC">
+            <img class="mark mark-light" src="/brand/mark-light-128.png" width="64" height="64" alt="FormREC">
             <div class="about-text">
-              <strong class="about-name">FormRec</strong>
+              <strong class="about-name">FormREC</strong>
               <span>Version <span class="mono" data-settings-value="version">0.0.0</span></span>
               <span class="muted">Recording for walkthroughs, podcasts and messages. Part of the Form family by nodemode.ai.</span>
             </div>
@@ -373,7 +325,7 @@ tool_timeout_sec = 1200</pre>
           </div>
           <details class="settings-notices" data-notices>
             <summary>Third-party notices</summary>
-            <p class="muted">The licence texts of the software FormRec ships and downloads. NOTICE.md lists why each one is there.</p>
+            <p class="muted">The licence texts of the software FormREC ships and downloads. NOTICE.md lists why each one is there.</p>
             <pre class="settings-notices-text mono" tabindex="0" data-notices-text>Loading the notices...</pre>
           </details>
         </section>

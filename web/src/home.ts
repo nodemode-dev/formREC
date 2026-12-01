@@ -67,7 +67,7 @@ function settingsMenu(): HTMLElement {
       open('library', 'Library Folder...'),
       open('agents', 'Connect an Agent...'),
       h('div', { class: 'menu-sep', role: 'separator' }),
-      open('about', 'About FormRec'),
+      open('about', 'About FormREC'),
     ),
   )
 }
@@ -128,7 +128,7 @@ export function homeView(): HTMLElement {
     ),
     h('section', { class: 'home-section', 'data-home-section': 'phone' }, phoneCard('home')),
     h('section', { class: 'home-section', 'data-home-section': 'demos' },
-      h('div', { class: 'home-section-head' }, h('h2', {}, 'Demos'), h('span', { class: 'muted small' }, 'Finished recordings that ship with FormRec. Nothing of yours is changed.')),
+      h('div', { class: 'home-section-head' }, h('h2', {}, 'Demos'), h('span', { class: 'muted small' }, 'Finished recordings that ship with FormREC. Nothing of yours is changed.')),
       h('div', { class: 'demo-grid' }, ...DEMOS.map((d) =>
         h('a', { class: 'demo-card', href: `#/demo/${d.id}`, 'data-demo-open': d.id },
           h('img', { src: demoFile(d.id, 'poster.png'), alt: '', width: '640', height: '360', loading: 'lazy' }),

@@ -1,22 +1,11 @@
 import { openSettings, wireSettings, type Section } from './settings.js'
+import { menusInWindow, onMacDesktop as canChooseMenus, setMenusInWindow as storeMenusInWindow } from './native-menu.js'
+
+export { canChooseMenus, menusInWindow }
 
 export interface DockHandle { toggle(): void; open(): void; close(): void }
 
 const TITLES: Record<string, string> = { studio: 'Studio', ai: 'AI', 'ai-avatar': 'Avatar' }
-
-export const MENUS_IN_WINDOW_KEY = 'formrec.menusInWindow'
-
-export function canChooseMenus(): boolean {
-  return '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform)
-}
-
-export function menusInWindow(): boolean {
-  try {
-    return localStorage.getItem(MENUS_IN_WINDOW_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 
 function press(selector: string, attr: string, value: string): void {
   for (const control of document.querySelectorAll<HTMLElement>(selector)) {
@@ -30,10 +19,7 @@ function setText(node: Element | null, text: string): void {
 }
 
 export function setMenusInWindow(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(MENUS_IN_WINDOW_KEY, '1')
-    else localStorage.removeItem(MENUS_IN_WINDOW_KEY)
-  } catch {}
+  storeMenusInWindow(on)
   press('[data-menus-set]', 'data-menus-set', on ? 'window' : 'bar')
   if (canChooseMenus()) setText(document.querySelector('[data-menus-note]'), on ? 'The menus stay in this window from the next start.' : 'The menus go to the macOS menu bar from the next start.')
 }

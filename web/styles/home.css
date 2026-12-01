@@ -1,3 +1,6 @@
+.titlebar > .menubar { flex: none; min-height: var(--ctl-md); }
+.titlebar > .menu-titlebar-end { margin-left: auto; margin-right: var(--space-2); }
+.titlebar > .menu-titlebar-end ~ .titlebar-tools { margin-left: 0; }
 button.home-action { width: 100%; font: inherit; text-align: start; cursor: pointer; }
 .prefs-accents .prefs-accent { width: var(--ctl-md); padding: 0; justify-content: center; }
 .prefs-accent[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text-secondary); }
