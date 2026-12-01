@@ -29,7 +29,7 @@ export async function openAny(host: ImportHost, file: string, name: string, move
   const type = named ?? (kind === 'webm' ? 'webm' : kind === 'mp4' ? 'mp4' : undefined)
   if (!type) {
     if (move) await rm(file, { force: true })
-    throw new PackageError('FormRec opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos; this file is none of them')
+    throw new PackageError('FormREC opens .frec packages and MP4, MOV, WebM, M4V, WMV or AVI videos; this file is none of them')
   }
   try {
     const done = await importVideoFile(host, file, named ? name : `${name}.${type}`)

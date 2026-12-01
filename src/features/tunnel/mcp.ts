@@ -15,7 +15,7 @@ import { liveState, readSettings } from './store.js'
 type Fetch = (url: string, init: { method: string; headers: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown> }>
 
 export const OutputShape = {
-  app: z.boolean().describe('whether FormRec is running (start and stop need it)'),
+  app: z.boolean().describe('whether FormREC is running (start and stop need it)'),
   state: z.enum(['off', 'starting', 'running', 'restarting', 'error']),
   provider: z.enum(PROVIDERS),
   url: z.string().optional().describe('the public address, https://<host>, while the tunnel runs; share links built on it are /v/<shareId>'),
@@ -32,9 +32,9 @@ export async function tunnelTool(dataDir: string, input: { action: 'status' | 's
   if (!server) {
     const state = await liveState(dataDir)
     if (input.action !== 'status') {
-      return { app: false, state: state ? 'running' : 'off', provider: settings.provider, ...(state ? { url: state.url } : {}), linkChanges: settings.provider === 'quick', note: 'FormRec is not running, so the tunnel cannot be started or stopped. Open the app (or run formrec serve), then ask again.' }
+      return { app: false, state: state ? 'running' : 'off', provider: settings.provider, ...(state ? { url: state.url } : {}), linkChanges: settings.provider === 'quick', note: 'FormREC is not running, so the tunnel cannot be started or stopped. Open the app (or run formrec serve), then ask again.' }
     }
-    return { app: false, state: state ? 'running' : 'off', provider: settings.provider, ...(state ? { url: state.url, startedAt: state.startedAt } : {}), linkChanges: settings.provider === 'quick', note: state ? 'The tunnel is running.' : 'FormRec is not running and no tunnel is up.' }
+    return { app: false, state: state ? 'running' : 'off', provider: settings.provider, ...(state ? { url: state.url, startedAt: state.startedAt } : {}), linkChanges: settings.provider === 'quick', note: state ? 'The tunnel is running.' : 'FormREC is not running and no tunnel is up.' }
   }
   const call = async (path: string, method: string): Promise<any> => {
     const res = await fetcher(`http://127.0.0.1:${server.port}${path}`, { method, headers: { Authorization: `Bearer ${token}` } })
@@ -54,7 +54,7 @@ export async function tunnelTool(dataDir: string, input: { action: 'status' | 's
 export function registerTunnelTool(server: McpServer, deps: FeatureMcpDeps): void {
   server.registerTool('formrec_tunnel', {
     title: 'Public link through a tunnel',
-    description: 'Turn the public-link tunnel on or off, or ask where it stands. While it runs, shared recordings also have a public link (https://[tunnel host]/v/[shareId], listed first by formrec_share) that works from anywhere without a server; the recordings stay on this computer and the link works only while FormRec and the tunnel run. The provider (Cloudflare quick or named tunnel, Tailscale Funnel, ngrok, a custom command) is the person\'s choice in Settings, Public link. start waits for the address. A quick tunnel\'s address changes on every start.',
+    description: 'Turn the public-link tunnel on or off, or ask where it stands. While it runs, shared recordings also have a public link (https://[tunnel host]/v/[shareId], listed first by formrec_share) that works from anywhere without a server; the recordings stay on this computer and the link works only while FormREC and the tunnel run. The provider (Cloudflare quick or named tunnel, Tailscale Funnel, ngrok, a custom command) is the person\'s choice in Settings, Public link. start waits for the address. A quick tunnel\'s address changes on every start.',
     inputSchema: { action: z.enum(['status', 'start', 'stop']).describe('status: where it stands; start: turn it on and wait for the address; stop: turn it off (public links stop working)') },
     outputSchema: OutputShape,
     annotations: { ...UPDATES, openWorldHint: true },

@@ -55,9 +55,9 @@ export const PAGE_FILES: Readonly<Record<string, string>> = {
 
 /** The web app manifest, so a phone can add FormRec to its home screen. */
 export const MANIFEST = {
-  name: 'FormRec phone',
-  short_name: 'FormRec',
-  description: 'Record from this phone into FormRec on your computer, over your own network.',
+  name: 'FormREC phone',
+  short_name: 'FormREC',
+  description: 'Record from this phone into FormREC on your computer, over your own network.',
   id: '/phone/',
   start_url: '/phone/',
   scope: '/phone/',

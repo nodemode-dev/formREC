@@ -101,7 +101,7 @@ export function createAppContext(o: AppContextOptions): AppContext {
       shareId: share.shareId,
       embedUrl: `${base}/e/${share.shareId}`,
       preview,
-      title: preview ? rec.title : 'A FormRec recording',
+      title: preview ? rec.title : 'A FormREC recording',
       summary: preview ? rec.summary.slice(0, 300) : '',
       durationMs: preview ? rec.durationMs : 0,
       width: preview ? (rec.viewport?.width ?? 1280) : 0,

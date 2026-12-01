@@ -23,7 +23,7 @@ import { registerRelayTools, type RelayToolEnv } from './mcp-tools.js'
 import type { RelayKey } from './auth.js'
 import { RelayError } from './store.js'
 
-const INSTRUCTIONS = 'FormRec relay: recordings published on this relay, as the person who signed in. Start with formrec_relay_list or formrec_relay_search; a recording is named by its share id. You see only what that person could open themselves.'
+const INSTRUCTIONS = 'FormREC relay: recordings published on this relay, as the person who signed in. Start with formrec_relay_list or formrec_relay_search; a recording is named by its share id. You see only what that person could open themselves.'
 const MAX_BODY = 4 * 1024 * 1024
 const IDLE_MS = 10 * 60_000
 const MAX_INSTANCES = 100
@@ -165,7 +165,7 @@ export class Remote {
     const method = req.method ?? 'GET'
     if (method !== 'POST' && method !== 'DELETE') return rpcError(res, 405, -32000, 'method not allowed', null, { Allow: 'POST, DELETE' })
     const config = await readBridgeConfig(this.o.dataDir)
-    if (!config.enabled) return rpcError(res, 403, -32000, 'the owner has turned the bridge off in FormRec, Settings, Agents')
+    if (!config.enabled) return rpcError(res, 403, -32000, 'the owner has turned the bridge off in FormREC, Settings, Agents')
     if (config.ownerEmail === '' || grant.email !== config.ownerEmail) return rpcError(res, 403, -32000, 'only the owner of this relay may use the bridge')
     const header = req.headers['mcp-session-id']
     const known = (Array.isArray(header) ? header[0] : header) ?? ''

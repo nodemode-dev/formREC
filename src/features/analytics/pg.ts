@@ -184,7 +184,7 @@ export class PgConnection {
       if (code === 0) continue
       if (code === 10) {
         const names = m.body.subarray(4).toString('utf8').split('\0').filter(Boolean)
-        if (!names.includes('SCRAM-SHA-256')) throw new PgError(`the server offers ${names.join(', ') || 'no mechanism'}; FormRec uses SCRAM-SHA-256`)
+        if (!names.includes('SCRAM-SHA-256')) throw new PgError(`the server offers ${names.join(', ') || 'no mechanism'}; FormREC uses SCRAM-SHA-256`)
         scram = new Scram(o.password)
         const first = Buffer.from(scram.first(), 'utf8')
         this.send('p', Buffer.concat([cstr('SCRAM-SHA-256'), int32(first.length), first]))
@@ -193,9 +193,9 @@ export class PgConnection {
       } else if (code === 12 && scram) {
         scram.verify(m.body.subarray(4).toString('utf8'))
       } else if (code === 3 || code === 5) {
-        throw new PgError(`the server asks for ${code === 3 ? 'a clear text' : 'an md5'} password; FormRec uses SCRAM-SHA-256 (set the role's password with password_encryption = 'scram-sha-256')`)
+        throw new PgError(`the server asks for ${code === 3 ? 'a clear text' : 'an md5'} password; FormREC uses SCRAM-SHA-256 (set the role's password with password_encryption = 'scram-sha-256')`)
       } else {
-        throw new PgError(`the server asks for an authentication method FormRec does not speak (code ${code})`)
+        throw new PgError(`the server asks for an authentication method FormREC does not speak (code ${code})`)
       }
     }
   }
@@ -232,7 +232,7 @@ export class PgConnection {
       const m = await this.next()
       if (m.type === 'C') tags.push(m.body.toString('utf8').replace(/\0$/, ''))
       else if (m.type === 'E') error = parseError(m.body)
-      else if (m.type === 'G') this.send('f', cstr('FormRec did not expect a COPY here'))
+      else if (m.type === 'G') this.send('f', cstr('FormREC did not expect a COPY here'))
       else if (m.type === 'Z') {
         if (error) throw error
         return tags

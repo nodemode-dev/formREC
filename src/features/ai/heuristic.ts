@@ -314,8 +314,8 @@ export function agentPrompt(m: Material, list: Step[], target: Target): string {
   }
   lines.push('', '## Material',
     `- Recording id: ${m.rec.id}${m.player ? ` (${m.player})` : ''}`,
-    '- With the FormRec MCP server connected: formrec_get for chapters and code, formrec_ai_material for the full transcript and frames.',
-    '- Frames are files in the recording folder; they are served at /api/recordings/<id>/<frame> on the running FormRec.',
+    '- With the FormREC MCP server connected: formrec_get for chapters and code, formrec_ai_material for the full transcript and frames.',
+    '- Frames are files in the recording folder; they are served at /api/recordings/<id>/<frame> on the running FormREC.',
     '', '## Done when', '- Every step above is handled, and you can say how you checked each one.')
   return lines.join('\n')
 }

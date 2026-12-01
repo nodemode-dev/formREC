@@ -1,6 +1,6 @@
-# FormRec local API
+# FormREC local API
 
-FormRec's API is the one its own client uses. It is generated from the route lists at the top of the route files
+FormREC's API is the one its own client uses. It is generated from the route lists at the top of the route files
 (`node dist/src/features/integrations/api-doc.js > docs/api.md` after `npm run build`); a test fails when this file
 is out of date.
 
@@ -881,7 +881,7 @@ From `src/guests/server.ts`:
 ## The recorder SDK listener
 
 On 127.0.0.1, on only while Settings, Integrations, Recorder SDK is on (port 8774 by default). A web page pairs with a
-code the person approves in FormRec and then uses a key bound to its origin. See docs/integrations.md.
+code the person approves in FormREC and then uses a key bound to its origin. See docs/integrations.md.
 
 From `src/features/integrations/sdk.ts`:
 

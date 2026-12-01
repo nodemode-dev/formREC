@@ -78,7 +78,7 @@ async function page(deps: ListenerDeps, req: IncomingMessage, res: ServerRespons
   if (gate) {
     const signin = gate === 'people' || gate === 'workspace' ? await signInOptions(deps, `/l/${liveId}`) : undefined
     const body = gateBody(gate, { shareId: liveId, mode: 'network', ask: false, signin, as: signed?.email })
-    return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, head('A FormRec live', 'A live recording shared with FormRec'), body, '/s/'))
+    return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, head('A FormREC live', 'A live recording shared with FormREC'), body, '/s/'))
   }
   const state = await stateOf(deps, record)
   const next = state === 'ended' ? await nextFor(deps, req, record) : undefined
@@ -95,7 +95,7 @@ async function page(deps: ListenerDeps, req: IncomingMessage, res: ServerRespons
     accent: settings.branding.accent,
     state,
   })
-  const html = fill(tpl, head(record.title || 'Live now', 'A live recording shared with FormRec'), body, '/s/')
+  const html = fill(tpl, head(record.title || 'Live now', 'A live recording shared with FormREC'), body, '/s/')
     .replace('/s/share-view.js', '/s/live-view.js')
     .replace('</head>', () => '<link rel="stylesheet" href="/s/live-view.css">\n</head>')
   return sendHtml(res, 200, html)

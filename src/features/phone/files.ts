@@ -49,7 +49,7 @@ export async function receivePhoneFile(dataDir: string, body: import('node:http'
       await handle.close()
     }
     const kind = videoKind(head)
-    if (!kind) throw new PhoneFileError(415, 'not a video FormRec can narrate over (MP4, MOV or WebM)')
+    if (!kind) throw new PhoneFileError(415, 'not a video FormREC can narrate over (MP4, MOV or WebM)')
     return { id, file, bytes, kind }
   } catch (error) {
     await rm(path.dirname(file), { recursive: true, force: true })

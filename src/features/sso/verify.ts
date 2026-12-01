@@ -111,9 +111,9 @@ export async function sendDomainEmail(deps: VerifyDeps, domain: string, local: s
   const link = `${deps.origin()}/relay-api/sso/verify-email/${token}`
   await mail.send(deps.dataDir, {
     to: [address],
-    subject: `Confirm ${domain} for FormRec single sign-on`,
-    text: `Someone asked to use ${domain} for single sign-on on a FormRec relay.\n\nIf that was you or your team, open this link to confirm you control the domain:\n\n${link}\n\nIt works once and expires in 24 hours. If you did not expect this, ignore it.\n`,
-    html: `<p>Someone asked to use ${domain} for single sign-on on a FormRec relay.</p><p>If that was you or your team, <a href="${link}">confirm you control the domain</a>. The link works once and expires in 24 hours.</p><p>If you did not expect this, ignore it.</p>`,
+    subject: `Confirm ${domain} for FormREC single sign-on`,
+    text: `Someone asked to use ${domain} for single sign-on on a FormREC relay.\n\nIf that was you or your team, open this link to confirm you control the domain:\n\n${link}\n\nIt works once and expires in 24 hours. If you did not expect this, ignore it.\n`,
+    html: `<p>Someone asked to use ${domain} for single sign-on on a FormREC relay.</p><p>If that was you or your team, <a href="${link}">confirm you control the domain</a>. The link works once and expires in 24 hours.</p><p>If you did not expect this, ignore it.</p>`,
   })
   return { sentTo: address }
 }

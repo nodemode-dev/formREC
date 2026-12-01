@@ -25,7 +25,7 @@ export function plainBody(s: Subject, extra?: string): string {
   if (s.chapters.length > 0) lines.push('Chapters:', ...s.chapters.slice(0, 20).map((c) => `${clock(c.startMs)}  ${c.title}`), '')
   if (s.gif ?? s.poster) lines.push(`Preview: ${s.gif ?? s.poster}`, '')
   if (extra) lines.push(extra, '')
-  if (s.local) lines.push('(This link opens FormRec on the computer that made the recording.)')
+  if (s.local) lines.push('(This link opens FormREC on the computer that made the recording.)')
   return lines.join('\n').trim()
 }
 

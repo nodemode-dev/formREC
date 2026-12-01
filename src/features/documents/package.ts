@@ -137,20 +137,20 @@ export async function importPackage(library: Library, file: string, now = new Da
   try {
     zip = await readZip(file, LIMITS)
   } catch (error) {
-    throw new PackageError(`not a FormRec package: ${(error as Error).message}`)
+    throw new PackageError(`not a FormREC package: ${(error as Error).message}`)
   }
   let staging: string | undefined
   try {
     const byName = new Map(zip.entries.map((e) => [e.name, e]))
     const manifestEntry = byName.get('manifest.json')
     const recordingEntry = byName.get('recording.json')
-    if (!manifestEntry || !recordingEntry) throw new PackageError('not a FormRec package: manifest.json or recording.json is missing')
+    if (!manifestEntry || !recordingEntry) throw new PackageError('not a FormREC package: manifest.json or recording.json is missing')
     for (const entry of zip.entries) {
-      if (entry.name !== 'manifest.json' && !packageName(entry.name)) throw new PackageError(`the package holds a file FormRec does not import: ${JSON.stringify(entry.name)}`)
+      if (entry.name !== 'manifest.json' && !packageName(entry.name)) throw new PackageError(`the package holds a file FormREC does not import: ${JSON.stringify(entry.name)}`)
     }
     const manifest = ManifestSchema.safeParse(parseJson(await zip.read(manifestEntry, LIMITS.maxJsonBytes), 'manifest.json'))
-    if (!manifest.success) throw new PackageError(`manifest.json is not a FormRec manifest: ${manifest.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
-    if (manifest.data.version > PACKAGE_VERSION) throw new PackageError(`the package is format version ${manifest.data.version}; this FormRec reads version ${PACKAGE_VERSION}. Update FormRec to open it.`)
+    if (!manifest.success) throw new PackageError(`manifest.json is not a FormREC manifest: ${manifest.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+    if (manifest.data.version > PACKAGE_VERSION) throw new PackageError(`the package is format version ${manifest.data.version}; this FormREC reads version ${PACKAGE_VERSION}. Update FormREC to open it.`)
     const listed = new Set(manifest.data.files.map((f) => f.name))
     const present = zip.entries.filter((e) => e.name !== 'manifest.json')
     if (listed.size !== manifest.data.files.length || listed.size !== present.length || present.some((e) => !listed.has(e.name))) {
@@ -163,7 +163,7 @@ export async function importPackage(library: Library, file: string, now = new Da
       if (entry.name.endsWith('.json') && entry.usize > LIMITS.maxJsonBytes) throw new PackageError(`${entry.name} is larger than ${LIMITS.maxJsonBytes} bytes`)
     }
     const parsed = RecordingSchema.safeParse(parseJson(await zip.read(recordingEntry, LIMITS.maxJsonBytes), 'recording.json'))
-    if (!parsed.success) throw new PackageError(`recording.json is not a FormRec recording: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+    if (!parsed.success) throw new PackageError(`recording.json is not a FormREC recording: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
     const original = parsed.data
     const needed = [original.video, ...original.tracks.map((t) => t.file)].filter((n): n is string => typeof n === 'string')
     for (const name of needed) {

@@ -100,7 +100,7 @@ export function headHtml(head: Head): string {
     `<title>${esc(head.title)}</title>`,
     `<meta name="description" content="${esc(head.description)}">`,
     `<meta property="og:type" content="video.other">`,
-    `<meta property="og:site_name" content="FormRec">`,
+    `<meta property="og:site_name" content="FormREC">`,
     `<meta property="og:title" content="${esc(head.title)}">`,
     `<meta property="og:description" content="${esc(head.description)}">`,
     `<meta name="twitter:card" content="${head.player && head.image ? 'player' : head.image ? 'summary_large_image' : 'summary'}">`,
@@ -230,7 +230,7 @@ ${o.engage ? '<div class="sv-mount" data-sv-reactions></div><div class="sv-mount
 <p class="sv-empty" data-sv-empty="chapters"${d.chapters.length === 0 && !blank ? '' : ' hidden'}>No chapters.</p>
 </aside>
 </div>
-<footer class="sv-foot" data-sv-made${hideBrand ? ' hidden' : ''}>Made with FormRec, a local, open recorder</footer>
+<footer class="sv-foot" data-sv-made${hideBrand ? ' hidden' : ''}>Made with FormREC, a local, open recorder</footer>
 <script type="application/json" data-sv-boot>${jsonScript({ ...o.boot, durationMs: d.durationMs, hasCaptions: d.hasCaptions, hideSpeed: o.hideSpeed === true })}</script>
 </main>`
 }
@@ -268,9 +268,9 @@ ${head}
 
 /** A gate: the page someone sees before they may watch. Nothing about the recording is shown but what previews may. */
 export function gateBody(gate: Gate, o: { shareId: string; mode: Mode; title?: string; ask?: boolean; message?: string; boot?: Record<string, unknown>; signin?: SignInOptions; as?: string }): string {
-  const heading = o.title ? esc(o.title) : 'A FormRec recording'
+  const heading = o.title ? esc(o.title) : 'A FormREC recording'
   const methods = o.signin && (o.signin.email || o.signin.providers.length > 0) ? signInForms(o.signin) : ''
-  const unset = '<p class="sv-gate-text">Signing in is not set up on this server yet. The person who shared this can set it up in FormRec, Settings, Viewer sign-in.</p>'
+  const unset = '<p class="sv-gate-text">Signing in is not set up on this server yet. The person who shared this can set it up in FormREC, Settings, Viewer sign-in.</p>'
   const forms: Record<Gate, string> = {
     workspace: `<p class="sv-gate-text">This recording is open to people in a workspace. Sign in with your work email to watch.</p>${methods || unset}`,
     denied: `<p class="sv-gate-text">You are signed in as ${esc(o.as ?? 'someone')}, and this account may not watch this recording. Sign in with another account or ask the person who shared it.</p>
@@ -327,7 +327,7 @@ export function frontBody(o: { rows: FrontRow[]; as?: string; name?: string; sig
   // viewer may open, and the sign-in controls. The shares listed for everyone are the local network's alone.
   const everyone = o.publicServer ? '' : `\n<section class="sv-section"><h2 class="sv-h2">Shared with everyone here</h2><ol class="sv-list sv-box" data-sv-index="listed">${list('listed')}</ol></section>`
   return `<main class="sv sv-index" data-share-view data-mode="index"${o.publicServer ? ' data-sv-public' : ''}>
-<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">${o.publicServer ? 'FormRec' : 'Recordings on this network'}</h1><p class="sv-meta">${o.publicServer ? 'Recordings are shared here by link, or with the people they are shared with.' : 'Shared from FormRec.'}</p></div></header>
+<header class="sv-head"><div class="sv-titles"><h1 class="sv-title">${o.publicServer ? 'FormREC' : 'Recordings on this network'}</h1><p class="sv-meta">${o.publicServer ? 'Recordings are shared here by link, or with the people they are shared with.' : 'Shared from FormREC.'}</p></div></header>
 <section class="sv-section" data-sv-gate-zone><h2 class="sv-h2">Shared with me</h2>${mine}<ol class="sv-list sv-box" data-sv-index="mine">${list('mine')}</ol></section>${everyone}
 <section class="sv-section"><h2 class="sv-h2">Watch later</h2><ol class="sv-list sv-box" data-sv-later-list></ol></section>
 <script type="application/json" data-sv-boot>{"mode":"index"}</script>

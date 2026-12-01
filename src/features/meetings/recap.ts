@@ -24,7 +24,7 @@ export function recapDocument(rec: Pick<Recording, 'title' | 'createdAt' | 'dura
   const minutes = Math.max(1, Math.round(rec.durationMs / 60_000))
   const lines = [
     `# ${rec.title}: meeting recap`, '',
-    `${rec.createdAt.slice(0, 10)}, ${minutes} min${meeting?.product ? `, ${meeting.product}` : ''}${meeting?.via === 'notetaker' ? `, recorded by ${meeting.notetakerName ?? 'FormRec Notetaker'}` : ''}.`,
+    `${rec.createdAt.slice(0, 10)}, ${minutes} min${meeting?.product ? `, ${meeting.product}` : ''}${meeting?.via === 'notetaker' ? `, recorded by ${meeting.notetakerName ?? 'FormREC Notetaker'}` : ''}.`,
   ]
   if (meeting?.attendees.length) lines.push('', `Attendees: ${meeting.attendees.join(', ')}`)
   if (link) lines.push('', `Recording: ${link}`)

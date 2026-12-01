@@ -96,8 +96,8 @@ export function noticeCard(event: string, data: NoticeData): { to: string; subje
       heading: data.subject,
       paragraphs: body,
       ...(code ? { code } : {}),
-      ...(link ? { button: { label: code ? 'Open the recording' : 'Open in FormRec', href: link } } : {}),
-      footer: 'Sent by FormRec from the email account its owner connected.',
+      ...(link ? { button: { label: code ? 'Open the recording' : 'Open in FormREC', href: link } } : {}),
+      footer: 'Sent by FormREC from the email account its owner connected.',
     },
   }
 }
@@ -152,7 +152,7 @@ async function pictureFor(ctx: FeatureContext, rec: Recording, link: string): Pr
 export function invitationCard(rec: Recording, share: Share, link: string, image?: MailCard['image']): MailCard {
   const paragraphs = [
     ...(share.message ? [share.message] : []),
-    `You can watch "${rec.title}" in your browser. FormRec asks for your email address and sends a one-time code to it, so only the people it was shared with can watch.`,
+    `You can watch "${rec.title}" in your browser. FormREC asks for your email address and sends a one-time code to it, so only the people it was shared with can watch.`,
   ]
   return {
     preheader: share.message || `"${rec.title}" was shared with you`,
@@ -160,7 +160,7 @@ export function invitationCard(rec: Recording, share: Share, link: string, image
     paragraphs,
     ...(image ? { image } : {}),
     button: { label: 'Watch the recording', href: link },
-    footer: 'Sent by FormRec from the email account its owner connected.',
+    footer: 'Sent by FormREC from the email account its owner connected.',
   }
 }
 

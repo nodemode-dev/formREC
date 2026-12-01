@@ -20,12 +20,12 @@ import { version } from './version.js'
 import { allowedRoots } from './anchors/codebase.js'
 import { activeDataDir } from './features/workspace/profiles.js'
 
-const HELP = `FormRec ${version()}: record any app, website or your whole screen, with camera, microphone and guests,
+const HELP = `FormREC ${version()}: record any app, website or your whole screen, with camera, microphone and guests,
 or have an agent record a walkthrough of any website over MCP.
 
   formrec serve [--codebase DIR] [--repo-url URL] [--guest-port N] [--open] [--desktop]
                                                            the studio, library and player
-                                                           (--desktop: for the FormRec app; prints one JSON line,
+                                                           (--desktop: for the FormREC app; prints one JSON line,
                                                            opens no browser, stops when standard input closes)
   formrec record WALKTHROUGH.json [--headed] [--no-redact] [--base-url URL] [--codebase DIR]
                                                            play a walkthrough of any website headless and save it

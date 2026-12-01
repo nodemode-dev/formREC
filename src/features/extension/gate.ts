@@ -99,7 +99,7 @@ interface Upstream {
 
 function upstream(ctx: FeatureContext, method: string, path: string, req: IncomingMessage | undefined, body?: string): Promise<Upstream> {
   const port = ctx.port()
-  if (!port) return Promise.reject(new ExtensionError(503, 'FormRec is not listening yet'))
+  if (!port) return Promise.reject(new ExtensionError(503, 'FormREC is not listening yet'))
   const headers: http.OutgoingHttpHeaders = { host: `127.0.0.1:${port}`, authorization: `Bearer ${ctx.token}` }
   if (body !== undefined) {
     headers['content-type'] = 'application/json'
@@ -148,7 +148,7 @@ export function extensionGate(ctx: FeatureContext) {
     if (door !== 'pair' && door !== 'x') return false
     const method = req.method ?? 'GET'
     try {
-      if (!extensionOrigin(req.headers.origin)) throw new ExtensionError(403, 'only the FormRec extension may call this')
+      if (!extensionOrigin(req.headers.origin)) throw new ExtensionError(403, 'only the FormREC extension may call this')
       if (door === 'pair') {
         if (parts.length !== 3 || method !== 'POST') throw new ExtensionError(404, 'no such route')
         const input = PairSchema.parse(await readJson(req))

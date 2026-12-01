@@ -14,10 +14,10 @@ export const RULES = ['all', 'internal', 'internal-no-1on1', 'manual'] as const
 export type Rule = (typeof RULES)[number]
 
 /** The name the notetaker joins with. Loom's bot says it is a recorder in its name; so does this one. */
-export const NOTETAKER_NAME = 'FormRec Notetaker (recording)'
+export const NOTETAKER_NAME = 'FormREC Notetaker (recording)'
 
 export const DEFAULT_CONSENT_MESSAGE =
-  'Heads up: this meeting is being recorded by FormRec on {owner}\'s computer, with audio and a transcript. If you do not want to be recorded, please say so or leave the meeting.'
+  'Heads up: this meeting is being recorded by FormREC on {owner}\'s computer, with audio and a transcript. If you do not want to be recorded, please say so or leave the meeting.'
 
 const Url = z.string().max(2000).refine(outgoingUrl, 'must be an https link (http only to this computer)')
 

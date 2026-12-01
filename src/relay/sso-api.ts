@@ -249,8 +249,8 @@ async function saveSaml(deps: SsoApiDeps, domain: string, body: z.infer<typeof S
 /** The link in the verification email. Unsigned: whoever holds the mailbox opens it. */
 export async function confirmEmailLink(deps: SsoApiDeps, res: ServerResponse, token: string): Promise<void> {
   const done = await confirmDomainEmail(deps, token)
-  const text = done ? `${done.domain} is verified for single sign-on on this FormRec relay. You can close this page.` : 'This link has been used or has expired. Ask the workspace owner to send a new one.'
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>FormRec domain verification</title></head><body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1 style="font-size:1.25rem">${done ? 'Domain verified' : 'Link not valid'}</h1><p>${text.replace(/[&<>]/g, '')}</p></body></html>`
+  const text = done ? `${done.domain} is verified for single sign-on on this FormREC relay. You can close this page.` : 'This link has been used or has expired. Ask the workspace owner to send a new one.'
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>FormREC domain verification</title></head><body style="font:16px system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1 style="font-size:1.25rem">${done ? 'Domain verified' : 'Link not valid'}</h1><p>${text.replace(/[&<>]/g, '')}</p></body></html>`
   res.writeHead(done ? 200 : 410, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' })
   res.end(html)
 }

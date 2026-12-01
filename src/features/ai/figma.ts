@@ -83,7 +83,7 @@ export function readme(title: string, link: string, steps: readonly FigmaStep[])
     '(each becomes an image layer at its own size), or open one and paste it.', '',
     `Recording: ${link}`, '',
     'Steps:', ...steps.map((s, i) => `${String(i + 1).padStart(2, '0')}  ${clock(s.atMs)}  ${s.title}`), '',
-    'Link previews: Figma and FigJam build a preview card from a pasted link\'s Open Graph tags, which FormRec\'s share',
+    'Link previews: Figma and FigJam build a preview card from a pasted link\'s Open Graph tags, which FormREC\'s share',
     'pages carry. Figma fetches the link from its own servers, so the card appears only for a share page at a public',
     'https address; a link to this computer or the local network stays a plain link.', '',
   ].join('\n')

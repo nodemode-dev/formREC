@@ -140,7 +140,7 @@ async function sendTimeline(ctx: AppContext, event: AppEvent): Promise<void> {
 
 async function connect(res: ServerResponse, ctx: AppContext): Promise<void> {
   const s = settings(await ctx.config(ID))
-  if (!s.clientId) return sendPage(res, 400, 'Set the HubSpot client ID in FormRec Settings first.')
+  if (!s.clientId) return sendPage(res, 400, 'Set the HubSpot client ID in FormREC Settings first.')
   const state = newToken(16)
   const now = ctx.now().getTime()
   const old = (await ctx.readState(ID, 'oauth-pending', PendingSchema))?.items ?? []
@@ -154,7 +154,7 @@ async function callback(res: ServerResponse, url: URL, ctx: AppContext): Promise
   const code = url.searchParams.get('code')
   const pending = (await ctx.readState(ID, 'oauth-pending', PendingSchema))?.items ?? []
   const mine = pending.find((p) => p.state === url.searchParams.get('state') && ctx.now().getTime() - p.at < PENDING_TTL_MS)
-  if (!code || !mine) return sendPage(res, 400, 'This sign-in link is not valid or has expired. Start again from FormRec Settings.')
+  if (!code || !mine) return sendPage(res, 400, 'This sign-in link is not valid or has expired. Start again from FormREC Settings.')
   await ctx.writeState(ID, 'oauth-pending', PendingSchema, { items: pending.filter((p) => p !== mine) })
   const tokens = await postToken(ctx, s, {
     grant_type: 'authorization_code',
@@ -164,7 +164,7 @@ async function callback(res: ServerResponse, url: URL, ctx: AppContext): Promise
     code,
   })
   if (!tokens) return sendPage(res, 502, 'HubSpot did not accept the sign-in.')
-  sendPage(res, 200, 'FormRec is connected to HubSpot. You can close this page.')
+  sendPage(res, 200, 'FormREC is connected to HubSpot. You can close this page.')
 }
 
 async function emailOf(ctx: AppContext, s: Settings, id: string): Promise<string | undefined> {
@@ -229,12 +229,12 @@ async function sendRecording(res: ServerResponse, body: string, ctx: AppContext,
 export const hubspotApp: IntegrationApp = {
   id: ID,
   title: 'HubSpot',
-  description: 'A card on Contact and Deal records showing which recordings the contact watched, a way to send one, and a "Watched a FormRec" entry on the contact timeline.',
+  description: 'A card on Contact and Deal records showing which recordings the contact watched, a way to send one, and a "Watched a FormREC" entry on the contact timeline.',
   folder: 'apps/hubspot',
   fields: [
     { key: 'clientId', label: 'Client ID', required: true, help: 'From the app created with the project in apps/hubspot (see its INSTALL.md).' },
     { key: 'clientSecret', label: 'Client secret', secret: true, required: true, help: 'Also verifies the signature on every card request.' },
-    { key: 'eventTemplateId', label: 'Timeline event template ID', required: true, help: 'The ID returned when you created the "Watched a FormRec" template.' },
+    { key: 'eventTemplateId', label: 'Timeline event template ID', required: true, help: 'The ID returned when you created the "Watched a FormREC" template.' },
     { key: 'apiBase', label: 'API base', help: 'Defaults to https://api.hubapi.com.' },
     { key: 'authBase', label: 'Authorize base', help: 'Defaults to https://app.hubspot.com.' },
   ],

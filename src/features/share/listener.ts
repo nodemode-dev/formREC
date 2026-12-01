@@ -419,7 +419,7 @@ async function request(deps: ListenerDeps, req: IncomingMessage, res: ServerResp
   const tpl = await loadTemplate(deps.webDir)
   if (info.status !== 200 || !('body' in info)) return sendHtml(res, 404, fill(tpl, { title: 'Not found', description: 'This request link is closed or does not exist.' }, gateBody('expired', { shareId: '', mode: 'network' }), '/s/'))
   const r = info.body as { title: string; message: string; toName: string; status: string }
-  return sendHtml(res, 200, fill(tpl, { title: r.title, description: 'A video request from FormRec' }, requestBody(r, secret), '/s/'))
+  return sendHtml(res, 200, fill(tpl, { title: r.title, description: 'A video request from FormREC' }, requestBody(r, secret), '/s/'))
 }
 
 interface Found { recordingId: string; share: Share; rec: Recording; settings: Settings }
@@ -478,7 +478,7 @@ async function interactivePage(deps: ListenerDeps, req: IncomingMessage, res: Se
     const preview = mayPreview(share, settings, now)
     const signin = gate === 'people' || gate === 'workspace' ? await signInOptions(deps, `/i/${share.shareId}`) : undefined
     const body = gateBody(gate, { shareId: share.shareId, mode, title: preview ? rec.title : undefined, ask: share.requireEmail === 'ask', message: gate === 'people' || gate === 'workspace' ? share.message : undefined, signin, as: signed?.email })
-    return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, { title: preview ? rec.title : 'A FormRec demo', description: 'A demo shared with FormRec' }, body, '/s/'))
+    return sendHtml(res, gate === 'expired' ? 410 : 200, fill(tpl, { title: preview ? rec.title : 'A FormREC demo', description: 'A demo shared with FormREC' }, body, '/s/'))
   }
   const demo = await readDemo(deps.library, rec.id).catch(() => undefined)
   if (!demo) return sendHtml(res, 404, messagePage('No demo', 'This recording has no interactive demo.'))
@@ -511,7 +511,7 @@ async function sharePage(deps: ListenerDeps, info: ListenerStatus, req: Incoming
   const cookies = withAnonEmail(deps, share, req, res, url)
   const preview = mayPreview(share, settings, now)
   const pageUrl = `${origin}/v/${share.shareId}`
-  const ogHead = head(preview ? rec.title : 'A FormRec recording', preview ? (rec.summary || 'A recording shared with FormRec').slice(0, 300) : 'A protected recording shared with FormRec', {
+  const ogHead = head(preview ? rec.title : 'A FormREC recording', preview ? (rec.summary || 'A recording shared with FormREC').slice(0, 300) : 'A protected recording shared with FormREC', {
     url: pageUrl,
     image: preview && (await mediaFiles(deps.library, rec)).poster ? `${origin}/s-api/${share.shareId}/media/poster` : undefined,
     oembed: oembedLinks(origin, pageUrl).json,
@@ -765,6 +765,6 @@ async function frontPage(deps: ListenerDeps, _info: ListenerStatus, req: Incomin
   const signin = await signInOptions(deps, safeReturn(url.searchParams.get('return')))
   const body = frontBody({ rows, as: email, name: signed?.name, signin, publicServer: deps.hardened })
   return sendHtml(res, 200, deps.hardened
-    ? fill(tpl, { title: 'FormRec', description: 'Recordings shared with FormRec' }, body, '/s/')
-    : fill(tpl, { title: 'FormRec recordings', description: 'Recordings shared on this network' }, body, '/s/'))
+    ? fill(tpl, { title: 'FormREC', description: 'Recordings shared with FormREC' }, body, '/s/')
+    : fill(tpl, { title: 'FormREC recordings', description: 'Recordings shared on this network' }, body, '/s/'))
 }

@@ -34,7 +34,7 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
   server.registerTool(
     'formrec_package_export',
     {
-      title: 'Export a recording as a FormRec package',
+      title: 'Export a recording as a FormREC package',
       description:
         'Write one recording (recording.json, its video or tracks, captions, chapters and every feature sidecar) to a single .frec file, to hand to a person or another computer. `path` is an absolute path ending in .frec under the home or temporary folder; an existing file is never replaced.',
       inputSchema: { id, path: z.string().describe('absolute path of the new .frec file, for example ~/Desktop/tour.frec expanded') },
@@ -49,7 +49,7 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
   server.registerTool(
     'formrec_import',
     {
-      title: 'Import a FormRec package or a video',
+      title: 'Import a FormREC package or a video',
       description:
         'Add a .frec package, or a video (MP4, MOV, M4V, WebM, WMV or AVI; WMV and AVI are converted to MP4), to the library as a NEW recording (a new id; nothing saved is replaced). Videos go through the library importer, the same one the app uses for File > Open, so the recording, poster, events and activity are the same. Sizes are capped and unsafe packages are refused. `path` is absolute, under the home or temporary folder. Returns the recording, its player link and its formrec:// link.',
       inputSchema: { path: z.string().describe('absolute path of a .frec, .webm, .mp4, .m4v, .mov, .wmv or .avi file') },
@@ -68,9 +68,9 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
   server.registerTool(
     'formrec_open',
     {
-      title: 'Open a recording in FormRec',
+      title: 'Open a recording in FormREC',
       description:
-        'Mark a recording as opened (it goes to the top of Open Recent) and return the link that shows it: the player URL on the running FormRec (with its token) and the formrec://f/<id> deep link the desktop app answers. Give the person the player link.',
+        'Mark a recording as opened (it goes to the top of Open Recent) and return the link that shows it: the player URL on the running FormREC (with its token) and the formrec://f/<id> deep link the desktop app answers. Give the person the player link.',
       inputSchema: { id },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -85,7 +85,7 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps, roots: ()
     'formrec_recent',
     {
       title: 'Recently opened recordings',
-      description: 'The recordings opened most recently in FormRec (File > Open Recent), newest first, with whether each still exists and the file it was opened from.',
+      description: 'The recordings opened most recently in FormREC (File > Open Recent), newest first, with whether each still exists and the file it was opened from.',
       inputSchema: { limit: z.number().int().min(1).max(20).optional().describe('how many, at most 20') },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },

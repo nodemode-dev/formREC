@@ -68,7 +68,7 @@ export function schemas(base: string): Record<string, unknown>[] {
           subAttributes: [attr('formatted', 'string', 'The full name.'), attr('givenName', 'string', 'The given name.'), attr('familyName', 'string', 'The family name.')],
         }),
         attr('displayName', 'string', 'The name shown in the workspace.'),
-        attr('emails', 'complex', 'Email addresses. The userName is the address FormRec uses.', {
+        attr('emails', 'complex', 'Email addresses. The userName is the address FormREC uses.', {
           multiValued: true,
           subAttributes: [attr('value', 'string', 'The address.'), attr('type', 'string', 'work or home.'), attr('primary', 'boolean', 'Whether it is the primary address.')],
         }),
@@ -91,7 +91,7 @@ export function schemas(base: string): Record<string, unknown>[] {
       ],
     },
     {
-      schemas: [URN_SCHEMA], id: URN_EXT, name: 'WorkspaceUser', description: 'FormRec workspace attributes', meta: meta(URN_EXT),
+      schemas: [URN_SCHEMA], id: URN_EXT, name: 'WorkspaceUser', description: 'FormREC workspace attributes', meta: meta(URN_EXT),
       attributes: [
         attr('role', 'string', 'admin, creator, viewer or default (viewer). Without it, the role comes from the groups the owner mapped, else the default role.', { canonicalValues: ['default', 'viewer', 'creator', 'admin'] }),
       ],

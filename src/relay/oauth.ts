@@ -33,7 +33,7 @@ import { OAuthError, SCOPES, type OAuthStore, type Scope } from './oauth-store.j
 /** The two MCP endpoints a token can be for (RFC 8707 resource), with what each may be asked for. */
 export const ENDPOINTS = {
   '/mcp': { scopes: ['formrec.read', 'formrec.write'] as Scope[], label: 'recordings shared with you' },
-  '/mcp/bridge': { scopes: ['formrec.bridge'] as Scope[], label: 'FormRec on your computer' },
+  '/mcp/bridge': { scopes: ['formrec.bridge'] as Scope[], label: 'FormREC on your computer' },
 } as const
 export type EndpointPath = keyof typeof ENDPOINTS
 
@@ -243,7 +243,7 @@ export class OAuthServer {
       authorization_servers: [origin],
       scopes_supported: ENDPOINTS[ep].scopes,
       bearer_methods_supported: ['header'],
-      resource_name: ep === '/mcp' ? 'FormRec relay' : 'FormRec on the owner\'s computer (through the relay)',
+      resource_name: ep === '/mcp' ? 'FormREC relay' : 'FormREC on the owner\'s computer (through the relay)',
       resource_documentation: `${origin}/oauth/connections`,
     })
     return true
@@ -286,7 +286,7 @@ export class OAuthServer {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('X-Frame-Options', 'DENY')
-    const html = fill(await loadTemplate(this.o.auth.webDir), { title, description: 'Connect an agent to FormRec' }, body, '/s/')
+    const html = fill(await loadTemplate(this.o.auth.webDir), { title, description: 'Connect an agent to FormREC' }, body, '/s/')
     res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' }).end(html)
   }
 
@@ -340,7 +340,7 @@ export class OAuthServer {
   private async refusal(p: Pending, viewer: SignedInViewer): Promise<string | undefined> {
     if (p.endpoint !== '/mcp/bridge') return undefined
     const bridge = await this.o.bridge.config()
-    if (!bridge.enabled) return 'The owner has not turned the bridge on in FormRec, Settings, Agents.'
+    if (!bridge.enabled) return 'The owner has not turned the bridge on in FormREC, Settings, Agents.'
     if (!bridge.ownerEmail || viewer.email !== bridge.ownerEmail) return 'Only the owner of this relay can reach the computer through it.'
     return undefined
   }
@@ -355,14 +355,14 @@ export class OAuthServer {
     const what = ENDPOINTS[p.endpoint].label
     const writes = p.scope.includes('formrec.write')
     const detail = p.endpoint === '/mcp/bridge'
-      ? 'It will be able to use every FormRec tool on your computer while FormRec is open and connected to this relay, including recording and deleting.'
+      ? 'It will be able to use every FormREC tool on your computer while FormREC is open and connected to this relay, including recording and deleting.'
       : `It will be able to list and read ${what}${writes ? ', and add comments and reactions as you' : ''}. It sees only what you could open yourself.`
     return this.page(res, 200, 'Connect an agent', `<div class="sv-gate" data-oauth="consent">
 <div class="sv-gate-card">
 <h1 class="sv-gate-title">Connect ${esc(p.clientName)}?</h1>
 <p class="sv-gate-text"><strong>${esc(p.clientName)}</strong> (returns to <code>${esc(host)}</code>) asks to use ${esc(what)} as <strong>${esc(viewer.email)}</strong>. ${esc(detail)}</p>
 <form class="sv-form" method="post" action="/oauth/consent"><input type="hidden" name="req" value="${esc(p.id)}"><button class="sv-btn is-primary" type="submit" name="decision" value="approve" data-oauth="approve">Allow</button><button class="sv-btn" type="submit" name="decision" value="deny" data-oauth="deny">Cancel</button></form>
-<p class="sv-gate-note">You can end this any time from the relay's connections page or FormRec, Settings, Agents.</p>
+<p class="sv-gate-note">You can end this any time from the relay's connections page or FormREC, Settings, Agents.</p>
 </div>
 </div>`)
   }
@@ -372,7 +372,7 @@ export class OAuthServer {
       ? `<form class="sv-form" method="post" action="/oauth/signin" data-oauth="email"><input type="hidden" name="req" value="${esc(p.id)}"><label class="sv-label">Email<input class="sv-input" name="email" type="email" autocomplete="email" required maxlength="254"></label><button class="sv-btn is-primary" type="submit">Email me a link</button></form>`
       : ''
     const providers = options.providers.map((o) => `<a class="sv-btn sv-provider" data-oauth-provider="${esc(o.id)}" href="/s-api/auth/oidc/${esc(o.id)}/start?return=${encodeURIComponent(back)}">Continue with ${esc(o.name)}</a>`).join('')
-    const none = !email && !providers ? '<p class="sv-gate-text">Signing in is not set up on this relay yet. The owner can set it up in FormRec, Settings, Viewer sign-in.</p>' : ''
+    const none = !email && !providers ? '<p class="sv-gate-text">Signing in is not set up on this relay yet. The owner can set it up in FormREC, Settings, Viewer sign-in.</p>' : ''
     return `<div class="sv-gate" data-oauth="signin">
 <div class="sv-gate-card">
 <h1 class="sv-gate-title">Connect ${esc(p.clientName)}</h1>
@@ -388,7 +388,7 @@ ${email}${providers ? `<div class="sv-providers">${providers}</div>` : ''}${none
     const p = this.owned(req, form.get('req') ?? '')
     if (!p) return this.notice(res, 400, 'This approval expired', 'Start again from the agent you were connecting.')
     const email = (form.get('email') ?? '').trim().toLowerCase()
-    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) || email.length > 254) return this.notice(res, 400, 'That is not an email address', 'Go back and enter the address you use for FormRec.')
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) || email.length > 254) return this.notice(res, 400, 'That is not an email address', 'Go back and enter the address you use for FormREC.')
     const back = safeReturn(`/oauth/authorize?req=${p.id}`)
     const out = await sendSignInLink(this.o.auth, this.o.origin(), this.o.clientIp(req), email, back, async (address) => {
       const bridge = await this.o.bridge.config()

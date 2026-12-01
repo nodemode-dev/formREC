@@ -49,7 +49,7 @@ export function liveBody(o: LiveViewOptions): string {
 <div class="rv-pc" data-lv-bar></div>
 </div>
 </div>
-<footer class="sv-foot" data-sv-made>Made with FormRec, a local, open recorder</footer>
+<footer class="sv-foot" data-sv-made>Made with FormREC, a local, open recorder</footer>
 <script type="application/json" data-lv-boot>${jsonScript({ liveId: o.liveId, api: `/s-api/${o.liveId}/live/`, state: o.state, next: o.next ?? null })}</script>
 </main>`
 }

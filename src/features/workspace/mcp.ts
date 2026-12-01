@@ -40,7 +40,7 @@ export async function switchTool(dataDir: string, id: string) {
   return {
     active: profile.id,
     dir: profile.dir,
-    app: restart ? 'FormRec opens this profile the next time it starts (formrec serve or the desktop app, when FORMREC_DATA is not set).' : 'The app already reads this profile.',
+    app: restart ? 'FormREC opens this profile the next time it starts (formrec serve or the desktop app, when FORMREC_DATA is not set).' : 'The app already reads this profile.',
     readingNow: path.resolve(dataDir),
     connect: mcpLine(CLI, profile.dir),
   }
@@ -57,7 +57,7 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps): void {
 
   server.registerTool('formrec_profile_switch', {
     title: 'Switch the active profile',
-    description: 'Make a profile the one the FormRec app opens (from formrec_profiles). It does not change the folder this MCP server reads; the answer gives the command to connect to that profile.',
+    description: 'Make a profile the one the FormREC app opens (from formrec_profiles). It does not change the folder this MCP server reads; the answer gives the command to connect to that profile.',
     inputSchema: { id: z.string().describe('profile id from formrec_profiles') },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, ({ id }) => reply(() => switchTool(dataDir, id)))

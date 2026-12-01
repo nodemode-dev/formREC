@@ -130,7 +130,7 @@ export class AirPlayProducer implements Producer {
       const timer = setTimeout(() => reject(new ProducerError(502, 'FFmpeg produced no picture of the mirror window')), FIRST_PICTURE_MS)
       proc.stdout!.on('data', (d: Buffer) => { if (/frame=[1-9]/.test(d.toString())) { clearTimeout(timer); resolve() } })
       proc.once('error', (e) => { clearTimeout(timer); reject(new ProducerError(502, `FFmpeg could not start: ${e.message}`)) })
-      proc.once('close', () => { clearTimeout(timer); reject(new ProducerError(502, `FFmpeg stopped: ${said.trim().split('\n').pop() || 'no reason given'} (FormRec needs Screen Recording permission in System Settings, Privacy and Security)`)) })
+      proc.once('close', () => { clearTimeout(timer); reject(new ProducerError(502, `FFmpeg stopped: ${said.trim().split('\n').pop() || 'no reason given'} (FormREC needs Screen Recording permission in System Settings, Privacy and Security)`)) })
     })
     proc.once('close', () => { if (this.proc === proc) this.problem = 'FFmpeg stopped recording the mirror window' })
     return this.clock()

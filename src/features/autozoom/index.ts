@@ -94,7 +94,7 @@ async function reply(work: () => Promise<unknown>) {
 function mcp(server: McpServer, deps: FeatureMcpDeps): void {
   server.registerTool('formrec_auto_zoom', {
     title: 'Zoom to the action automatically',
-    description: 'Find where the action is and zoom there. For a walkthrough the places are its clicks and typing (each step\'s target box); for a person\'s recording they are the clicks FormRec recorded. Nearby moments in time and place become one zoom; the scale makes the target fill about half the frame (never above 2.5x, never leaving the picture), eases in and out and holds at least a second. With dryRun the suggestions are only listed. Otherwise they are added as zoom items on the recording\'s annotate track, which the player and exports draw; the recorded files are never changed, and formrec_annotate_remove takes an item off.',
+    description: 'Find where the action is and zoom there. For a walkthrough the places are its clicks and typing (each step\'s target box); for a person\'s recording they are the clicks FormREC recorded. Nearby moments in time and place become one zoom; the scale makes the target fill about half the frame (never above 2.5x, never leaving the picture), eases in and out and holds at least a second. With dryRun the suggestions are only listed. Otherwise they are added as zoom items on the recording\'s annotate track, which the player and exports draw; the recorded files are never changed, and formrec_annotate_remove takes an item off.',
     inputSchema: {
       id: z.string().describe('recording id from formrec_list'),
       dryRun: z.boolean().optional().describe('list the suggestions without applying them'),

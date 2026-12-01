@@ -253,7 +253,7 @@ export const feature: Feature = {
   mcp(server, deps) {
     server.registerTool('formrec_desktop_clicks', {
       title: 'Clicks of a desktop recording',
-      description: 'The clicks the FormRec desktop app saw in any app while a screen take recorded (macOS and Windows): each click\'s time in ms on the recording\'s timeline, its position in pixels of the recorded display, and the button. Use it to find the moments a person clicked, for chapters or zooms. Returns an empty list when the recording has none.',
+      description: 'The clicks the FormREC desktop app saw in any app while a screen take recorded (macOS and Windows): each click\'s time in ms on the recording\'s timeline, its position in pixels of the recorded display, and the button. Use it to find the moments a person clicked, for chapters or zooms. Returns an empty list when the recording has none.',
       inputSchema: { id: z.string().regex(RECORDING_ID).describe('The recording id, from formrec_list') },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     }, async ({ id }) => {
@@ -263,7 +263,7 @@ export const feature: Feature = {
     })
     server.registerTool('formrec_desktop_distractions', {
       title: 'Hide desktop clutter and silence notifications',
-      description: 'Reads, applies or restores FormRec\'s distraction controls on the computer FormRec runs on: hide desktop icons (macOS Finder, Windows HideIcons, GNOME extension, XFCE) and Do not disturb (macOS Focus through a Shortcuts shortcut, Windows notification switch, GNOME banners, freedesktop Inhibit). action "status" says what each would change and what is changed now; "apply" changes what is not already as wanted (the commands that undo it are saved first); "restore" puts it all back, also after a crash. Always restore after a take.',
+      description: 'Reads, applies or restores FormREC\'s distraction controls on the computer FormREC runs on: hide desktop icons (macOS Finder, Windows HideIcons, GNOME extension, XFCE) and Do not disturb (macOS Focus through a Shortcuts shortcut, Windows notification switch, GNOME banners, freedesktop Inhibit). action "status" says what each would change and what is changed now; "apply" changes what is not already as wanted (the commands that undo it are saved first); "restore" puts it all back, also after a crash. Always restore after a take.',
       inputSchema: {
         action: z.enum(['status', 'apply', 'restore']).describe('status reads, apply changes, restore undoes'),
         hide: z.boolean().optional().describe('With apply: hide desktop icons'),
@@ -277,7 +277,7 @@ export const feature: Feature = {
     })
     server.registerTool('formrec_desktop_displays', {
       title: 'Displays to capture',
-      description: 'The displays FormRec\'s picker lists (name, position and size in pixels, scale, which is main) as the desktop app or the browser last reported them, and which one is picked for the next screen take. Pass pick (a display id from the list, or null for the main display) to choose one.',
+      description: 'The displays FormREC\'s picker lists (name, position and size in pixels, scale, which is main) as the desktop app or the browser last reported them, and which one is picked for the next screen take. Pass pick (a display id from the list, or null for the main display) to choose one.',
       inputSchema: { pick: z.string().min(1).max(80).nullable().optional().describe('A display id from the list to capture next, or null for the main display') },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async ({ pick }) => {

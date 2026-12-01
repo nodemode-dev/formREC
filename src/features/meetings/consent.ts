@@ -25,7 +25,7 @@ export function consentInfo(settings: { consent: { notice: boolean; message: str
     message: consentMessage(settings.consent.message, owner),
     points: [
       'Tell everyone in the meeting that it is being recorded before you start. Some places require everyone to agree.',
-      'FormRec records on this computer: the meeting window, the sound you hear, and your microphone. Nothing leaves it unless you share it.',
+      'FormREC records on this computer: the meeting window, the sound you hear, and your microphone. Nothing leaves it unless you share it.',
       'The Recording indicator stays on screen the whole time. Recording stops when the meeting ends or you leave.',
     ],
   }

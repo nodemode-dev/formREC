@@ -263,7 +263,7 @@ export async function shareObject(deps: FeatureMcpDeps, input: ShareInput) {
     links: view.links,
     note: view.links.length === 0
       ? 'The people are on the share, but sharing on this network is off, so there is no link yet. Ask the person to turn it on in Settings, Sharing.'
-      : 'Invitation emails go out from the running FormRec app when Settings, Email is set up; this process does not send them. Give each person the link too.',
+      : 'Invitation emails go out from the running FormREC app when Settings, Email is set up; this process does not send them. Give each person the link too.',
   }
 }
 

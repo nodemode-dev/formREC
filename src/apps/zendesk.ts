@@ -85,7 +85,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]
   const known = (route === 'recent' && method === 'GET') || ((route === 'insert' || route === 'resolve') && method === 'POST')
   if (!known || parts.length !== 1) return false
   const expected = (await ctx.config('zendesk')).sharedSecret ?? ''
-  if (expected === '') return sendJson(res, 503, { error: 'set the shared secret in FormRec Settings, Apps, Zendesk' })
+  if (expected === '') return sendJson(res, 503, { error: 'set the shared secret in FormREC Settings, Apps, Zendesk' })
   const given = req.headers[SECRET_HEADER]
   if (typeof given !== 'string' || !sameSecret(given, expected)) return sendJson(res, 401, { error: 'wrong shared secret' })
   try {

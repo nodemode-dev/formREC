@@ -198,9 +198,9 @@ export async function findPhoneFfmpeg(env: NodeJS.ProcessEnv = process.env, plat
 
 /** How to get adb, for the panel when it is missing. */
 export function adbHowTo(platform: NodeJS.Platform = process.platform): string {
-  if (platform === 'darwin') return 'Install Android platform-tools (brew install --cask android-platform-tools, or Android Studio), then click Refresh. FormRec does not ship adb.'
-  if (platform === 'win32') return 'Install Android SDK Platform-Tools from developer.android.com/tools/releases/platform-tools (or Android Studio) and add the folder to PATH, then click Refresh. FormRec does not ship adb.'
-  return 'Install adb (for example sudo apt install adb, or Android SDK Platform-Tools), then click Refresh. FormRec does not ship adb.'
+  if (platform === 'darwin') return 'Install Android platform-tools (brew install --cask android-platform-tools, or Android Studio), then click Refresh. FormREC does not ship adb.'
+  if (platform === 'win32') return 'Install Android SDK Platform-Tools from developer.android.com/tools/releases/platform-tools (or Android Studio) and add the folder to PATH, then click Refresh. FormREC does not ship adb.'
+  return 'Install adb (for example sudo apt install adb, or Android SDK Platform-Tools), then click Refresh. FormREC does not ship adb.'
 }
 
 /** Run a program for its standard output, bounded; rejects with the program's last error line. */

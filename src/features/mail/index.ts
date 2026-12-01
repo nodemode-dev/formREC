@@ -37,12 +37,12 @@ export async function sendTest(dataDir: string, to: string): Promise<{ ok: true;
   if (!status.configured || !status.via) throw new Error(status.problem ?? 'email is not set up; choose SMTP, Gmail or Outlook in Settings, Email')
   const address = addressOf(to)
   const { html, text } = renderCard({
-    preheader: 'Email from FormRec works.',
-    heading: 'Email from FormRec works',
-    paragraphs: ['This is a test message. FormRec sent it directly from your own email account, through no other service.', `Sent ${new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}.`],
-    footer: 'Sent by FormRec.',
+    preheader: 'Email from FormREC works.',
+    heading: 'Email from FormREC works',
+    paragraphs: ['This is a test message. FormREC sent it directly from your own email account, through no other service.', `Sent ${new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}.`],
+    footer: 'Sent by FormREC.',
   })
-  const subject = 'FormRec test email'
+  const subject = 'FormREC test email'
   try {
     const sent = await sendMail(dataDir, { to: [address], subject, text, html })
     await logSend(dataDir, { at: new Date().toISOString(), to: [address], subject, ok: true, via: sent.via }).catch(() => undefined)
@@ -83,7 +83,7 @@ export function mailGate(): (req: IncomingMessage, res: ServerResponse, parts: s
     if (req.method !== 'GET') return json(res, 405, { error: 'GET only' })
     try {
       const done = await finishOAuth(url.searchParams)
-      return page(res, 200, 'Email connected', `${done.provider === 'gmail' ? 'Gmail' : 'Outlook'} is connected${done.email ? ` as ${done.email}` : ''}. You can close this tab and go back to FormRec.`)
+      return page(res, 200, 'Email connected', `${done.provider === 'gmail' ? 'Gmail' : 'Outlook'} is connected${done.email ? ` as ${done.email}` : ''}. You can close this tab and go back to FormREC.`)
     } catch (error) {
       return page(res, 400, 'Email was not connected', error instanceof OAuthError ? error.message : 'the sign-in could not be finished')
     }

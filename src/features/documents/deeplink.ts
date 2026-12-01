@@ -80,7 +80,7 @@ export function parseDeepLink(input: string): DeepLink {
       if (/[\0\r\n]/.test(file)) return none('the file path is not well formed')
       const absolute = file.startsWith('/') || /^[A-Za-z]:[\\/]/.test(file) || file.startsWith('\\\\')
       if (!absolute) return none('open needs an absolute file path')
-      if (!OPENABLE.test(file)) return none('FormRec opens .frec packages and .webm, .mp4, .m4v, .mov, .wmv or .avi videos')
+      if (!OPENABLE.test(file)) return none('FormREC opens .frec packages and .webm, .mp4, .m4v, .mov, .wmv or .avi videos')
       return { action: 'open', file }
     }
     default:

@@ -185,7 +185,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: SdkListen
   }
   if (method === 'GET' && parts[0] === 'pair' && parts.length === 2 && /^[a-f0-9]{24}$/.test(parts[1]!)) return json(res, 200, opts.pairing.poll(parts[1]!))
   if (method === 'POST' && parts[0] === 'recordings' && parts.length === 1) {
-    if (!(await opts.pairing.check(origin, key))) return json(res, 401, { error: 'this page is not paired with FormRec' })
+    if (!(await opts.pairing.check(origin, key))) return json(res, 401, { error: 'this page is not paired with FormREC' })
     return upload(req, res, opts, url, origin!)
   }
   return json(res, 404, { error: 'no such route' })
@@ -205,7 +205,7 @@ async function upload(req: IncomingMessage, res: ServerResponse, opts: SdkListen
     return json(res, error instanceof UploadTooLarge ? 413 : 400, { error: (error as Error).message })
   }
   await opts.library.save({
-    formrec: 1, id, title, summary: `Recorded from ${origin} with the FormRec recorder SDK.`, source: 'person', createdAt: now.toISOString(),
+    formrec: 1, id, title, summary: `Recorded from ${origin} with the FormREC recorder SDK.`, source: 'person', createdAt: now.toISOString(),
     mode: 'screen', video: 'video.webm', durationMs, chapters: [],
   })
   const base = opts.playerBase()

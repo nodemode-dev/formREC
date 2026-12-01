@@ -128,7 +128,7 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   const webDir = o.webDir ?? defaultWebDir()
   const sdk = new RecSdk({
     dataDir: o.dataDir, library, webDir, origin, access, journal, clientIp, sealKey, now,
-    announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
+    announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormREC' }).catch(() => undefined),
   })
   const viewerAuth = o.viewerAuth ?? (o.fetch ? { fetch: o.fetch } : undefined)
   const oauthStore = new OAuthStore(o.dataDir, now)
@@ -142,7 +142,7 @@ export async function startRelay(o: RelayOptions): Promise<Relay> {
   const api = relayApi({
     dataDir: o.dataDir, auth, store, capture, engage, access, sealed: Boolean(sealKey), clientIp, apps, appContext, sdk, remote,
     sso: { dataDir: o.dataDir, now, origin, resolveTxt: o.resolveTxt ?? systemResolver, mail: mailer({ viewerAuth }), fetch: viewerAuth?.fetch ?? fetch },
-    announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormRec' }).catch(() => undefined),
+    announceShared: (id) => void news({ type: 'shared', recordingId: id, who: 'FormREC' }).catch(() => undefined),
   })
 
   // The relay's own news: view events (share), call-to-action clicks (engage notifications).

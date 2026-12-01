@@ -89,7 +89,7 @@ export async function describe(rt: Runtime, ctx: Pick<FeatureContext, 'library' 
     title,
     share: publicShare(share),
     links: l,
-    embed: l[0] ? embedCode(l[0], title ?? 'FormRec recording') : undefined,
+    embed: l[0] ? embedCode(l[0], title ?? 'FormREC recording') : undefined,
     views: await viewCount(ctx.library, recordingId, share.shareId),
     expired: expired(share, ctx.now()),
     qualities: (await renditionsOf(ctx.library, recordingId)).map(({ height, width, kbps }) => ({ height, width, kbps })),

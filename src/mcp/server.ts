@@ -82,7 +82,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
   server.registerTool(
     'formrec_guide',
     {
-      title: 'How to record with FormRec',
+      title: 'How to record with FormREC',
       description: 'How to write a walkthrough that records any website or web app (yours or anyone\'s), and what the other tools do. Read this first.',
       inputSchema: {},
       annotations: READ_ONLY,
@@ -207,7 +207,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
     {
       title: 'List the demos',
       description:
-        'The demos that ship with FormRec: id, title, what each shows, its chapters, and the player link (#/demo/<id> on the running server) to point a person at.',
+        'The demos that ship with FormREC: id, title, what each shows, its chapters, and the player link (#/demo/<id> on the running server) to point a person at.',
       inputSchema: {},
       outputSchema: DemosOutput,
       annotations: READ_ONLY,

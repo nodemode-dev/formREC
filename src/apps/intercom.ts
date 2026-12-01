@@ -90,7 +90,7 @@ export function cardComponents(info: AppShareInfo): Component[] {
 }
 
 function pickerComponents(shares: AppShareInfo[]): Component[] {
-  if (shares.length === 0) return [text('none', 'No shared recordings yet. Share one in FormRec, then reopen this panel.', 'muted')]
+  if (shares.length === 0) return [text('none', 'No shared recordings yet. Share one in FormREC, then reopen this panel.', 'muted')]
   const items = shares.map((s): Component => {
     const picture = pictureOf(s)
     const size = scaled(s, THUMB_WIDTH)
@@ -126,7 +126,7 @@ async function initialize(body: Req, ctx: AppContext): Promise<unknown> {
     return canvas(info ? cardComponents(info) : [text('gone', 'This recording is no longer shared.', 'error')])
   }
   if (body.admin !== undefined || body.conversation !== undefined) return picker(ctx)
-  return canvas([text('hint', 'Recordings from FormRec appear here when a teammate adds one to a reply.', 'muted')])
+  return canvas([text('hint', 'Recordings from FormREC appear here when a teammate adds one to a reply.', 'muted')])
 }
 
 async function submit(body: Req, ctx: AppContext): Promise<unknown> {
@@ -147,7 +147,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]
   const route = parts[0]
   if (parts.length !== 1 || (route !== 'initialize' && route !== 'submit') || req.method !== 'POST') return false
   const secret = (await ctx.config('intercom')).clientSecret ?? ''
-  if (secret === '') return sendJson(res, 503, { error: 'set the client secret in FormRec Settings, Apps, Intercom' })
+  if (secret === '') return sendJson(res, 503, { error: 'set the client secret in FormREC Settings, Apps, Intercom' })
   try {
     const raw = await readRaw(req)
     const header = req.headers[SIGNATURE_HEADER]

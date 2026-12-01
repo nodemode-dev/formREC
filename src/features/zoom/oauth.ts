@@ -33,7 +33,7 @@ export function cancelSignIn(dataDir: string): void {
   pending.delete(dataDir)
 }
 
-const PAGE = (text: string) => `<!doctype html><meta charset="utf-8"><title>FormRec</title><body style="font:16px system-ui;margin:3rem"><p>${text}</p>`
+const PAGE = (text: string) => `<!doctype html><meta charset="utf-8"><title>FormREC</title><body style="font:16px system-ui;margin:3rem"><p>${text}</p>`
 
 /** Start a sign-in: listens on a loopback port and returns the address the person opens in their browser. */
 export async function beginSignIn(dataDir: string): Promise<Pending> {
@@ -63,19 +63,19 @@ export async function beginSignIn(dataDir: string): Promise<Pending> {
       return
     }
     if (url.searchParams.get('state') !== state) {
-      res.writeHead(400, { 'Content-Type': 'text/html' }).end(PAGE('That sign-in did not start in FormRec, so it was ignored.'))
+      res.writeHead(400, { 'Content-Type': 'text/html' }).end(PAGE('That sign-in did not start in FormREC, so it was ignored.'))
       return
     }
     const code = url.searchParams.get('code')
     const error = url.searchParams.get('error')
     if (error || !code) {
-      res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE('The sign-in was not completed. You can close this tab and try again in FormRec.'))
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE('The sign-in was not completed. You can close this tab and try again in FormREC.'))
       fail(error === 'access_denied' ? 'access was not given' : `the sign-in failed${error ? ` (${error})` : ''}`)
       return
     }
     exchangeCode(dataDir, { code, verifier, redirectUri: info.redirectUri }).then(
-      () => { info.state = 'done'; res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE('FormRec is connected to Zoom. You can close this tab.')); close() },
-      (e: Error) => { res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE('FormRec could not finish the sign-in. You can close this tab.')); fail(e.message) },
+      () => { info.state = 'done'; res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE('FormREC is connected to Zoom. You can close this tab.')); close() },
+      (e: Error) => { res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE('FormREC could not finish the sign-in. You can close this tab.')); fail(e.message) },
     )
   })
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })

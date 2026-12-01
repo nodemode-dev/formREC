@@ -21,7 +21,7 @@ import type { AppContext, AppShareInfo, IntegrationApp } from './types.js'
 export const CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com'])
 const SHARE_ID = /^[A-Za-z0-9_-]{22}$/
-const PLAIN_TITLE = 'FormRec recording'
+const PLAIN_TITLE = 'FormREC recording'
 const GIF_MAX_WIDTH = 480
 const SKEW_S = 60
 
@@ -159,8 +159,8 @@ async function ownLink(ctx: AppContext, link: string): Promise<AppShareInfo | un
 
 function openPage(link: string): string {
   const href = esc(link)
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${href}"><title>Open FormRec</title>` +
-    `<body style="font:16px system-ui;margin:3rem auto;max-width:28rem"><p>Opening FormRec on this computer.</p><p><a href="${href}">Open FormRec</a></p></body></html>`
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${href}"><title>Open FormREC</title>` +
+    `<body style="font:16px system-ui;margin:3rem auto;max-width:28rem"><p>Opening FormREC on this computer.</p><p><a href="${href}">Open FormREC</a></p></body></html>`
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, ctx: AppContext): Promise<boolean> {
@@ -171,7 +171,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]
   if (route === 'open') {
     const link = url.searchParams.get('link') ?? ''
     const parsed = parseDeepLink(link)
-    if (parsed.action !== 'route') return json(res, 400, { error: 'not a FormRec link' })
+    if (parsed.action !== 'route') return json(res, 400, { error: 'not a FormREC link' })
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' })
     res.end(openPage(link))
     return true
@@ -189,7 +189,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]
 
   if (route === 'preview') {
     const info = await ownLink(ctx, q.get('url') ?? '')
-    return info ? json(res, 200, card(info)) : json(res, 404, { error: 'not a FormRec recording link' })
+    return info ? json(res, 200, card(info)) : json(res, 404, { error: 'not a FormREC recording link' })
   }
   if (route === 'recent') {
     const limit = Math.min(20, Math.max(1, Number(q.get('limit')) || 8))
@@ -215,7 +215,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]
 export const googleApp: IntegrationApp = {
   id: 'google',
   title: 'Google Workspace',
-  description: 'Insert recordings into Gmail drafts, record for a Calendar event, and show smart chips for FormRec links in Docs, Sheets and Slides.',
+  description: 'Insert recordings into Gmail drafts, record for a Calendar event, and show smart chips for FormREC links in Docs, Sheets and Slides.',
   folder: 'apps/google',
   fields: [
     { key: 'audience', label: 'Add-on client id', required: true, help: 'The OAuth client id of the Google Cloud project the Apps Script project uses; the add-on ID token must be issued to it.' },

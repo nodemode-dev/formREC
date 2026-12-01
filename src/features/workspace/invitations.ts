@@ -98,9 +98,9 @@ export async function mailInvitation(dataDir: string, invitation: Pick<Invitatio
     const when = invitation.expiresAt.slice(0, 10)
     const sent = await mail.sendMail(dataDir, {
       to: [invitation.email],
-      subject: `${inviter} invited you to FormRec`,
-      text: `${inviter} invited you to join their FormRec workspace as a ${invitation.role}.\n\nOpen this link to accept (it works once, until ${when}):\n\n${link}\n\nIf you did not expect this, ignore this message.\n`,
-      html: `<p>${escapeHtml(inviter)} invited you to join their FormRec workspace as a ${invitation.role}.</p><p><a href="${escapeHtml(link)}">Accept the invitation</a> (it works once, until ${when}).</p><p>If you did not expect this, ignore this message.</p>`,
+      subject: `${inviter} invited you to FormREC`,
+      text: `${inviter} invited you to join their FormREC workspace as a ${invitation.role}.\n\nOpen this link to accept (it works once, until ${when}):\n\n${link}\n\nIf you did not expect this, ignore this message.\n`,
+      html: `<p>${escapeHtml(inviter)} invited you to join their FormREC workspace as a ${invitation.role}.</p><p><a href="${escapeHtml(link)}">Accept the invitation</a> (it works once, until ${when}).</p><p>If you did not expect this, ignore this message.</p>`,
     })
     return { sent: true, via: sent.via, link }
   } catch (error) {

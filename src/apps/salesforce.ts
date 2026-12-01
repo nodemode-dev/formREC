@@ -70,7 +70,7 @@ export function taskBody(whoId: string, event: Pick<AppEvent, 'title' | 'url'>, 
     Priority: 'Normal',
     ActivityDate: today,
     WhoId: whoId,
-    Description: `Watched ${Math.round(pct)}% of ${event.title} in FormRec.\n${event.url}`,
+    Description: `Watched ${Math.round(pct)}% of ${event.title} in FormREC.\n${event.url}`,
   }
 }
 
@@ -136,7 +136,7 @@ async function logWatch(ctx: AppContext, event: AppEvent): Promise<void> {
   if (!visit.isNewVisit && visit.entry.crmId) {
     const res = await api(ctx, s, 'PATCH', `/sobjects/Task/${encodeURIComponent(visit.entry.crmId)}`, {
       Subject: `Watched ${visit.entry.title} (${Math.round(pct)}%)`,
-      Description: `Watched ${Math.round(pct)}% of ${visit.entry.title} in FormRec.\n${visit.entry.url}`,
+      Description: `Watched ${Math.round(pct)}% of ${visit.entry.title} in FormREC.\n${visit.entry.url}`,
     })
     if (!res?.ok) ctx.log(ID, `could not update the Task (${res?.status ?? 'no connection'})`)
     return
@@ -157,7 +157,7 @@ async function logWatch(ctx: AppContext, event: AppEvent): Promise<void> {
 
 async function connect(res: ServerResponse, ctx: AppContext): Promise<void> {
   const s = settings(await ctx.config(ID))
-  if (!s.clientId) return sendPage(res, 400, 'Set the Salesforce consumer key in FormRec Settings first.')
+  if (!s.clientId) return sendPage(res, 400, 'Set the Salesforce consumer key in FormREC Settings first.')
   const state = newToken(16)
   const verifier = newToken(48)
   const now = ctx.now().getTime()
@@ -180,7 +180,7 @@ async function callback(res: ServerResponse, url: URL, ctx: AppContext): Promise
   const state = url.searchParams.get('state')
   const pending = (await ctx.readState(ID, 'oauth-pending', PendingSchema))?.items ?? []
   const mine = pending.find((p) => p.state === state && ctx.now().getTime() - p.at < PENDING_TTL_MS)
-  if (!code || !mine) return sendPage(res, 400, 'This sign-in link is not valid or has expired. Start again from FormRec Settings.')
+  if (!code || !mine) return sendPage(res, 400, 'This sign-in link is not valid or has expired. Start again from FormREC Settings.')
   await ctx.writeState(ID, 'oauth-pending', PendingSchema, { items: pending.filter((p) => p !== mine) })
   const tokens = await postToken(ctx, s, {
     grant_type: 'authorization_code',
@@ -192,7 +192,7 @@ async function callback(res: ServerResponse, url: URL, ctx: AppContext): Promise
   })
   if (!tokens) return sendPage(res, 502, 'Salesforce did not accept the sign-in.')
   await ctx.writeState(ID, 'tokens', TokensSchema, tokens)
-  sendPage(res, 200, 'FormRec is connected to Salesforce. You can close this page.')
+  sendPage(res, 200, 'FormREC is connected to Salesforce. You can close this page.')
 }
 
 async function engagement(req: IncomingMessage, res: ServerResponse, url: URL, ctx: AppContext): Promise<void> {
@@ -213,7 +213,7 @@ export const salesforceApp: IntegrationApp = {
   fields: [
     { key: 'clientId', label: 'Consumer key', required: true, help: 'From the External Client App or Connected App you create in Salesforce (see apps/salesforce/INSTALL.md).' },
     { key: 'clientSecret', label: 'Consumer secret', secret: true, required: true },
-    { key: 'engagementSecret', label: 'Shared secret for the Lightning component', secret: true, required: true, help: 'The same value as the FormRec Relay external credential in Salesforce.' },
+    { key: 'engagementSecret', label: 'Shared secret for the Lightning component', secret: true, required: true, help: 'The same value as the FormREC Relay external credential in Salesforce.' },
     { key: 'loginUrl', label: 'Login URL', help: 'https://login.salesforce.com, https://test.salesforce.com, or your My Domain.' },
     { key: 'apiVersion', label: 'REST API version', help: 'For example 62.0.' },
   ],

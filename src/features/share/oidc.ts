@@ -162,7 +162,7 @@ export async function verifyIdToken(token: string, o: VerifyOptions): Promise<Id
   } catch {
     throw new OidcError('the ID token is not readable')
   }
-  if (header.alg !== 'RS256' && header.alg !== 'ES256') throw new OidcError('the ID token uses a signature FormRec does not accept')
+  if (header.alg !== 'RS256' && header.alg !== 'ES256') throw new OidcError('the ID token uses a signature FormREC does not accept')
   const key = await o.keys.key(o.fetcher, o.discovery.jwks_uri, header.kid, header.alg, o.now)
   const signed = Buffer.from(token.slice(0, token.lastIndexOf('.')))
   const signature = part(token, 2)

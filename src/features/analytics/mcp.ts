@@ -41,7 +41,7 @@ export async function analyticsTool(env: RunEnv, store: AnalyticsStore, input: {
 export function registerAnalyticsTool(server: McpServer, deps: FeatureMcpDeps, env: (deps: FeatureMcpDeps) => RunEnv): void {
   server.registerTool('formrec_analytics_export', {
     title: 'Export viewing analytics',
-    description: 'FormRec\'s engagement data (views with viewer, percent, watch time, speed and quality, CTA clicks, comments, reactions, downloads; recordings, people, spaces, tags and shares) as one documented schema. schema lists the tables; status shows the destinations the person set up (a folder for CSV or NDJSON files, their own PostgreSQL, BigQuery or Snowflake, or the webhook stream) with the last run and any error; run sends only what changed since the last run (full: send everything); export writes every table to a new folder. Data goes only where the person pointed it.',
+    description: 'FormREC\'s engagement data (views with viewer, percent, watch time, speed and quality, CTA clicks, comments, reactions, downloads; recordings, people, spaces, tags and shares) as one documented schema. schema lists the tables; status shows the destinations the person set up (a folder for CSV or NDJSON files, their own PostgreSQL, BigQuery or Snowflake, or the webhook stream) with the last run and any error; run sends only what changed since the last run (full: send everything); export writes every table to a new folder. Data goes only where the person pointed it.',
     inputSchema: InputShape,
     annotations: { ...UPDATES, openWorldHint: true },
   }, (input) => reply(() => analyticsTool(env(deps), new AnalyticsStore(deps.dataDir), input)))

@@ -183,7 +183,7 @@ export async function listRecordings(dataDir: string, q: ListQuery = {}): Promis
   }
   if (!res.ok) throw new ZoomError(`Zoom would not list recordings: ${await problem(res)}`, res.status)
   const parsed = ListSchema.safeParse(await res.json().catch(() => undefined))
-  if (!parsed.success) throw new ZoomError('Zoom sent a recordings list in a shape FormRec does not know')
+  if (!parsed.success) throw new ZoomError('Zoom sent a recordings list in a shape FormREC does not know')
   return parsed.data
 }
 
@@ -205,7 +205,7 @@ export async function getMeeting(dataDir: string, uuid: string): Promise<ZoomMee
   }
   if (!res.ok) throw new ZoomError(`Zoom would not give that meeting's recordings: ${await problem(res)}`, res.status)
   const parsed = MeetingSchema.safeParse(await res.json().catch(() => undefined))
-  if (!parsed.success) throw new ZoomError('Zoom sent a meeting in a shape FormRec does not know')
+  if (!parsed.success) throw new ZoomError('Zoom sent a meeting in a shape FormREC does not know')
   return parsed.data
 }
 
