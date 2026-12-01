@@ -33,12 +33,12 @@ FormREC's releases, newest first. Versions are X.YY.Z; the release commit is las
   - player links stopped working when their secret file was damaged or the file system could not make hard links; a damaged file is now replaced, and where no secret can be kept an answer still arrives, with a link that has no key and no token.
 - Checks, run on Linux only:
   - the type check of the server and the window, `npm run notices:check`, and the desktop shell's `cargo fmt --check`, `cargo check --locked` and `cargo test --locked` (39 tests) pass;
-  - the Linux release build (`setup/build_release --target x86_64-unknown-linux-gnu`) runs to the end and its AppImage was started under a virtual display: the server answered, and a terminal opened through the dock's route ran a command and returned its output;
+  - the Linux release build (`setup/build_release --target x86_64-unknown-linux-gnu`) runs to the end, and its AppImage was started under a virtual display: the window is named FormREC and shows Home with the menu bar, the server answered, and a terminal opened through the dock's route ran a command and returned its output;
   - the menus were measured in Chrome with the CPU slowed four times at four window sizes (just under the bar, at most three quarters of the window tall, bottom inside the window), and Home, Preferences, the accent and the dock's row showed no layout shift under the same slowdown;
-  - the test suite ran with 2249 tests passing; the files that need Playwright's own Chromium (about a hundred of 359) did not start on the machine used, so the real-browser tests are not part of this result.
+  - the full test suite ran on the release branch's last code commit: 247 of 359 files and 2250 tests pass, and 103 files and 9 tests fail, all of which also fail on the code before this release; 98 of those files need Playwright's Chromium 1254 and the machine used has 1243, so the real-browser tests are not part of this result.
 - Known issues:
   - the macOS and Windows desktop apps were not built or run for this release by the people who made it: the macOS system menu, signing and notarisation, the Windows installer and the terminals' Windows path (ConPTY) are written and read but not run;
-  - the dock's Claude Code, Codex, Cursor and Antigravity tabs were not run with those programs installed, and the AppImage's window was not looked at or used to record a take;
+  - the dock's Claude Code, Codex, Cursor and Antigravity tabs were not run with those programs installed, and no take was recorded in the AppImage's window;
   - the bundled tour demo's video, and its title, are from the 0.9.0 recorder and still show the old window and the name FormRec.
 - Under the hood: CI runs the suite as four shards with merged coverage, installs FFmpeg and poppler for the media tests, and no longer fails when the Azure apt mirror is gone; the desktop build loads the terminal add-on while staging and stops if it cannot, and leaves debug symbols out of the app.
 
