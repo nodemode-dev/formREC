@@ -1,7 +1,7 @@
 {
-  "name": "FormRec",
+  "name": "FormREC",
   "url": "https://PUBLIC_HOST",
-  "description": "Plays FormRec recordings inline in issues and pull requests: an animated preview, chapters and the summary.",
+  "description": "Plays FormREC recordings inline in issues and pull requests: an animated preview, chapters and the summary.",
   "hook_attributes": {
     "url": "https://PUBLIC_HOST/apps/github/webhook",
     "active": true

@@ -1,11 +1,11 @@
 <template>
-  <lightning-card title="FormRec" icon-name="standard:video">
+  <lightning-card title="FormREC" icon-name="standard:video">
     <div class="slds-p-horizontal_medium">
       <template if:true={failed}>
-        <p class="slds-text-color_error" data-id="error">FormRec engagement could not be loaded. Check the FormRec Relay named credential.</p>
+        <p class="slds-text-color_error" data-id="error">FormREC engagement could not be loaded. Check the FormREC Relay named credential.</p>
       </template>
       <template if:true={showEmpty}>
-        <p class="slds-text-color_weak" data-id="empty">Nobody on this record has watched a FormRec recording yet.</p>
+        <p class="slds-text-color_weak" data-id="empty">Nobody on this record has watched a FormREC recording yet.</p>
       </template>
       <template if:true={hasRecordings}>
         <dl class="slds-grid slds-gutters slds-m-bottom_small" data-id="stats">

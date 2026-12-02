@@ -33,7 +33,7 @@ they prefer a known provider) read the registry at https://oembed.com/providers.
 
    ```yaml
    ---
-   - provider_name: FormRec
+   - provider_name: FormREC
      provider_url: https://share.example.com
      endpoints:
      - schemes:

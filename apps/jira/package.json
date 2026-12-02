@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "The FormRec issue panel for Jira (Atlassian Forge, Custom UI).",
+  "description": "The FormREC issue panel for Jira (Atlassian Forge, Custom UI).",
   "license": "MIT",
   "scripts": {
     "build": "npm --prefix static/panel run build"

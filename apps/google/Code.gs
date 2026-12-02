@@ -12,7 +12,7 @@ var ORANGE = '#f97316';
 
 function relayBase_() {
   var url = PropertiesService.getScriptProperties().getProperty('RELAY_URL');
-  if (!url) throw new Error('Set the RELAY_URL script property to your FormRec relay address.');
+  if (!url) throw new Error('Set the RELAY_URL script property to your FormREC relay address.');
   return url.replace(/\/+$/, '');
 }
 
@@ -27,13 +27,13 @@ function call_(route, params) {
     muteHttpExceptions: true
   });
   var body = JSON.parse(response.getContentText() || '{}');
-  if (response.getResponseCode() !== 200) throw new Error(body.error || ('FormRec answered ' + response.getResponseCode()));
+  if (response.getResponseCode() !== 200) throw new Error(body.error || ('FormREC answered ' + response.getResponseCode()));
   return body;
 }
 
 function errorCard_(error) {
   return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('FormRec'))
+    .setHeader(CardService.newCardHeader().setTitle('FormREC'))
     .addSection(CardService.newCardSection().addWidget(CardService.newTextParagraph().setText(String(error.message || error))))
     .build();
 }
@@ -44,9 +44,9 @@ function openLinkButton_(text, url) {
 
 function onHomepage() {
   return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('FormRec'))
+    .setHeader(CardService.newCardHeader().setTitle('FormREC'))
     .addSection(CardService.newCardSection().addWidget(CardService.newTextParagraph().setText(
-      'Insert recordings in Gmail, record for a Calendar event, and paste FormRec links into Docs, Sheets and Slides.')))
+      'Insert recordings in Gmail, record for a Calendar event, and paste FormREC links into Docs, Sheets and Slides.')))
     .build();
 }
 
@@ -65,7 +65,7 @@ function onGmailCompose() {
     if (data.recordings.length === 0) section.addWidget(CardService.newTextParagraph().setText('No shared recordings yet.'));
     var record = CardService.newCardSection().addWidget(openLinkButton_('Record new',
       relayBase_() + '/apps/google/open?link=' + encodeURIComponent(data.recorder)));
-    return [CardService.newCardBuilder().setHeader(CardService.newCardHeader().setTitle('FormRec recordings')).addSection(section).addSection(record).build()];
+    return [CardService.newCardBuilder().setHeader(CardService.newCardHeader().setTitle('FormREC recordings')).addSection(section).addSection(record).build()];
   } catch (e) {
     return [errorCard_(e)];
   }
@@ -95,7 +95,7 @@ function onCalendarEventOpen(e) {
     }
     var data = call_('event', { eventId: eventId, start: start, title: title });
     return CardService.newCardBuilder()
-      .setHeader(CardService.newCardHeader().setTitle('FormRec'))
+      .setHeader(CardService.newCardHeader().setTitle('FormREC'))
       .addSection(CardService.newCardSection()
         .addWidget(CardService.newTextParagraph().setText(data.title))
         .addWidget(openLinkButton_('Record for this meeting', data.openUrl)))
@@ -112,7 +112,7 @@ function onLinkPreview(e) {
   try {
     info = call_('preview', { url: url });
   } catch (err) {
-    info = { title: 'FormRec recording', summary: '', durationMs: 0 };
+    info = { title: 'FormREC recording', summary: '', durationMs: 0 };
   }
   var section = CardService.newCardSection();
   if (info.posterUrl) section.addWidget(CardService.newImage().setImageUrl(info.posterUrl).setAltText(info.title));

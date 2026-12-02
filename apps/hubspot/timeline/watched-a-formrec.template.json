@@ -1,5 +1,5 @@
 {
-  "name": "Watched a FormRec",
+  "name": "Watched a FormREC",
   "objectType": "contacts",
   "headerTemplate": "Watched [{{title}}]({{url}}) ({{percent}}%)",
   "detailTemplate": "{{percent}}% of {{title}} was watched. Recording: {{url}}",

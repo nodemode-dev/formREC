@@ -23,7 +23,7 @@ A ticket sidebar app (Zendesk Apps Framework v2). An agent sees their recent For
 4. When asked, enter:
    - Relay address: the relay's host name, for example `formrec.example.com`, with no `https://`.
    - Shared secret: the value from step 1. It is a secure setting: Zendesk keeps it out of the agent's browser and adds it as the `X-FormRec-Secret` header when it forwards the request.
-5. Open a ticket. The FormRec app appears in the ticket sidebar.
+5. Open a ticket. The FormREC app appears in the ticket sidebar.
 
 `zcli apps:create apps/zendesk` validates, packages and uploads in one step instead of steps 2 and 3, and `zcli apps:update` pushes a later change.
 

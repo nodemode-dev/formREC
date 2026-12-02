@@ -30,7 +30,8 @@ and the poster when somebody pastes a link.
 When somebody watches, comments on, reacts to or replies to a shared recording, the installing person gets a
 Slack direct message from the app with the comment and a link at that moment in the recording. To send them to a
 channel instead, put its channel ID (Slack: channel details, bottom of the About tab, looks like `C0123456789`)
-in Notification channel, and invite the app to the channel (`/invite @FormRec`).
+in Notification channel, and invite the app to the channel (`/invite @FormREC`; a workspace that installed the app
+before 0.11.0 shows the bot as `@FormRec` until the manifest is applied again, and either name invites the same bot).
 
 ## What each scope is for
 

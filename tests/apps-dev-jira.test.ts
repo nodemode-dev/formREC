@@ -16,7 +16,7 @@ describe('jira forge app', () => {
     const m = parseYaml(await readFile('apps/jira/manifest.yml', 'utf8')) as unknown as M
     const panel = m.modules['jira:issuePanel'][0]!
     expect(panel.resource).toBe('panel')
-    expect(panel.title).toBe('FormRec')
+    expect(panel.title).toBe('FormREC')
     expect(panel).not.toHaveProperty('render')
     const fn = m.modules.function.find((f) => f.key === panel.resolver.function)
     expect(fn?.handler).toBe('index.handler')

@@ -235,7 +235,7 @@ describe('the HubSpot project', () => {
 
   it('ships the Watched a FormRec timeline event template, and its tokens are the ones the server sends', async () => {
     const tpl = await json('timeline/watched-a-formrec.template.json')
-    expect(tpl).toMatchObject({ name: 'Watched a FormRec', objectType: 'contacts' })
+    expect(tpl).toMatchObject({ name: 'Watched a FormREC', objectType: 'contacts' })
     const names = tpl.tokens.map((t: { name: string }) => t.name).sort()
     expect(names).toEqual(Object.keys(timelineBody('t', 'a@b.co', { title: '', url: '', shareId: '' }, 0, new Date()).tokens as object).sort())
     for (const n of ['title', 'url', 'percent']) expect(tpl.headerTemplate).toContain(`{{${n}}}`)
