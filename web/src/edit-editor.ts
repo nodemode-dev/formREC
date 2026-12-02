@@ -341,7 +341,7 @@ export async function editView(id: string): Promise<HTMLElement> {
     h('h3', { class: 'edit-h' }, 'Fix a mistake with text to speech'),
     h('p', { class: 'rv-hint', 'data-edit-tts-engine': status?.tts?.name ?? 'none' }, status?.tts
       ? `Spoken by ${status.tts.name}, a synthetic voice on this computer, not your own voice. Up to 10 spans.`
-      : 'No text-to-speech program was found. Install flite or espeak-ng (or set FORMREC_TTS) to replace speech.'),
+      : 'The built-in voice is not set up. Set it up in Settings, Voice (Kokoro) to replace speech.'),
     ttsText, h('div', { class: 'edit-row' }, ttsBtn), ttsList)
 
   // Clean up

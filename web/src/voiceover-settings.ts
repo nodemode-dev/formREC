@@ -1,5 +1,7 @@
 import { h } from './dom.js'
-import { toggle } from './view-kit.js'
+import type { StudioContext } from './features/registry.js'
+import { loadSettings } from './studio-settings.js'
+import { button, icon, toggle } from './view-kit.js'
 import { fillVoices, MAX_SPEED, MIN_SPEED, voCall, voPreview, voVoices, type VoEngine, type VoSettings } from './voiceover-panel.js'
 
 export const VOICE_SETTINGS = {
@@ -9,6 +11,63 @@ export const VOICE_SETTINGS = {
   duckLevel: 0.25,
   loudness: true,
 } as const satisfies VoSettings
+
+export function voiceStudioPanel(ctx: StudioContext): HTMLElement {
+  const state = h('p', { class: 'vo-studio-state', 'data-vo-studio-state': '' }, 'Looking...')
+  const voice = h('select', { class: 'vo-select', 'data-vo-studio-voice': '', 'aria-label': 'Voice', disabled: true }) as HTMLSelectElement
+  voice.append(h('option', { value: VOICE_SETTINGS.voice }, VOICE_SETTINGS.voice))
+  const speed = h('input', { type: 'number', class: 'vo-speed', min: String(MIN_SPEED), max: String(MAX_SPEED), step: '0.05', 'data-vo-studio-speed': '', 'aria-label': 'Speed' }) as HTMLInputElement
+  const line = h('input', { type: 'text', class: 'vo-text', maxlength: '400', 'data-vo-studio-text': '', placeholder: 'A line to hear, or the prompter', 'aria-label': 'Words to preview' }) as HTMLInputElement
+  const preview = button('Preview', 'play', { 'data-vo-studio-preview': '', disabled: true })
+  const status = h('p', { class: 'vo-status', 'data-vo-studio-status': '', role: 'status' }, '')
+  const said = h('audio', { preload: 'none', 'data-vo-studio-audio': '' }) as HTMLAudioElement
+  let url = ''
+  const show = (out: VoEngine): void => {
+    const e = out.engine
+    const job = e.job?.state === 'running'
+    state.textContent = !e.platform.supported ? e.platform.note
+      : job ? 'The built-in voice is being set up (Settings, Voice).'
+        : e.ready ? `Built-in voice ready: ${out.settings.voice} at ${out.settings.speed}x.` : 'The built-in voice is not set up: set it up once in Settings, Voice.'
+    if (document.activeElement !== voice) voice.value = out.settings.voice
+    if (document.activeElement !== speed) speed.value = String(out.settings.speed)
+    voice.disabled = !e.ready
+    preview.disabled = !e.ready
+    if (e.ready) void voVoices().then((v) => fillVoices(voice, v, null), () => undefined)
+  }
+  const save = (patch: Partial<VoSettings>): void => {
+    status.textContent = 'Saving...'
+    void voCall<VoEngine>('/api/voiceover/-/settings', 'PUT', patch).then((out) => { show(out); status.textContent = 'Saved in Settings, Voice.' }, (e: Error) => { status.textContent = e.message })
+  }
+  voice.addEventListener('change', () => save({ voice: voice.value }))
+  speed.addEventListener('change', () => {
+    const n = Number(speed.value)
+    if (Number.isFinite(n)) save({ speed: Math.min(MAX_SPEED, Math.max(MIN_SPEED, n)) })
+  })
+  preview.addEventListener('click', () => {
+    const prompter = document.querySelector<HTMLTextAreaElement>('[data-studio-notes]')?.value ?? loadSettings().notes
+    const text = (line.value.trim() || prompter.trim()).slice(0, 400)
+    if (!text) { status.textContent = 'Type a line, or write the prompter first.'; return }
+    status.textContent = 'Speaking...'
+    void voPreview(text, voice.value, Number(speed.value) || undefined).then(async (blob) => {
+      if (url) URL.revokeObjectURL(url)
+      url = URL.createObjectURL(blob)
+      said.src = url
+      await said.play()
+      status.textContent = line.value.trim() ? 'Preview, not saved.' : 'The prompter\'s first words, not saved.'
+    }).catch((e: Error) => { status.textContent = e.message })
+  })
+  ctx.signal.addEventListener('abort', () => { said.pause(); if (url) URL.revokeObjectURL(url) })
+  void voCall<VoEngine>('/api/voiceover/-/status').then(show, (e: Error) => { state.textContent = e.message })
+  return h('section', { class: 'rv-panel vo-studio', 'data-vo-studio': '', 'data-inspector-tab': 'voice' },
+    h('header', { class: 'rv-panel-head' }, icon('mic', 14), h('span', { class: 'rv-panel-title' }, 'Voice-over')),
+    h('div', { class: 'rv-panel-body' },
+      state,
+      h('div', { class: 'vo-studio-row' }, voice, speed),
+      h('div', { class: 'vo-studio-row' }, line, preview),
+      status,
+      h('p', { class: 'rv-hint vo-studio-hint' }, 'After Save, the take\'s chapters (script paragraphs or marks with text) become voice-over lines in the player\'s Voice-over tab, spoken with this voice.'),
+      said))
+}
 
 function row(label: string, hint: string, control: HTMLElement, attrs: Record<string, string> = {}): HTMLElement {
   return h('div', { class: 'settings-row', ...attrs }, h('div', { class: 'settings-label' }, h('strong', {}, label), h('span', {}, hint)), control)

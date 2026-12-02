@@ -61,3 +61,12 @@
 .vo-settings .rv-switch-input:checked + .rv-switch-track .rv-switch-knob { transform: translateX(16px); }
 .vo-settings .rv-switch-input:focus-visible + .rv-switch-track { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .vo-set-icon { display: inline-grid; place-items: center; }
+
+.vo-studio .rv-panel-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.vo-studio-state { margin: 0; height: calc(var(--fs-12) * 3); font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: hidden; overflow-wrap: anywhere; }
+.vo-studio-row { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); min-width: 0; }
+.vo-studio .vo-select { flex: 1 1 auto; min-width: 0; height: var(--ctl-sm); font-size: var(--fs-12); }
+.vo-studio .vo-speed { flex: none; box-sizing: border-box; width: 64px; min-width: 0; max-width: 64px; height: var(--ctl-sm); padding: 0 var(--space-1); font-size: var(--fs-12); }
+.vo-studio .vo-text { flex: 1 1 auto; min-width: 0; height: var(--ctl-sm); font-size: var(--fs-12); }
+.rv .vo-studio-row button { flex: none; height: var(--ctl-md); font-size: var(--fs-12); }
+.vo-studio-hint { margin: 0; height: calc(var(--fs-12) * 4.5); overflow: hidden; }
