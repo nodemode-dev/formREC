@@ -510,6 +510,17 @@ and the search for flite, espeak-ng and espeak:
 
 The edit API's message for no voice changed from "Install flite or espeak-ng (or set FORMREC_TTS)" to "Set up the built-in voice (Kokoro) in Settings, Voice, or set FORMREC_TTS to a program", and tests/edit-api.test.ts matches the new words.
 
+The AI panel's voice-over (features/ai/media.ts `synthesise`, used by the avatar) went the same way: it searched PATH for flite, espeak-ng, espeak and macOS `say`; it now takes the person's own service from Settings, AI when one is named (unchanged), else the built-in voice through `findTts`, and `FORMREC_TTS` is the only way to a program of the flite shape. tests/ai-voice.test.ts names its stand-in through `FORMREC_TTS` instead of PATH. Removed from features/ai/media.ts:
+
+    /**
+     * The external tools the ai feature uses when they are present: ffmpeg for a frame at each step and for scene changes,
+     * and a local text-to-speech engine (flite, espeak-ng, espeak, or macOS say) for a synthesised voice-over. Each is found
+     * at run time; when one is missing the caller gets a clear message, never a crash. Nothing is downloaded.
+     */
+    export const TTS_ENGINES = ['flite', 'espeak-ng', 'espeak', 'say'] as const
+    /** Speak the script into a WAV file with the first local engine found. Returns the engine's name. */
+    // The temporary folder may be on another disk: copy, then swap in atomically beside the target.
+
 ## v0.11.0 · Kokoro download resume and scripts/fetch-kokoro.mjs {#kokoro-resume}
 
 - refers-to: features/voiceover/kokoro.ts `KokoroVoice.download`; scripts/fetch-kokoro.mjs
@@ -522,3 +533,39 @@ The model is 354 MB, and FormMorpheus throws its `.part` away on any failure, so
     }
 
 `scripts/fetch-kokoro.mjs [dataDir]` runs the same `startSetup` from `dist/src`, printing the step and the model's megabytes, Ctrl+C cancels (and keeps the partial), so a developer or a demo build sets the voice up without the window, through the one download path that checks the pins.
+
+## v0.11.0 · voice-over timeline: lines from notes, per-line voice, the duck envelope, renditions {#voiceover-timeline}
+
+- refers-to: features/voiceover/store.ts `notesToLines`, `change`, `generate`, `exportVoiceover`, `voiceoverCues`, `voiceoverVtt`; features/voiceover/index.ts routes and `formrec_voiceover`; features/edit/media.ts `recordingSource`, `duckEnvelope`, `buildGraph`; features/edit/renditions.ts `fingerprint`, `makeRenditions`
+- logged: v0.11.0 · 2026-12-01 EST
+
+What the references do, and where FormREC lands. FormCut makes one Kokoro clip per Generate and places it on the timeline; its ducking (backend/app/rhythm.py `ducking`) is an envelope, not a compressor: the music goes to `depth` 0.25 with a 0.15 s attack before speech and a 0.4 s release after it. FormMorpheus speaks text with a voice and a speed (0.5 to 2) at the playhead, returns cues for subtitles, and has the MCP tools `list_voices` and `add_voice`. FormREC's recordings already carry the script: chapters with `say` text at `startMs`, and speaker notes in the Studio (the teleprompter) or the AI's `speaker-notes`. So a line is a chapter's say (or its edited text) at the chapter's start, or an added line at a time, each with its own file, and each can carry its own voice and speed (`lineVoice`, `lineSpeed`) over the recording's (`voice`, `speed`) over Settings, Voice. A line is stale when the words, the voice or the speed it would be spoken with differ from what was spoken.
+
+Lines from notes (`fromNotes`, the panel's From notes, the tool's `notes`): a row that starts with a time (`1:05`, `0:04.5`, `1:02:03`, after an optional `-`, `*` or `1.` bullet) lands at that time, or on the chapter whose start is within 1 s of it (the AI's speaker notes are `- m:ss Title: say`, so a leading `Title:` that names a chapter is dropped); other paragraphs (blank-line separated) go to the chapters not already taken, in order, and any left over are spread evenly between the last of those chapters and the end. Headings (`#`) end a paragraph and are not spoken.
+
+The mix. `recordingSource` now asks `exportVoiceover` for every recording it composes, so every caller gets the voice-over: the editor's export, the documents export, a stitched recording, and the share renditions' main export (which passes `avatar` false and is otherwise the same). The lines are on the recording's own timeline, so `buildGraph` mixes them into the source's sound before the cuts: a cut removes the voice with the picture, as it removes the recording's sound. The bed (the microphones, after replaced speech and noise reduction) goes through `volume` with FormCut's envelope as an expression, `1-(1-level)*min(1, sum of clip(min((t-start+0.15)/0.15, (end+0.4-t)/0.4), 0, 1))`, evaluated per frame, then each line (through `loudnorm=I=-16:TP=-1.5:LRA=11` when Even loudness is on, FormCut's `normalize` preset) is `adelay`ed to its start and mixed with `normalize=0`. Not `sidechaincompress` as the music uses: a compressor only lowers what is above its threshold, so a quiet room would not duck and a loud one would pump; the envelope lowers the bed by exactly the level asked, only where a line speaks. `bare` graphs (silence detection and other analysis) leave the voice out. The music's own duck runs after the cuts on the whole mix, so music ducks under the voice-over too. Removed from `buildGraph`:
+
+      f.push(`${mixed}${denoise},apad=whole_dur=${sec(D)},atrim=duration=${sec(D)},asetpts=PTS-STARTPTS${n > 1 ? `,asplit=${n}` : ''}${Array.from({ length: n }, (_, j) => `[${id}x${j}]`).join('')}`)
+
+Renditions: the fingerprint hashes the voice-over as exported (line file names, starts, lengths, duck, level, loudness) and each line file's size and time, so a new line, a regenerated line, or a Settings change makes the ladder again; a recording with a voice-over is never `plain` (its picture file alone would have no voice). A change through the API or the tool queues the renditions of a shared recording (`changed: true`), and a change of duck, level or loudness queues every shared recording, the way share/index.ts does for edits. Before the renditions exist the share page serves the original file, as it does for any edit.
+
+Captions: `voiceoverCues` places each line's sentence cues (from the engine) at the line's start; GET `/api/voiceover/:id/captions.vtt` and the tool's `captions: true` give them as WebVTT. They are not yet the export's burnt-in captions (service.ts `cues`, the lead's file): offered there in rec011-requests.md.
+
+Checked on 2026-12-01 EST with a 12 s 640x360 recording, two chapters at 1 s and 7 s, a notes line at 4 s, and a steady 14 kHz tone as its sound (Kokoro speaks at 24 kHz, so nothing it says is above 12 kHz and the tone measures the bed alone): in the WAV export the tone is -42.2 dB before, between (6.7 s) and after the lines, -45.5 dB inside the attack and the release, and -53.8 to -54.3 dB inside the lines with Even loudness off (the asked -12.0 dB); with Duck off it stays at -42 dB throughout. Speech (200 Hz to 9 kHz) is -21 to -26 dB inside the lines and -72 dB outside. The MP4 export and share-360.mp4 measure the same, and a second renditions run with nothing changed is skipped. With Even loudness on, the loudest line reads 3 dB less duck above 13 kHz: loudnorm's true-peak limiter adds a little energy there, which the measurement counts as bed.
+
+Removed from store.ts (the stale check now uses the line's own voice and speed, and the export carries the length for the envelope):
+
+    const stale = made && (l.spokenText !== l.text || l.voice !== voice || l.speed !== speed)
+    const speech = await engine.speak(want.text, { voice: before.voice, speed: before.speed })
+    export interface ExportVoiceover { lines: { file: string; offsetMs: number }[]; duck: boolean }
+    return { lines, duck: (await readVoiceSettings(library.dataDir)).duck }
+
+Removed from index.ts (each change now also queues the renditions, and the tool's voice and speed go to one line when a stepId is given):
+
+          await writeVoiceSettings(ctx.dataDir, SettingsPatchSchema.parse(await readJsonBody(req, 4096)))
+      if (parts.length === 3 && method === 'PUT') return send(res, 200, await change(ctx.library, id, ChangeSchema.parse(await readJsonBody(req, 512 * 1024))))
+      if (parts.length === 3 && method === 'DELETE') return send(res, 200, await removeAll(ctx.library, id))
+      if (sub === 'generate' && parts.length === 4 && method === 'POST') return send(res, 200, await generate(ctx.library, id, GenerateSchema.parse(await readJsonBody(req, 4096).catch(() => ({})))))
+      ...(voice !== undefined ? { voice } : {}),
+      ...(speed !== undefined ? { speed } : {}),
+      ...(text !== undefined && stepId ? { lines: [{ stepId, text }] } : {}),

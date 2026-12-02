@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { EditError, isOriginal } from './ops.js'
 import { FfmpegMissing, ffmpegInfo, ladderFor, masterHeight, probe, rungArgs, rungFile, runFfmpeg, RenderError, LADDER } from './media.js'
 import { currentState, type EditService } from './service.js'
+import { exportVoiceover } from '../voiceover/store.js'
 
 export const RENDITIONS_FILE = 'share-renditions.json'
 const PROGRESS_FILE = '.share-renditions-progress.json'
@@ -122,6 +123,9 @@ async function fingerprint(svc: EditService, id: string, best: boolean): Promise
   if (state.music) files.add(state.music.file)
   for (const t of state.tts) files.add(t.file)
   for (const s of state.segments) if (s.source === 'file') files.add(s.file)
+  const voice = await exportVoiceover(svc.library, rec).catch(() => undefined)
+  hash.update(`|voiceover:${JSON.stringify(voice ? { ...voice, lines: voice.lines.map((l) => ({ ...l, file: path.basename(l.file) })) } : null)}`)
+  for (const l of voice?.lines ?? []) files.add(path.basename(l.file))
   for (const name of [...files].sort()) {
     const s = await stat(path.join(folder, name)).catch(() => undefined)
     hash.update(`|${name}:${s?.size ?? 0}:${Math.round(s?.mtimeMs ?? 0)}`)
@@ -157,6 +161,7 @@ export async function makeRenditions(svc: EditService, id: string, opts: Renditi
     && isOriginal(state.segments, rec.durationMs)
     && state.background.kind === 'none' && !state.music && state.noise === 'off' && state.tts.length === 0
     && !(await exists(path.join(folder, 'annotate.json')))
+    && !(await exportVoiceover(svc.library, rec).catch(() => undefined))
   let master: string
   if (plain) master = picture.file
   else {

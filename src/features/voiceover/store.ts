@@ -14,17 +14,24 @@ export const MAX_LINES = 200
 export const MAX_TEXT = 2000
 const STEP = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/
 const VOICE = /^[a-z]{2}_[a-z0-9]{1,30}$/
+export const DUCK_LEVEL = 0.25
+export const LOUDNESS = 'loudnorm=I=-16:TP=-1.5:LRA=11'
+export const MAX_NOTES = 40_000
 
 export const SettingsSchema = z.object({
   voice: z.string().regex(VOICE).default(DEFAULT_VOICE),
   speed: z.number().min(MIN_SPEED).max(MAX_SPEED).default(DEFAULT_SPEED),
   duck: z.boolean().default(true),
+  duckLevel: z.number().min(0).max(1).default(DUCK_LEVEL),
+  loudness: z.boolean().default(true),
 })
 export type VoiceSettings = z.infer<typeof SettingsSchema>
 export const SettingsPatchSchema = z.object({
   voice: z.string().regex(VOICE).optional(),
   speed: z.number().min(MIN_SPEED).max(MAX_SPEED).optional(),
   duck: z.boolean().optional(),
+  duckLevel: z.number().min(0).max(1).optional(),
+  loudness: z.boolean().optional(),
 })
 
 const CueSchema = z.object({ start: z.number(), end: z.number(), text: z.string().max(MAX_TEXT) })
@@ -33,6 +40,8 @@ const LineSchema = z.object({
   text: z.string().max(MAX_TEXT),
   atMs: z.number().int().min(0),
   custom: z.boolean().default(false),
+  lineVoice: z.string().regex(VOICE).optional(),
+  lineSpeed: z.number().min(MIN_SPEED).max(MAX_SPEED).optional(),
   file: z.string().regex(LINE_FILE).optional(),
   durationMs: z.number().int().min(0).optional(),
   voice: z.string().regex(VOICE).optional(),
@@ -55,9 +64,16 @@ export const ChangeSchema = z.object({
   on: z.boolean().optional(),
   voice: z.string().regex(VOICE).nullable().optional(),
   speed: z.number().min(MIN_SPEED).max(MAX_SPEED).nullable().optional(),
-  lines: z.array(z.object({ stepId: z.string().regex(STEP), text: z.string().max(MAX_TEXT).optional(), atMs: z.number().int().min(0).optional() })).max(MAX_LINES).optional(),
+  lines: z.array(z.object({
+    stepId: z.string().regex(STEP),
+    text: z.string().max(MAX_TEXT).optional(),
+    atMs: z.number().int().min(0).optional(),
+    voice: z.string().regex(VOICE).nullable().optional(),
+    speed: z.number().min(MIN_SPEED).max(MAX_SPEED).nullable().optional(),
+  })).max(MAX_LINES).optional(),
   add: z.object({ text: z.string().min(1).max(MAX_TEXT), atMs: z.number().int().min(0) }).optional(),
   remove: z.string().regex(STEP).optional(),
+  fromNotes: z.string().max(MAX_NOTES).optional(),
 })
 export type Change = z.infer<typeof ChangeSchema>
 
@@ -72,6 +88,8 @@ export interface LineState {
   durationMs: number | null
   voice: string | null
   speed: number | null
+  lineVoice: string | null
+  lineSpeed: number | null
   stale: boolean
   overrunMs: number
   cues: Cue[]
@@ -83,6 +101,8 @@ export interface VoiceoverState {
   voice: string
   speed: number
   duck: boolean
+  duckLevel: number
+  loudness: boolean
   recordingVoice: string | null
   recordingSpeed: number | null
   lines: LineState[]
@@ -126,6 +146,51 @@ function baseLines(rec: Recording, own: Stored): StoredLine[] {
   return out.sort((a, b) => a.atMs - b.atMs)
 }
 
+const NOTE_TIME = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?(?:\s+|$)/
+const NOTE_BULLET = /^\s*(?:[-*+]|\d{1,3}[.)])\s+/
+
+export interface NoteLine { stepId?: string; atMs: number; text: string }
+
+export function notesToLines(notes: string, chapters: readonly Pick<Recording['chapters'][number], 'stepId' | 'title' | 'startMs'>[], durationMs: number): NoteLine[] {
+  const timed: NoteLine[] = []
+  const paragraphs: string[] = []
+  let open: string[] = []
+  const close = (): void => {
+    if (open.length > 0) paragraphs.push(open.join(' '))
+    open = []
+  }
+  for (const raw of notes.split(/\r?\n/)) {
+    const row = raw.replace(NOTE_BULLET, '').trim()
+    if (!row || row.startsWith('#')) { close(); continue }
+    const m = NOTE_TIME.exec(row)
+    if (!m) { open.push(row); continue }
+    close()
+    const atMs = ((Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number((m[4] ?? '0').padEnd(3, '0'))
+    let text = row.slice(m[0].length).trim()
+    const titled = chapters.find((c) => c.title && text.startsWith(`${c.title}:`))
+    if (titled) text = text.slice(titled.title.length + 1).trim()
+    if (text) timed.push({ atMs: Math.min(atMs, durationMs), text: text.slice(0, MAX_TEXT) })
+  }
+  close()
+  const taken = new Set<string>()
+  for (const t of timed) {
+    const near = chapters.find((c) => !taken.has(c.stepId) && Math.abs(c.startMs - t.atMs) <= 1000)
+    if (near) { t.stepId = near.stepId; t.atMs = Math.round(near.startMs); taken.add(near.stepId) }
+  }
+  const free = chapters.filter((c) => !taken.has(c.stepId))
+  const out = [...timed]
+  for (const [i, text] of paragraphs.entries()) {
+    const c = free[i]
+    if (c) { out.push({ stepId: c.stepId, atMs: Math.round(c.startMs), text: text.slice(0, MAX_TEXT) }); continue }
+    const rest = paragraphs.length - free.length
+    const from = free.length > 0 ? Math.round(free[free.length - 1]!.startMs) : 0
+    const k = i - free.length + (free.length > 0 ? 1 : 0)
+    const parts = rest + (free.length > 0 ? 1 : 0)
+    out.push({ atMs: Math.round(from + ((durationMs - from) * k) / Math.max(1, parts)), text: text.slice(0, MAX_TEXT) })
+  }
+  return out.sort((a, b) => a.atMs - b.atMs)
+}
+
 export async function stateOf(library: Library, id: string): Promise<VoiceoverState> {
   const rec = await recording(library, id)
   const own = await stored(library, id)
@@ -139,7 +204,7 @@ export async function stateOf(library: Library, id: string): Promise<VoiceoverSt
     const next = lines[i + 1]?.atMs ?? rec.durationMs
     const endMs = Math.max(l.atMs, Math.min(chapter?.endMs ?? next, next))
     const made = Boolean(l.file)
-    const stale = made && (l.spokenText !== l.text || l.voice !== voice || l.speed !== speed)
+    const stale = made && (l.spokenText !== l.text || l.voice !== (l.lineVoice ?? voice) || l.speed !== (l.lineSpeed ?? speed))
     return {
       stepId: l.stepId,
       title: chapter?.title ?? 'Added line',
@@ -151,13 +216,15 @@ export async function stateOf(library: Library, id: string): Promise<VoiceoverSt
       durationMs: l.durationMs ?? null,
       voice: l.voice ?? null,
       speed: l.speed ?? null,
+      lineVoice: l.lineVoice ?? null,
+      lineSpeed: l.lineSpeed ?? null,
       stale,
       overrunMs: made ? Math.max(0, l.atMs + (l.durationMs ?? 0) - Math.max(endMs, next)) : 0,
       cues: l.cues ?? [],
     }
   })
   return {
-    id, on: own.on, voice, speed, duck: settings.duck,
+    id, on: own.on, voice, speed, duck: settings.duck, duckLevel: settings.duckLevel, loudness: settings.loudness,
     recordingVoice: own.voice ?? null, recordingSpeed: own.speed ?? null,
     lines: states, made: states.filter((l) => l.file).length,
   }
@@ -172,8 +239,20 @@ export async function change(library: Library, id: string, input: Change): Promi
     const edits = new Map(c.lines.map((l) => [l.stepId, l]))
     lines = lines.map((l) => {
       const e = edits.get(l.stepId)
-      return e ? { ...l, ...(e.text !== undefined ? { text: e.text.trim() } : {}), ...(e.atMs !== undefined ? { atMs: Math.min(e.atMs, rec.durationMs) } : {}) } : l
+      if (!e) return l
+      const next: StoredLine = { ...l, ...(e.text !== undefined ? { text: e.text.trim() } : {}), ...(e.atMs !== undefined ? { atMs: Math.min(e.atMs, rec.durationMs) } : {}) }
+      if (e.voice !== undefined) next.lineVoice = e.voice ?? undefined
+      if (e.speed !== undefined) next.lineSpeed = e.speed ?? undefined
+      return next
     })
+  }
+  if (c.fromNotes !== undefined) {
+    for (const n of notesToLines(c.fromNotes, rec.chapters, rec.durationMs)) {
+      const at = n.stepId ? lines.findIndex((l) => l.stepId === n.stepId) : -1
+      if (at >= 0) lines[at] = { ...lines[at]!, text: n.text }
+      else if (n.stepId) lines.push({ stepId: n.stepId, text: n.text, atMs: n.atMs, custom: false })
+      else if (lines.length < MAX_LINES) lines.push({ stepId: `line-${randomBytes(5).toString('hex')}`, text: n.text, atMs: n.atMs, custom: true })
+    }
   }
   if (c.add) {
     if (lines.length >= MAX_LINES) throw new VoiceError(`a recording can have at most ${MAX_LINES} voice-over lines`, 400)
@@ -205,7 +284,7 @@ export async function generate(library: Library, id: string, opts: { stepId?: st
   const engine = kokoro(library.dataDir)
   const folder = library.folder(id)
   for (const want of wanted) {
-    const speech = await engine.speak(want.text, { voice: before.voice, speed: before.speed })
+    const speech = await engine.speak(want.text, { voice: want.lineVoice ?? before.voice, speed: want.lineSpeed ?? before.speed })
     const file = `voiceover-${randomBytes(6).toString('hex')}.wav`
     await writeFile(path.join(folder, file), speech.audio, { mode: 0o600 })
     await chmod(path.join(folder, file), 0o600).catch(() => undefined)
@@ -225,18 +304,47 @@ export async function generate(library: Library, id: string, opts: { stepId?: st
 export async function removeAll(library: Library, id: string): Promise<VoiceoverState> {
   const own = await stored(library, id)
   for (const l of own.lines) if (l.file) await rm(path.join(library.folder(id), l.file), { force: true })
-  await save(library, id, { ...own, lines: own.lines.map(({ stepId, text, atMs, custom }) => ({ stepId, text, atMs, custom })) })
+  await save(library, id, { ...own, lines: own.lines.map(({ stepId, text, atMs, custom, lineVoice, lineSpeed }) => ({ stepId, text, atMs, custom, lineVoice, lineSpeed })) })
   return stateOf(library, id)
 }
 
-export interface ExportVoiceover { lines: { file: string; offsetMs: number }[]; duck: boolean }
+export interface ExportVoiceover {
+  lines: { file: string; offsetMs: number; durationMs: number }[]
+  duck: boolean
+  duckLevel: number
+  loudness: boolean
+}
 
 export async function exportVoiceover(library: Library, rec: Pick<Recording, 'id'>): Promise<ExportVoiceover | undefined> {
   const own = await readSidecar(library, rec.id, FEATURE, StoredSchema).catch(() => undefined)
   if (!own || !own.on) return undefined
-  const lines = own.lines.filter((l) => l.file && l.text.trim()).map((l) => ({ file: path.join(library.folder(rec.id), l.file!), offsetMs: l.atMs }))
+  const lines = own.lines.filter((l) => l.file && l.text.trim()).map((l) => ({ file: path.join(library.folder(rec.id), l.file!), offsetMs: l.atMs, durationMs: l.durationMs ?? 0 }))
   if (lines.length === 0) return undefined
-  return { lines, duck: (await readVoiceSettings(library.dataDir)).duck }
+  const settings = await readVoiceSettings(library.dataDir)
+  return { lines, duck: settings.duck, duckLevel: settings.duckLevel, loudness: settings.loudness }
+}
+
+const vttTime = (ms: number): string => {
+  const t = Math.max(0, Math.round(ms))
+  const hh = String(Math.floor(t / 3_600_000)).padStart(2, '0')
+  const mm = String(Math.floor((t % 3_600_000) / 60_000)).padStart(2, '0')
+  const ss = String(Math.floor((t % 60_000) / 1000)).padStart(2, '0')
+  return `${hh}:${mm}:${ss}.${String(t % 1000).padStart(3, '0')}`
+}
+
+export function voiceoverCues(state: Pick<VoiceoverState, 'lines'>): { startMs: number; endMs: number; text: string }[] {
+  const out: { startMs: number; endMs: number; text: string }[] = []
+  for (const l of state.lines) {
+    if (!l.file) continue
+    if (l.cues.length === 0) { out.push({ startMs: l.atMs, endMs: l.atMs + (l.durationMs ?? 0), text: l.text }); continue }
+    for (const c of l.cues) out.push({ startMs: l.atMs + Math.round(c.start * 1000), endMs: l.atMs + Math.round(c.end * 1000), text: c.text })
+  }
+  return out.sort((a, b) => a.startMs - b.startMs)
+}
+
+export function voiceoverVtt(state: Pick<VoiceoverState, 'lines'>): string {
+  const cues = voiceoverCues(state)
+  return `WEBVTT\n\n${cues.map((c, i) => `${i + 1}\n${vttTime(c.startMs)} --> ${vttTime(Math.max(c.endMs, c.startMs + 1))}\n${c.text.replace(/-->/g, '->').replace(/\s*\n\s*/g, ' ')}\n`).join('\n')}`
 }
 
 export { clampSpeed }
