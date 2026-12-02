@@ -219,6 +219,19 @@
                 <button class="seg-item" type="button" aria-pressed="true" data-dock-set="hide"><span>Hide</span></button>
               </div>
             </div>
+            <div class="settings-row">
+              <div class="settings-label"><strong>Outside agents</strong><span>When an agent connected over MCP asks to change something, FormREC asks you first (Allow once, Always, Deny), lets it, or refuses it. Reading is never asked about; agents started in the dock are yours and are not asked.</span></div>
+              <div class="seg" role="group" aria-label="Outside agents">
+                <button class="seg-item" type="button" aria-pressed="true" data-outside-set="ask"><span>Ask</span></button>
+                <button class="seg-item" type="button" aria-pressed="false" data-outside-set="allowed"><span>Allowed</span></button>
+                <button class="seg-item" type="button" aria-pressed="false" data-outside-set="blocked"><span>Blocked</span></button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-label"><strong>Always allowed</strong><span>Agents you chose Always for, by the name they give.</span></div>
+              <span class="settings-value mono" data-outside-agents data-titled>None</span>
+              <button class="btn" type="button" data-outside-forget disabled>Forget</button>
+            </div>
           </div>
           <p class="settings-note">Connect an agent over MCP and it can record walkthroughs of any website or web app, list, read, rename and hand off your recordings, and use every feature's tools. Connect writes the client's settings for this user account and keeps a backup; Copy gives you the same text to paste. A codebase is optional: add <code>--codebase DIR</code> only for chapters linked to code.</p>
           <div class="settings-group" data-agents>
