@@ -49,7 +49,7 @@ The window's in-window bar and the system menu were two lists that had drifted (
 ## v0.11.0 · the traffic lights sit in the page's title row {#traffic-lights}
 
 - refers-to: src/traffic_lights.rs (new), src/main.rs `open_main` (`title_bar_style`, `hidden_title`, `on_page_load`) and `main` (`on_window_event`), capabilities/main.json; ../web/src/prepaint.ts, ../web/styles/menu.css
-- logged: v0.11.0 · 2026-12-02 EST (dock-menus)
+- logged: v0.11.0 · 2026-12-01 20:00 EST (dock-menus)
 
 Standard line 5: on macOS the top-left content starts right of the traffic lights (78 px), set before the first paint and removed in full screen. In 0.10.0 the main window had the system's title bar ("FormREC" beside the lights) above the page's own 40 px title row. The window is now `TitleBarStyle::Overlay` with `hidden_title(true)` on macOS only, as FormVis does. The page's row is the title bar.
 
