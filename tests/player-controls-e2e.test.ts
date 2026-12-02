@@ -168,7 +168,7 @@ describe.each(ENGINES)('the player in %s', { timeout: 240_000 }, (engine) => {
     // Hovering names the time and the chapter there.
     await page.mouse.move(seek.x + seek.width * 0.6, seek.y + seek.height / 2)
     await expect.poll(() => page.locator('[data-pc-tip]').isVisible()).toBe(true)
-    expect(await page.locator('.rv-pc-tip-time').textContent()).toMatch(/^0:4\d$/)
+    expect(await page.locator('.rv-pc-tip-time').textContent()).toMatch(/^0:5\d$/)
     expect((await page.locator('.rv-pc-tip-title').textContent())!.length).toBeGreaterThan(0)
     await shot(page, `player-${engine}-scrub`)
     // The scrubber is a slider: arrows step five seconds and say where it is.
