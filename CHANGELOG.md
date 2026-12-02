@@ -2,6 +2,37 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.11.0 · 2026-12-02
+
+- A natural voice, built in: Kokoro, the same voice FormCut and FormMorpheus speak with, in place of the robotic Flite and eSpeak voices.
+  - Settings, Voice sets it up once: FormREC makes a Python environment of its own in the data folder (`voice/runtime`, from Python 3.10 to 3.13 on this computer) and downloads the Kokoro-82M model, about 340 MB, from the kokoro-onnx release on GitHub into `voice/models`, keeping it only when both files match their pinned SHA-256. A stopped download resumes. After that it works offline. Cancel and Remove are there too, and a computer the voice cannot run on (32-bit, Windows on Arm) is told so in the section.
+  - 54 voices, American and British English first; the default is Heart (`af_heart`), as in FormCut and FormMorpheus, with a speed from 0.5 to 2.
+  - Nothing GPL ships with FormREC: the runtime's phonemizer and eSpeak NG are installed by your own Python into that folder and run as a separate program, as in the other two apps. NOTICE.md lists the model and the runtime.
+- Voice-over for any recording: the player's Voice-over tab makes one line per chapter from its text (a walkthrough's `say`, the Script mode's paragraphs), lines from your notes, and lines you add at a time. Each line starts at its chapter, can be listened to, edited and made again on its own, and says when it is not made yet, has changed or runs past its chapter. A recording can have its own voice and speed, and a line its own.
+  - The lines play in step in the player and the editor, and are mixed into every export and the share renditions, with the recording's own sound lowered under each line (Settings, Voice: Duck, the ducked level, and Even loudness at -16 LUFS). Captions from the lines are at `/api/voiceover/<id>/captions.vtt`.
+  - The Studio has a Voice tab with the voice, the speed and a preview.
+  - MCP: `formrec_list_voices` and `formrec_voiceover` (124 tools).
+  - Replace with speech in the editor and the AI avatar's voice-over speak with the built-in voice. `FORMREC_TTS` still names a program of your own.
+- The demos speak with Kokoro: the podcast episode (Juno with Heart, Theo with Michael) and the studio take (Mara with Heart, Ada with Bella), at -16 LUFS.
+- The Studio, and Screen, Camera and Audio only, without the long scroll: the tools are in an inspector with an icon rail (Source, Display, Phone, Camera, Sound, Scene, Prompter, Voice, Guests and captions, Live stream, Distractions, Takes), one group at a time, and each page remembers its last tab. Source, camera, microphone and Record are on screen at 1440 by 900 and 1280 by 800. The stage shows the preview, or what to do first with a Record now button; Screen shows the preview's size and frame rate, Camera has framing guides, and Audio only is a large scrolling waveform with the peak level.
+- The Form shell, finished:
+  - The top bar ends with the agent button and FormPortal's gear, as in every Form app. The agent button opens and closes the agent dock and shows when it is open.
+  - Preferences floats over the window with its sections in a rail at its left and the wire to the open section, one section at a time; Esc or a click outside closes it.
+  - The agent dock shows: Preferences, Agents, Show the agent dock, View, Agent Dock and Cmd+J (Ctrl+J elsewhere). An outside agent's call that changes something waits for your Allow once, Always or Deny in the window, and Preferences, Agents lists what you allowed. Ask is the default: with no FormREC window open, an outside agent's changes (through `formrec mcp` or `formrec mcp --http`) are refused with what to do, until you open FormREC or set Outside agents to Allowed; reading still works.
+  - On macOS the window's content starts right of the traffic lights.
+- FormREC is the name a person reads everywhere: the tour's narration and captions, the browser extension, the Android and iOS apps, the Figma plugin, the form.md connection, the integrations' names and labels (their API names, ids and headers are kept), the launchers, the notices and the guides.
+- The tour (A tour of FormREC) is recorded again on the new Studio, now 87.4 s with nine chapters, and speaks its captions with Kokoro's Heart voice at -16 LUFS.
+- Checks, run on Linux only:
+  - the type check of the server and the window, `npm run build`, `npm run notices:check` and `npm run agents:check` (124 tools) pass;
+  - the test files for what changed pass one at a time, among them demos, edit-api, ai-voice, agents, mcp-tools, mcp-new-tools-audit, notices, version-sites, renditions-edit, share-export, avatar-export, edit-web, edit-e2e, studio-e2e, studio-proof-e2e, voice-master-e2e, e2e-studio, studio-slides-e2e, live-e2e, desktop-native-panels, player-controls-e2e and the shell's browser tests; the full suite was not run;
+  - the window was checked in Chrome with the CPU slowed four times, at 1440 by 900 and 1280 by 800, dark and light: no layout shift on load, on opening Preferences and switching its sections, on switching the Studio's tabs, when the preview starts and when the dock opens and closes;
+  - the voice was checked by measurement, not by ear: the demos' and the tour's lines start at their caption times, at -16 LUFS without clipping, and an export carries the lines at the chapter times with the recording 12 dB lower under them.
+- Known issues:
+  - macOS was not run: the traffic-light inset, the native menu bar and its Cmd+J and Cmd+, were checked with a stand-in for the desktop bridge only.
+  - The built-in voice was run on Linux only; its Windows and macOS Python paths follow FormMorpheus's and were not run.
+  - The macOS Shortcuts FormREC runs for Do not disturb keep their names "FormRec Focus On" and "FormRec Focus Off", because people made them under those names.
+  - The voice-over's cues are offered as captions at their own address; burnt-in captions on export still come from the transcript or captions.vtt.
+
 ## v0.10.0 · 2026-12-01
 
 - The Form shell, so FormREC looks and works like the rest of the family:

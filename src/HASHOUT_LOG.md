@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.10.0
-Last updated: 2026-12-01 · v0.10.0 the agent dock's terminals and routes
+Current build version: v0.11.0
+Last updated: 2026-12-01 · v0.11.0 the built-in voice (Kokoro), the voice-over and the MCP consent bridge
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
