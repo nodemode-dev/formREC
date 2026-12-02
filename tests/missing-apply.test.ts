@@ -121,7 +121,9 @@ describe('item 35: the synthetic avatar', () => {
     await writeFile(path.join(bin, 'flite'), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo flite-fake; exit 0; fi\nout=""\nwhile [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done\ncp "${sample}" "$out"\n`)
     await chmod(path.join(bin, 'flite'), 0o755)
     const prev = process.env['PATH']
+    const prevTts = process.env['FORMREC_TTS']
     process.env['PATH'] = `${bin}${path.delimiter}${prev ?? ''}`
+    process.env['FORMREC_TTS'] = path.join(bin, 'flite')
     try {
       const { has: probe } = await import('../src/features/ai/media.js')
       expect(await probe('flite')).toBe(true) // nothing in this file asked for an engine before
@@ -138,6 +140,8 @@ describe('item 35: the synthetic avatar', () => {
       expect(off.json.avatar.on).toBe(false)
     } finally {
       process.env['PATH'] = prev
+      if (prevTts === undefined) delete process.env['FORMREC_TTS']
+      else process.env['FORMREC_TTS'] = prevTts
     }
   })
 

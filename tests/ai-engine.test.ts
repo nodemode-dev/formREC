@@ -244,7 +244,7 @@ describe('ai routes', () => {
     expect(res.json.error).toContain('no picture')
     const voice = await call('POST', '/api/ai/recordings/billing/voice', {})
     expect([200, 424]).toContain(voice.status)
-    if (voice.status === 424) expect(voice.json.error).toContain('text-to-speech')
+    if (voice.status === 424) expect(voice.json.error).toContain('built-in voice')
     const tr = await call('POST', '/api/ai/recordings/billing/translate', { kind: 'title', to: 'es' })
     expect(tr.status).toBe(400)
     expect(tr.json.error).toContain('Translation needs')
