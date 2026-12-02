@@ -116,6 +116,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     return { x: x!, y: y!, width: Math.max(0.01, w!), height: Math.max(0.01, hh!) }
   }
   const targetField = field('Capture', target)
+  const qualityField = field('Quality', quality)
+  const micField = field('Microphone', mic)
   const regionField = h('div', { class: 'rv-field studio-region', 'data-studio-region-field': '' }, h('label', {}, 'Region, % of the screen: left, top, width, height'),
     h('div', { class: 'studio-region-inputs' }, ...regionInputs), regionSize)
   const systemField = h('label', { class: 'studio-inline', 'data-studio-system-field': '' }, toggle(systemAudio), h('span', {}, 'Computer sound, on its own track'))
@@ -196,13 +198,19 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   /** Controls that do not apply to the layout keep their space, dimmed. */
   const devicesFor = (): void => {
     const info = layoutInfo(mode.value())
+    const capturing = info.screen && mode.value() !== 'canvas'
     cameraField.classList.toggle('is-off', !info.camera)
-    targetField.classList.toggle('is-off', !info.screen || mode.value() === 'canvas')
+    cameraField.hidden = !info.camera
+    targetField.classList.toggle('is-off', !capturing)
+    targetField.hidden = !capturing
+    qualityField.hidden = !info.screen && !info.camera
     const options = new Set<string>(info.targets)
     for (const o of target.options) o.disabled = !options.has(o.value) && !(mode.value() === 'presentation' && o.value === 'current-tab')
     if (!options.has(target.value as Target) || target.selectedOptions[0]?.disabled) target.value = info.targets.find((t) => t !== 'none') ?? 'monitor'
     regionField.classList.toggle('is-off', target.value !== 'region' || !info.screen || info.composed)
-    systemField.classList.toggle('is-off', !info.screen || mode.value() === 'canvas')
+    regionField.hidden = !capturing || info.composed || target.value !== 'region'
+    systemField.classList.toggle('is-off', !capturing)
+    systemField.hidden = !capturing
     if (info.system) systemAudio.checked = true
     for (const b of canvasBits) b.classList.toggle('is-off', mode.value() !== 'canvas' && mode.value() !== 'presentation')
     slideBits.classList.toggle('is-off', mode.value() !== 'presentation')
@@ -728,7 +736,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   })
   stageReady.addEventListener('click', openThen(false))
   stageRecord.addEventListener('click', openThen(true))
-  stageSource.addEventListener('click', () => inspector.select('source', true))
+  stageSource.addEventListener('click', () => (mode.value() === 'audio' ? inspector.reveal(mic) : inspector.select('source', true)))
   // The studio's commands (R1-52), run by shortcut, menu or the desktop app through web/src/features/studio.ts.
   setActiveStudio({
     'studio.start': guard(async () => { if (!session) await getReady(); if (session?.state === 'ready') await start() }),
@@ -827,20 +835,26 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const scene = h('section', { class: 'rv-panel', 'data-studio-scene': '' },
     h('header', { class: 'rv-panel-head' }, sicon('canvas', 14), h('span', { class: 'rv-panel-title' }, 'Canvas and slides')),
     h('div', { class: 'rv-panel-body' }, slideBits, ...canvasBits))
+  const pageKey = /[?&]mode=(screen|camera|audio)\b/.exec(location.hash)?.[1]
+  const audioPage = pageKey === 'audio'
   const source = h('div', { class: 'studio-source', 'data-studio-source': '' },
     field('Title', title),
-    h('div', { class: 'rv-field-pair' }, targetField, field('Quality', quality)),
-    h('div', { class: 'rv-field-pair' }, cameraField, field('Microphone', mic)),
-    deviceRow.el,
+    h('div', { class: 'rv-field-pair' }, targetField, qualityField),
+    h('div', { class: 'rv-field-pair' }, cameraField, audioPage ? null : micField),
+    audioPage ? null : deviceRow.el,
     systemField,
     regionField)
-  const pageKey = /[?&]mode=(screen|camera|audio)\b/.exec(location.hash)?.[1]
+  const micSection = audioPage
+    ? h('section', { class: 'rv-panel studio-mic', 'data-studio-mic-section': '' },
+      h('header', { class: 'rv-panel-head' }, icon('mic', 14), h('span', { class: 'rv-panel-title' }, 'Input')),
+      h('div', { class: 'rv-panel-body' }, micField, deviceRow.el))
+    : null
   const tabs: InspectorTab[] = [
     { id: 'source', group: 'in', label: 'Source', icon: icon('screen', 18), body: [source] },
     { id: 'display', group: 'in', label: 'Display', icon: sicon('displays', 18), body: inTab('display') },
     { id: 'phone', group: 'in', label: 'Phone', icon: sicon('phone', 18), body: inTab('phone') },
     { id: 'camera', group: 'look', label: 'Camera', icon: icon('camera', 18), body: inTab('camera') },
-    { id: 'sound', group: 'look', label: 'Sound', icon: icon('mic', 18), body: [sound.panel, ...fx.mic, ...inTab('sound')] },
+    { id: 'sound', group: 'look', label: 'Sound', icon: icon('mic', 18), body: [micSection, sound.panel, ...fx.mic, ...inTab('sound')] },
     { id: 'scene', group: 'look', label: 'Scene', icon: sicon('canvas', 18), body: [scene, ...fx.bubble, ...inTab('scene')] },
     { id: 'prompter', group: 'say', label: 'Prompter', icon: sicon('notes', 18), body: [notes.el, script.panel, ...inTab('prompter')] },
     { id: 'voice', group: 'say', label: 'Voice', icon: sicon('voice', 18), body: inTab('voice') },
@@ -850,7 +864,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     { id: 'takes', group: 'out', label: 'Takes', icon: sicon('layers', 18), body: [panel('Tracks', 'wave', [uploads], { 'data-studio-tracks': '' }), marks.el, shots.el, recover.el, ...inTab('takes')] },
     { id: 'more', group: 'out', label: 'More', icon: sicon('sliders', 18), body: inTab('more') },
   ].filter((t) => t.body.length > 0)
-  const inspector = createInspector({ key: pageKey ? `record-${pageKey}` : 'studio', label: 'Studio tools', tabs, initial: 'source' })
+  const inspector = createInspector({ key: pageKey ? `record-${pageKey}` : 'studio', label: 'Studio tools', tabs, initial: audioPage ? 'sound' : 'source' })
   inspector.el.classList.add('studio-inspector')
   const unsaved = (): void => { const n = Number(recover.el.dataset['unsaved'] ?? 0); inspector.badge('takes', n > 0 ? String(n) : '') }
   new MutationObserver(unsaved).observe(recover.el, { attributes: true, attributeFilter: ['data-unsaved'] })
