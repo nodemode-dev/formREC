@@ -36,6 +36,7 @@ import { feature as keycast } from './keycast/index.js'
 import { feature as redact } from './redact/index.js'
 import { feature as clips } from './clips/index.js'
 import { feature as variants } from './variants/index.js'
+import { feature as voiceover } from './voiceover/index.js'
 
 export const FEATURES: readonly Feature[] = [
   studio,
@@ -71,6 +72,7 @@ export const FEATURES: readonly Feature[] = [
   redact,
   clips,
   variants,
+  voiceover,
 ]
 
 /** The per-recording files features add to the media route, as one test. */

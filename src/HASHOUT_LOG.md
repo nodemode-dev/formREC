@@ -479,3 +479,33 @@ now has `style-src-elem 'self' 'unsafe-inline'` after `style-src 'self'`. Style 
 and the dock is created after `origin`, added last to `routes`, given the server's `upgrade` event (any other upgrade is destroyed, as Node did with no listener) and closed with the app, which kills its programs; a workspace switch therefore ends the terminals of the folder it leaves.
 
 THIRD-PARTY-NOTICES.txt gained the ten new npm sections and nothing else. Running `node setup/notices.mjs` here rewrote 5,500 lines, because this machine's cargo registry holds 447 crates and the generator drops the texts of the ones it cannot read; and the Edit tool turned the file's CRLF licence texts (json-schema-typed, tslib, several crates) into LF. So the sections were rendered by the generator's own `generate` for just these packages and placed at their sorted positions, every other byte kept; `node setup/notices.mjs --check` passes and `git diff` shows 217 added lines only. The five platform packages not installed on Linux carry the generator's note instead of a text; their LICENSE is node-pty's, the same as `@lydell/node-pty-linux-x64`'s.
+
+## v0.11.0 · the built-in voice (Kokoro) and the voice-over feature {#voiceover}
+
+- refers-to: features/voiceover/kokoro.ts `KokoroVoice`, `MODELS`, `platformSupport`; features/voiceover/store.ts; features/voiceover/index.ts; features/edit/tts.ts `findTts`, `synthesize`; features/edit/service.ts `speak`; features/edit/index.ts `editStatus`
+- logged: v0.11.0 · 2026-12-02
+
+The owner called the voices robotic: they were CMU Flite (`slt`, `kal`) in the demos and flite or espeak-ng in the editor's Replace with speech. FormCut (backend/app/local_speech.py, model_manager.py `local-speech`) and FormMorpheus (backend/app/services/voice_runtime.py) both speak with Kokoro-82M through kokoro-onnx 0.6.1, so FormREC does the same, ported by hand from FormMorpheus's runtime because it is the one that sets itself up from the window.
+
+Why a separate Python and not kokoro-js in Node: kokoro-onnx phonemizes through phonemizer and espeakng-loader, which carry eSpeak NG under GPL-3.0-or-later, and kokoro-js does the same through a WASM eSpeak NG. FormREC is Apache-2.0 (LICENSE), so nothing GPL may ship in or link with it. As in both reference apps, the runtime is made on the person's computer, on request, as a venv in `<data>/voice/runtime` from their own Python 3.10 to 3.13, and runs as a separate program handed JSON on stdin; FormREC never imports or bundles it. The model is the two files of the kokoro-onnx GitHub release `model-files-v1.1` (`kokoro-v1.0.onnx` 325,505,369 bytes, `voices-v1.0.bin` 28,214,398 bytes), downloaded into `<data>/voice/models` with the same pinned SHA-256 and exact sizes as FormMorpheus, kept only when both match, over HTTPS only. Status checks sizes, never hashes 340 MB per call.
+
+Defaults are the references': voice `af_heart`, speed 1 (0.5 to 2), language from the voice's first letter, American then British English first in the list of 54 voices, sentences joined with a 0.12 s pause and their times returned as cues. `FORMREC_VOICE_PYTHON` names a Python to make the runtime from; with `FORMREC_VOICE_PYTHON_READY=1` it is used as the runtime itself (a Python that already has kokoro-onnx, as `scripts/make-demos.mjs` uses). `platformSupport` says in the window what cannot work: 32-bit computers and Windows on Arm (no onnxruntime wheel).
+
+Per recording, `voiceover.json` holds the lines: one per chapter whose `say` has text (or text the person typed), at the chapter's start, plus lines added at a time. A line remembers the text, voice and speed it was spoken with, so a changed line shows as stale and Generate speaks only what is missing or changed. Each line's sound is `voiceover-<hex>.wav` beside the recording (the feature's `files`), so the player and the share page fetch it like any track.
+
+Replace with speech in the editor now speaks with the built-in voice and the Settings voice. `FORMREC_TTS` still names a program of the flite shape (the edit API test uses a stand-in). Removed from features/edit/tts.ts, as comments are not kept in code:
+
+    /**
+     * Text to speech on this computer (R2-10): flite, espeak-ng or espeak when one is installed, or the program in
+     * FORMREC_TTS (called like flite: -t <text> -o <file.wav>, or like espeak when its name contains "espeak"). The voice is
+     * the engine's own synthetic voice, not the speaker's, and the editor says so. Nothing is downloaded.
+     */
+    /** Speaks text into a WAV file. The text is one argument, never a shell string. */
+
+and the search for flite, espeak-ng and espeak:
+
+    for (const [bin, style] of [['flite', 'flite'], ['espeak-ng', 'espeak'], ['espeak', 'espeak']] as const) {
+      if (await runs(bin, ['--version'])) return { name: bin, bin, style }
+    }
+
+The edit API's message for no voice changed from "Install flite or espeak-ng (or set FORMREC_TTS)" to "Set up the built-in voice (Kokoro) in Settings, Voice, or set FORMREC_TTS to a program", and tests/edit-api.test.ts matches the new words.
