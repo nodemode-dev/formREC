@@ -93,7 +93,7 @@ settingsSections.add({
     const rn = h('dd', { 'data-edit-setting': 'rnnoise' }, 'Checking...')
     void editApi.status().then((s) => {
       ff.textContent = s.ffmpeg.found ? `${s.ffmpeg.path} (${s.ffmpeg.version ?? 'found'})${s.ffmpeg.subtitles ? '' : ', without the subtitles filter: captions cannot be burnt in'}` : `Not found (${s.ffmpeg.path}). Install FFmpeg or set FORMREC_FFMPEG.`
-      tts.textContent = s.tts ? `${s.tts.name}: a synthetic voice, used to replace a mistake's speech` : 'None found. Install flite or espeak-ng, or set FORMREC_TTS.'
+      tts.textContent = s.tts ? `${s.tts.name}: the voice that replaces a mistake's speech` : 'Not set up. Set up the built-in voice (Kokoro) in Settings, Voice.'
       rn.textContent = s.ffmpeg.rnnoiseModel ?? 'None (FORMREC_RNNOISE_MODEL). Voice noise reduction uses strong FFT reduction instead.'
     }, () => { ff.textContent = 'Unknown' })
     return h('div', { class: 'edit-settings', 'data-edit-settings': '' },
