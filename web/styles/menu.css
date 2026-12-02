@@ -3,6 +3,8 @@
 .menu-bar-label { display: inline-block; }
 .is-menu-mnemonics .menu-bar-label::first-letter { text-decoration: underline; }
 .has-native-menus .menu-bar-item { display: none; }
+:root.has-overlay-titlebar { --traffic-w: 78px; }
+:root.has-overlay-titlebar:not(.is-fullscreen) .shell > .titlebar { padding-left: var(--traffic-w); }
 .menu > .menu-list { overflow-y: auto; overscroll-behavior: contain; }
 .menu-list.menu-pop { position: fixed; top: 0; left: 0; right: auto; z-index: var(--z-menu); }
 .menu-list.menu-pop:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }

@@ -4,7 +4,7 @@
  * - Look: three drawn looks (friendly, minimal, robot) or your own photo. A photo is one still picture; FormRec animates
  *   it as a 2D puppet on this computer (the mouth and eyelids warp with the lip sync), with no model and no network. You
  *   place three markers on it (the eyes and the mouth), saved with the photo. A live preview moves with a sample speech.
- * - Voice: the engine on this computer (flite, espeak-ng, say), or your own text-to-speech service: an OpenAI-compatible
+ * - Voice: the built-in voice (Kokoro, set up in Settings, Voice), or your own text-to-speech service: an OpenAI-compatible
  *   /v1/audio/speech endpoint (OpenAI or a server you run) or ElevenLabs, with the key kept on this computer (ai/tts-key.json,
  *   0600, never shown again). The browser's own voices can be tried here; a browser cannot hand its speech to FormRec, so a
  *   saved voice-over always comes from one of the first two.
@@ -21,9 +21,9 @@ type LookChoice = (typeof LOOKS)[number] | 'photo'
 interface Tts { engine: 'local' | 'openai' | 'elevenlabs'; url?: string; model?: string; voice?: string; speed?: number }
 interface Settings { tts: Tts; hasTtsKey: boolean; avatar: { look: LookChoice; photo?: { file: string; landmarks: Landmarks } } }
 
-const engines = { local: 'This computer (flite, espeak-ng, say)', openai: 'OpenAI-compatible service', elevenlabs: 'ElevenLabs' } as const
+const engines = { local: 'Built-in voice (Kokoro, this computer)', openai: 'OpenAI-compatible service', elevenlabs: 'ElevenLabs' } as const
 const hints: Record<Tts['engine'], string> = {
-  local: 'No network. Needs flite, espeak-ng or say installed.',
+  local: 'No network after its one-time setup. Its voice and speed are chosen in Settings, Voice.',
   openai: 'POST <url>/v1/audio/speech. Voice is a name such as alloy; model such as gpt-4o-mini-tts.',
   elevenlabs: 'POST <url>/v1/text-to-speech/<voice id>. Voice is the voice id; model such as eleven_multilingual_v2.',
 }

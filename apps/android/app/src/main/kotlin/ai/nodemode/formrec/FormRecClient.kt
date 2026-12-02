@@ -55,7 +55,7 @@ class FormRecClient(private val host: String, private val port: Int, private val
         override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
             val seen = fingerprintOf(chain[0])
             observed = seen
-            if (pinned != null && !seen.equals(pinned, ignoreCase = true)) throw CertificateException("This is not the computer FormRec was paired with: its certificate changed.")
+            if (pinned != null && !seen.equals(pinned, ignoreCase = true)) throw CertificateException("This is not the computer FormREC was paired with: its certificate changed.")
         }
 
         override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
@@ -106,7 +106,7 @@ class FormRecClient(private val host: String, private val port: Int, private val
     /** Connect once and read the certificate's fingerprint, to show the person before they trust it. */
     fun observeFingerprint(): String {
         runCatching { call("/phone/api/me") }
-        return observed ?: throw IOException("Could not reach the computer at $host. Is FormRec's phone switch on, on the same network?")
+        return observed ?: throw IOException("Could not reach the computer at $host. Is FormREC's phone switch on, on the same network?")
     }
 
     /** Exchange the six-digit code for the device's cookie: the `name=value` pair. */

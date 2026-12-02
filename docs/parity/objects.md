@@ -1,13 +1,13 @@
 # Objects and the Jira work item: Loom parity
 
-Loom's MCP tools moved to a V2 object-based set in the Atlassian Rovo MCP server (changelog 2026-10-16 and 2026-10-23: `listLoomObjects`, `getLoomObjectsContent`, `shareLoomObject`, `addLoomInteraction`, folder operations; https://developer.atlassian.com/cloud/rovo-mcp/changelog/), and a Record for agent prompt can be opened as a Jira work item assigned to an agent (2026-10-22, https://www.atlassian.com/blog/loom/record-for-agents). This page maps those to FormRec's counterparts. This is parity, not beyond Loom.
+Loom's MCP tools moved to a V2 object-based set in the Atlassian Rovo MCP server (changelog 2026-10-16 and 2026-10-23: `listLoomObjects`, `getLoomObjectsContent`, `shareLoomObject`, `addLoomInteraction`, folder operations; https://developer.atlassian.com/cloud/rovo-mcp/changelog/), and a Record for agent prompt can be opened as a Jira work item assigned to an agent (2026-10-22, https://www.atlassian.com/blog/loom/record-for-agents). This page maps those to FormREC's counterparts. This is parity, not beyond Loom.
 
 The objects feature has no routes and no storage of its own: its tools read and write through the library, share, engage, transcripts and ai features. One set covers recordings of every kind (videos, meetings, walkthroughs, clips). Putting a recording in a folder stays `formrec_library_move`, listing folders `formrec_library_folders`, renaming `formrec_rename`, visibility `formrec_share_settings`.
 
 | Tool | Loom V2 counterpart | What it does |
 | --- | --- | --- |
 | `formrec_objects_list` | `listLoomObjects` | Browse recordings newest first, filter by kind, date and words, page with a cursor. |
-| `formrec_objects_content` | `getLoomObjectsContent` | Up to 20 recordings in one call (the limit is FormRec's), in the order asked, each with its own status and a status per component: title, summary, chapters, transcript text (cut at a limit, and says so), comments, tasks, links, meeting details, share link, dev log, agent prompt. |
+| `formrec_objects_content` | `getLoomObjectsContent` | Up to 20 recordings in one call (the limit is FormREC's), in the order asked, each with its own status and a status per component: title, summary, chapters, transcript text (cut at a limit, and says so), comments, tasks, links, meeting details, share link, dev log, agent prompt. |
 | `formrec_object_share` | `shareLoomObject` | Share with specific people with a note; keeps the people already on the share; answers without a link while sharing is off. |
 | `formrec_object_interact` | `addLoomInteraction` | A comment or a reaction at a moment. |
 | `formrec_folder_create`, `formrec_folder_update`, `formrec_folder_delete` | folder operations | Create (optionally nested, in a space, filling it), rename or move, delete with `confirm` (its recordings go back to the top of the library). |
@@ -18,7 +18,7 @@ Code: `src/features/objects/` (`index.ts`, `handlers.ts`), `src/features/ai/prom
 
 Tests: `tests/objects-mcp.test.ts`, `tests/agent-work-item.test.ts` (a fake Jira that checks the documented request shapes), `tests/agent-work-item-browser.test.ts` (Chromium, layout shift at 4x CPU throttling).
 
-| Row | Loom feature | What FormRec does | Where | Verified |
+| Row | Loom feature | What FormREC does | Where | Verified |
 | --- | --- | --- | --- | --- |
 | R1-48 | Record for agent (video prompts) | The prompt can be sent to Jira as a work item for an agent or a person. Row status unchanged. | `agent-work-item.ts` | rows below |
 | R2-38, R2-40, R3-69 | Loom MCP tools | The seven object tools above, with titles, honest annotations and output schemas, alongside every existing tool. Row statuses unchanged. | `src/features/objects/` | `objects-mcp` "adds the seven tools with titles, honest annotations and output schemas, and keeps every existing tool" |
@@ -32,4 +32,4 @@ Tests: `tests/objects-mcp.test.ts`, `tests/agent-work-item.test.ts` (a fake Jira
 
 ## Not verified
 
-A real Jira site; whether an assignee of `accountType: app` is accepted for agents; the batch limit of 20 is FormRec's, not Loom's.
+A real Jira site; whether an assignee of `accountType: app` is accepted for agents; the batch limit of 20 is FormREC's, not Loom's.

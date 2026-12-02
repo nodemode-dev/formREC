@@ -86,13 +86,15 @@ describe('Voice master in a browser', () => {
   it('records a lossless master with no processing, counts the clips and drops script chapters', async () => {
     const page = await studio()
     await page.locator('[data-mode="audio"]').click()
+    await page.locator('[data-inspector-tab="sound"]').click()
     await page.locator('[data-sound-preset]').selectOption('voice-master')
     await page.locator('[data-sound-roomtone-field]').click()
     expect(await page.locator('[data-sound-roomtone]').isChecked()).toBe(false)
-    await page.locator('[data-studio-script-panel] summary').click()
+    await page.locator('[data-inspector-tab="prompter"]').click()
     await page.locator('[data-script-text]').fill('First paragraph to read.\n\nSecond paragraph to read.')
     await page.getByRole('button', { name: 'Get ready' }).click()
     await page.getByText(/^Ready\. Guests can join now\./).waitFor({ timeout: 15_000 })
+    await page.locator('[data-inspector-tab="sound"]').click()
 
     // The pre-roll check hears -30 dBFS peaks (and a clap), so it asks for a change.
     await page.locator('[data-sound-check]').click()
@@ -105,6 +107,7 @@ describe('Voice master in a browser', () => {
     await expect.poll(async () => page.locator('[data-levels="large"]').getAttribute('data-hint'), { timeout: 10_000 }).toBe('quiet')
     expect(await page.locator('[data-levels-hint]').textContent()).toMatch(/you are quiet: move closer or turn the input up/i)
 
+    await page.locator('[data-inspector-tab="source"]').click()
     await page.getByPlaceholder('What this recording is').fill('Voice master')
     await page.getByRole('button', { name: 'Record', exact: true }).click()
     await page.locator('[data-view="studio"][data-state="recording"]').waitFor({ timeout: 15_000 })

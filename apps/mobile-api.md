@@ -1,6 +1,6 @@
-# The API the FormRec phone apps speak
+# The API the FormREC phone apps speak
 
-Two native apps record the phone's screen into the FormRec on a person's computer, over their own network:
+Two native apps record the phone's screen into the FormREC on a person's computer, over their own network:
 `apps/ios` (a ReplayKit Broadcast Upload Extension) and `apps/android` (MediaProjection). A browser can record a
 phone's camera and microphone (and, on Android Chrome, the screen) without an app, through the phone page at
 `/phone/`; the apps exist where the operating system requires one: iOS has no `getDisplayMedia`, and a web page cannot
@@ -8,12 +8,12 @@ record other apps or keep recording with the screen off. This file is the contra
 (`src/features/phone/native.ts`, routed by `src/features/phone/handler.ts`) answers. The tests are
 `tests/phone-pwa-server.test.ts`.
 
-Everything is on the guest listener: HTTPS on this computer's addresses, default port 8771, on only while FormRec's
+Everything is on the guest listener: HTTPS on this computer's addresses, default port 8771, on only while FormREC's
 guests or phone switch is on (Home or Settings, Phone). Nothing leaves the network.
 
 ## 1. Finding the computer and trusting it
 
-FormRec's Home and Settings, Phone, show a QR code. It encodes the phone page's link with a pairing code in the
+FormREC's Home and Settings, Phone, show a QR code. It encodes the phone page's link with a pairing code in the
 fragment:
 
     https://192.168.1.20:8771/phone/#pair=123456
@@ -25,7 +25,7 @@ The listener's certificate is self-signed (made for this computer's addresses, k
 therefore pins it instead of trusting the system store:
 
 1. On pairing the app connects accepting any certificate once, computes the SHA-256 of the leaf certificate's DER
-   bytes and shows it as colon-separated upper-case hex, the form FormRec shows next to "Certificate" in the Studio
+   bytes and shows it as colon-separated upper-case hex, the form FormREC shows next to "Certificate" in the Studio
    guest panel (its first 23 characters) and gives in full in `GET /api/phone` (`fingerprint`, behind the run's token).
 2. The person confirms the two match. The app stores the fingerprint with the address.
 3. Every later request, including the broadcast extension's and the service's, accepts only a certificate with that

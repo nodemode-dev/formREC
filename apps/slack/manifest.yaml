@@ -9,10 +9,10 @@ _metadata:
   minor_version: 1
 
 display_information:
-  name: FormRec
+  name: FormREC
   description: Recordings that play in Slack, from your own computer.
   long_description: >-
-    FormRec shows a recording right in the conversation where its link is pasted, with the player, the poster
+    FormREC shows a recording right in the conversation where its link is pasted, with the player, the poster
     and the title. Type /formrec to pick one of your recent shares and post it, or /formrec record to open
     the recorder. App Home lists your recent recordings, and you can be messaged when somebody watches,
     comments on or reacts to a recording, with a link to that moment.
@@ -24,7 +24,7 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: true
   bot_user:
-    display_name: FormRec
+    display_name: FormREC
     always_online: false
   slash_commands:
     - command: /formrec

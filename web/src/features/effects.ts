@@ -315,7 +315,7 @@ function effectsPanel(ctx: StudioContext): HTMLElement {
   fillBtn.addEventListener('click', () => setMode(live.mode === 'fill' ? 'none' : 'fill'))
 
   // The microphone.
-  const ns = switchRow('Noise suppression', 'data-effects-ns', prefs.noiseSuppression, (v) => update({ noiseSuppression: v }), 'The browser\'s own filter, applied while recording')
+  const ns = switchRow('Browser noise filter', 'data-effects-ns', prefs.noiseSuppression, (v) => update({ noiseSuppression: v }), 'The browser\'s built-in filter, applied while recording')
   const ec = switchRow('Echo cancellation', 'data-effects-ec', prefs.echoCancellation, (v) => update({ echoCancellation: v }), 'Keep on when a call plays through speakers')
   const agc = switchRow('Automatic gain', 'data-effects-agc', prefs.autoGainControl, (v) => update({ autoGainControl: v }))
   const noise = noiseControls()

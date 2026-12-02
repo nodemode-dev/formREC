@@ -7,7 +7,7 @@ Any small Linux server with a public address works: Node 22, a domain pointing a
 
 ```sh
 sudo useradd --system --create-home --home-dir /var/lib/formrec-relay --shell /usr/sbin/nologin formrec
-sudo git clone <your FormRec repository address> /opt/formrec   # or copy a release
+sudo git clone <your FormREC repository address> /opt/formrec   # or copy a release
 cd /opt/formrec && sudo npm ci && sudo npm run build && sudo npm prune --omit=dev
 ```
 
@@ -28,7 +28,7 @@ PORT=8780
 
 ```ini
 [Unit]
-Description=FormRec relay
+Description=FormREC relay
 After=network-online.target
 Wants=network-online.target
 
@@ -82,12 +82,12 @@ relay.example.com {
 sudo systemctl reload caddy
 ```
 
-Caddy gets and renews the certificate on its own. `max_size` only needs to be above FormRec's 16 MiB upload chunk.
+Caddy gets and renews the certificate on its own. `max_size` only needs to be above FormREC's 16 MiB upload chunk.
 `flush_interval -1` sends video bytes through as they arrive, which keeps scrubbing smooth.
 
-## 4. Enroll FormRec
+## 4. Enroll FormREC
 
-Read the code from the journal, then paste the address and the code into FormRec, Settings, Relay. For another code later:
+Read the code from the journal, then paste the address and the code into FormREC, Settings, Relay. For another code later:
 
 ```sh
 sudo -u formrec env FORMREC_RELAY_DATA=/var/lib/formrec-relay node /opt/formrec/dist/src/cli.js relay enroll
@@ -96,4 +96,4 @@ sudo -u formrec env FORMREC_RELAY_DATA=/var/lib/formrec-relay node /opt/formrec/
 ## Updates and backups
 
 Pull, build, `sudo systemctl restart formrec-relay`. Back up `/var/lib/formrec-relay` (for example with `restic` or a
-nightly `rsync`): it holds the keys in `relay/auth.json`, the published recordings and what viewers did since FormRec last synced.
+nightly `rsync`): it holds the keys in `relay/auth.json`, the published recordings and what viewers did since FormREC last synced.

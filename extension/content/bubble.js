@@ -41,7 +41,7 @@
     var frame = document.createElement('iframe')
     frame.className = 'frame'
     frame.setAttribute('allow', 'camera')
-    frame.setAttribute('title', 'FormRec camera')
+    frame.setAttribute('title', 'FormREC camera')
     frame.src = chrome.runtime.getURL('bubble.html') + '?mirror=' + (l.mirror ? '1' : '0')
     var grip = document.createElement('div')
     grip.className = 'grip'

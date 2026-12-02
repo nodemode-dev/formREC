@@ -18,7 +18,7 @@ public with sharing class FormRecEngagement {
             if (res.getStatusCode() == 200) {
                 people.add(JSON.deserializeUntyped(res.getBody()));
             } else if (res.getStatusCode() == 401 || res.getStatusCode() == 503) {
-                throw new AuraHandledException('FormRec rejected the shared secret or is not configured.');
+                throw new AuraHandledException('FormREC rejected the shared secret or is not configured.');
             }
         }
         return JSON.serialize(new Map<String, Object>{ 'people' => people });

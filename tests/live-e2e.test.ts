@@ -100,7 +100,7 @@ maybe('live streaming from the studio', () => {
     const page = await openStudio()
     try {
       // The key is typed in the panel once; after saving it is nowhere in the page.
-      await page.locator('[data-live-panel] summary').click()
+      await page.locator('[data-inspector-tab="stream"]').click()
       await page.locator('[data-live-name]').fill('Local server')
       await page.locator('[data-live-url]').fill(`rtmp://127.0.0.1:${port}/live`)
       await page.locator('[data-live-key]').fill(KEY)

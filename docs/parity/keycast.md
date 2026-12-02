@@ -1,6 +1,6 @@
 # Keystrokes on screen: beyond Loom
 
-Loom shows a click highlight (desktop app, paid plans); keystrokes on screen were not found in Loom's documentation (https://support.atlassian.com/loom/docs/highlight-your-mouse-clicks/, https://support.atlassian.com/loom/docs/use-looms-keyboard-shortcuts/). FormRec shows shortcuts and named keys as a keycap over the picture.
+Loom shows a click highlight (desktop app, paid plans); keystrokes on screen were not found in Loom's documentation (https://support.atlassian.com/loom/docs/highlight-your-mouse-clicks/, https://support.atlassian.com/loom/docs/use-looms-keyboard-shortcuts/). FormREC shows shortcuts and named keys as a keycap over the picture.
 
 What a key is. A key event is `{ atMs, label }` on the recording's timeline. A label is a shortcut (`Ctrl+K`), a named key (`Enter`, `Tab x3`, the same key again within a short gap becomes `x N`) or, for typing in a walkthrough, a count (`typed 12 characters`). It is never a typed character: a plain character, a Shift-plus-character, a space and anything else that could carry text is dropped, and a secret fill leaves nothing. The same check runs where the runner writes, where the extension's keys arrive and where they are stored, so a browser that sent more than it should leaves nothing.
 
@@ -14,7 +14,7 @@ Routes (behind the token): `GET /api/keycast/:id` (keys, source runner, extensio
 
 Tests: `tests/keycast-math.test.ts`, `tests/keycast-walkthrough.test.ts` (real headless runs, routes, tool), `tests/keycast-extension.test.ts`, `tests/keycast-export.test.ts` (real FFmpeg), `tests/keycast-player.test.ts` (Chromium, layout shift at 4x CPU throttling, the share page).
 
-| Row | Loom feature | What FormRec does | Where | Verified |
+| Row | Loom feature | What FormREC does | Where | Verified |
 | --- | --- | --- | --- | --- |
 | BL-keycast-1 | Not found in Loom's documentation | Labels: a Playwright key name becomes a shortcut or named key, a plain character becomes a count; repeats collapse to `x N`; each keycap shows for the set time or until the next key; labels are checked again on storage. | `shared/keycast-math.ts` `pressLabel`, `typedLabel`, `collapseKeys`, `keyWindows`, `isShortcutLabel`, `cleanPrefs` | `keycast-math` (the `it.each` of key names to labels), "the plain character %j is a count, never a label", "repeats a named key as x N", "counts typed characters in code points and says it in words", "merges the same key pressed again soon, and only that", "never merges counts of typing and does not change its input", "each key shows for the time, or until the next key", "finds the key showing at a time", "accepts %s", "refuses %j", "fall back to the defaults and are bounded" |
 | BL-keycast-2 | Not found in Loom's documentation | A walkthrough records its presses as labels and its typing as counts, in order on the timeline; typed text is in no label, and a secret fill leaves nothing in any file of the recording folder. | `src/runner/headless.ts`, `recording.json` `keys` | `keycast-walkthrough` "keeps presses as labels and typing as counts, in order, on the timeline", "never keeps typed text in a label, and records nothing at all for the secret fill", "leaves the secret in no file of the recording folder" |

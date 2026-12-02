@@ -23,9 +23,9 @@ const BEGIN = /^\[\[ begin file (.+) \]\]$/
 const SHARED_REF = /^\[\[ file (.+): shared text (T\d+) \]\]$/
 const SHARED_BEGIN = /^\[\[ begin shared text (T\d+) \]\]$/
 const APACHE_URL = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
-const INTRO = `FormRec third-party notices
+const INTRO = `FormREC third-party notices
 
-FormRec is Apache-2.0 (see LICENSE and NOTICE.md). This file holds the licence
+FormREC is Apache-2.0 (see LICENSE and NOTICE.md). This file holds the licence
 texts of the third-party software that ships with it: the Node.js runtime of the
 desktop app, the npm packages its server runs, the vendored RNNoise module in the
 window, the Rust crates compiled into the desktop shell, and what the app

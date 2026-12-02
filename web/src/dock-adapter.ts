@@ -1,7 +1,8 @@
-import type { DockAdapter, DockAgentStatus, DockChannel, DockOwnChat, DockProgramStatus, DockTerminal, PtyKind } from './dock/adapter.js'
+import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockOwnChat, DockProgramStatus, DockTerminal, PtyKind, StoredChoice } from './dock/adapter.js'
 import { Dock } from './dock/dock.js'
 import { askView } from './ai-ask.js'
 import { authHeaders } from './api.js'
+import { openSettings } from './settings.js'
 
 export type OwnKind = 'antigravity'
 export const DOCK_KEY = 'formrec.dock'
@@ -58,6 +59,95 @@ const program = (s: Said | undefined): DockProgramStatus | undefined => s && {
   installed: s.installed === true, version: text(s.version) || null, install: text(s.install), signedIn: typeof s.signedIn === 'boolean' ? s.signedIn : null,
   ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}),
 }
+
+interface OutsideState { policy: StoredChoice; agents: string[] }
+interface OutsideQuestion { id: string; agent: string; what: string; notes: string[]; expires: number }
+type OutsideEvent = { type: 'add'; question: OutsideQuestion } | { type: 'withdraw'; id: string } | { type: 'state'; state: OutsideState }
+
+export const outsideAgents = (() => {
+  const adders: Array<(r: ConsentRequest) => void> = []
+  const withdrawers: Array<(id: string) => void> = []
+  let state: OutsideState = { policy: 'ask', agents: [] }
+  let started = false
+  const request = (q: OutsideQuestion): ConsentRequest => ({
+    id: q.id, agent: q.agent, what: q.what, offers: ['deny', 'once', 'always'], always: q.agent ? 'agent' : 'all', escape: 'deny', expires: q.expires, ...(q.notes.length ? { notes: q.notes } : {}),
+  })
+  const mark = (): void => {
+    for (const b of document.querySelectorAll<HTMLElement>('[data-outside-set]')) {
+      const on = String(b.dataset.outsideSet === state.policy)
+      if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on)
+    }
+    const names = state.agents.length ? state.agents.join(', ') : 'None'
+    for (const slot of document.querySelectorAll<HTMLElement>('[data-outside-agents]')) {
+      if (slot.textContent !== names) slot.textContent = names
+      if (slot.title !== names) slot.title = names
+    }
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-outside-forget]')) if (b.disabled !== !state.agents.length) b.disabled = !state.agents.length
+  }
+  const take = (event: OutsideEvent): void => {
+    if (event.type === 'state') { state = event.state; mark(); return }
+    if (event.type === 'add') { const r = request(event.question); for (const add of adders) add(r); return }
+    for (const withdraw of withdrawers) withdraw(event.id)
+  }
+  const listen = async (): Promise<void> => {
+    for (;;) {
+      try {
+        const r = await fetch('/api/mcp/consent/stream', { headers: authHeaders() })
+        if (r.ok && r.body) {
+          const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
+          let held = ''
+          for (;;) {
+            const { value, done } = await reader.read()
+            if (done) break
+            held += value
+            let cut = held.indexOf('\n\n')
+            while (cut >= 0) {
+              const block = held.slice(0, cut)
+              held = held.slice(cut + 2)
+              const data = block.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n')
+              if (data) { try { take(JSON.parse(data) as OutsideEvent) } catch { held = '' } }
+              cut = held.indexOf('\n\n')
+            }
+          }
+        }
+      } catch {
+        state = { ...state }
+      }
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+  }
+  const post = async (path: string, payload: unknown): Promise<OutsideState | null> => {
+    const r = await fetch(path, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    return r.ok ? ((await r.json()) as OutsideState) : null
+  }
+  const set = async (value: StoredChoice): Promise<void> => {
+    const next = await post('/api/mcp/consent/policy', { policy: value }).catch(() => null)
+    if (next) { state = { policy: next.policy, agents: next.agents }; mark() }
+  }
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement
+    const pick = target.closest<HTMLElement>('[data-outside-set]')?.dataset.outsideSet
+    if (pick === 'ask' || pick === 'allowed' || pick === 'blocked') { void set(pick); return }
+    if (target.closest('[data-outside-forget]')) void post('/api/mcp/consent/forget', {}).then((next) => { if (next) { state = { policy: next.policy, agents: next.agents }; mark() } }, () => undefined)
+  })
+  return {
+    start(): void {
+      if (started) return
+      started = true
+      void listen()
+    },
+    subscribe(add: (r: ConsentRequest) => void, withdraw: (id: string) => void): void {
+      adders.push(add)
+      withdrawers.push(withdraw)
+      outsideAgents.start()
+    },
+    async answer(id: string, choice: ConsentChoice): Promise<void> {
+      await post('/api/mcp/consent/answer', { id, choice }).catch(() => null)
+    },
+    get: async () => ({ value: state.policy, changedOutside: false }),
+    set,
+  }
+})()
 
 function askPane(host: HTMLElement): DockOwnChat {
   const view = askView()
@@ -141,6 +231,9 @@ export function formrecDock(): DockAdapter<OwnKind> {
       return out
     },
     chat: { pane: askPane, ask: 'line' },
+    consent: { subscribe: (add, withdraw) => outsideAgents.subscribe(add, withdraw), answer: (id, choice) => outsideAgents.answer(id, choice) },
+    storedChoice: { get: () => outsideAgents.get(), set: (value) => outsideAgents.set(value) },
+    openSettings: () => openSettings('agents'),
   }
 }
 

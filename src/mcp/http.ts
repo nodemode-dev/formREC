@@ -21,6 +21,8 @@ import { randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
+import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js'
+import { remoteGate } from './consent.js'
 import { hostAllowed } from '../server/http.js'
 import { tokenMatches } from '../server/token.js'
 import { buildServer } from './server.js'
@@ -187,6 +189,8 @@ export function createMcpHttp(opts: McpHttpOptions): McpHttp {
       session = await open()
     }
     session.seen = Date.now()
+    const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
+    ;(req as IncomingMessage & { auth?: AuthInfo }).auth = { token: bearer, clientId: 'formrec', scopes: [] }
     await session.transport.handleRequest(req, res, body)
   }
 
@@ -234,7 +238,7 @@ export async function serveMcpHttp(o: McpHttpServerOptions): Promise<McpHttpServ
   const token = await mcpToken(o.dataDir)
   const wildcard = host === '0.0.0.0' || host === '::'
   const mcp = createMcpHttp({
-    build: () => buildServer(o.deps, o.version),
+    build: () => buildServer(o.deps, o.version, {}, remoteGate(o.dataDir)),
     tokens: async () => [await mcpToken(o.dataDir), ...(o.extraTokens ?? [])],
     allowedOrigins: () => [],
     allowedHosts: () => [wildcard ? '*' : host],

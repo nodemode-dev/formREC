@@ -15,8 +15,8 @@
       "host": true,
       "file": "track-host-mic.webm",
       "offsetMs": 0,
-      "durationMs": 34908,
-      "bytes": 136323,
+      "durationMs": 37308,
+      "bytes": 129729,
       "complete": true
     },
     {
@@ -26,8 +26,8 @@
       "host": false,
       "file": "track-guest-mic.webm",
       "offsetMs": 0,
-      "durationMs": 34908,
-      "bytes": 228501,
+      "durationMs": 37308,
+      "bytes": 210382,
       "complete": true
     },
     {
@@ -37,8 +37,8 @@
       "host": true,
       "file": "track-host-camera.webm",
       "offsetMs": 0,
-      "durationMs": 34934,
-      "bytes": 617365,
+      "durationMs": 37334,
+      "bytes": 695448,
       "complete": true
     },
     {
@@ -48,44 +48,44 @@
       "host": false,
       "file": "track-guest-camera.webm",
       "offsetMs": 0,
-      "durationMs": 34934,
-      "bytes": 1042347,
+      "durationMs": 37334,
+      "bytes": 1303480,
       "complete": true
     }
   ],
   "pauses": [],
-  "durationMs": 34900,
+  "durationMs": 37300,
   "chapters": [
     {
       "stepId": "welcome",
       "title": "Welcome to Small Tracks",
       "say": "Juno: Welcome to Small Tracks, the show about recording things well. I am Juno. Theo: And I am Theo. Today we talk about why every voice gets its own track.",
       "startMs": 0,
-      "endMs": 10642,
+      "endMs": 11807,
       "code": []
     },
     {
       "stepId": "why-tracks",
       "title": "Why a track per voice",
       "say": "Juno: So Theo, why not record the whole room as one file? Theo: Because when one of us coughs, you can cut the cough and keep the other voice. One file cannot do that.",
-      "startMs": 10642,
-      "endMs": 21112,
+      "startMs": 11807,
+      "endMs": 22616,
       "code": []
     },
     {
       "stepId": "levels",
       "title": "Levels before the take",
       "say": "Juno: And the levels? Theo: Speak at your normal volume before you press record, and keep the meter in the green band.",
-      "startMs": 21112,
-      "endMs": 28447,
+      "startMs": 22616,
+      "endMs": 30410,
       "code": []
     },
     {
       "stepId": "goodbye",
       "title": "Goodbye",
       "say": "Juno: That is the show. Thanks, Theo. Theo: Thanks for having me. Bye for now.",
-      "startMs": 28447,
-      "endMs": 34900,
+      "startMs": 30410,
+      "endMs": 37300,
       "code": []
     }
   ]

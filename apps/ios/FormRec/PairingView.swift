@@ -23,7 +23,7 @@ struct PairingView: View {
             }
             if !message.isEmpty { Section { Text(message).foregroundStyle(.orange) } }
         }
-        .navigationTitle("Pair with FormRec")
+        .navigationTitle("Pair with FormREC")
         .sheet(isPresented: $scanning) {
             QRScannerView { value in
                 link = value
@@ -34,7 +34,7 @@ struct PairingView: View {
 
     @ViewBuilder private var enter: some View {
         Section {
-            Text("On your computer open FormRec, Home, Record from your phone, and turn it on. Scan the QR code, or paste the link.")
+            Text("On your computer open FormREC, Home, Record from your phone, and turn it on. Scan the QR code, or paste the link.")
         }
         Section("Link and code") {
             TextField("https://192.168.1.20:8771/phone/#pair=123456", text: $link)
@@ -56,7 +56,7 @@ struct PairingView: View {
     @ViewBuilder private func confirm(_ target: PairingLink, _ fingerprint: String) -> some View {
         Section("Is this your computer?") {
             Text("\(target.host):\(target.port)").font(.headline)
-            Text("Its certificate's fingerprint is below. It must match the one FormRec shows on your computer (Settings, Phone, or the Studio's guest panel, which shows the start of it).")
+            Text("Its certificate's fingerprint is below. It must match the one FormREC shows on your computer (Settings, Phone, or the Studio's guest panel, which shows the start of it).")
                 .font(.footnote)
             Text(fingerprint).font(.caption.monospaced()).textSelection(.enabled)
         }

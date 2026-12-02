@@ -1,0 +1,73 @@
+.vo-panel { --vo-row-h: 104px; --vo-list-h: 314px; --vo-line-h: 36px; --vo-when-w: 52px; --vo-chip-w: 96px; --vo-voice-w: 128px; --vo-speed-w: 60px; --vo-btn: 28px; display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-height: 0; padding: var(--space-4); }
+.vo-line, .vo-status { margin: 0; flex: none; font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: hidden; overflow-wrap: anywhere; }
+.vo-line { height: var(--vo-line-h); }
+.vo-status { height: calc(var(--fs-12) * 1.5); white-space: nowrap; text-overflow: ellipsis; color: var(--text-muted); }
+.vo-recording, .vo-actions, .vo-add { display: flex; align-items: center; gap: var(--space-2); flex: none; height: var(--ctl-md); }
+.vo-actions { flex-wrap: wrap; align-content: flex-start; height: calc(var(--ctl-md) * 2 + var(--space-2)); overflow: hidden; }
+.vo-inline { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); color: var(--text-secondary); }
+.rv .vo-actions button, .rv .vo-add button { height: var(--ctl-md); font-size: var(--fs-12); flex: none; }
+.rv .vo-actions .vo-primary { background: var(--accent-color); border-color: var(--accent-color); color: var(--text-on-accent, var(--text)); }
+.vo-panel .vo-select { flex: 0 1 var(--vo-voice-w); width: var(--vo-voice-w); min-width: 0; height: var(--ctl-sm); font-size: var(--fs-12); }
+.vo-panel .vo-speed { flex: none; box-sizing: border-box; width: var(--vo-speed-w); min-width: 0; max-width: var(--vo-speed-w); padding: 0 var(--space-1); height: var(--ctl-sm); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.vo-panel .vo-text { flex: 1 1 auto; min-width: 0; height: var(--ctl-sm); font-size: var(--fs-12); }
+.vo-list { list-style: none; margin: 0; padding: 0; flex: none; height: clamp(var(--vo-row-h), calc(100vh - 590px), var(--vo-list-h)); overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); }
+.vo-row { display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); box-sizing: border-box; height: var(--vo-row-h); padding: 0 var(--space-3); font-size: var(--fs-12); }
+.vo-row + .vo-row { border-top: 1px solid var(--border-color); }
+.vo-row-top, .vo-row-mid, .vo-row-bottom { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: var(--ctl-sm); flex: none; }
+.rv .vo-row .vo-when { flex: none; width: var(--vo-when-w); height: var(--ctl-sm); padding: 0; background: none; border: 0; color: var(--accent-color); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.vo-title { flex: 1 1 auto; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vo-row[data-custom="true"] .vo-title { color: var(--text-secondary); }
+.vo-chip { flex: none; width: var(--vo-chip-w); font-size: var(--fs-11); color: var(--text-muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vo-row[data-state="made"] .vo-chip { color: var(--text-secondary); }
+.vo-row[data-state="stale"] .vo-chip, .vo-row[data-state="overrun"] .vo-chip { color: var(--warn); }
+.vo-row .vo-line-voice { flex: none; }
+.vo-icon-btn { display: inline-grid; place-items: center; flex: none; width: var(--vo-btn); height: var(--vo-btn); padding: 0; border: 1px solid var(--border-color); border-radius: var(--radius-sm, var(--radius-md)); background: var(--bg-tertiary); color: var(--text-secondary); cursor: pointer; }
+.vo-icon-btn:hover:not(:disabled) { color: var(--text); }
+.vo-icon-btn:disabled { opacity: 0.5; cursor: default; }
+.vo-icon-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.vo-row[data-listening="true"] [data-vo-hear] { color: var(--accent-color); border-color: var(--accent-color); }
+.vo-empty { display: grid; place-items: center; height: var(--vo-row-h); font-size: var(--fs-12); color: var(--text-muted); }
+.vo-empty[hidden] { display: none; }
+.vo-panel[data-busy="true"] .vo-list { cursor: progress; }
+.vo-layer { display: none; }
+
+.vo-notes { width: min(560px, 90vw); box-sizing: border-box; padding: var(--space-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--panel); color: var(--text); z-index: var(--z-modal, auto); }
+.vo-notes::backdrop { background: rgb(0 0 0 / 0.45); }
+.vo-notes-title { margin: 0 0 var(--space-2); font-size: var(--fs-13); }
+.vo-hint { margin: 0 0 var(--space-3); font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); }
+.vo-notes-text { display: block; box-sizing: border-box; width: 100%; height: 220px; resize: none; font-size: var(--fs-12); line-height: 1.5; }
+.vo-notes .vo-status { margin: var(--space-2) 0; }
+.vo-notes-actions { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); }
+.vo-notes-actions button { height: var(--ctl-md); font-size: var(--fs-12); flex: none; }
+.vo-gap { flex: 1 1 auto; }
+
+.vo-settings .vo-set-engine { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); flex: none; width: 260px; min-width: 0; }
+.vo-settings .vo-set-state { display: block; width: 260px; height: calc(var(--fs-12) * 1.5); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vo-settings .vo-progress { display: block; box-sizing: border-box; width: 100%; height: 6px; margin: 0; visibility: hidden; }
+.vo-settings .vo-progress[data-running="true"] { visibility: visible; }
+.vo-settings .vo-set-buttons, .vo-settings .vo-set-preview, .vo-settings .vo-range-row { display: flex; align-items: center; gap: var(--space-2); }
+.vo-settings .vo-set-buttons button, .vo-settings .vo-set-preview button { flex: none; }
+.vo-settings .vo-set-note-row { height: calc(var(--fs-12) * 3); }
+.vo-settings .vo-set-note { margin: 0; font-size: var(--fs-12); line-height: 1.5; color: var(--text-muted); overflow: hidden; overflow-wrap: anywhere; }
+.vo-settings .vo-set-voice { box-sizing: border-box; width: 240px; height: var(--ctl-md); padding: 0 var(--space-2); line-height: normal; font-size: var(--fs-12); }
+.vo-settings .vo-set-preview .vo-text { height: var(--ctl-md); font-size: var(--fs-12); }
+.vo-settings .vo-range { width: 160px; }
+.vo-settings .vo-range-out { display: inline-block; width: 64px; font-size: var(--fs-12); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.vo-settings .vo-set-preview .vo-text { width: 260px; flex: none; }
+.vo-settings .rv-switch { position: relative; display: inline-flex; flex: none; width: 36px; height: 20px; }
+.vo-settings .rv-switch-input { position: absolute; inset: 0; z-index: var(--z-local-2); width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.vo-settings .rv-switch-track { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--bg-tertiary); box-shadow: inset 0 0 0 1px var(--border-light); }
+.vo-settings .rv-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text-primary); }
+.vo-settings .rv-switch-input:checked + .rv-switch-track { background: var(--accent-color); box-shadow: none; }
+.vo-settings .rv-switch-input:checked + .rv-switch-track .rv-switch-knob { transform: translateX(16px); }
+.vo-settings .rv-switch-input:focus-visible + .rv-switch-track { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.vo-set-icon { display: inline-grid; place-items: center; }
+
+.vo-studio .rv-panel-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.vo-studio-state { margin: 0; height: calc(var(--fs-12) * 3); font-size: var(--fs-12); line-height: 1.5; color: var(--text-secondary); overflow: hidden; overflow-wrap: anywhere; }
+.vo-studio-row { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); min-width: 0; }
+.vo-studio .vo-select { flex: 1 1 auto; min-width: 0; height: var(--ctl-sm); font-size: var(--fs-12); }
+.vo-studio .vo-speed { flex: none; box-sizing: border-box; width: 64px; min-width: 0; max-width: 64px; height: var(--ctl-sm); padding: 0 var(--space-1); font-size: var(--fs-12); }
+.vo-studio .vo-text { flex: 1 1 auto; min-width: 0; height: var(--ctl-sm); font-size: var(--fs-12); }
+.rv .vo-studio-row button { flex: none; height: var(--ctl-md); font-size: var(--fs-12); }
+.vo-studio-hint { margin: 0; height: calc(var(--fs-12) * 4.5); overflow: hidden; }

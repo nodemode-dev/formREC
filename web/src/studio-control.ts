@@ -4,6 +4,15 @@ import type { StudioCommand } from './studio-logic.js'
 export type StudioHandle = Partial<Record<StudioCommand, () => void | Promise<void>>>
 
 let active: StudioHandle | undefined
+let mic: (() => MediaStream | undefined) | undefined
+
+export function setStudioMic(read: (() => MediaStream | undefined) | undefined): void {
+  mic = read
+}
+
+export function studioMic(): MediaStream | undefined {
+  return mic?.()
+}
 
 export function setActiveStudio(handle: StudioHandle | undefined): void {
   active = handle

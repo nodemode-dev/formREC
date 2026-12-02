@@ -23,7 +23,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val pairing = Settings.pairing(applicationContext)
         for (entry in UploadQueue.pending(applicationContext)) {
             if (pairing == null) {
-                fail(entry, "FormRec is not paired with a computer. Pair it, then record again.")
+                fail(entry, "FormREC is not paired with a computer. Pair it, then record again.")
                 continue
             }
             try {

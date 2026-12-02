@@ -54,7 +54,7 @@ private fun AppScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var pairing by remember { mutableStateOf(Settings.pairing(context)) }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("FormRec", style = MaterialTheme.typography.headlineMedium)
+        Text("FormREC", style = MaterialTheme.typography.headlineMedium)
         val current = pairing
         if (current == null) PairingScreen { pairing = it; Settings.savePairing(context, it) }
         else RecordScreen(current) { pairing = null; Settings.savePairing(context, null) }
@@ -75,7 +75,7 @@ private fun PairingScreen(onPaired: (Pairing) -> Unit) {
 
     val target = confirm
     if (target == null) {
-        Text("On your computer open FormRec, Home, Record from your phone, and turn it on. Scan the QR code, or paste the link.")
+        Text("On your computer open FormREC, Home, Record from your phone, and turn it on. Scan the QR code, or paste the link.")
         OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth(), label = { Text("Link") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Six-digit code (if the link has none)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name for this phone") }, singleLine = true)
@@ -98,7 +98,7 @@ private fun PairingScreen(onPaired: (Pairing) -> Unit) {
         val (parsed, fingerprint) = target
         Text("Is this your computer?", style = MaterialTheme.typography.titleMedium)
         Text("${parsed.host}:${parsed.port}")
-        Text("Its certificate's fingerprint must match the one FormRec shows on your computer (Settings, Phone; the Studio's guest panel shows the start of it).")
+        Text("Its certificate's fingerprint must match the one FormREC shows on your computer (Settings, Phone; the Studio's guest panel shows the start of it).")
         Text(fingerprint, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
         Button(
             onClick = {

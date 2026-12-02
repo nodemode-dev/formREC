@@ -173,7 +173,7 @@ describe('edit API', () => {
     process.env.FORMREC_TTS = path.join(ids.dir, 'no-such-tts')
     const none = await call<{ error: string }>(`${ids.walk}/tts`, { startMs: 500, endMs: 1500, text: 'Hello' })
     expect(none.status).toBe(400)
-    expect(none.body.error).toMatch(/flite or espeak-ng/)
+    expect(none.body.error).toMatch(/built-in voice \(Kokoro\) in Settings, Voice/)
     // A stand-in for flite with the same arguments (-t text -o file): FFmpeg writes a tone.
     const fake = path.join(ids.dir, 'fake-flite')
     await writeFile(fake, `#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\nexec ${process.env.FORMREC_FFMPEG || 'ffmpeg'} -loglevel error -y -f lavfi -i sine=f=300:d=1.5 "$4"\n`)

@@ -3,7 +3,7 @@
 modules:
   jira:issuePanel:
     - key: formrec-issue-panel
-      title: FormRec
+      title: FormREC
       icon: resource:panel;icon.svg
       resource: panel
       resolver:

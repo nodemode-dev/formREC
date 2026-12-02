@@ -17,6 +17,6 @@ fi
 
 command -v ffmpeg >/dev/null || echo "Optional: FFmpeg gives tracks a seek index and makes exports, GIFs and share renditions (https://ffmpeg.org)."
 echo
-echo "FormRec is ready to run from source. Start it with: ./formrec"
+echo "FormREC is ready to run from source. Start it with: ./formrec"
 echo "Agents (Claude Code, Codex, Cursor) reach it through ./formrec mcp, or connect them with ./formrec agents install."
 echo "The desktop app: ./build_app (needs Rust from https://rustup.rs)."

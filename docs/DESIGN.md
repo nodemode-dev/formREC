@@ -1,8 +1,8 @@
-# FormRec design
+# FormREC design
 
 ## What it is
 
-FormRec (formerly froom) records walkthroughs, podcasts, corporate messages and live feeds. The first slice, below, is walkthroughs.
+FormREC (formerly froom) records walkthroughs, podcasts, corporate messages and live feeds. The first slice, below, is walkthroughs.
 
 
 A walkthrough is a sequence of steps through a UI. formrec records one as a video and keeps the structure: each chapter has a time range, what was said, the UI it shows (route, selector, page URL) and the code it is about, resolved at a commit. The structure is what makes a recording more than a screen recording: it can be searched, checked for staleness when the code moves, regenerated, and read by an agent.
@@ -30,9 +30,9 @@ The agent path records a web page only, not the desktop: it is reproducible, nee
 
 ## Wider scope: podcasts, corporate comms, feeds and lines
 
-On 2026-11-09 the scope widened from UI walkthroughs to recording in general: corporate comms, podcasts, and simple live video and audio feeds and contributor lines. What the tools people already use do, and what FormRec takes from each:
+On 2026-11-09 the scope widened from UI walkthroughs to recording in general: corporate comms, podcasts, and simple live video and audio feeds and contributor lines. What the tools people already use do, and what FormREC takes from each:
 
-| Tool | What it is known for | Take for FormRec |
+| Tool | What it is known for | Take for FormREC |
 |---|---|---|
 | Riverside, Zencastr, SquadCast (now in Descript) | Remote podcast studio in the browser; each guest recorded locally at full quality and uploaded progressively; one track per person; transcripts; AI clips | Local-first double-ender recording, progressive upload, track per participant, clips |
 | Descript | Edit audio and video by editing the transcript; filler-word removal; Studio Sound | Text-based editing and speech clean-up, through formcut and formwav |
@@ -44,11 +44,11 @@ What the family already has:
 - formwav: remote recording over the local network with a track per guest (`backend/app/routers/room.py`, paired devices from `remote.py`), shared editing (`share.py`) and voices.
 - formcut: transcription, speech checks, scene finding, cut-down plans and rendering over MCP.
 - formencoder: encoding.
-FormRec should orchestrate these, not rebuild them.
+FormREC should orchestrate these, not rebuild them.
 
 ### Phases
 
-Phases 1 and 2 were built on 2026-11-09 (local network only). The direction then was to leave editing, transcripts and clean-up to FormCut and FormWav. 0.4.0 changes that: FormRec is a general recorder for any app, website or desktop with every Loom feature built in as feature modules (`src/features/`), and FormCut and FormWav stay one hand-off away for a full edit.
+Phases 1 and 2 were built on 2026-11-09 (local network only). The direction then was to leave editing, transcripts and clean-up to FormCut and FormWav. 0.4.0 changes that: FormREC is a general recorder for any app, website or desktop with every Loom feature built in as feature modules (`src/features/`), and FormCut and FormWav stay one hand-off away for a full edit.
 
 
 1. **Studio: local tracks (built).** Record the screen, the camera and every microphone as separate tracks (not one mixed WebM), plus a camera bubble in the composed view. Pause and resume. Seekable output. Audio-only mode for podcasts.

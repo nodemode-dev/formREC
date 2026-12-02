@@ -26,7 +26,7 @@ function item(link, info) {
   const frame = document.createElement('iframe')
   frame.dataset.formrecFrame = ''
   frame.src = link.embed
-  frame.title = info?.preview && info.title ? info.title : 'FormRec recording'
+  frame.title = info?.preview && info.title ? info.title : 'FormREC recording'
   frame.allow = 'fullscreen; picture-in-picture'
   frame.allowFullscreen = true
   box.append(frame)
@@ -67,7 +67,7 @@ async function main() {
   if (next.length === 0) {
     const p = document.createElement('p')
     p.dataset.formrecEmpty = ''
-    p.textContent = 'No FormRec links in this issue.'
+    p.textContent = 'No FormREC links in this issue.'
     next.push(p)
   }
   root.replaceChildren(...next)
@@ -76,6 +76,6 @@ async function main() {
 main().catch(() => {
   const p = document.createElement('p')
   p.dataset.formrecEmpty = ''
-  p.textContent = 'FormRec could not read this issue.'
+  p.textContent = 'FormREC could not read this issue.'
   root.replaceChildren(p)
 })

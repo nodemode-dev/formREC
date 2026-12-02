@@ -84,9 +84,9 @@ const CleanupSchema = z.object({
 })
 const SendSchema = z.object({ to: z.enum(['formencoder', 'formwav']) })
 
-export async function editStatus() {
+export async function editStatus(dataDir?: string) {
   const info = await ffmpegInfo()
-  const tts = await findTts()
+  const tts = await findTts(process.env, dataDir)
   return { ffmpeg: info, tts: tts ? { name: tts.name } : null }
 }
 
@@ -97,7 +97,7 @@ function routes(ctx: FeatureContext) {
     const method = req.method ?? 'GET'
     const [, , id, sub, extra] = parts
     try {
-      if (id === '-' && sub === 'status' && method === 'GET') { sendJson(res, 200, await editStatus()); return true }
+      if (id === '-' && sub === 'status' && method === 'GET') { sendJson(res, 200, await editStatus(ctx.library.dataDir)); return true }
       if (id === '-' && sub === 'jobs' && extra && method === 'GET') {
         const job = svc.job(extra)
         sendJson(res, job ? 200 : 404, job ?? { error: `no export ${extra}` })

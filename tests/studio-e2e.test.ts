@@ -147,7 +147,7 @@ describe('the 0.4.0 studio', () => {
 
   it('records a canvas: a composed picture with the camera kept as its own track and hidden from the player bubble', async () => {
     await withStudio({}, async (page) => {
-      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-mode="canvas"]').click()
       await page.locator('[data-studio-heading]').fill('Quarterly update')
       await page.locator('[data-studio-words]').fill('Three things changed this quarter.')
@@ -221,7 +221,7 @@ describe('the 0.4.0 studio', () => {
     await withStudio({}, async (page) => {
       const panel = page.locator('[data-studio-recover-panel]')
       await attr(panel, 'data-unsaved').toMatch(/^[1-9]/)
-      await panel.locator('summary').click()
+      await page.locator('[data-inspector-tab="takes"]').click()
       await shot(page, 'studio-recover')
       await page.locator(`[data-studio-recover="${s.id}"]`).click()
       await page.waitForURL(new RegExp(`#/f/${s.id}`), { timeout: 20_000 })

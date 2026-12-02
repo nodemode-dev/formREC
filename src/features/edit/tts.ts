@@ -1,12 +1,10 @@
-/**
- * Text to speech on this computer (R2-10): flite, espeak-ng or espeak when one is installed, or the program in
- * FORMREC_TTS (called like flite: -t <text> -o <file.wav>, or like espeak when its name contains "espeak"). The voice is
- * the engine's own synthetic voice, not the speaker's, and the editor says so. Nothing is downloaded.
- */
 import { spawn } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { kokoro } from '../voiceover/kokoro.js'
+import { readVoiceSettings } from '../voiceover/store.js'
 
-export interface TtsEngine { name: string; bin: string; style: 'flite' | 'espeak' }
+export interface TtsEngine { name: string; bin: string; style: 'flite' | 'espeak' | 'kokoro'; dataDir?: string; voice?: string; speed?: number }
 
 function runs(bin: string, args: string[]): Promise<boolean> {
   return new Promise((resolve) => {
@@ -17,21 +15,26 @@ function runs(bin: string, args: string[]): Promise<boolean> {
   })
 }
 
-export async function findTts(env: NodeJS.ProcessEnv = process.env): Promise<TtsEngine | undefined> {
+export async function findTts(env: NodeJS.ProcessEnv = process.env, dataDir?: string): Promise<TtsEngine | undefined> {
   const custom = env.FORMREC_TTS?.trim()
   if (custom) {
     const style = /espeak/i.test(path.basename(custom)) ? 'espeak' : 'flite'
     return (await runs(custom, ['--version'])) ? { name: path.basename(custom), bin: custom, style } : undefined
   }
-  for (const [bin, style] of [['flite', 'flite'], ['espeak-ng', 'espeak'], ['espeak', 'espeak']] as const) {
-    if (await runs(bin, ['--version'])) return { name: bin, bin, style }
-  }
-  return undefined
+  if (!dataDir) return undefined
+  const engine = kokoro(dataDir)
+  if (!(await engine.status()).ready) return undefined
+  const settings = await readVoiceSettings(dataDir)
+  return { name: `kokoro ${settings.voice}`, bin: '', style: 'kokoro', dataDir, voice: settings.voice, speed: settings.speed }
 }
 
-/** Speaks text into a WAV file. The text is one argument, never a shell string. */
-export function synthesize(engine: TtsEngine, text: string, out: string): Promise<void> {
+export async function synthesize(engine: TtsEngine, text: string, out: string): Promise<void> {
   const clean = text.replace(/[\u0000-\u001f]+/g, ' ').trim()
+  if (engine.style === 'kokoro') {
+    const speech = await kokoro(engine.dataDir!).speak(clean, { voice: engine.voice, speed: engine.speed })
+    await writeFile(out, speech.audio, { mode: 0o600 })
+    return
+  }
   const args = engine.style === 'flite' ? ['-t', clean, '-o', out] : ['-w', out, '--', clean]
   return new Promise((resolve, reject) => {
     const child = spawn(engine.bin, args, { stdio: ['ignore', 'ignore', 'pipe'] })

@@ -53,8 +53,8 @@
     style.textContent = STYLE
     var button = document.createElement('button')
     button.setAttribute('type', 'button')
-    button.setAttribute('aria-label', 'Record with FormRec and insert the link')
-    button.setAttribute('title', 'Record with FormRec')
+    button.setAttribute('aria-label', 'Record with FormREC and insert the link')
+    button.setAttribute('title', 'Record with FormREC')
     button.setAttribute('data-formrec-record-button', '')
     button.append(recordIcon())
     button.addEventListener('click', function (e) {
@@ -129,7 +129,7 @@
     var style = document.createElement('style')
     style.textContent = ':host{--fr-radius:10px;--fr-line:rgba(127,127,127,.35)}iframe{display:block;width:100%;height:100%;border:1px solid var(--fr-line);border-radius:var(--fr-radius);box-sizing:border-box}'
     var frame = document.createElement('iframe')
-    frame.setAttribute('title', 'FormRec recording')
+    frame.setAttribute('title', 'FormREC recording')
     frame.setAttribute('allow', 'fullscreen')
     frame.setAttribute('loading', 'lazy')
     frame.src = chrome.runtime.getURL('player.html') + '?' + params

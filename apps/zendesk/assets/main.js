@@ -130,7 +130,7 @@
   function togglePlayer(li, rec) {
     var existing = li.querySelector('[data-fr="player"]')
     if (existing) { existing.remove(); fit(); return }
-    var frame = el('iframe', { 'data-fr': 'player', src: rec.embedUrl, allow: 'fullscreen', title: rec.title || 'FormRec' })
+    var frame = el('iframe', { 'data-fr': 'player', src: rec.embedUrl, allow: 'fullscreen', title: rec.title || 'FormREC' })
     li.appendChild(frame)
     fit()
   }
@@ -138,7 +138,7 @@
   function insert(rec) {
     client.request(requestOptions(base, 'insert', { shareId: rec.shareId })).then(function (reply) {
       return client.invoke('comment.appendHtml', reply.html)
-    }).then(function () { say(t('inserted', 'Inserted in your reply.')) }, function () { say(t('failed', 'Could not reach FormRec.')) })
+    }).then(function () { say(t('inserted', 'Inserted in your reply.')) }, function () { say(t('failed', 'Could not reach FormREC.')) })
   }
 
   function fill(list, recs, withInsert) {
@@ -167,12 +167,12 @@
 
   function refresh() {
     say('')
-    return Promise.all([showRecent(), showLinked()]).then(fit, function () { say(t('failed', 'Could not reach FormRec.')); fit() })
+    return Promise.all([showRecent(), showLinked()]).then(fit, function () { say(t('failed', 'Could not reach FormREC.')); fit() })
   }
 
   client.metadata().then(function (meta) {
     base = relayBase(meta.settings && meta.settings.relayHost)
-    if (!base) { say(t('failed', 'Could not reach FormRec.')); return }
+    if (!base) { say(t('failed', 'Could not reach FormREC.')); return }
     return refresh()
   })
   client.on('app.activated', refresh)

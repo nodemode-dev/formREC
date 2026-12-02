@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
-    <label>FormRec Player</label>
-    <description>Lets users load the formrecPlayer component's engagement from the FormRec relay.</description>
+    <label>FormREC Player</label>
+    <description>Lets users load the formrecPlayer component's engagement from the FormREC relay.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <classAccesses>
         <apexClass>FormRecEngagement</apexClass>

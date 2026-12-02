@@ -26,7 +26,7 @@ type FromUi =
   | { type: 'place'; title: string; url: string; steps: PlaceStep[] }
   | { type: 'link'; title: string; url: string }
 
-figma.showUI(__html__, { width: 380, height: 560, themeColors: true, title: 'FormRec' })
+figma.showUI(__html__, { width: 380, height: 560, themeColors: true, title: 'FormREC' })
 
 void figma.clientStorage.getAsync(STORAGE).then((saved) => {
   const s = (saved ?? {}) as { base?: string; token?: string }

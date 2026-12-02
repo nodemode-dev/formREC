@@ -235,13 +235,13 @@ describe('R1-43 teleprompter', () => {
 
   it('shows the notes in the prompter band, scrolls it while recording at the speed setting, stops on pause and keeps it out of the picture', async () => {
     await withStudio({ notes: NOTES, promptSpeed: 10 }, async (page) => {
-      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-mode="canvas"]').click()
       await page.locator('[data-studio-backdrop]').selectOption('plain')
       await page.locator('[data-studio-camera-place]').selectOption('none')
       await page.locator('[data-studio-heading]').fill('Quarterly update')
       await page.locator('[data-studio-words]').fill('Three things changed.')
-      await page.locator('[data-studio-notes-panel] summary').click()
+      await page.locator('[data-inspector-tab="prompter"]').click()
       expect(await page.locator('[data-studio-notes]').inputValue()).toBe(NOTES)
       const band = page.locator('[data-studio-prompter]')
       const text = page.locator('[data-studio-prompter-text]')
@@ -298,7 +298,7 @@ describe('R1-43 teleprompter', () => {
   it('scrolls slower at a lower speed setting', async () => {
     await withStudio({ notes: NOTES, promptSpeed: 2 }, async (page) => {
       await ready(page, 'audio')
-      await page.locator('[data-studio-notes-panel] summary').click()
+      await page.locator('[data-inspector-tab="prompter"]').click()
       await teleprompter(page)
       const band = page.locator('[data-studio-prompter]')
       await attr(band, 'data-shown').toBe('true')
@@ -331,7 +331,7 @@ describe('R1-57 Slides layout', () => {
 
   it('draws the current slide with the camera beside it, steps with next and previous, and records what it drew', async () => {
     await withStudio({}, async (page) => {
-      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-mode="presentation"]').click()
       await page.locator('[data-studio-slides-file]').setInputFiles(COLOURS.map((c, i) => ({ name: `slide-${i + 1}.png`, mimeType: 'image/png', buffer: solidPng(c) })))
       const count = page.locator('[data-studio-slide-count]')

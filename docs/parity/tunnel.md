@@ -2,7 +2,7 @@
 
 Code: `src/features/tunnel/` (model, store, binary, supervisor, runtime, routes, mcp), `web/src/features/tunnel.ts`, `web/styles/tunnel.css`. Tests: `tests/tunnel-*.test.ts`.
 
-| Part | How FormRec does it | Test |
+| Part | How FormREC does it | Test |
 | --- | --- | --- |
 | Quick tunnel | `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<port>`; the https://<name>.trycloudflare.com URL is read from the log | tunnel-providers, tunnel-supervisor |
 | Named tunnel | `cloudflared tunnel --no-autoupdate run` with the token in `TUNNEL_TOKEN`; host name is the person's; token 0600, write-only | tunnel-supervisor, tunnel-e2e |
@@ -14,7 +14,7 @@ Code: `src/features/tunnel/` (model, store, binary, supervisor, runtime, routes,
 
 Loom rows this feature serves (all tests ran on the audit base; `tunnel-supervisor` "custom: runs the person's command" failed once under load because it read the log before the second line arrived, and its assertion now waits for it). No test ran a real cloudflared, Tailscale or ngrok: the supervisor is tested against a fake command, and the download against a fake release server.
 
-| Row | Loom feature | What FormRec does | Where | Verified |
+| Row | Loom feature | What FormREC does | Where | Verified |
 | --- | --- | --- | --- | --- |
 | R3-62 | Live share pages for people off the network | A quick tunnel (random `trycloudflare.com` name), a named tunnel on the person's own host name, or their own command (Tailscale Funnel, ngrok) puts the share server on the internet while the app runs; the tunnel link comes before the LAN links in the share dialog, the Shared list and the MCP tools. For links that work with the computer off, use the relay (`relay.md`). | `src/features/tunnel/` | `tunnel-supervisor`, `tunnel-providers`, `tunnel-origin`, `tunnel-e2e` (layout shift 0), `tunnel-mcp` |
 | R3-03, R3-05, R3-06 | Privacy, spaces and "Shared with me" away from the LAN | The tunnel origin is share's `PublicShareServer`, so password, people, workspace, closed-space and sign-in gates run unchanged; its front page lists nothing to a stranger, shows a signed-in viewer only their own shares, and disallows robots; cookies are Secure and HttpOnly; limits are stricter than the LAN's and key on `CF-Connecting-IP`. It answers only the share routes: no owner API, no token. | `src/features/share/` over the tunnel origin | `tunnel-origin` (front page, own shares only, share routes only, cookies, limits, forwarded-for) |

@@ -13,6 +13,7 @@ import { Timeline, scanDuration, type Lane } from './sync.js'
 import { button, icon, length } from './view-kit.js'
 import { editApi, follow as followJob, type EditInfo, type Status, type Suggestion } from './edit-api.js'
 import { clockMs, follow, kept, segLength, starts, toEdited, toSource, total, type Segment } from './edit-logic.js'
+import { voiceoverLanes } from './voiceover-panel.js'
 
 type Busy = <T>(what: string, work: () => Promise<T>) => Promise<T | undefined>
 
@@ -76,6 +77,7 @@ export async function editView(id: string): Promise<HTMLElement> {
     stageParts.push(a)
   }
   if (lanes.length === 0) throw new Error('This recording has no media to edit.')
+  for (const lane of await voiceoverLanes(id, media, [...lanes], leave.signal)) { lanes.push(lane); stageParts.push(lane.el) }
   const timeline = new Timeline(lanes)
   const lead = lanes[0]!.el
 
@@ -339,7 +341,7 @@ export async function editView(id: string): Promise<HTMLElement> {
     h('h3', { class: 'edit-h' }, 'Fix a mistake with text to speech'),
     h('p', { class: 'rv-hint', 'data-edit-tts-engine': status?.tts?.name ?? 'none' }, status?.tts
       ? `Spoken by ${status.tts.name}, a synthetic voice on this computer, not your own voice. Up to 10 spans.`
-      : 'No text-to-speech program was found. Install flite or espeak-ng (or set FORMREC_TTS) to replace speech.'),
+      : 'The built-in voice is not set up. Set it up in Settings, Voice (Kokoro) to replace speech.'),
     ttsText, h('div', { class: 'edit-row' }, ttsBtn), ttsList)
 
   // Clean up

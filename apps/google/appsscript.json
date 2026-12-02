@@ -15,7 +15,7 @@
   "urlFetchWhitelist": ["https://RELAY_HOST/apps/google/"],
   "addOns": {
     "common": {
-      "name": "FormRec",
+      "name": "FormREC",
       "logoUrl": "https://LOGO_HOST/formrec-mark.png",
       "layoutProperties": { "primaryColor": "#f97316" },
       "useLocaleFromApp": true,
@@ -24,7 +24,7 @@
     },
     "gmail": {
       "composeTrigger": {
-        "selectActions": [{ "text": "Insert a FormRec recording", "runFunction": "onGmailCompose" }],
+        "selectActions": [{ "text": "Insert a FormREC recording", "runFunction": "onGmailCompose" }],
         "draftAccess": "NONE"
       }
     },
@@ -37,7 +37,7 @@
         {
           "runFunction": "onLinkPreview",
           "patterns": [{ "hostPattern": "RELAY_HOST", "pathPrefix": "v" }],
-          "labelText": "FormRec recording",
+          "labelText": "FormREC recording",
           "logoUrl": "https://LOGO_HOST/formrec-mark.png"
         }
       ]
@@ -47,7 +47,7 @@
         {
           "runFunction": "onLinkPreview",
           "patterns": [{ "hostPattern": "RELAY_HOST", "pathPrefix": "v" }],
-          "labelText": "FormRec recording",
+          "labelText": "FormREC recording",
           "logoUrl": "https://LOGO_HOST/formrec-mark.png"
         }
       ]
@@ -57,7 +57,7 @@
         {
           "runFunction": "onLinkPreview",
           "patterns": [{ "hostPattern": "RELAY_HOST", "pathPrefix": "v" }],
-          "labelText": "FormRec recording",
+          "labelText": "FormREC recording",
           "logoUrl": "https://LOGO_HOST/formrec-mark.png"
         }
       ]

@@ -97,6 +97,7 @@ describe('live captions in the studio', () => {
       expect(await strip(page).evaluate((el) => getComputedStyle(el).visibility)).toBe('hidden')
       expect(await page.locator('[data-transcripts-live-note]').textContent()).toBe('Off')
 
+      await page.locator('[data-inspector-tab="guests"]').click()
       await page.locator('[data-transcripts-live-toggle]').setChecked(true, { force: true })
       await expect.poll(() => page.locator('[data-transcripts-live-note]').textContent(), { timeout: 15_000 }).toContain('never in the recording')
       expect(await strip(page).getAttribute('data-state')).toBe('ready')

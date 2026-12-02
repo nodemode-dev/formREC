@@ -47,13 +47,13 @@ const FormRecCard = ({ context, actions }) => {
     }
   }
 
-  if (failed) return <Alert title="FormRec" variant="error">The FormRec relay did not answer. Check the app's connection in FormRec Settings.</Alert>
+  if (failed) return <Alert title="FormREC" variant="error">The FormREC relay did not answer. Check the app's connection in FormREC Settings.</Alert>
   if (!data) return <LoadingSpinner label="Loading" />
 
   return (
     <Flex direction="column" gap="md">
       <Text format={{ fontWeight: 'bold' }}>Watched</Text>
-      {data.watched.length === 0 ? <Text>Nobody on this record has watched a FormRec recording yet.</Text> : null}
+      {data.watched.length === 0 ? <Text>Nobody on this record has watched a FormREC recording yet.</Text> : null}
       {data.watched.map((r) => (
         <Flex key={r.shareId} direction="column" gap="xs">
           <Link href={r.url}>{r.title}</Link>
@@ -65,7 +65,7 @@ const FormRecCard = ({ context, actions }) => {
       <Divider />
       <Text format={{ fontWeight: 'bold' }}>Send a recording</Text>
       {data.recent.length === 0 ? (
-        <Text>No shared recordings yet. Share one in FormRec first.</Text>
+        <Text>No shared recordings yet. Share one in FormREC first.</Text>
       ) : (
         <Flex direction="column" gap="sm">
           <Select

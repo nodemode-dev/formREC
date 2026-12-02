@@ -151,7 +151,7 @@ describe('third-party notices generator', () => {
 
 describe('the notices in the app', () => {
   it('readNotices finds the file beside package.json, and refuses a missing one', async () => {
-    expect((await readNotices())?.startsWith('FormRec third-party notices\n')).toBe(true)
+    expect((await readNotices())?.startsWith('FormREC third-party notices\n')).toBe(true)
     expect(await readNotices(path.join(await tempDir(), NOTICES_NAME))).toBeUndefined()
   })
 

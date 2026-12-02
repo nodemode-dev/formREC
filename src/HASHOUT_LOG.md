@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.10.0
-Last updated: 2026-12-01 · v0.10.0 the agent dock's terminals and routes
+Current build version: v0.11.0
+Last updated: 2026-12-01 · v0.11.0 the built-in voice (Kokoro), the voice-over and the MCP consent bridge
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
@@ -479,3 +479,121 @@ now has `style-src-elem 'self' 'unsafe-inline'` after `style-src 'self'`. Style 
 and the dock is created after `origin`, added last to `routes`, given the server's `upgrade` event (any other upgrade is destroyed, as Node did with no listener) and closed with the app, which kills its programs; a workspace switch therefore ends the terminals of the folder it leaves.
 
 THIRD-PARTY-NOTICES.txt gained the ten new npm sections and nothing else. Running `node setup/notices.mjs` here rewrote 5,500 lines, because this machine's cargo registry holds 447 crates and the generator drops the texts of the ones it cannot read; and the Edit tool turned the file's CRLF licence texts (json-schema-typed, tslib, several crates) into LF. So the sections were rendered by the generator's own `generate` for just these packages and placed at their sorted positions, every other byte kept; `node setup/notices.mjs --check` passes and `git diff` shows 217 added lines only. The five platform packages not installed on Linux carry the generator's note instead of a text; their LICENSE is node-pty's, the same as `@lydell/node-pty-linux-x64`'s.
+
+## v0.11.0 · the built-in voice (Kokoro) and the voice-over feature {#voiceover}
+
+- refers-to: features/voiceover/kokoro.ts `KokoroVoice`, `MODELS`, `platformSupport`; features/voiceover/store.ts; features/voiceover/index.ts; features/edit/tts.ts `findTts`, `synthesize`; features/edit/service.ts `speak`; features/edit/index.ts `editStatus`
+- logged: v0.11.0 · 2026-12-02
+
+The owner called the voices robotic: they were CMU Flite (`slt`, `kal`) in the demos and flite or espeak-ng in the editor's Replace with speech. FormCut (backend/app/local_speech.py, model_manager.py `local-speech`) and FormMorpheus (backend/app/services/voice_runtime.py) both speak with Kokoro-82M through kokoro-onnx 0.6.1, so FormREC does the same, ported by hand from FormMorpheus's runtime because it is the one that sets itself up from the window.
+
+Why a separate Python and not kokoro-js in Node: kokoro-onnx phonemizes through phonemizer and espeakng-loader, which carry eSpeak NG under GPL-3.0-or-later, and kokoro-js does the same through a WASM eSpeak NG. FormREC is Apache-2.0 (LICENSE), so nothing GPL may ship in or link with it. As in both reference apps, the runtime is made on the person's computer, on request, as a venv in `<data>/voice/runtime` from their own Python 3.10 to 3.13, and runs as a separate program handed JSON on stdin; FormREC never imports or bundles it. The model is the two files of the kokoro-onnx GitHub release `model-files-v1.1` (`kokoro-v1.0.onnx` 325,505,369 bytes, `voices-v1.0.bin` 28,214,398 bytes), downloaded into `<data>/voice/models` with the same pinned SHA-256 and exact sizes as FormMorpheus, kept only when both match, over HTTPS only. Status checks sizes, never hashes 340 MB per call.
+
+Defaults are the references': voice `af_heart`, speed 1 (0.5 to 2), language from the voice's first letter, American then British English first in the list of 54 voices, sentences joined with a 0.12 s pause and their times returned as cues. `FORMREC_VOICE_PYTHON` names a Python to make the runtime from; with `FORMREC_VOICE_PYTHON_READY=1` it is used as the runtime itself (a Python that already has kokoro-onnx, as `scripts/make-demos.mjs` uses). `platformSupport` says in the window what cannot work: 32-bit computers and Windows on Arm (no onnxruntime wheel).
+
+Per recording, `voiceover.json` holds the lines: one per chapter whose `say` has text (or text the person typed), at the chapter's start, plus lines added at a time. A line remembers the text, voice and speed it was spoken with, so a changed line shows as stale and Generate speaks only what is missing or changed. Each line's sound is `voiceover-<hex>.wav` beside the recording (the feature's `files`), so the player and the share page fetch it like any track.
+
+Replace with speech in the editor now speaks with the built-in voice and the Settings voice. `FORMREC_TTS` still names a program of the flite shape (the edit API test uses a stand-in). Removed from features/edit/tts.ts, as comments are not kept in code:
+
+    /**
+     * Text to speech on this computer (R2-10): flite, espeak-ng or espeak when one is installed, or the program in
+     * FORMREC_TTS (called like flite: -t <text> -o <file.wav>, or like espeak when its name contains "espeak"). The voice is
+     * the engine's own synthetic voice, not the speaker's, and the editor says so. Nothing is downloaded.
+     */
+    /** Speaks text into a WAV file. The text is one argument, never a shell string. */
+
+and the search for flite, espeak-ng and espeak:
+
+    for (const [bin, style] of [['flite', 'flite'], ['espeak-ng', 'espeak'], ['espeak', 'espeak']] as const) {
+      if (await runs(bin, ['--version'])) return { name: bin, bin, style }
+    }
+
+The edit API's message for no voice changed from "Install flite or espeak-ng (or set FORMREC_TTS)" to "Set up the built-in voice (Kokoro) in Settings, Voice, or set FORMREC_TTS to a program", and tests/edit-api.test.ts matches the new words.
+
+The AI panel's voice-over (features/ai/media.ts `synthesise`, used by the avatar) went the same way: it searched PATH for flite, espeak-ng, espeak and macOS `say`; it now takes the person's own service from Settings, AI when one is named (unchanged), else the built-in voice through `findTts`, and `FORMREC_TTS` is the only way to a program of the flite shape. tests/ai-voice.test.ts names its stand-in through `FORMREC_TTS` instead of PATH. Removed from features/ai/media.ts:
+
+    /**
+     * The external tools the ai feature uses when they are present: ffmpeg for a frame at each step and for scene changes,
+     * and a local text-to-speech engine (flite, espeak-ng, espeak, or macOS say) for a synthesised voice-over. Each is found
+     * at run time; when one is missing the caller gets a clear message, never a crash. Nothing is downloaded.
+     */
+    export const TTS_ENGINES = ['flite', 'espeak-ng', 'espeak', 'say'] as const
+    /** Speak the script into a WAV file with the first local engine found. Returns the engine's name. */
+    // The temporary folder may be on another disk: copy, then swap in atomically beside the target.
+
+## v0.11.0 · Kokoro download resume and scripts/fetch-kokoro.mjs {#kokoro-resume}
+
+- refers-to: features/voiceover/kokoro.ts `KokoroVoice.download`; scripts/fetch-kokoro.mjs
+- logged: v0.11.0 · 2026-12-02
+
+The model is 354 MB, and FormMorpheus throws its `.part` away on any failure, so a dropped connection at 300 MB started over. FormREC keeps `<name>.part` when the transfer stops (cancel, network, timeout) and the next Set up asks for `Range: bytes=<have>-`. It appends only when the answer is 206 with a `Content-Range` that starts at that byte; anything else (200, or another range) rewrites the file from the start. The SHA-256 is fed the kept bytes first, so the pinned checksum and exact size still decide whether the file is kept. The `.part` is deleted when the server refuses (not 2xx), when the body runs past the pinned size, and when the checksum fails, so a bad partial is never resumed. Checked on 2026-12-01 against the GitHub release: a 20,000,000-byte partial of `voices-v1.0.bin` got 206 `bytes 20000000-28214397/28214398` (through release-assets.githubusercontent.com) and finished with the pinned SHA-256. Removed from `download`:
+
+    } finally {
+      await rm(part, { force: true })
+    }
+
+`scripts/fetch-kokoro.mjs [dataDir]` runs the same `startSetup` from `dist/src`, printing the step and the model's megabytes, Ctrl+C cancels (and keeps the partial), so a developer or a demo build sets the voice up without the window, through the one download path that checks the pins.
+
+## v0.11.0 · voice-over timeline: lines from notes, per-line voice, the duck envelope, renditions {#voiceover-timeline}
+
+- refers-to: features/voiceover/store.ts `notesToLines`, `change`, `generate`, `exportVoiceover`, `voiceoverCues`, `voiceoverVtt`; features/voiceover/index.ts routes and `formrec_voiceover`; features/edit/media.ts `recordingSource`, `duckEnvelope`, `buildGraph`; features/edit/renditions.ts `fingerprint`, `makeRenditions`
+- logged: v0.11.0 · 2026-12-01 EST
+
+What the references do, and where FormREC lands. FormCut makes one Kokoro clip per Generate and places it on the timeline; its ducking (backend/app/rhythm.py `ducking`) is an envelope, not a compressor: the music goes to `depth` 0.25 with a 0.15 s attack before speech and a 0.4 s release after it. FormMorpheus speaks text with a voice and a speed (0.5 to 2) at the playhead, returns cues for subtitles, and has the MCP tools `list_voices` and `add_voice`. FormREC's recordings already carry the script: chapters with `say` text at `startMs`, and speaker notes in the Studio (the teleprompter) or the AI's `speaker-notes`. So a line is a chapter's say (or its edited text) at the chapter's start, or an added line at a time, each with its own file, and each can carry its own voice and speed (`lineVoice`, `lineSpeed`) over the recording's (`voice`, `speed`) over Settings, Voice. A line is stale when the words, the voice or the speed it would be spoken with differ from what was spoken.
+
+Lines from notes (`fromNotes`, the panel's From notes, the tool's `notes`): a row that starts with a time (`1:05`, `0:04.5`, `1:02:03`, after an optional `-`, `*` or `1.` bullet) lands at that time, or on the chapter whose start is within 1 s of it (the AI's speaker notes are `- m:ss Title: say`, so a leading `Title:` that names a chapter is dropped); other paragraphs (blank-line separated) go to the chapters not already taken, in order, and any left over are spread evenly between the last of those chapters and the end. Headings (`#`) end a paragraph and are not spoken.
+
+The mix. `recordingSource` now asks `exportVoiceover` for every recording it composes, so every caller gets the voice-over: the editor's export, the documents export, a stitched recording, and the share renditions' main export (which passes `avatar` false and is otherwise the same). The lines are on the recording's own timeline, so `buildGraph` mixes them into the source's sound before the cuts: a cut removes the voice with the picture, as it removes the recording's sound. The bed (the microphones, after replaced speech and noise reduction) goes through `volume` with FormCut's envelope as an expression, `1-(1-level)*min(1, sum of clip(min((t-start+0.15)/0.15, (end+0.4-t)/0.4), 0, 1))`, evaluated per frame, then each line (through `loudnorm=I=-16:TP=-1.5:LRA=11` when Even loudness is on, FormCut's `normalize` preset) is `adelay`ed to its start and mixed with `normalize=0`. Not `sidechaincompress` as the music uses: a compressor only lowers what is above its threshold, so a quiet room would not duck and a loud one would pump; the envelope lowers the bed by exactly the level asked, only where a line speaks. `bare` graphs (silence detection and other analysis) leave the voice out. The music's own duck runs after the cuts on the whole mix, so music ducks under the voice-over too. Removed from `buildGraph`:
+
+      f.push(`${mixed}${denoise},apad=whole_dur=${sec(D)},atrim=duration=${sec(D)},asetpts=PTS-STARTPTS${n > 1 ? `,asplit=${n}` : ''}${Array.from({ length: n }, (_, j) => `[${id}x${j}]`).join('')}`)
+
+Renditions: the fingerprint hashes the voice-over as exported (line file names, starts, lengths, duck, level, loudness) and each line file's size and time, so a new line, a regenerated line, or a Settings change makes the ladder again; a recording with a voice-over is never `plain` (its picture file alone would have no voice). A change through the API or the tool queues the renditions of a shared recording (`changed: true`), and a change of duck, level or loudness queues every shared recording, the way share/index.ts does for edits. Before the renditions exist the share page serves the original file, as it does for any edit.
+
+Captions: `voiceoverCues` places each line's sentence cues (from the engine) at the line's start; GET `/api/voiceover/:id/captions.vtt` and the tool's `captions: true` give them as WebVTT. They are not yet the export's burnt-in captions (service.ts `cues`, the lead's file): offered there in rec011-requests.md.
+
+Checked on 2026-12-01 EST with a 12 s 640x360 recording, two chapters at 1 s and 7 s, a notes line at 4 s, and a steady 14 kHz tone as its sound (Kokoro speaks at 24 kHz, so nothing it says is above 12 kHz and the tone measures the bed alone): in the WAV export the tone is -42.2 dB before, between (6.7 s) and after the lines, -45.5 dB inside the attack and the release, and -53.8 to -54.3 dB inside the lines with Even loudness off (the asked -12.0 dB); with Duck off it stays at -42 dB throughout. Speech (200 Hz to 9 kHz) is -21 to -26 dB inside the lines and -72 dB outside. The MP4 export and share-360.mp4 measure the same, and a second renditions run with nothing changed is skipped. With Even loudness on, the loudest line reads 3 dB less duck above 13 kHz: loudnorm's true-peak limiter adds a little energy there, which the measurement counts as bed.
+
+Removed from store.ts (the stale check now uses the line's own voice and speed, and the export carries the length for the envelope):
+
+    const stale = made && (l.spokenText !== l.text || l.voice !== voice || l.speed !== speed)
+    const speech = await engine.speak(want.text, { voice: before.voice, speed: before.speed })
+    export interface ExportVoiceover { lines: { file: string; offsetMs: number }[]; duck: boolean }
+    return { lines, duck: (await readVoiceSettings(library.dataDir)).duck }
+
+Removed from index.ts (each change now also queues the renditions, and the tool's voice and speed go to one line when a stepId is given):
+
+          await writeVoiceSettings(ctx.dataDir, SettingsPatchSchema.parse(await readJsonBody(req, 4096)))
+      if (parts.length === 3 && method === 'PUT') return send(res, 200, await change(ctx.library, id, ChangeSchema.parse(await readJsonBody(req, 512 * 1024))))
+      if (parts.length === 3 && method === 'DELETE') return send(res, 200, await removeAll(ctx.library, id))
+      if (sub === 'generate' && parts.length === 4 && method === 'POST') return send(res, 200, await generate(ctx.library, id, GenerateSchema.parse(await readJsonBody(req, 4096).catch(() => ({})))))
+      ...(voice !== undefined ? { voice } : {}),
+      ...(speed !== undefined ? { speed } : {}),
+      ...(text !== undefined && stepId ? { lines: [{ stepId, text }] } : {}),
+
+## v0.11.0 · MCP consent: the window asks before an outside agent changes anything {#mcp-consent}
+
+- refers-to: mcp/consent.ts (new: `ConsentBroker`, `remoteGate`, `readConsent`, `writeConsent`, `summarise`, `refusal`), mcp/server.ts `buildServer` (fourth argument `consent`) and `serveMcp`, mcp/http.ts `route` (`req.auth`) and `serveMcpHttp`, mcp/guide.ts (the Consent paragraph), dock/index.ts (`/api/mcp/consent`, `consent` on `DockServer`), app.ts (the /mcp `build`); ../web/src/dock-adapter.ts `outsideAgents`, ../web/index.html (Outside agents and Always allowed rows); ../tests/mcp-http-server.test.ts
+- logged: v0.11.0 · 2026-12-01 21:40 EST (dock-menus, assigned by the coordinator)
+
+FormVis and FormDeck ask the person before an outside agent's MCP call changes anything, and the owner compares the apps side by side. FormREC had only a standing gate: the MCP token, and for the relay a scope and a deny list (mcp/scope.ts). Both stay as they were. The question sits on top of them.
+
+Which calls are asked about. A tool is asked about when its `readOnlyHint` is not true, the same reading of the hints scope.ts uses, so a tool with no annotations is asked about. Read-only tools never are. `buildServer` wraps each handler where it already wraps answers for player links. With no `consent` argument nothing changes, which keeps every test and the relay that builds servers directly as they were. The caller decides who is outside:
+- the app's /mcp asks only for a caller holding the MCP token. The run's token (the window, the extension) and the dock's per-tab tokens (agents the person started in the dock) are the person's own, as FormVis exempts its in-app agent. http.ts puts the bearer on `req.auth`, which the SDK hands to handlers as `extra.authInfo`.
+- `formrec mcp` (stdio) and `formrec mcp --http` are outside by definition. Their `remoteGate` asks the running FormREC that published itself for this data folder (store/server-file.ts `liveServers`, the desktop app first) with `POST /api/mcp/consent/ask` and the run's token, and waits.
+
+The question. The window keeps `GET /api/mcp/consent/stream` open (server-sent events read with fetch, since an EventSource cannot send the token). The dock's existing `Consent` dialog shows each question: "Allow an agent calling itself <name> to make changes in FormREC?", what it asked for (the tool's title and name) and its arguments summarised as FormVis does (strings over 60 characters cut, the whole at most 140). The answers are Deny, Allow once and Always allow any agent named <name>. Esc denies. A question nobody answers is refused after 120 seconds (FormVis's `APPROVAL_SECONDS`). The dialog is a modal `<dialog>` in the top layer, so it moves nothing.
+
+Remembered choices are in `<data>/mcp/consent.json` (0600 in the 0700 mcp folder): `policy` (ask, allowed, blocked; Preferences, Agents, Outside agents) and `agents`, the names chosen Always. Always for an unnamed agent sets the policy to Allowed, as in FormVis. A policy change settles waiting questions at once: Blocked denies them and Allowed allows them. The name is the MCP client's own `clientInfo.name`, which an agent chooses itself; the dialog says "calling itself" for that reason.
+
+With no window to ask (no FormREC running, or `formrec serve` with no page open), Ask refuses with what to do: open FormREC, or set Outside agents to Allowed. This follows FormVis. It changes 0.10.0's behaviour for `formrec mcp` used with no app open: writes such as formrec_record and formrec_rename now need the app open or Allowed. Reads are unchanged. `tests/mcp-http-server.test.ts` "calls a core tool and a feature tool" now first expects that refusal, then sets Allowed with `writeConsent` and adds the comment as before. Removed from it: `const added = (await client.callTool({ name: 'formrec_comment_add', ... })) as Text` as the first call.
+
+Checked under 4x CPU throttling in Chrome against a build served on port 5642, with one client over HTTP with the MCP token and one over stdio:
+- the dialog's title, what and arguments appeared;
+- Allow once ran the tool, and Deny and Esc refused it;
+- Always wrote the name and the next call was not asked;
+- the stdio call was asked in the same window;
+- a read ran without asking;
+- Blocked refused without asking;
+- the Preferences row followed a change made outside the window.
+
+Layout shift was 0 throughout. Evidence: /home/claude/work/captures/formREC/0.11.0/consent-4x.json.

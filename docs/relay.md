@@ -1,6 +1,6 @@
 # The relay
 
-A FormRec share link normally works while your computer is on and reachable. A relay is a small server you run (Cloud Run, a
+A FormREC share link normally works while your computer is on and reachable. A relay is a small server you run (Cloud Run, a
 VPS, Docker) that makes share links work for anyone on the internet, all the time. Your computer stays the source of truth:
 it pushes what a share page needs, and the relay hands back what viewers did.
 
@@ -10,7 +10,7 @@ formrec relay enroll [--data DIR]        a new single-use enrollment code
 ```
 
 Set up: [Cloud Run](../relay/cloudrun.md), [a VPS with systemd and Caddy](../relay/vps.md), or the
-[Dockerfile](../relay/Dockerfile). Then in FormRec open Settings, Relay, paste the relay's address and its enrollment code,
+[Dockerfile](../relay/Dockerfile). Then in FormREC open Settings, Relay, paste the relay's address and its enrollment code,
 and press Connect. Share a recording and choose "Publish to the relay" in the share dialog; the public link shows first.
 
 ## Settings the relay reads
@@ -18,7 +18,7 @@ and press Connect. Share a recording and choose "Publish to the relay" in the sh
 | Variable | Meaning |
 | --- | --- |
 | `FORMREC_RELAY_URL` | The public https address, used in links and Open Graph tags. `--public-url` overrides it. |
-| `FORMREC_RELAY_DATA` | The data folder. Default `~/formrec-relay`. `--data` overrides it. It uses FormRec's data-folder layout. |
+| `FORMREC_RELAY_DATA` | The data folder. Default `~/formrec-relay`. `--data` overrides it. It uses FormREC's data-folder layout. |
 | `PORT` | The port. Default 8780. `--port` overrides it. The relay listens on 0.0.0.0. |
 | `FORMREC_RELAY_SEAL_KEY` | Optional, 32 bytes base64 (`openssl rand -base64 32`). Seals every file the relay keeps at rest, see "Sealing at rest" below. |
 | `FORMREC_RELAY_TRUST_PROXY` | `1` when a proxy you run is the only way in: the last `X-Forwarded-For` hop becomes the viewer's address for rate limits. Leave it unset otherwise, or a viewer could pick their own address. |
@@ -30,7 +30,7 @@ Only what a share page reads, by name, with a size cap on each (`src/relay/allow
 - The recording record (`recording.json`: title, summary, chapters, steps) and the share record (`share.json`: privacy,
   the people and domains allowed, and for a password share the password's scrypt hash and salt, never the password).
 - The video (`video.webm`, or the recording's tracks and MP4), the poster, the preview GIF, the picture, and the MP4 and
-  renditions FormRec made for sharing. The download MP4 goes only when the share allows downloads and the policy does too.
+  renditions FormREC made for sharing. The download MP4 goes only when the share allows downloads and the policy does too.
 - Captions, chapters and the transcript, unless you hid the transcript from viewers.
 - Calls to action, switches and tasks (`engage.json` without any comments).
 - The workspace: the sharing policy, branding with the logo, and the people list. The relay needs these to apply the same gates
@@ -48,7 +48,7 @@ the Trash, your AI key and other settings, API tokens, and the signing private k
 ## What comes back
 
 Views, comments, reactions, replies, follows, call-to-action clicks, identify emails and video request answers are kept by the
-relay in its own files and listed in order at `GET /relay-api/changes?since=<cursor>`. FormRec asks every 30 seconds (with
+relay in its own files and listed in order at `GET /relay-api/changes?since=<cursor>`. FormREC asks every 30 seconds (with
 backoff when the relay is unreachable, up to 10 minutes) and has a "Sync now" button. The cursor it sends is also its
 acknowledgement of everything before it (see "The journal" below). It merges them by id, so a repeat
 changes nothing: the latest `updatedAt` wins for an edit, a deletion beats an edit, and a follow newer than its deletion
@@ -72,7 +72,7 @@ stays. Insights, notifications and webhooks then fire on your computer as if the
   rest with AES-256-GCM (see "Sealing at rest"), so a copy of the data folder or the bucket alone shows nothing: no video,
   no title, no email address, no comment. The key must be available to the running relay, so someone who controls the
   running relay can still read it. Keep a copy of the seal key; sealed files cannot be recovered without it.
-- **Transport.** Run the relay behind https (Cloud Run does; Caddy does on a VPS). FormRec refuses a plain http relay address
+- **Transport.** Run the relay behind https (Cloud Run does; Caddy does on a VPS). FormREC refuses a plain http relay address
   except for localhost.
 - **Journal.** Compacted instead of filling up, see "The journal" below. Do not delete `relay/changes.jsonl` or
   `relay/changes-state.json` by hand.
@@ -166,8 +166,8 @@ Optional, owner-only, and only on a relay. Everything is configured from the own
 - **Encryption at rest.** With `FORMREC_RELAY_SEAL_KEY` every file the relay writes is AES-256-GCM sealed: media, records,
   people, SSO settings, client secrets, the SCIM data and the journal alike (next section). Without the key nothing is
   sealed and the files are as described above; the host's disk encryption is then the protection.
-- **Region and residency (R4-46).** The data lives where the operator runs the relay; FormRec has no regions of its own.
-- **No certification (R4-47, R4-48, R4-49).** FormRec claims no SOC 2, ISO 27001, GDPR or HIPAA compliance or attestation.
+- **Region and residency (R4-46).** The data lives where the operator runs the relay; FormREC has no regions of its own.
+- **No certification (R4-47, R4-48, R4-49).** FormREC claims no SOC 2, ISO 27001, GDPR or HIPAA compliance or attestation.
   The relay is software you run; any such claim belongs to you and your host.
 - **Availability (R4-51).** No uptime promise. The operator's host decides the uptime.
 - **Isolation (R4-50).** Files 0600 in 0700 folders, https required for the relay address, signed owner requests, hashed
@@ -208,7 +208,7 @@ The journal (`relay/changes.jsonl`) lists what viewers did in order, each entry 
 64 MiB ("the changes journal is full"); it is now compacted.
 
 - **Acknowledgement.** An install asking `GET /relay-api/changes?since=cN` says it has applied everything up to `N`
-  (FormRec moves its cursor only past changes it applied). The relay keeps each enrolled install's highest `N` in
+  (FormREC moves its cursor only past changes it applied). The relay keeps each enrolled install's highest `N` in
   `relay/changes-state.json`. An install acknowledges on the pass after the one that applied the changes.
 - **Compaction.** When the file passes 64 MiB at an append, entries every enrolled install has acknowledged are dropped. A
   revoked key is not enrolled and holds nothing; an install that never asked holds everything from the start. If the slowest
@@ -219,10 +219,10 @@ The journal (`relay/changes.jsonl`) lists what viewers did in order, each entry 
   dropped) gets `resync: true` and the relay's own records as changes, a recording at a time, instead of the journal: every
   comment, reaction and follow (`engage.json`), every deletion (the tombstones), every view event and who identified, every
   answered video request and every recorder SDK recording. The cursor of a page is `r<head>.<next>`; the last page hands
-  over `c<head>`, the journal's head when the pull began, so what happened meanwhile is read from the journal. FormRec applies
+  over `c<head>`, the journal's head when the pull began, so what happened meanwhile is read from the journal. FormREC applies
   changes by id, so what it already has changes nothing and nothing is lost. A key that is not the owner's gets the
   recordings it published. Call-to-action clicks come back from the relay's activity log (the newest 50 per recording, as
-  `cta-click` changes with their own cursor `x<hash>` and `clickedAt`); FormRec skips the ones it already heard of (older
+  `cta-click` changes with their own cursor `x<hash>` and `clickedAt`); FormREC skips the ones it already heard of (older
   than five minutes before its last sync began, or already notified between the click and ten minutes after that).
 - **Sealing.** The journal and its state file are sealed like everything else, and stay sealed through compaction.
 
@@ -268,7 +268,7 @@ cannot drive the app with it") checks it.
 
 Team library sync is not part of this release. The places it plugs in are
 `addRelayRoute` in `src/relay/api.ts` (add a route behind the same signed-request check) and the `/apps/<id>/...` mount, which
-hands an integration app an `AppContext` (`src/apps/context.ts`), the same one FormRec's own tunnel uses.
+hands an integration app an `AppContext` (`src/apps/context.ts`), the same one FormREC's own tunnel uses.
 
 ## Known limits
 

@@ -26,7 +26,7 @@ const JUSTIFIED: Record<string, string> = {
 describe('extension manifest', () => {
   it('is Manifest V3 with the fields Chrome, Edge and Firefox need', () => {
     expect(manifest.manifest_version).toBe(3)
-    expect(manifest.name).toBe('FormRec')
+    expect(manifest.name).toBe('FormREC')
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/)
     expect(manifest.background.service_worker).toBe('background.js')
     expect(manifest.background.type).toBe('module')
@@ -169,6 +169,6 @@ describe('extension packing', () => {
     expect(names).toContain('background.js')
     expect(names).toContain('icons/icon-128.png')
     expect(names.every((n) => !n.startsWith('.') && !n.includes('..'))).toBe(true)
-    expect(manifestBack.name).toBe('FormRec')
+    expect(manifestBack.name).toBe('FormREC')
   })
 })

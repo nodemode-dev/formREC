@@ -6,4 +6,4 @@ Open it in FormREC from Home (Demos), the sidebar (Learn) or Help > Demo: A Podc
 
 Files: `recording.json`, one `track-*.webm` per camera and microphone, `captions.vtt`, `chapters.vtt`, `poster.png` (a frame of the host camera).
 
-Remake it with `node scripts/make-podcast-demo.mjs` (ffmpeg with drawtext, showwaves and flite; no browser).
+Remake it with `npm run build && node scripts/make-podcast-demo.mjs` (ffmpeg with drawtext and showwaves, and the built-in Kokoro voice, set up in Settings, Voice or by the script on first run; no browser).

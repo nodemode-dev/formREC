@@ -2,4 +2,4 @@ rnnoise.wasm is the WebAssembly build of RNNoise (https://gitlab.xiph.org/xiph/r
 COPYING-rnnoise.txt) published as @jitsi/rnnoise-wasm 0.2.1 (https://github.com/jitsi/rnnoise-wasm, Apache-2.0, see
 LICENSE-rnnoise-wasm.txt), file dist/rnnoise.wasm, sha256 677147b9248aedc0a00de79dc090d1ecead37c08c8bb773a790da16109d2c487.
 The module carries RNNoise's default model weights, which are part of RNNoise and under the same BSD-3-Clause licence.
-FormRec loads it with its own loader (web/src/effects-noise-dsp.ts); none of the package's JavaScript is shipped.
+FormREC loads it with its own loader (web/src/effects-noise-dsp.ts); none of the package's JavaScript is shipped.

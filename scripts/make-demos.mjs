@@ -1,6 +1,6 @@
 // Makes FormRec's demos with FormRec itself and writes them to demos/<id>/: run `npm run build`, then
-// `node scripts/make-demos.mjs`. Needs ffmpeg with drawtext and flite, and Playwright's Chromium.
-// 1. The camera pictures and voices are made here (ffmpeg colour, drawtext and flite), so nothing outside needs credit.
+// `node scripts/make-demos.mjs`. Needs ffmpeg with drawtext, the built-in Kokoro voice, and Playwright's Chromium.
+// 1. The camera pictures and voices are made here (ffmpeg colour and drawtext, Kokoro), so nothing outside needs credit.
 // 2. A host and a guest on this network record a studio take, each in their own browser with those files as fake devices.
 // 3. The self tour (examples/formrec-self-tour.json) is recorded headless against the same library.
 // 4. Each recording is copied to demos/<id>/ with a poster, without this computer's paths or forge links.
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { createApp } from '../dist/src/app.js'
+import { HOST_VOICE, normalise, speakTo } from './demo-voice.mjs'
 
 const REPO = path.resolve(import.meta.dirname, '..')
 const work = await mkdtemp(path.join(tmpdir(), 'formrec-demos-'))
@@ -29,10 +30,13 @@ function camera(name, base, tint, who, line) {
 }
 camera('host', '0x1b1724', '0xf97316', 'Host camera', 'Mara . the host')
 camera('guest', '0x14202a', '0x2f7bf5', 'Guest camera', 'Ada . on the same Wi-Fi')
-ff('-f', 'lavfi', '-i', "flite=text='Welcome to the show. Today Ada joins us from across the room, on the same network, and each of us records our own track at full quality.':voice=slt",
-  '-filter_complex', '[0]aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'host.wav'))
-ff('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=9', '-f', 'lavfi', '-i', "flite=text='Thanks for having me. My camera and microphone go straight to your computer while we talk, so nothing is lost if the call drops.':voice=kal",
-  '-filter_complex', '[0][1]concat=n=2:v=0:a=1,aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'guest.wav'))
+await speakTo(path.join(media, 'host-line.wav'), 'Welcome to the show. Today Ada joins us from across the room, on the same network, and each of us records our own track at full quality.', HOST_VOICE)
+ff('-i', path.join(media, 'host-line.wav'), '-filter_complex', '[0]aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'host-bed.wav'))
+normalise(path.join(media, 'host-bed.wav'), path.join(media, 'host.wav'))
+await speakTo(path.join(media, 'guest-line.wav'), 'Thanks for having me. My camera and microphone go straight to your computer while we talk, so nothing is lost if the call drops.', 'af_bella')
+ff('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=9', '-i', path.join(media, 'guest-line.wav'),
+  '-filter_complex', '[0][1]concat=n=2:v=0:a=1,aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'guest-bed.wav'))
+normalise(path.join(media, 'guest-bed.wav'), path.join(media, 'guest.wav'))
 
 const TOKEN = 'd'.repeat(40)
 const app = createApp({ dataDir: data, token: TOKEN, webDir: path.join(REPO, 'dist/web'), guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'] })
@@ -47,6 +51,7 @@ try {
   await host.goto(`${base}/?token=${TOKEN}#/record?mode=camera`)
   await host.getByRole('button', { name: 'Get ready' }).click()
   await host.getByText('Ready. Guests can join now.').waitFor()
+  await host.locator('[data-inspector-tab="guests"]').click()
   await host.getByText('Let guests join on this network').click()
   const link = (await host.locator('.link').first().textContent()).trim()
   await host.waitForFunction(() => (document.querySelector('.code')?.textContent ?? '').replace(/\D/g, '').length === 6)
@@ -59,6 +64,7 @@ try {
   await guest.getByRole('button', { name: 'Join with my camera and microphone' }).click()
   await guest.getByText('Waiting for the host to record').waitFor({ timeout: 20_000 })
   await host.locator('.tiles video').first().waitFor({ timeout: 20_000 })
+  await host.locator('[data-inspector-tab="source"]').click()
   await host.getByPlaceholder('What this recording is').fill('A studio take with a guest')
   await host.getByRole('button', { name: 'Record', exact: true }).click()
   await guest.locator('.state', { hasText: /^Recording$/ }).waitFor({ timeout: 15_000 })
@@ -103,11 +109,22 @@ await exportDemo(studioId, 'studio-guest', (r) => ({
 // The tour shows Home with the demos' posters: serve the ones made so far (the tour's own poster is the last run's).
 await cp(path.join(REPO, 'demos'), path.join(REPO, 'dist/web/demos'), { recursive: true, filter: (from) => !/\.md$/.test(from) })
 
+const walk = JSON.parse(await readFile(path.join(REPO, 'examples/formrec-self-tour.json'), 'utf8'))
+walk.codebase = { ...walk.codebase, root: REPO }
+const lines = new Map()
+for (const step of walk.steps) {
+  const file = path.join(media, `tour-${step.id}.wav`)
+  const secs = await speakTo(file, step.say, HOST_VOICE)
+  lines.set(step.id, { file, ms: Math.ceil(secs * 1000) })
+  step.holdMs = Math.max(step.holdMs ?? 0, Math.ceil(secs * 1000) + 300)
+}
+const walkFile = path.join(REPO, 'dist', 'formrec-self-tour.narrated.json')
+await writeFile(walkFile, `${JSON.stringify(walk, null, 2)}\n`)
 const cli = path.join(REPO, 'dist/src/cli.js')
 const env = { ...process.env, FORMREC_DATA: data, FORMREC_TOKEN: TOKEN }
 // The recorder runs as its own process while this one keeps serving the pages it tours.
 await new Promise((resolve, reject) => {
-  const child = spawn('node', [cli, 'record', 'examples/formrec-self-tour.json', '--base-url', `${base}/?token=${TOKEN}`, '--codebase', REPO], { cwd: REPO, env, stdio: ['ignore', 'ignore', 'inherit'] })
+  const child = spawn('node', [cli, 'record', walkFile, '--base-url', `${base}/?token=${TOKEN}`, '--codebase', REPO], { cwd: REPO, env, stdio: ['ignore', 'ignore', 'inherit'] })
   child.on('error', reject)
   child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`the self tour recording failed (${code})`))))
 })
@@ -118,5 +135,20 @@ const tour = JSON.parse(await readFile(path.join(recordings, tourId, 'recording.
 const failed = tour.chapters.filter((c) => c.error)
 if (failed.length > 0) throw new Error(`the self tour has failed steps: ${failed.map((c) => `${c.title}: ${c.error}`).join('; ')}`)
 await exportDemo(tourId, 'self-tour', (r) => r, 'video.webm', '4', 'scale=640:-2,crop=640:360:0:0')
+const tourVideo = path.join(REPO, 'demos', 'self-tour', 'video.webm')
+const tourSeconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', tourVideo]).toString().trim())
+const spoken = tour.chapters.map((c, i) => {
+  const line = lines.get(c.stepId)
+  const until = tour.chapters[i + 1]?.startMs ?? Math.round(tourSeconds * 1000)
+  if (c.startMs + line.ms > until) throw new Error(`the tour's line for ${c.stepId} runs past its chapter`)
+  return { ...line, at: c.startMs }
+})
+ff(...spoken.flatMap((l) => ['-i', l.file]), '-filter_complex',
+  `${spoken.map((l, i) => `[${i}]adelay=${l.at}[d${i}]`).join(';')};${spoken.map((_, i) => `[d${i}]`).join('')}amix=inputs=${spoken.length}:normalize=0,apad=whole_dur=${tourSeconds}[a]`,
+  '-map', '[a]', '-t', String(tourSeconds), '-ar', '48000', '-ac', '1', path.join(media, 'tour-bed.wav'))
+normalise(path.join(media, 'tour-bed.wav'), path.join(media, 'tour-narration.wav'))
+ff('-i', tourVideo, '-i', path.join(media, 'tour-narration.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'libopus', '-b:a', '64k', '-ac', '1', '-t', String(tourSeconds), path.join(media, 'tour.webm'))
+await copyFile(path.join(media, 'tour.webm'), tourVideo)
+await rm(walkFile, { force: true })
 await rm(work, { recursive: true, force: true })
 console.log('demos written: demos/self-tour, demos/studio-guest')

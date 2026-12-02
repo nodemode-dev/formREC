@@ -2,8 +2,8 @@
 <LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>62.0</apiVersion>
     <isExposed>true</isExposed>
-    <masterLabel>FormRec Player</masterLabel>
-    <description>Plays the FormRec recordings a Lead, Contact, Opportunity or Account has watched, and shows views, completion and last viewed.</description>
+    <masterLabel>FormREC Player</masterLabel>
+    <description>Plays the FormREC recordings a Lead, Contact, Opportunity or Account has watched, and shows views, completion and last viewed.</description>
     <targets>
         <target>lightning__RecordPage</target>
     </targets>

@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { Duplex } from 'node:stream'
 import { z } from 'zod'
 import { readJsonBody } from '../server/files.js'
+import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
 import { ptyMissing } from './pty.js'
 import { AGENT_TABS, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
@@ -22,6 +23,7 @@ export interface DockServer {
   owns(req: IncomingMessage): boolean
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
   tabTokens(): string[]
+  consent: ConsentBroker
   close(): void
 }
 
@@ -37,6 +39,10 @@ const ClaudeBody = z.object({ ...Size, prompt: z.string().max(100_000).optional(
 const AgentBody = z.object({ ...Size, kind: z.enum(AGENT_TABS) }).passthrough()
 const SizeBody = z.object({ cols: z.number().int(), rows: z.number().int() }).passthrough()
 const ResultBody = z.object({ id: z.unknown().optional(), result: z.unknown().optional() }).passthrough()
+const AskBody = z.object({ agent: z.string().max(200), tool: z.string().min(1).max(120), title: z.string().max(200).optional(), args: z.string().max(400).optional() })
+const AnswerBody = z.object({ id: z.string().min(1).max(80), choice: z.enum(CONSENT_CHOICES) })
+const PolicyBody = z.object({ policy: z.enum(OUTSIDE_POLICIES) })
+const ForgetBody = z.object({ agent: z.string().max(200).optional() })
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body))
@@ -66,6 +72,41 @@ export function createDock(o: DockServerOptions): DockServer {
   const home = (): string => o.codebase?.root ?? os.homedir()
   const tabsDir = (): string => path.join(o.dataDir, 'agent-tabs')
   const mcpUrl = (): string => `http://127.0.0.1:${o.port() ?? 8770}/mcp`
+  const consent = new ConsentBroker(o.dataDir)
+  const streams = new Set<ServerResponse>()
+
+  const consentStream = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
+    const send = (event: ConsentEvent): void => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`) }
+    send({ type: 'state', state: await consent.state() })
+    for (const question of consent.questions()) send({ type: 'add', question })
+    const off = consent.watch(send)
+    const beat = setInterval(() => { if (!res.writableEnded) res.write(': keep\n\n') }, 25_000)
+    beat.unref()
+    streams.add(res)
+    req.on('close', () => { off(); clearInterval(beat); streams.delete(res) })
+  }
+
+  const consentRoutes = async (req: IncomingMessage, res: ServerResponse, b: string | undefined, method: string): Promise<boolean> => {
+    if (b === undefined && method === 'GET') { sendJson(res, 200, { ...(await consent.state()), questions: consent.questions(), watching: consent.watching() }); return true }
+    if (b === 'stream' && method === 'GET') { await consentStream(req, res); return true }
+    if (method !== 'POST') return false
+    if (b === 'ask') {
+      const a = await body(req, AskBody)
+      const verdict = await consent.ask({ agent: a.agent, tool: a.tool, title: a.title, args: a.args })
+      sendJson(res, 200, { verdict })
+      return true
+    }
+    if (b === 'answer') {
+      const a = await body(req, AnswerBody)
+      if (!(await consent.answer(a.id, a.choice))) throw new Refusal(404, 'no-question', 'That question was already answered or has expired.')
+      sendJson(res, 200, { ok: true })
+      return true
+    }
+    if (b === 'policy') { sendJson(res, 200, await consent.setPolicy((await body(req, PolicyBody)).policy)); return true }
+    if (b === 'forget') { sendJson(res, 200, await consent.forget((await body(req, ForgetBody)).agent)); return true }
+    return false
+  }
 
   const open = (start: () => Session): Session => {
     const missing = ptyMissing()
@@ -129,6 +170,7 @@ export function createDock(o: DockServerOptions): DockServer {
       sendJson(res, 200, await status())
       return true
     }
+    if (area === 'mcp' && a === 'consent' && parts.length <= 4) return consentRoutes(req, res, b, method)
     if (area === 'mcp' && a === 'bridge' && parts.length === 4) {
       if (b === 'questions' && method === 'GET') { sendJson(res, 200, { questions: [] }); return true }
       if (b === 'result' && method === 'POST') { await body(req, ResultBody); sendJson(res, 200, { ok: true }); return true }
@@ -174,7 +216,7 @@ export function createDock(o: DockServerOptions): DockServer {
   return {
     async routes(req, res, parts) {
       const area = parts[1]
-      if (area !== 'terminal' && area !== 'claude-code' && !(area === 'mcp' && parts[2] === 'bridge')) return false
+      if (area !== 'terminal' && area !== 'claude-code' && !(area === 'mcp' && (parts[2] === 'bridge' || parts[2] === 'consent'))) return false
       if (!originAllowed(req.headers.origin)) {
         refuse(res, 403, 'refused', 'Only the FormREC window may use the terminals.')
         return true
@@ -190,7 +232,10 @@ export function createDock(o: DockServerOptions): DockServer {
     owns: (req) => sockets.owns(req),
     upgrade: (req, socket, head) => sockets.upgrade(req, socket, head),
     tabTokens: () => [...tokens],
+    consent,
     close() {
+      for (const res of streams) res.end()
+      streams.clear()
       terminals.closeAll()
       sockets.close()
     },

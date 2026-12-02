@@ -4,6 +4,8 @@ A walkthrough an agent made with no person behind it. FormREC played `examples/f
 
 Open it in FormREC from Home (Demos) or Help > Demo: A Tour of FormREC. It opens in the player under a Demo bar and is never added to your library.
 
-Files: `recording.json` (chapters, captions, resolved code anchors), `video.webm`, `captions.vtt`, `chapters.vtt`, `poster.png` (a frame of the video).
+Each step's words are spoken by FormREC's built-in voice (Kokoro, `af_heart`), starting at the step's caption.
+
+Files: `recording.json` (chapters, captions, resolved code anchors), `video.webm` (the picture, with the narration as its Opus sound track), `captions.vtt`, `chapters.vtt`, `poster.png` (a frame of the video).
 
 Remake it with `npm run build && node scripts/make-demos.mjs`.

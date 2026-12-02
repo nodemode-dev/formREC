@@ -4,7 +4,7 @@ Generated from the FormREC MCP server by `formrec agents sync` (`npm run agents:
 
 The tools FormREC's feature modules add next to the core tools in tools.md: editing, transcripts, sharing, comments, the library, documents, integrations and the rest. Each carries a title and annotations; trust "Changes anything" and ask the person before a tool that removes or reaches outside FormREC. They take a recording id from `formrec_list` or `formrec_record` unless they say otherwise.
 
-113 tools.
+115 tools.
 
 ## Tools
 
@@ -67,6 +67,7 @@ The tools FormREC's feature modules add next to the core tools in tools.md: edit
 | `formrec_library_tag` | Tag recordings | yes | Add and remove tags (lower case words; a leading # is dropped). Returns each recording's tags. |
 | `formrec_library_trash` | Move recordings to the Trash, restore or delete them | yes, removes or overwrites | action "trash" moves recordings to the Trash (restorable); "restore" brings them back where they were; "purge" deletes recordings in the Trash for good (all of the Trash when ids is omitted). The Trash empties itself after the number of days set in Settings. |
 | `formrec_list_clips` | List the clips of a recording | no | The clips made from a recording: id, title, the span of the source (ms), shape (9:16, 1:1, 16:9), length and player link. With highlights true, also the highlights that would be picked now, without making anything. |
+| `formrec_list_voices` | Voice-over voices | no | Reads the built-in voice (Kokoro, offline on this computer): whether it is ready, why not when it is not, the default voice and speed from Settings, Voice, and its voices with id, name, language and group when it is ready. |
 | `formrec_live_destinations` | Live streaming destinations | yes, removes or overwrites | Where a studio take can stream while it records (YouTube, Twitch, LinkedIn, Facebook or a custom RTMP or RTMPS server). action "list": the destinations, with the stream key masked. "add": name, url (the ingest address, such as rtmps://a.rtmps.youtube.com:443/live2) and key. "update": id, and any of name, url, key, enabled (a missing key keeps the saved one). "remove": id. Stream keys are secrets: they are saved on this computer only, in a private file, and are never returned. A take streams to every enabled destination when it starts, and the record bar shows the state. |
 | `formrec_live_status` | Live streaming status | no | How the studio takes that streamed live are doing: per take (sessionId) the state (starting, live, reconnecting, failed, stopped), and per destination its state, the reason it is not live (an FFmpeg message, never a key), the seconds sent and the failed tries in a row. Read from the running app's status file, so updatedAt says how recent it is. Recording never depends on the stream. |
 | `formrec_mail_test` | Send a test email | yes, reaches outside FormREC | Send a short test email to an address through the email account the person set up in Settings, Email (their own SMTP server, Gmail or Outlook; no other service is involved). Use it to check that email works before relying on invitations, one-time codes and notifications. Fails with the reason (not set up, refused by the server) when it cannot send. Sends exactly one message. |
@@ -116,6 +117,7 @@ The tools FormREC's feature modules add next to the core tools in tools.md: edit
 | `formrec_tunnel` | Public link through a tunnel | yes, reaches outside FormREC | Turn the public-link tunnel on or off, or ask where it stands. While it runs, shared recordings also have a public link (https://[tunnel host]/v/[shareId], listed first by formrec_share) that works from anywhere without a server; the recordings stay on this computer and the link works only while FormREC and the tunnel run. The provider (Cloudflare quick or named tunnel, Tailscale Funnel, ngrok, a custom command) is the person's choice in Settings, Public link. start waits for the address. A quick tunnel's address changes on every start. |
 | `formrec_unsaved_takes` | Unsaved takes | no | Studio takes that never became recordings (the app or tab closed before Save, a crash, a lost upload). Each has an id, title, tracks with their bytes, an estimated length, and live: true when it may still be recording. Nothing is deleted on its own; recover one with formrec_recover_take or discard it with formrec_discard_take. |
 | `formrec_variants` | Record variants of a walkthrough | yes, reaches outside FormREC | Record one walkthrough many times with different values: the walkthrough declares "variables": [{"name": "customer", "default": "Ada"}] and uses {{customer}} in titles, words, typed values, goto addresses and target text; pass the value sets (an array of {name: value}, or JSON or CSV text, or a valuesFile) and each becomes a recording of its own, linked to its source and recorded one after another (at most 50 a call). Give the walkthrough as an object or file, or the id of a recording made from it. Every set is checked before the first recording starts. Values are plain text: a variable cannot stand in a secret field, a value cannot hold a line break in a title or address, and a relative address cannot leave the walkthrough's site. Sends a progress notification per step, stops when cancelled. Check each result's failedSteps and error before reporting. |
+| `formrec_voiceover` | Voice-over for a recording | yes | Reads or makes the spoken voice-over of a recording with the built-in voice (Kokoro). Each line starts at its chapter (its say text, or text given here) and is mixed into the player, exports and share renditions, with the recording's own sound ducked under it (Settings, Voice). Give only the recording to read its lines. text with stepId changes that line; text with atMs adds a line; notes turns speaker notes or a script into lines (a row starting m:ss lands at that time, other paragraphs go one per chapter in order); generate speaks every missing or changed line (all: true for every line, or stepId for one); voice and speed (0.5 to 2) set this recording's voice, or with stepId only that line's (null goes back to the recording's); on turns the voice-over on or off; remove clears one line; captions: true adds the spoken lines as WebVTT on the recording's timeline. |
 | `formrec_walkthrough_check` | Check a walkthrough is still current | yes, reaches outside FormREC | Replay a walkthrough headless without recording video and compare each step with what its last recording stored (the target's role, name, text and structure, and a picture hash): each step is same, changed (text, layout, appearance or page) or broken (target missing, action failed). It ignores anti-aliasing and clocks. Pass the walkthrough, or the id of a recording to use the walkthrough saved with it. The verdict is kept with the recording, which the library then marks out of date. Use formrec_walkthrough_rerecord to fix changed and broken steps. |
 | `formrec_walkthrough_format` | Walkthrough format | no | The full walkthrough format for recording ANY website (public sites without a codebase, signed-in sites, mobile emulation): every action, target, page setting, sign-in option, pacing and capture setting, the limits, and how to go from a plain-language goal to a recording. |
 | `formrec_walkthrough_freshness` | Which recordings are out of date | no | The recordings whose last freshness check found changed or broken steps, with the verdict. |
@@ -479,6 +481,10 @@ No parameters.
 - `id`: string. recording id from formrec_list
 - `highlights` (optional): boolean. also show the picks (heuristic or AI) without making clips
 
+### formrec_list_voices
+
+No parameters.
+
 ### formrec_live_destinations
 
 - `action`: list|add|update|remove.
@@ -788,6 +794,21 @@ No parameters.
 - `values` (optional): any. the value sets: [{"customer": "Grace"}, ...] or JSON or CSV text (first row = variable names)
 - `valuesFile` (optional): string. or a JSON or CSV file inside the allowed folders
 - `headed` (optional): boolean.
+
+### formrec_voiceover
+
+- `recording`: string. the recording (from formrec_list)
+- `stepId` (optional): string. a line, as this tool lists it (a chapter step id)
+- `text` (optional): string. the words to speak
+- `atMs` (optional): integer. where a new line starts, in ms on the recording
+- `voice` (optional): any. a voice id from formrec_list_voices; with stepId, that line only
+- `speed` (optional): any. 0.5 to 2; with stepId, that line only
+- `notes` (optional): string. speaker notes or a script to make lines from
+- `on` (optional): boolean.
+- `generate` (optional): boolean. speak the lines now
+- `all` (optional): boolean. with generate, speak every line again
+- `remove` (optional): string. a line to clear
+- `captions` (optional): boolean. add the spoken lines as WebVTT
 
 ### formrec_walkthrough_check
 

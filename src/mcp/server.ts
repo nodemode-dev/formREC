@@ -2,6 +2,7 @@ import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { refusalFor, TOOL_SCOPES, type ToolScope } from './scope.js'
+import { remoteGate, type ConsentGate } from './consent.js'
 import { GUIDE } from './guide.js'
 import { demosTool } from './demos.js'
 import {
@@ -66,7 +67,7 @@ export function toolReport(server: McpServer): { names: readonly string[]; refus
 }
 
 /** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */
-export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}): McpServer {
+export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}, consent?: ConsentGate): McpServer {
   const server = new McpServer({ name: 'formrec', version })
   const registered = new Map<string, RegisteredTool>()
   const register = server.registerTool.bind(server)
@@ -74,7 +75,16 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
   server.registerTool = ((name: string, ...rest: unknown[]) => {
     // Every answer's player links get their form in one place (player-links.ts): no run token, a player key per recording.
     const handler = rest[rest.length - 1] as (...args: unknown[]) => unknown
-    const keyed = async (...args: unknown[]): Promise<unknown> => keyReply((await handler(...args)) as ToolReply, base, deps.library.dataDir)
+    const config = rest[0] as { title?: string; annotations?: { readOnlyHint?: boolean } } | undefined
+    const asks = consent !== undefined && config?.annotations?.readOnlyHint !== true
+    const keyed = async (...args: unknown[]): Promise<unknown> => {
+      if (asks) {
+        const extra = args[args.length - 1] as { authInfo?: { token?: string } } | undefined
+        const why = await consent({ agent: server.server.getClientVersion()?.name ?? '', tool: name, title: config?.title, args: args.length > 1 ? args[0] : undefined, token: extra?.authInfo?.token })
+        if (why) return { content: [{ type: 'text', text: why }], isError: true }
+      }
+      return keyReply((await handler(...args)) as ToolReply, base, deps.library.dataDir)
+    }
     const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest.slice(0, -1), keyed)
     registered.set(name, tool)
     return tool
@@ -236,5 +246,5 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
 }
 
 export async function serveMcp(deps: ToolDeps, version: string): Promise<void> {
-  await buildServer(deps, version).connect(new StdioServerTransport())
+  await buildServer(deps, version, {}, remoteGate(deps.library.dataDir)).connect(new StdioServerTransport())
 }

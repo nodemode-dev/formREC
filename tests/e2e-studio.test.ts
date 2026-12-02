@@ -51,6 +51,7 @@ async function api(path: string, method = 'GET', body?: unknown): Promise<any> {
 }
 
 async function takeUntilSaved(page: Page, title: string, recordMs: number, guestCheck?: () => Promise<void>): Promise<any> {
+  await page.locator('[data-inspector-tab="source"]').click()
   await page.getByPlaceholder('What this recording is').fill(title)
   await page.getByRole('button', { name: 'Record', exact: true }).click()
   await page.waitForTimeout(recordMs / 2)
@@ -92,6 +93,7 @@ describe('studio in a browser', () => {
     await host.locator('[data-mode="audio"]').click()
     await host.getByRole('button', { name: 'Get ready' }).click()
     await host.getByText('Ready. Guests can join now.').waitFor()
+    await host.locator('[data-inspector-tab="guests"]').click()
     await host.getByText('Let guests join on this network').click()
     const link = (await host.locator('.link').first().textContent())!.trim()
     await expect.poll(async () => (await host.locator('.code').textContent())?.replace(/\D/g, '').length).toBe(6)

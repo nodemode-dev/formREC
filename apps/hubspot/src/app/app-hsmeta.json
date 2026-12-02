@@ -2,8 +2,8 @@
   "uid": "formrec_hubspot_app",
   "type": "app",
   "config": {
-    "description": "Shows which FormRec recordings a contact watched, lets you send one, and puts a Watched a FormRec entry on the contact timeline.",
-    "name": "FormRec",
+    "description": "Shows which FormREC recordings a contact watched, lets you send one, and puts a Watched a FormREC entry on the contact timeline.",
+    "name": "FormREC",
     "distribution": "private",
     "auth": {
       "type": "oauth",

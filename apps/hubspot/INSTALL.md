@@ -1,8 +1,8 @@
-# FormRec for HubSpot
+# FormREC for HubSpot
 
-A card on Contact and Deal records (the recordings the contact watched, with links to play them, and "Send a recording"), and a "Watched a FormRec" entry on the contact timeline whenever a known person watches.
+A card on Contact and Deal records (the recordings the contact watched, with links to play them, and "Send a recording"), and a "Watched a FormREC" entry on the contact timeline whenever a known person watches.
 
-You need the HubSpot CLI 8.4.0 or later (`hs`), a FormRec relay reachable over HTTPS, and a HubSpot developer account.
+You need the HubSpot CLI 8.4.0 or later (`hs`), a FormREC relay reachable over HTTPS, and a HubSpot developer account.
 
 ## 1. Point the project at your relay
 
@@ -28,12 +28,12 @@ curl -X POST -H "Content-Type: application/json" -d @timeline/watched-a-formrec.
   "https://api.hubapi.com/crm/v3/timeline/<APP_ID>/event-templates?hapikey=<DEVELOPER_API_KEY>"
 ```
 
-The response has the template `id`.
+The response has the template `id`. FormREC finds the template by that `id` only, so a template made before 0.11.0 under the name "Watched a FormRec" keeps working: keep its `id`, and rename it in HubSpot if you like.
 
-## 4. Configure FormRec
+## 4. Configure FormREC
 
-In FormRec, Settings, HubSpot: enter the Client ID, the Client secret and the template `id`. Then open `https://<your relay>/apps/hubspot/connect` and approve the install. The client secret also verifies the signature of every card request (X-HubSpot-Signature-v3).
+In FormREC, Settings, HubSpot: enter the Client ID, the Client secret and the template `id`. Then open `https://<your relay>/apps/hubspot/connect` and approve the install. The client secret also verifies the signature of every card request (X-HubSpot-Signature-v3).
 
 ## 5. Add the card
 
-Open a Contact or Deal, then Customize record, and add the FormRec card to a tab.
+Open a Contact or Deal, then Customize record, and add the FormREC card to a tab.

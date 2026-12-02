@@ -98,7 +98,7 @@
   /** What goes into the compose box: Markdown where the site renders it, else the title and the link on one line. */
   function insertionFor(site, title, url) {
     if (!/^https?:\/\//.test(String(url))) return ''
-    var clean = String(title || 'FormRec recording').replace(/[\[\]\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'FormRec recording'
+    var clean = String(title || 'FormREC recording').replace(/[\[\]\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'FormREC recording'
     return SITES[site] && SITES[site].markdown ? '[' + clean + '](' + url + ')' : clean + ': ' + url
   }
 

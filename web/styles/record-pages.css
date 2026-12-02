@@ -1,0 +1,65 @@
+.rv[data-view="studio"] {
+  --rp-z: var(--z-local-2);
+  --rp-chip-h: var(--ctl-sm);
+  --rp-chip-w: 188px;
+  --rp-tool: var(--ctl-md);
+  --rp-guide-ink: rgb(255 255 255 / .42);
+  --rp-guide-soft: rgb(255 255 255 / .22);
+  --rp-guide-head: color-mix(in srgb, var(--accent) 70%, transparent);
+  --rp-read-size: 44px;
+  --rp-scale-w: 4ch;
+}
+
+.rv .rp-layer { position: absolute; inset: 0; z-index: var(--rp-z); pointer-events: none; }
+
+.rv .rp-top { position: absolute; top: var(--space-3); right: var(--space-3); display: flex; align-items: center; gap: var(--space-2); }
+.rv .rp-chip { display: inline-flex; align-items: center; justify-content: center; width: var(--rp-chip-w); height: var(--rp-chip-h); padding: 0 10px; overflow: hidden; border-radius: var(--radius-pill); background: var(--veil); color: var(--veil-ink); font: 600 var(--fs-11)/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; visibility: hidden; }
+.rv .rp-chip[data-shown="true"] { visibility: visible; }
+.rv .rp-tool { display: inline-grid; place-items: center; width: var(--rp-tool); height: var(--rp-tool); padding: 0; border: 1px solid rgb(255 255 255 / .18); border-radius: var(--radius); background: var(--veil); color: var(--veil-ink); cursor: pointer; pointer-events: auto; visibility: hidden; }
+.rv .rp-tool:hover { border-color: rgb(255 255 255 / .4); }
+.rv .rp-tool[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-line); }
+.rv .rp-tool:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+
+.rv .rp-guides { position: absolute; inset: 0; visibility: hidden; }
+.rv .rp-guides-art { display: block; width: 100%; height: 100%; }
+.rv .rp-guide-third { stroke: var(--rp-guide-ink); }
+.rv .rp-guide-centre { stroke: var(--rp-guide-ink); }
+.rv .rp-guide-head { stroke: var(--rp-guide-head); stroke-dasharray: 6 6; }
+.rv .rp-guide-safe { stroke: var(--rp-guide-soft); stroke-dasharray: 2 6; }
+.rv[data-view="studio"][data-layout="camera"]:not([data-state="idle"]) .rp-tool { visibility: visible; }
+.rv[data-view="studio"][data-layout="camera"]:not([data-state="idle"]) .rp-guides[data-on="true"] { visibility: visible; }
+.rv[data-view="studio"][data-layout="camera"][data-state="recording"] .rp-guides[data-on="true"] { opacity: .55; }
+
+.rv .rp-audio {
+  --rp-wave-bar: rgb(255 255 255 / .62);
+  --rp-wave-quiet: var(--warn);
+  --rp-wave-target: var(--ok);
+  --rp-wave-red: var(--bad);
+  --rp-wave-band: color-mix(in srgb, var(--ok) 12%, transparent);
+  --rp-wave-line: rgb(255 255 255 / .12);
+  position: absolute; inset: 0; background: var(--media-bg); color: var(--veil-ink); visibility: hidden;
+}
+.rv[data-view="studio"][data-layout="audio"] .rp-audio[data-live="true"] { visibility: visible; }
+.rv[data-view="studio"][data-layout="audio"] .rv-stage-top { z-index: var(--z-local-4); }
+.rv .rp-wave { position: absolute; left: var(--space-6); top: 18%; width: calc(100% - var(--space-6) * 2 - var(--rp-scale-w)); height: 64%; display: block; }
+.rv .rp-audio-head { position: absolute; top: var(--space-3); left: 50%; transform: translateX(-50%); max-width: 46%; }
+.rv .rp-device { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; height: var(--rp-chip-h); padding: 0 10px; border-radius: var(--radius-pill); background: rgb(255 255 255 / .08); font-size: var(--fs-12); color: rgb(255 255 255 / .82); }
+.rv .rp-device svg { flex: none; }
+.rv .rp-device-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .rp-audio-read { position: absolute; left: var(--space-6); bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.rv .rp-read-row { display: flex; align-items: baseline; gap: var(--space-2); }
+.rv .rp-read-num { display: inline-block; width: 5ch; font: 700 var(--rp-read-size)/1 var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.rv .rp-read-unit { font-size: var(--fs-12); color: rgb(255 255 255 / .6); }
+.rv .rp-read-zone { display: inline-block; width: 18ch; overflow: hidden; white-space: nowrap; font-size: var(--fs-13); font-weight: 600; color: rgb(255 255 255 / .7); }
+.rv .rp-audio[data-zone="target"] .rp-read-zone { color: var(--ok); }
+.rv .rp-audio[data-zone="quiet"] .rp-read-zone, .rv .rp-audio[data-zone="low"] .rp-read-zone { color: var(--warn); }
+.rv .rp-audio[data-zone="red"] .rp-read-zone, .rv .rp-audio[data-zone="red"] .rp-read-num { color: var(--bad); }
+.rv .rp-clip { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--bad); color: var(--rec-ink); font: 700 var(--fs-10)/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; visibility: hidden; }
+.rv .rp-clip[data-on="true"] { visibility: visible; }
+.rv .rp-audio-scale { position: absolute; right: var(--space-3); top: 18%; bottom: 18%; width: var(--rp-scale-w); }
+.rv .rp-scale-mark[data-db="0"] { top: 8%; }
+.rv .rp-scale-mark[data-db="12"] { top: 16.4%; }
+.rv .rp-scale-mark[data-db="24"] { top: 24.8%; }
+.rv .rp-scale-mark[data-db="36"] { top: 33.2%; }
+.rv .rp-scale-mark[data-db="48"] { top: 41.6%; }
+.rv .rp-scale-mark { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font: var(--fs-10)/1 var(--mono); color: rgb(255 255 255 / .42); font-variant-numeric: tabular-nums; }

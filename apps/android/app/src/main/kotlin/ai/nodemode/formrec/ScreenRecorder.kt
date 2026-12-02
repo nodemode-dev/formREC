@@ -62,7 +62,7 @@ class ScreenRecorder(
         // Android 14: a callback must be registered before createVirtualDisplay, and a token makes one display only.
         projection.registerCallback(callback, Handler(Looper.getMainLooper()))
         display = projection.createVirtualDisplay(
-            "FormRec", width, height, density,
+            "FormREC", width, height, density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, media.surface, null, null,
         )
         media.start()

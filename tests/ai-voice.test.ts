@@ -14,7 +14,7 @@ describe('ai voice-over', () => {
     const bin = await tempDir('formrec-ai-bin-')
     await writeFile(path.join(bin, 'flite'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo flite-fake; exit 0; fi\nout=""\nwhile [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done\nprintf "RIFF0000WAVEfmt " > "$out"\n')
     await chmod(path.join(bin, 'flite'), 0o755)
-    process.env['PATH'] = `${bin}${path.delimiter}${process.env['PATH'] ?? ''}`
+    process.env['FORMREC_TTS'] = path.join(bin, 'flite')
     const lib = new Library(await tempDir('formrec-ai-voice-'))
     await lib.save({ formrec: 1, id: 'v', title: 'V', summary: '', source: 'person', createdAt: '2026-11-10T00:00:00.000Z', durationMs: 5000, chapters: [{ stepId: 'a', title: 'A', say: 'Hello from the script.', startMs: 0, endMs: 5000, code: [] }] })
     const engine = new AiEngine({ library: lib, dataDir: lib.dataDir })

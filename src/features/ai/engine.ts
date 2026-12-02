@@ -294,7 +294,7 @@ export class AiEngine {
       await atomicWrite(wavFile, await speak(cfg, text, this.deps.fetcher))
       engine = cfg.engine
     } else {
-      engine = await synthesise(text, wavFile)
+      engine = await synthesise(text, wavFile, this.deps.dataDir)
     }
     // Also an audio track of the recording (when it has tracks and FFmpeg can make it), so every player and export has it.
     const rec = await this.recording(id)

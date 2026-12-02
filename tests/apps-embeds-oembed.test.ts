@@ -170,7 +170,7 @@ describe('the providers fragment', () => {
     const providers = JSON.parse(await readFile('apps/oembed/providers.json', 'utf8')) as any[]
     expect(providers).toHaveLength(1)
     const p = providers[0]
-    expect(p).toMatchObject({ provider_name: 'FormRec' })
+    expect(p).toMatchObject({ provider_name: 'FormREC' })
     expect(new URL(p.provider_url).protocol).toBe('https:')
     const e = p.endpoints[0]
     const host = new URL(p.provider_url).host

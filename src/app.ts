@@ -90,6 +90,8 @@ export function createApp(opts: AppOptions): App {
           allowedRoots: opts.codebase ? [opts.codebase.root] : undefined,
         },
         version(),
+        {},
+        dock.consent.gate(async (bearer) => bearer !== undefined && bearer === (await mcpToken(opts.dataDir))),
       ),
     tokens: async () => [await mcpToken(opts.dataDir), opts.token, ...dock.tabTokens()],
     allowedOrigins: origin,

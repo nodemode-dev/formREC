@@ -165,7 +165,7 @@ export class Take {
     await x(this.p, `sessions/${encodeURIComponent(this.session)}/control`, { method: 'POST', body: JSON.stringify({ action: 'stop' }) })
     const durationMs = Math.max(0, ...durations)
     const recording = await x(this.p, `sessions/${encodeURIComponent(this.session)}/save`, {
-      method: 'POST', body: JSON.stringify({ title: this.title, summary: 'Recorded with the FormRec browser extension.', durationMs: Math.round(durationMs) }),
+      method: 'POST', body: JSON.stringify({ title: this.title, summary: 'Recorded with the FormREC browser extension.', durationMs: Math.round(durationMs) }),
     })
     const lost = this.tracks.filter((t) => t.lost).map((t) => `the ${t.kind} track did not upload: ${t.lost}`)
     return lost.length > 0 ? { ...recording, warning: lost.join('; ') } : recording

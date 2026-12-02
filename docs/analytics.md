@@ -1,6 +1,6 @@
 # Analytics export
 
-FormRec writes one stable, versioned analytics schema (version 1) to files, to your own PostgreSQL, BigQuery or
+FormREC writes one stable, versioned analytics schema (version 1) to files, to your own PostgreSQL, BigQuery or
 Snowflake, or to a webhook. A query written once works against every destination. No new dependency is used: the
 PostgreSQL wire protocol runs over `node:net` and `node:tls`, and the BigQuery and Snowflake JWTs are signed with
 `node:crypto`.

@@ -577,8 +577,8 @@ export class EditService {
   /** Replace a span's speech with a synthesised voice (R2-10). Times are on the recording's own timeline. */
   async speak(id: string, input: { startMs: number; endMs: number; text: string }): Promise<EditFile> {
     const rec = await this.recording(id)
-    const engine = await findTts()
-    if (!engine) throw new EditError('No text-to-speech program was found on this computer. Install flite or espeak-ng (or set FORMREC_TTS), then try again.')
+    const engine = await findTts(process.env, this.library.dataDir)
+    if (!engine) throw new EditError('No voice is ready. Set up the built-in voice (Kokoro) in Settings, Voice, or set FORMREC_TTS to a program, then try again.')
     const startMs = Math.max(0, Math.min(input.startMs, input.endMs))
     const endMs = Math.min(rec.durationMs, Math.max(input.startMs, input.endMs))
     if (endMs - startMs < 200) throw new EditError('select at least a fifth of a second to replace')

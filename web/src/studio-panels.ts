@@ -26,12 +26,11 @@ function show(el: HTMLElement, on: boolean): void {
   if ((el.dataset['shown'] === 'true') !== on) el.dataset['shown'] = String(on)
 }
 
-/** A disclosure panel in the side column: closed by default, its count in the head (a reserved slot). */
-function disclose(title: string, ic: SVGSVGElement, attr: string, body: (Node | null)[], count?: HTMLElement): HTMLDetailsElement {
-  return h('details', { class: 'rv-panel rv-disclose', [attr]: '' },
-    h('summary', { class: 'rv-panel-head' }, ic, h('span', { class: 'rv-panel-title' }, title), count ?? null, h('span', { class: 'rv-chev', 'aria-hidden': 'true' }, icon('back', 14))),
+function disclose(title: string, ic: SVGSVGElement, attr: string, body: (Node | null)[], count?: HTMLElement): HTMLElement {
+  return h('section', { class: 'rv-panel', [attr]: '' },
+    h('header', { class: 'rv-panel-head' }, ic, h('span', { class: 'rv-panel-title' }, title), count ?? null),
     h('div', { class: 'rv-panel-body' }, ...body),
-  ) as HTMLDetailsElement
+  )
 }
 
 /* Speaker notes and teleprompter ---------------------------------------------------------------------------- */
@@ -83,7 +82,7 @@ export function notesPanel(signal: AbortSignal): Notes {
   }
   requestAnimationFrame(step)
   const el = disclose('Speaker notes', sicon('notes', 14), 'data-studio-notes-panel', [
-    h('p', { class: 'rv-hint' }, 'Notes stay on this page and are never part of the recording. Show them on the stage as a teleprompter that scrolls while you record.'),
+    h('p', { class: 'rv-hint' }, 'Only you see these; they are never recorded.'),
     field('Notes', text),
     h('div', { class: 'rv-row studio-row' }, h('label', { class: 'studio-inline' }, toggle(onStage), h('span', {}, 'Teleprompter on the stage')), h('label', { class: 'studio-inline' }, h('span', {}, 'Speed'), speed)),
   ])
@@ -107,7 +106,7 @@ export interface RecoverPanel { el: HTMLElement; refresh(): Promise<void> }
 export function recoverPanel(current: () => string | undefined): RecoverPanel {
   const count = h('span', { class: 'rv-count', 'data-studio-recover-count': '' }, '0')
   const list = h('ul', { class: 'studio-takes', 'data-studio-recover-list': '' })
-  const empty = h('li', { class: 'rv-upload-empty', 'data-studio-recover-empty': '' }, 'No unsaved takes. A take that is not saved (a crash, a closed tab) stays here until you recover or discard it.')
+  const empty = h('li', { class: 'rv-upload-empty', 'data-studio-recover-empty': '' }, 'No unsaved takes. A take cut short by a crash or a closed tab waits here.')
   const note = h('p', { class: 'rv-hint studio-note', 'data-studio-recover-note': '' }, '')
   list.append(empty)
   const rows = new Map<string, HTMLElement>()
@@ -159,7 +158,7 @@ export interface ShotsPanel { el: HTMLElement; refresh(): Promise<void>; add(blo
 export function shotsPanel(): ShotsPanel {
   const count = h('span', { class: 'rv-count', 'data-studio-shots-count': '' }, '0')
   const list = h('ul', { class: 'studio-shots', 'data-studio-shots': '' })
-  const empty = h('li', { class: 'rv-upload-empty' }, 'Screenshots you take (the camera button in the bar, or Alt+Shift+K) are kept here.')
+  const empty = h('li', { class: 'rv-upload-empty' }, 'Screenshots (Alt+Shift+K) are kept here.')
   list.append(empty)
   const rows = new Map<string, HTMLElement>()
   const image = (id: string) => `/api/studio/screenshots/${encodeURIComponent(id)}/image?token=${encodeURIComponent(token())}`

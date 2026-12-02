@@ -107,8 +107,14 @@ a { color: var(--accent); text-decoration: none; }
 .shell { display: grid; grid-template-rows: var(--titlebar-h) minmax(0, 1fr) var(--statusbar-h); height: 100vh; }
 .titlebar { position: relative; z-index: var(--z-chrome); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); background: var(--bg-primary); border-bottom: 1px solid var(--line); user-select: none; }
 .titlebar-title { position: absolute; left: 50%; translate: -50% 0; font-size: var(--fs-13); font-weight: 600; color: var(--text-secondary); pointer-events: none; white-space: nowrap; }
-/* Three tools (home, theme, settings): the width is reserved, because the browser may paint the title bar before the parser reaches the last button. */
-.titlebar-tools { display: flex; justify-content: flex-start; gap: var(--space-1); flex: none; width: calc(var(--ctl-md) * 3 + var(--space-1) * 2); margin-left: auto; }
+.titlebar-tools { --icon-btn: 30px; display: flex; justify-content: flex-start; gap: 6px; flex: none; width: calc(var(--icon-btn) * 4 + 6px * 3); margin-left: auto; }
+.icon-btn { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: var(--icon-btn, 30px); block-size: var(--icon-btn, 30px); padding: 0; border: 1px solid var(--border-soft); border-radius: 7px; background: var(--bg-secondary); color: var(--text-secondary); cursor: pointer; }
+.icon-btn .ic { inline-size: 16px; block-size: 16px; }
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--bg-tertiary); color: var(--text); }
+.icon-btn[aria-pressed="true"], :root[data-ft-dock="open"] .icon-btn[data-dock-toggle] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.titlebar .menu-button.icon-btn-text { display: inline-flex; gap: 6px; inline-size: auto; block-size: 30px; padding: 0 var(--space-2); border: 1px solid var(--border-soft); border-radius: 7px; background: var(--bg-secondary); color: var(--text-secondary); }
+.titlebar .menu-button.icon-btn-text:hover, .titlebar .menu-button.icon-btn-text[aria-expanded="true"] { background: var(--bg-tertiary); color: var(--text); }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-md); height: var(--ctl-md); padding: 0; border: 1px solid var(--border-soft); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-secondary); cursor: pointer; }
 .icon-button:hover { color: var(--text); background: var(--bg-tertiary); }
 .icon-button:focus-visible, .menu-button:focus-visible, .side-item:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -280,27 +286,6 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 @media (max-width: 1100px) { .home-hero { grid-template-columns: auto minmax(0, 1fr); } .hero-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 @media (max-width: 640px) { main:has(> .home) { padding: var(--space-4); } .home-hero { grid-template-columns: 1fr; } }
 .push { margin-left: auto; }
-/* Settings (FormVis's and FormPortal's Preferences): a rail of sections floating beside one scrolling page. */
-.settings { width: min(880px, calc(100vw - 2 * var(--space-6))); height: min(86vh, 720px); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; }
-.settings[open] { display: grid; grid-template-columns: var(--settings-rail-w) minmax(0, 1fr); gap: var(--space-4); }
-.settings::backdrop { background: var(--bg-scrim); }
-/* With every feature's section the rail is taller than the dialog: it keeps the dialog's height and scrolls. */
-.settings-rail { align-self: start; max-height: 100%; overflow-y: auto; padding: var(--space-2); background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-xl); box-shadow: var(--shadow-window); }
-.settings-nav { display: flex; flex-direction: column; gap: var(--space-1); padding: 6px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
-.settings-tab { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--ctl-xl); padding: 0 10px; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-tertiary); box-shadow: var(--shadow-sm); color: var(--text-secondary); font-size: var(--fs-13); font-weight: 500; text-align: left; white-space: nowrap; }
-.settings-tab .ic { color: var(--accent); }
-/* Feature sections bring their own icons at their own sizes and colours: every tab's icon is one size, in the accent. */
-.settings-tab > svg { --settings-icon: 18px; flex: none; width: var(--settings-icon); height: var(--settings-icon); color: var(--accent); }
-.settings-tab.is-active > svg { color: currentColor; }
-.settings-tab:hover { color: var(--text); background: var(--bg-hover); }
-.settings-tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
-.settings-tab.is-active .ic { color: currentColor; }
-.settings-frame { display: grid; grid-template-rows: 44px minmax(0, 1fr); min-height: 0; background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-lg); box-shadow: var(--shadow-window); overflow: hidden; }
-.settings-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); }
-.settings-title { flex: 1; margin: 0; font-size: var(--fs-14); font-weight: 600; color: var(--text); }
-.settings-pages { position: relative; display: flex; flex-direction: column; gap: var(--space-6); min-height: 0; padding: var(--space-4) var(--space-5) var(--space-5); overflow-y: auto; scrollbar-gutter: stable; background: var(--bg-primary); }
-.settings-page { display: flex; flex-direction: column; gap: var(--space-3); }
-.settings-page:last-child { min-height: 100%; }
 .settings-sechead { margin: 0; font-size: var(--fs-16); font-weight: 600; }
 .settings-group { display: flex; flex-direction: column; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .settings-row { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-2) var(--space-4); }
@@ -329,11 +314,6 @@ main:has(> .home) { padding: var(--space-8) var(--space-10); }
 .settings-notices summary { cursor: pointer; font-weight: 600; }
 .settings-notices-text { height: 360px; margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-tertiary); border-radius: var(--radius); font: var(--fs-12)/1.45 var(--mono); }
 @media (max-width: 760px) {
-  .settings[open] { grid-template-columns: var(--ctl-xl) minmax(0, 1fr); gap: var(--space-2); }
-  .settings-rail { padding: 2px; }
-  .settings-nav { padding: 2px; }
-  .settings-tab { justify-content: center; padding: 0; }
-  .settings-tab span { display: none; }
   .settings-row { flex-wrap: wrap; }
   .settings-value { max-width: 100%; }
 }

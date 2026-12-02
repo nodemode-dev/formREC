@@ -14,6 +14,7 @@ import { avatarForExport, bubbleBox, DEFAULT_BUBBLE, type AnnotateRender, type B
 import type { Span } from '../../studio/meta.js'
 import { frameLayer } from './bubble-frame.js'
 import type { EditState, Segment } from './schema.js'
+import { exportVoiceover, LOUDNESS, type ExportVoiceover } from '../voiceover/store.js'
 
 export class FfmpegMissing extends Error {
   constructor(bin: string) {
@@ -116,6 +117,7 @@ export interface SourceSpec {
   /** The camera goes under the main picture, full width (the stacked layout of a vertical clip). */
   stack?: boolean
   audios: { file: string; offsetMs: number }[]
+  voice?: ExportVoiceover
 }
 
 /**
@@ -136,6 +138,8 @@ async function picture(file: string, offsetMs: number): Promise<Picture> {
  */
 export async function recordingSource(library: Library, rec: Recording, bubble: Bubble = DEFAULT_BUBBLE, key = rec.id, layout: Layout = 'bubble', withAvatar = true): Promise<SourceSpec> {
   const spec = await baseSource(library, rec, bubble, key, layout)
+  const voice = await exportVoiceover(library, rec).catch(() => undefined)
+  if (voice) spec.voice = voice
   if (!withAvatar || layout !== 'bubble' || spec.bubble || bubble.hidden || !spec.video) return spec
   const avatar = await avatarForExport(library, rec)
   if (!avatar) return spec
@@ -241,6 +245,18 @@ export function fitted(width: number, height: number, boxW: number, boxH: number
 /** An FFmpeg expression true while t is in any of the spans. */
 export function anyOf(spans: readonly Span[]): string {
   return spans.map((s) => `between(t,${sec(s.startMs)},${sec(s.endMs)})`).join('+')
+}
+
+export const DUCK_ATTACK_MS = 150
+export const DUCK_RELEASE_MS = 400
+
+export function duckEnvelope(voice: Pick<ExportVoiceover, 'lines' | 'duckLevel'>): string {
+  const spans = voice.lines.filter((l) => l.durationMs > 0)
+  if (spans.length === 0 || voice.duckLevel >= 1) return ''
+  const a = DUCK_ATTACK_MS / 1000
+  const r = DUCK_RELEASE_MS / 1000
+  const k = spans.map((l) => `clip(min((t-${sec(l.offsetMs)}+${a})/${a},(${sec(l.offsetMs + l.durationMs)}+${r}-t)/${r}),0,1)`)
+  return `1-${(1 - Math.max(0, voice.duckLevel)).toFixed(3)}*min(1,${k.join('+')})`
 }
 
 /**
@@ -420,7 +436,21 @@ export function buildGraph(g: Graph): { args: string[]; notes: string[]; totalMs
         if (g.rnnoiseModel && !/['\\,;[\]]/.test(g.rnnoiseModel)) denoise += `,arnndn=m='${g.rnnoiseModel}'`
         else { denoise += ',afftdn=nr=97:nf=-25:tn=1:nt=w'; notes.push('Apply noise filter used FFT noise reduction; set FORMREC_RNNOISE_MODEL to an RNNoise model file for the voice model.') }
       }
-      f.push(`${mixed}${denoise},apad=whole_dur=${sec(D)},atrim=duration=${sec(D)},asetpts=PTS-STARTPTS${n > 1 ? `,asplit=${n}` : ''}${Array.from({ length: n }, (_, j) => `[${id}x${j}]`).join('')}`)
+      let bed = `${mixed}${denoise}`
+      const voice = g.bare ? undefined : src.voice
+      if (voice && voice.lines.length > 0) {
+        f.push(`${bed}[${id}bed]`)
+        const said: string[] = []
+        for (const [j, l] of voice.lines.entries()) {
+          const i = input(l.file)
+          f.push(`[${i}:a]${voice.loudness ? `${LOUDNESS},` : ''}${norm},adelay=${Math.round(Math.max(0, l.offsetMs))}:all=1[${id}vo${j}]`)
+          said.push(`[${id}vo${j}]`)
+        }
+        const envelope = voice.duck ? duckEnvelope(voice) : ''
+        f.push(`[${id}bed]${envelope ? `volume='${envelope}':eval=frame` : 'anull'}[${id}bd]`)
+        bed = `[${id}bd]${said.join('')}amix=inputs=${said.length + 1}:normalize=0:duration=longest`
+      }
+      f.push(`${bed},apad=whole_dur=${sec(D)},atrim=duration=${sec(D)},asetpts=PTS-STARTPTS${n > 1 ? `,asplit=${n}` : ''}${Array.from({ length: n }, (_, j) => `[${id}x${j}]`).join('')}`)
       for (let j = 0; j < n; j++) a.push(`${id}x${j}`)
     }
     labels.set(key, { v, a })

@@ -21,6 +21,8 @@
     "allow-phone-ios-resume",
     "allow-phone-ios-stop",
     "allow-menu-set",
-    "allow-menu-state"
+    "allow-menu-state",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
   ]
 }
