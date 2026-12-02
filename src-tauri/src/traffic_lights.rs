@@ -45,7 +45,9 @@ unsafe fn inset(ns_window: *const objc2_app_kit::NSWindow) {
     ) else {
         return;
     };
-    let Some(bar) = close.superview().and_then(|view| view.superview()) else { return };
+    let Some(bar) = close.superview().and_then(|view| view.superview()) else {
+        return;
+    };
     let close_frame = close.frame();
     let margin = ((ROW - close_frame.size.height) / 2.0).max(0.0);
     let mut bar_frame = bar.frame();
