@@ -44,13 +44,13 @@ object Notifications {
         when (state) {
             is CaptureState.Countdown -> builder.setContentTitle("Recording starts in ${state.seconds}")
                 .addAction(action(context, R.string.action_stop, CaptureService.ACTION_STOP, 3))
-            CaptureState.Recording -> builder.setContentTitle("FormRec is recording your screen").setUsesChronometer(true)
+            CaptureState.Recording -> builder.setContentTitle("FormREC is recording your screen").setUsesChronometer(true)
                 .addAction(action(context, R.string.action_pause, CaptureService.ACTION_PAUSE, 1))
                 .addAction(action(context, R.string.action_stop, CaptureService.ACTION_STOP, 3))
             CaptureState.Paused -> builder.setContentTitle("Recording paused")
                 .addAction(action(context, R.string.action_resume, CaptureService.ACTION_RESUME, 2))
                 .addAction(action(context, R.string.action_stop, CaptureService.ACTION_STOP, 3))
-            CaptureState.Idle -> builder.setContentTitle("FormRec")
+            CaptureState.Idle -> builder.setContentTitle("FormREC")
         }
         return builder.build()
     }
@@ -58,7 +58,7 @@ object Notifications {
     fun upload(context: Context, text: String): Notification =
         Notification.Builder(context, UPLOAD_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_record)
-            .setContentTitle("FormRec")
+            .setContentTitle("FormREC")
             .setContentText(text)
             .setContentIntent(open(context))
             .setOngoing(true)

@@ -1,5 +1,5 @@
 {
-  "name": "FormRec",
+  "name": "FormREC",
   "kind": "api-token-connection",
   "target": "form.md",
   "defaultAddress": "http://127.0.0.1:8750",

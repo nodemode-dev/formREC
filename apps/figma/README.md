@@ -1,4 +1,4 @@
-# FormRec for Figma and FigJam
+# FormREC for Figma and FigJam
 
 A plugin that lists your shared recordings and puts a recording on the canvas: one frame per step, in a row with auto
 layout, each with the step's picture, its title and its timestamped link (`?t=1m20s`). "Insert player link" adds the

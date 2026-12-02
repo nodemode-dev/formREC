@@ -1,5 +1,5 @@
 {
-  "name": "FormRec",
+  "name": "FormREC",
   "id": "0000000000000000000",
   "api": "1.0.0",
   "main": "code.js",
@@ -8,7 +8,7 @@
   "documentAccess": "dynamic-page",
   "networkAccess": {
     "allowedDomains": ["https://relay.example.com"],
-    "reasoning": "Lists your FormRec recordings and loads each step's picture from your own FormRec relay or tunnel address.",
+    "reasoning": "Lists your FormREC recordings and loads each step's picture from your own FormREC relay or tunnel address.",
     "devAllowedDomains": ["http://localhost:8780"]
   }
 }

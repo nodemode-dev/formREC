@@ -1,7 +1,7 @@
-# FormRec for Android
+# FormREC for Android
 
 A Kotlin app that records the phone's screen with MediaProjection (a foreground service of type `mediaProjection`,
-`MediaRecorder` to MP4, a three-second countdown, pause and stop in the notification) and sends it to the paired FormRec
+`MediaRecorder` to MP4, a three-second countdown, pause and stop in the notification) and sends it to the paired FormREC
 over the local network with WorkManager. The wire contract is `../mobile-api.md`; the server is
 `src/features/phone/` (`native.ts`).
 
@@ -33,7 +33,7 @@ artifact" from Robolectric; run it again, the downloads are cached.
   `enqueue` asks WorkManager for a unique job that needs the network.
 * `SettingsTest`, `ScreenSizeAndManifestTest`: stored pairing and result; the screen size on Android 10; the service
   types and permissions in the merged manifest.
-* `FormRecServerE2ETest`: the Kotlin client and `UploadWorker` against a real FormRec server: pairing by code with the
+* `FormRecServerE2ETest`: the Kotlin client and `UploadWorker` against a real FormREC server: pairing by code with the
   certificate pinned (and a wrong fingerprint failing closed), the chunk answers (accepted, already held, ahead, not an
   MP4, unknown upload), a worker upload of a real two-slice MP4 into the library, a retry then success, resuming where
   the computer stopped, restarting when the computer forgot the upload, and an unrecoverable refusal being dropped. It is

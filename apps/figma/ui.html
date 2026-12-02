@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FormRec</title>
+<title>FormREC</title>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; padding: 12px; font: 12px/1.4 Inter, system-ui, sans-serif; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
@@ -22,8 +22,8 @@
 </style>
 </head>
 <body>
-<h1>FormRec</h1>
-<label for="base">FormRec address</label>
+<h1>FormREC</h1>
+<label for="base">FormREC address</label>
 <input id="base" data-field="base" placeholder="https://your-relay.example.com" autocomplete="off" spellcheck="false">
 <label for="token">Plugin token</label>
 <input id="token" data-field="token" type="password" placeholder="From Settings, Apps, Figma" autocomplete="off">
@@ -58,9 +58,9 @@
   }
   function json(path) {
     return api(path).then(function (r) {
-      if (r.status === 401) throw new Error('The token is not right. Copy it again from FormRec Settings, Apps, Figma.');
+      if (r.status === 401) throw new Error('The token is not right. Copy it again from FormREC Settings, Apps, Figma.');
       if (r.status === 403) throw new Error('That recording is protected, so its pictures stay hidden.');
-      if (!r.ok) throw new Error('FormRec answered ' + r.status + '.');
+      if (!r.ok) throw new Error('FormREC answered ' + r.status + '.');
       return r.json();
     });
   }
@@ -86,7 +86,7 @@
 
   function render(recordings) {
     list.textContent = '';
-    if (recordings.length === 0) { var none = document.createElement('li'); none.textContent = 'No shared recordings yet. Share one in FormRec first.'; list.appendChild(none); return; }
+    if (recordings.length === 0) { var none = document.createElement('li'); none.textContent = 'No shared recordings yet. Share one in FormREC first.'; list.appendChild(none); return; }
     recordings.forEach(function (item) {
       var li = document.createElement('li');
       var b = document.createElement('button');
@@ -102,7 +102,7 @@
   }
 
   loadBtn.addEventListener('click', function () {
-    if (!root() || !token.value.trim()) { say('Enter the FormRec address and the plugin token.', true); return; }
+    if (!root() || !token.value.trim()) { say('Enter the FormREC address and the plugin token.', true); return; }
     save(); busy(true); say('Loading');
     json('recent').then(function (r) { render(r.recordings); say(''); }, function (e) { say(e.message, true); }).then(function () { busy(false); });
   });

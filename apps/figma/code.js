@@ -19,7 +19,7 @@ const GAP = 24;
 const REGULAR = { family: 'Inter', style: 'Regular' };
 const BOLD = { family: 'Inter', style: 'Bold' };
 const STORAGE = 'formrec';
-figma.showUI(__html__, { width: 380, height: 560, themeColors: true, title: 'FormRec' });
+figma.showUI(__html__, { width: 380, height: 560, themeColors: true, title: 'FormREC' });
 void figma.clientStorage.getAsync(STORAGE).then((saved) => {
     var _a, _b;
     const s = (saved !== null && saved !== void 0 ? saved : {});
