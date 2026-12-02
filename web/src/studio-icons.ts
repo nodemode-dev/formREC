@@ -16,6 +16,13 @@ const SHAPES: Record<string, [string, Record<string, string>][]> = {
   next: [['path', { d: 'M9 6l6 6-6 6' }]],
   prev: [['path', { d: 'M15 6l-6 6 6 6' }]],
   keyboard: [['rect', { x: '3', y: '6', width: '18', height: '12', rx: '2' }], ['path', { d: 'M7 10h.01M11 10h.01M15 10h.01M7 14h10' }]],
+  displays: [['rect', { x: '6', y: '3.5', width: '15', height: '10', rx: '1.5' }], ['path', { d: 'M3 8.5v8a1.5 1.5 0 0 0 1.5 1.5H15M9 21h6M12 18v3' }]],
+  phone: [['rect', { x: '7', y: '2.5', width: '10', height: '19', rx: '2' }], ['path', { d: 'M11 18.5h2' }]],
+  broadcast: [['circle', { cx: '12', cy: '12', r: '2' }], ['path', { d: 'M8.2 15.8a5.4 5.4 0 0 1 0-7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 18.6a9.3 9.3 0 0 1 0-13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2' }]],
+  moon: [['path', { d: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z' }]],
+  layers: [['path', { d: 'M12 3l9 5-9 5-9-5z' }], ['path', { d: 'M3 12.5l9 5 9-5M3 16.5l9 5 9-5' }]],
+  voice: [['path', { d: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2' }]],
+  sliders: [['path', { d: 'M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3' }], ['path', { d: 'M3 12h4M10 9h4M17 15h4' }]],
 }
 
 export type StudioIcon = keyof typeof SHAPES

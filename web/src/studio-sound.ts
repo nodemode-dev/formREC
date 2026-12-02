@@ -160,12 +160,12 @@ export function studioSound(): StudioSound {
   roomTone.checked = settings.roomTone
   const presetNote = h('p', { class: 'rv-hint rv-sound-note', 'data-sound-preset-note': '' }, '')
   const check = h('button', { type: 'button', class: 'rv-btn rv-ghost rv-sound-check', disabled: true, 'data-sound-check': '' }, icon('wave', 14), h('span', { class: 'rv-label' }, 'Check level')) as HTMLButtonElement
-  const checkLine = h('p', { class: 'rv-hint rv-sound-line', 'data-sound-check-result': '' }, 'Get ready, then speak for six seconds as you will in the take.')
+  const checkLine = h('p', { class: 'rv-hint rv-sound-line', 'data-sound-check-result': '' }, 'Get ready, then speak for six seconds.')
   const note = h('p', { class: 'rv-hint rv-sound-line', 'data-sound-note': '' }, '')
   const describe = (): void => {
     presetNote.textContent = preset.value === 'voice-master'
-      ? 'Echo cancellation, noise suppression, automatic gain and Effects are off; a 48 kHz 24-bit WAV is written beside the Opus track.'
-      : 'The microphone as Effects sets it, recorded as Opus. For voice training or a later mix, choose Voice master.'
+      ? 'No processing; a 48 kHz 24-bit WAV is kept beside the Opus track.'
+      : 'Opus, with the processing below. Voice master keeps it raw.'
     roomField.classList.toggle('is-off', preset.value !== 'voice-master')
   }
   describe()

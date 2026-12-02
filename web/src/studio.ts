@@ -23,8 +23,9 @@ import { Compositor, hiddenVideo, readPalette, stillOf, type Backdrop, type Came
 import { checkIn, countdown, notesPanel, recoverPanel, rewindSheet, shotsPanel, studioApi } from './studio-panels.js'
 import { loadSettings, saveSettings } from './studio-settings.js'
 import { sicon, type StudioIcon } from './studio-icons.js'
-import { setActiveStudio } from './studio-control.js'
+import { setActiveStudio, setStudioMic } from './studio-control.js'
 import { studioDevices } from './studio-devices-ui.js'
+import { createInspector, type InspectorTab } from './inspector.js'
 
 const LEAVE = 'formrec:leave'
 const POLL_MS = 1000
@@ -95,13 +96,14 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let cameraOn = true
   let lastCheckIn = 0
   let counting = false
+  let opening = false
   let checking = false
   let cancelArmed: ReturnType<typeof setTimeout> | undefined
   const title = h('input', { placeholder: 'What this recording is', value: '', 'data-studio-title': '' }) as HTMLInputElement
   const camera = h('select', { 'data-studio-camera': '' }) as HTMLSelectElement
   const mic = h('select', { 'data-studio-mic': '' }) as HTMLSelectElement
   const cameraField = field('Camera', camera)
-  const mode = modePicker(layoutFor(preset), () => { placeholder(); devicesFor(); report() })
+  const mode = modePicker(layoutFor(preset), () => { root.dataset['layout'] = mode.value(); placeholder(); devicesFor(); report() })
   const target = sel('data-studio-target', (['monitor', 'window', 'browser', 'current-tab', 'region'] as Target[]).map((t) => [t, TARGET_LABEL[t]]), 'monitor')
   const quality = sel('data-studio-quality', (Object.keys(QUALITY) as Quality[]).map((q) => [q, QUALITY[q].label]), settings.quality)
   const systemAudio = h('input', { 'data-studio-system-audio': '' }) as HTMLInputElement
@@ -114,9 +116,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     return { x: x!, y: y!, width: Math.max(0.01, w!), height: Math.max(0.01, hh!) }
   }
   const targetField = field('Capture', target)
-  const regionField = h('div', { class: 'rv-field studio-region', 'data-studio-region-field': '' }, h('label', {}, 'Region (percent of the screen: left, top, width, height; at least 251 px a side)'),
+  const regionField = h('div', { class: 'rv-field studio-region', 'data-studio-region-field': '' }, h('label', {}, 'Region, % of the screen: left, top, width, height'),
     h('div', { class: 'studio-region-inputs' }, ...regionInputs), regionSize)
-  const systemField = h('label', { class: 'studio-inline', 'data-studio-system-field': '' }, toggle(systemAudio), h('span', {}, 'Record the computer\'s sound (its own track)'))
+  const systemField = h('label', { class: 'studio-inline', 'data-studio-system-field': '' }, toggle(systemAudio), h('span', {}, 'Computer sound, on its own track'))
   // The canvas and slides choices: one panel, its fields dimmed unless the layout uses them.
   const backdrop = sel('data-studio-backdrop', [['dusk', 'Dusk gradient'], ['plain', 'Plain'], ['paper', 'Paper'], ['grid', 'Grid']], 'dusk')
   const heading = h('input', { placeholder: 'Heading on the canvas', 'data-studio-heading': '', maxlength: '120' }) as HTMLInputElement
@@ -184,7 +186,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     showSlide()
   })
   const canvasBits = [field('Backdrop', backdrop), field('Heading', heading), field('Text', words), field('Camera', place)]
-  const slideBits = h('div', { class: 'rv-field', 'data-studio-slides': '' }, h('label', {}, 'Slides (images; a PDF opens in a tab to capture)'), slideFiles,
+  const slideBits = h('div', { class: 'rv-field', 'data-studio-slides': '' }, h('label', {}, 'Slides: images, or a PDF shown in a tab'), slideFiles,
     h('div', { class: 'rv-row studio-row' }, prevSlide, slideCount, nextSlide))
   const sceneChange = (): void => {
     compositor?.update({ backdrop: backdrop.value as Backdrop, heading: heading.value, text: words.value, place: place.value as CameraPlace, region: target.value === 'region' ? region() : undefined })
@@ -218,13 +220,22 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const rewinder = rewindSheet()
   const stage = h('div', { class: 'stage rv-stage', 'data-stage': '' }, screenBox, h('div', { class: 'rv-stage-top' }, stateChip),
     notes.prompter, counter.el, asker.el, rewinder.el, sound.stage)
+  const emptyIcon = h('span', { class: 'studio-empty-icon', 'aria-hidden': 'true' })
+  const emptyTitle = h('strong', { 'data-studio-empty-title': '' })
+  const stageSource = button('Choose source', 'screen', { class: 'studio-empty-btn', 'data-studio-stage-action': 'source' })
+  const stageReady = button('Preview', 'ready', { class: 'studio-empty-btn', 'data-studio-stage-action': 'ready', title: 'Get ready: open the sources and show them here' })
+  const stageRecord = h('button', { type: 'button', class: 'studio-rec-big', 'data-studio-stage-action': 'record', title: 'Get ready and record (Alt+Shift+L)' },
+    h('span', { class: 'studio-rec-big-dot', 'aria-hidden': 'true' }), h('span', { class: 'rv-label' }, 'Record now')) as HTMLButtonElement
+  const empty = h('div', { class: 'rv-stage-empty studio-empty', 'data-studio-empty': '' },
+    emptyIcon, emptyTitle,
+    h('span', { class: 'studio-empty-hint' }, 'Choose a source, then Preview to see it here.'),
+    h('div', { class: 'studio-empty-actions' }, stageSource, stageRecord, stageReady),
+    h('kbd', { class: 'studio-empty-key' }, 'Alt+Shift+L'))
   const placeholder = (): void => {
     const chosen = MODES.find((m) => m.layout === mode.value())!
-    screenBox.replaceChildren(h('div', { class: 'rv-stage-empty' },
-      anyIcon(chosen.icon, 40),
-      h('strong', {}, layoutInfo(chosen.layout).label),
-      h('span', {}, 'Choose what to record, then Get ready.'),
-    ))
+    emptyIcon.replaceChildren(anyIcon(chosen.icon, 32))
+    emptyTitle.textContent = layoutInfo(chosen.layout).label
+    if (empty.parentElement !== screenBox) screenBox.replaceChildren(empty)
   }
   placeholder()
   // Guests' tiles: a reserved strip, one tile per guest, kept (never rebuilt) while the guest stays.
@@ -274,6 +285,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const buttons = (): void => {
     const state = session?.state
     ready.disabled = Boolean(session)
+    stageReady.disabled = stageRecord.disabled = Boolean(session) || opening
     camera.disabled = mic.disabled = Boolean(session)
     mode.disable(Boolean(session))
     sound.lock(Boolean(session))
@@ -702,6 +714,21 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   rewind.addEventListener('click', guard(rewindTake))
   camToggle.addEventListener('click', guard(switchCamera))
   shot.addEventListener('click', guard(screenshot))
+  const openThen = (go: boolean) => guard(async () => {
+    if (opening) return
+    opening = true
+    buttons()
+    try {
+      if (!session) await getReady()
+      if (go && session?.state === 'ready') await start()
+    } finally {
+      opening = false
+      buttons()
+    }
+  })
+  stageReady.addEventListener('click', openThen(false))
+  stageRecord.addEventListener('click', openThen(true))
+  stageSource.addEventListener('click', () => inspector.select('source', true))
   // The studio's commands (R1-52), run by shortcut, menu or the desktop app through web/src/features/studio.ts.
   setActiveStudio({
     'studio.start': guard(async () => { if (!session) await getReady(); if (session?.state === 'ready') await start() }),
@@ -720,7 +747,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     'studio.screenshot': guard(screenshot),
     'studio.notes': () => notes.toggle(),
   })
-  life.signal.addEventListener('abort', () => setActiveStudio(undefined))
+  setStudioMic(() => sources.mic)
+  life.signal.addEventListener('abort', () => { setActiveStudio(undefined); setStudioMic(undefined) })
   window.addEventListener(LEAVE, () => {
     life.abort()
     if (session?.state === 'recording' || session?.state === 'paused') void finish()
@@ -769,50 +797,63 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     h('div', { class: 'rv-recbar-row' },
       h('div', { class: 'rv-recbar-group' }, ready, record, pause, stop),
       h('span', { class: 'rv-timer', 'data-studio-clock': '' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), timer),
-      h('div', { class: 'rv-recbar-group rv-recbar-end' }, sound.mini, save),
+      h('div', { class: 'rv-recbar-group rv-recbar-end' }, save),
     ),
     h('div', { class: 'rv-recbar-row studio-tools', 'data-studio-tools': '' },
       h('div', { class: 'rv-recbar-group' }, restart, cancel, rewind),
+      h('div', { class: 'studio-mini' }, sound.mini),
       h('div', { class: 'rv-recbar-group rv-recbar-end' }, camToggle, shot),
     ),
     h('div', { class: 'rv-recbar-status', 'aria-live': 'polite' }, ...recbarSlots, status, hint),
   )
-  // Feature panels (web/src/features/registry.ts studioPlugins) join the side column in the view's first frame.
   const pluginPanels = studioPlugins.all().flatMap((p) => {
-    try { const el = p.panel?.(pluginCtx()); return el ? [el] : [] } catch { return [] }
+    try { const el = p.panel?.(pluginCtx()); return el ? [{ id: p.id, el }] : [] } catch { return [] }
   })
   const pluginStage = studioPlugins.all().flatMap((p) => {
     try { const el = p.stage?.(pluginCtx(), stage); return el ? [el] : [] } catch { return [] }
   })
   stage.append(...pluginStage)
-  const root = h('section', { class: 'studio rv', 'data-view': 'studio' },
-    h('header', { class: 'rv-viewhead' },
-      h('div', {}, h('h1', {}, 'Studio'), h('p', { class: 'rv-sub' }, 'Every source records to its own track and uploads as it goes.')),
-    ),
+  for (const d of [marks.el, ...pluginPanels.map((p) => p.el)]) if (d instanceof HTMLDetailsElement) d.open = true
+  const fxPanel = pluginPanels.find((p) => p.id === 'effects')?.el
+  const fx = fxPanel ? splitEffects(fxPanel) : { bubble: [], mic: [] }
+  const tabOf = (p: { id: string; el: HTMLElement }): string => p.el.dataset['inspectorTab'] ?? PLUGIN_TAB[p.id] ?? 'more'
+  const inTab = (tab: string): HTMLElement[] => pluginPanels.filter((p) => tabOf(p) === tab).map((p) => p.el)
+  const scene = h('section', { class: 'rv-panel', 'data-studio-scene': '' },
+    h('header', { class: 'rv-panel-head' }, sicon('canvas', 14), h('span', { class: 'rv-panel-title' }, 'Canvas and slides')),
+    h('div', { class: 'rv-panel-body' }, slideBits, ...canvasBits))
+  const source = h('div', { class: 'studio-source', 'data-studio-source': '' },
+    field('Title', title),
+    h('div', { class: 'rv-field-pair' }, targetField, field('Quality', quality)),
+    h('div', { class: 'rv-field-pair' }, cameraField, field('Microphone', mic)),
+    deviceRow.el,
+    systemField,
+    regionField)
+  const pageKey = /[?&]mode=(screen|camera|audio)\b/.exec(location.hash)?.[1]
+  const tabs: InspectorTab[] = [
+    { id: 'source', group: 'in', label: 'Source', icon: icon('screen', 18), body: [source] },
+    { id: 'display', group: 'in', label: 'Display', icon: sicon('displays', 18), body: inTab('display') },
+    { id: 'phone', group: 'in', label: 'Phone', icon: sicon('phone', 18), body: inTab('phone') },
+    { id: 'camera', group: 'look', label: 'Camera', icon: icon('camera', 18), body: inTab('camera') },
+    { id: 'sound', group: 'look', label: 'Sound', icon: icon('mic', 18), body: [sound.panel, ...fx.mic, ...inTab('sound')] },
+    { id: 'scene', group: 'look', label: 'Scene', icon: sicon('canvas', 18), body: [scene, ...fx.bubble, ...inTab('scene')] },
+    { id: 'prompter', group: 'say', label: 'Prompter', icon: sicon('notes', 18), body: [notes.el, script.panel, ...inTab('prompter')] },
+    { id: 'voice', group: 'say', label: 'Voice', icon: sicon('voice', 18), body: inTab('voice') },
+    { id: 'guests', group: 'live', label: 'Guests and captions', icon: icon('users', 18), body: [guests.el, ...inTab('guests')] },
+    { id: 'stream', group: 'live', label: 'Live stream', icon: sicon('broadcast', 18), body: inTab('stream') },
+    { id: 'distractions', group: 'live', label: 'Distractions', icon: sicon('moon', 18), body: inTab('distractions') },
+    { id: 'takes', group: 'out', label: 'Takes', icon: sicon('layers', 18), body: [panel('Tracks', 'wave', [uploads], { 'data-studio-tracks': '' }), marks.el, shots.el, recover.el, ...inTab('takes')] },
+    { id: 'more', group: 'out', label: 'More', icon: sicon('sliders', 18), body: inTab('more') },
+  ].filter((t) => t.body.length > 0)
+  const inspector = createInspector({ key: pageKey ? `record-${pageKey}` : 'studio', label: 'Studio tools', tabs, initial: 'source' })
+  inspector.el.classList.add('studio-inspector')
+  const unsaved = (): void => { const n = Number(recover.el.dataset['unsaved'] ?? 0); inspector.badge('takes', n > 0 ? String(n) : '') }
+  new MutationObserver(unsaved).observe(recover.el, { attributes: true, attributeFilter: ['data-unsaved'] })
+  const root = h('section', { class: 'studio rv', 'data-view': 'studio', 'data-layout': mode.value() },
     h('div', { class: 'studio-grid rv-studio' },
-      h('div', { class: 'rv-studio-main' }, stage, sound.strip, recbar, tiles, marks.el),
-      h('aside', { class: 'rv-studio-side' },
-        panel('Source', 'film', [
-          field('Title', title),
-          field('Record', mode.el),
-          h('div', { class: 'rv-field-pair' }, targetField, field('Quality', quality)),
-          regionField,
-          systemField,
-          h('div', { class: 'rv-field-pair' }, cameraField, field('Microphone', mic)),
-          deviceRow.el,
-        ], { 'data-studio-source': '' }),
-        sound.panel,
-        h('details', { class: 'rv-panel rv-disclose', 'data-studio-scene': '' },
-          h('summary', { class: 'rv-panel-head' }, sicon('canvas', 14), h('span', { class: 'rv-panel-title' }, 'Canvas and slides'), h('span', { class: 'rv-chev', 'aria-hidden': 'true' }, icon('back', 14))),
-          h('div', { class: 'rv-panel-body' }, slideBits, ...canvasBits)),
-        notes.el,
-        script.panel,
-        recover.el,
-        guests.el,
-        ...pluginPanels,
-        shots.el,
-        panel('Tracks', 'wave', [uploads], { 'data-studio-tracks': '' }),
-      ),
+      h('div', { class: 'rv-studio-main' },
+        h('div', { class: 'studio-toolbar', 'data-studio-toolbar': '' }, mode.el),
+        h('div', { class: 'studio-viewer', 'data-studio-viewer': '' }, stage), sound.strip, recbar, tiles),
+      inspector.el,
     ),
   )
   buttons()
@@ -820,6 +861,25 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 }
 
 const KIND_LABEL: Record<Kind, string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
+
+const PLUGIN_TAB: Record<string, string> = {
+  effects: 'camera', 'ai-avatar': 'camera', 'transcripts-live': 'guests', live: 'stream', 'phone-capture': 'phone',
+  'desktop-display': 'display', 'desktop-distractions': 'distractions', voiceover: 'voice',
+}
+
+function splitEffects(panel: HTMLElement): { bubble: HTMLElement[]; mic: HTMLElement[] } {
+  const body = panel.querySelector<HTMLElement>(':scope > .rv-panel-body')
+  const heads = body ? [...body.querySelectorAll<HTMLElement>(':scope > .fx-subhead')] : []
+  if (!body || heads.length !== 2) return { bubble: [], mic: [] }
+  const part = (from: HTMLElement, to: Element | null, name: string): HTMLElement => {
+    const nodes: Element[] = []
+    for (let n: Element | null = from; n && n !== to; n = n.nextElementSibling) nodes.push(n)
+    return h('section', { class: 'rv-panel studio-fx-part', 'data-studio-fx-part': name }, h('div', { class: 'rv-panel-body' }, ...nodes))
+  }
+  const bubble = part(heads[0]!, heads[1]!, 'bubble')
+  const mic = part(heads[1]!, null, 'mic')
+  return { bubble: [bubble], mic: [mic] }
+}
 
 /** Screen with the camera as a bubble, or the camera, or the audio view; each fills the stage box. */
 function preview(sources: Sources, native = false): HTMLElement {

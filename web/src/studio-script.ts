@@ -102,10 +102,10 @@ export function studioScript(hooks: ScriptHooks): StudioScript {
   const watch = setInterval(draw, 500)
   hooks.signal.addEventListener('abort', () => clearInterval(watch))
 
-  const panel = h('details', { class: 'rv-panel rv-disclose', 'data-studio-script-panel': '' },
-    h('summary', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Script'), h('span', { class: 'rv-chev', 'aria-hidden': 'true' }, icon('back', 14))),
+  const panel = h('section', { class: 'rv-panel', 'data-studio-script-panel': '' },
+    h('header', { class: 'rv-panel-head' }, icon('chapters', 14), h('span', { class: 'rv-panel-title' }, 'Script')),
     h('div', { class: 'rv-panel-body' },
-      h('p', { class: 'rv-hint' }, 'One paragraph at a time on the stage. While recording, Space marks it done and starts the next paragraph\'s chapter.'),
+      h('p', { class: 'rv-hint' }, 'One paragraph at a time on the stage. Space starts the next one, with its chapter.'),
       field('Script file (Markdown or text)', file),
       text,
       h('div', { class: 'rv-row studio-row' }, h('label', { class: 'studio-inline' }, toggle(on), h('span', {}, 'Show on the stage')), count, done),
