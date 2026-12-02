@@ -80,6 +80,7 @@ describe.skipIf(Boolean(reason))('the native display feed in the studio', () => 
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
       await page.goto(`${base}/?token=${TOKEN}#/record`)
       await page.locator('[data-view="studio"]').waitFor()
+      await page.locator('[data-inspector-tab="display"]').click()
       const section = page.locator('[data-desktop-native]')
       // In the first frame, before the server has answered.
       expect(await section.count()).toBe(1)

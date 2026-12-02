@@ -77,7 +77,7 @@ async function studio(inShell: boolean, before?: (page: Page) => Promise<void>, 
   }, inShell)
   await before?.(page)
   await page.goto(`${base}/?token=${TOKEN}#/record`)
-  await page.locator('[data-desktop-panel="display"]').waitFor()
+  await page.locator('[data-desktop-panel="display"]').waitFor({ state: 'attached' })
   return { page, close: () => context.close() }
 }
 
@@ -85,6 +85,7 @@ describe('the Display and Distractions panels in the desktop app', () => {
   it('list the shell\'s displays, pick one, and move nothing', async () => {
     await call('/api/desktop/settings', 'PUT', { formrec: 1 })
     const { page, close } = await studio(true)
+    await page.locator('[data-inspector-tab="display"]').click()
     await page.locator('[data-desktop-display="1920,-400,2560x1440"]').waitFor()
     const rows = await page.locator('[data-desktop-panel="display"] [data-desktop-display]').count()
     expect(rows).toBe(3)
@@ -107,9 +108,10 @@ describe('the Display and Distractions panels in the desktop app', () => {
 
   it('show what would change, save the switches, and open the one-time set up', async () => {
     const { page, close } = await studio(true)
-    await page.locator('[data-desktop-distraction-hint="hideSystemUi"]').waitFor()
+    await page.locator('[data-desktop-distraction-hint="hideSystemUi"]').waitFor({ state: 'attached' })
     await expect.poll(() => page.locator('[data-desktop-distraction-hint="hideSystemUi"]').textContent()).toContain('desktop icons, menu bar, Dock')
     expect(await page.locator('[data-desktop-distraction-hint="quiet"]').textContent()).toContain('Focus')
+    await page.locator('[data-inspector-tab="distractions"]').click()
     await page.locator('[data-desktop-distraction="quiet"]').check({ force: true })
     await page.locator('[data-desktop-distraction="hideSystemUi"]').check({ force: true })
     await expect.poll(async () => (await call('/api/desktop/settings')).quiet).toBe(true)
@@ -133,6 +135,7 @@ describe('the panels in a browser tab', () => {
     const { page, close } = await studio(false, (p) => p.addInitScript(() => { delete (window as any).getScreenDetails }))
     await expect.poll(() => page.locator('[data-desktop-display-status]').textContent()).toContain('Pick the screen in the browser')
     await expect.poll(() => page.locator('[data-desktop-distraction-hint="quiet"]').textContent()).not.toBe('')
+    await page.locator('[data-inspector-tab="display"]').click()
     expect(await page.locator('[data-desktop-display-refresh]').isVisible()).toBe(true)
     expect(await page.locator('[data-desktop-display-preview]').isVisible()).toBe(true)
     await page.screenshot({ path: path.join(SHOTS, 'studio-panels-browser.png') })
@@ -149,6 +152,7 @@ describe('the panels in a browser tab', () => {
       ] })
     }))
     await expect.poll(() => page.locator('[data-desktop-display-status]').textContent()).toContain('Allow FormREC to see your displays')
+    await page.locator('[data-inspector-tab="display"]').click()
     await page.locator('[data-desktop-display-refresh]').click()
     await page.locator('[data-desktop-display="1440,0,2560x1440"]').waitFor()
     expect(await page.locator('[data-desktop-display="0,0,2880x1800"] [data-desktop-display-name]').textContent()).toBe('Laptop, 1440 x 900 (main)')
@@ -166,7 +170,7 @@ describe.each([4, 8])('the first paint of the studio at %ix CPU throttling', (ra
   it.each([true, false])('moves nothing (in the desktop shell: %s)', async (inShell) => {
     await call('/api/desktop/settings', 'PUT', { formrec: 1 })
     const { page, close } = await studio(inShell, inShell ? undefined : (p) => p.addInitScript(() => { delete (window as any).getScreenDetails }), rate)
-    await page.locator('[data-desktop-distraction-hint="quiet"]').waitFor()
+    await page.locator('[data-desktop-distraction-hint="quiet"]').waitFor({ state: 'attached' })
     await expect.poll(() => page.locator('[data-desktop-distraction-hint="quiet"]').textContent()).not.toBe('')
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     expect(await page.locator('.titlebar-tools [data-tool]').count()).toBe(3)

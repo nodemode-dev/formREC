@@ -106,7 +106,7 @@ describe('R1-57 slide chapters and keys', () => {
       const keyTo = async (key: string, want: string) => { await page.keyboard.press(key); await expect.poll(() => count.textContent()).toBe(want) }
 
       // Outside the Slides layout the keys do nothing (the layout starts as another).
-      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-studio-slides-file]').setInputFiles(SLIDES.map((s) => ({ name: s.name, mimeType: 'image/png', buffer: solidPng(s.rgb) })))
       await page.locator('[data-mode="audio"]').click()
       await page.locator('body').click({ position: { x: 5, y: 5 } })
@@ -125,6 +125,8 @@ describe('R1-57 slide chapters and keys', () => {
       await keyTo('Space', 'Slide 2 of 3')
       await keyTo('PageUp', 'Slide 1 of 3')
       // Typed into the title field, the keys belong to the field.
+      await page.locator('[data-inspector-tab="source"]').click()
+      await page.locator('body').click({ position: { x: 5, y: 5 } })
       await page.locator('[data-studio-title]').fill('Deck')
       await page.keyboard.press('ArrowLeft')
       await page.keyboard.type(' x')
@@ -150,11 +152,13 @@ describe('R1-57 slide chapters and keys', () => {
       await keyTo('ArrowRight', 'Slide 3 of 3')
       stamps.push(Date.now() - t0)
       await page.waitForTimeout(2500)
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-studio-slide="prev"]').click()
       await expect.poll(() => count.textContent()).toBe('Slide 2 of 3')
       stamps.push(Date.now() - t0)
       await page.waitForTimeout(2500)
       // Keys typed in the title field during the take change no slide and add no mark.
+      await page.locator('[data-inspector-tab="source"]').click()
       await page.locator('[data-studio-title]').focus()
       for (const key of ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) await page.keyboard.press(key)
       await page.keyboard.type(' ')
@@ -200,7 +204,7 @@ describe('R1-57 slide chapters and keys', () => {
       await page.goto(`${base}/?token=${TOKEN}#/record`)
       await page.locator('[data-view="studio"]').waitFor()
       const count = page.locator('[data-studio-slide-count]')
-      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-studio-slides-file]').setInputFiles(SLIDES.map((s) => ({ name: s.name, mimeType: 'image/png', buffer: solidPng(s.rgb) })))
       await page.locator('[data-mode="presentation"]').click()
       await expect.poll(() => count.textContent()).toBe('Slide 1 of 3')
@@ -258,7 +262,7 @@ describe('R1-57 slide chapters and keys', () => {
       await page.goto(`${base}/?token=${TOKEN}#/record`)
       await page.locator('[data-view="studio"]').waitFor()
       const count = page.locator('[data-studio-slide-count]')
-      await page.locator('[data-studio-scene] summary').click()
+      await page.locator('[data-inspector-tab="scene"]').click()
       await page.locator('[data-studio-slides-file]').setInputFiles(SLIDES.map((s) => ({ name: s.name, mimeType: 'image/png', buffer: solidPng(s.rgb) })))
       await page.locator('[data-mode="presentation"]').click()
       await expect.poll(() => count.textContent()).toBe('Slide 1 of 3')

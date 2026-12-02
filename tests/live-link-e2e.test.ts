@@ -306,7 +306,7 @@ maybe('the live link in Chromium', () => {
         }).observe({ type: 'layout-shift', buffered: true })
       })
       await ready(studio.page)
-      await studio.page.locator('[data-live-panel] summary').click()
+      await studio.page.locator('[data-inspector-tab="stream"]').click()
       const panel = studio.page.locator('[data-live-link]')
       await panel.waitFor()
       await studio.page.waitForTimeout(1500)
