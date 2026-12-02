@@ -58,7 +58,7 @@ export function voiceStudioPanel(ctx: StudioContext): HTMLElement {
   })
   ctx.signal.addEventListener('abort', () => { said.pause(); if (url) URL.revokeObjectURL(url) })
   void voCall<VoEngine>('/api/voiceover/-/status').then(show, (e: Error) => { state.textContent = e.message })
-  return h('section', { class: 'rv-panel vo-studio', 'data-vo-studio': '', 'data-inspector-tab': 'voice' },
+  return h('section', { class: 'rv-panel vo-studio', 'data-vo-studio': '', 'data-studio-tab': 'voice' },
     h('header', { class: 'rv-panel-head' }, icon('mic', 14), h('span', { class: 'rv-panel-title' }, 'Voice-over')),
     h('div', { class: 'rv-panel-body' },
       state,
@@ -78,7 +78,7 @@ const db = (level: number): string => (level <= 0 ? 'silent' : `${(20 * Math.log
 
 export function voiceSettings(): HTMLElement {
   const state = h('span', { class: 'settings-value vo-set-state', 'data-vo-engine-state': '' }, 'Looking...')
-  const bar = h('progress', { class: 'vo-progress', max: '1', value: '0', 'data-vo-progress': '', 'aria-label': 'Setup progress' }) as HTMLProgressElement
+  const bar = h('progress', { class: 'vo-progress', max: '1', value: '0', 'data-vo-progress': '', 'data-running': 'false', 'aria-label': 'Setup progress', 'aria-hidden': 'true' }) as HTMLProgressElement
   const setup = h('button', { type: 'button', class: 'btn btn-primary', 'data-vo-setup': '', disabled: true }, 'Set up') as HTMLButtonElement
   const cancel = h('button', { type: 'button', class: 'btn', 'data-vo-cancel': '', disabled: true }, 'Cancel') as HTMLButtonElement
   const remove = h('button', { type: 'button', class: 'btn', 'data-vo-remove-engine': '', disabled: true }, 'Remove') as HTMLButtonElement
@@ -116,6 +116,8 @@ export function voiceSettings(): HTMLElement {
           : e.job?.state === 'failed' ? `Setup failed: ${e.job.error}` : 'Not set up'
     bar.max = job?.total || 1
     bar.value = job ? job.done : e.ready ? 1 : 0
+    bar.dataset['running'] = String(Boolean(job))
+    bar.setAttribute('aria-hidden', String(!job))
     setup.disabled = !e.platform.supported || Boolean(job) || e.ready
     cancel.disabled = !job
     remove.disabled = Boolean(job) || (!e.ready && !e.runtime && !e.model)

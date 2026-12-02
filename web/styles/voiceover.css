@@ -41,9 +41,10 @@
 .vo-notes-actions button { height: var(--ctl-md); font-size: var(--fs-12); flex: none; }
 .vo-gap { flex: 1 1 auto; }
 
-.vo-settings .vo-set-engine { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.vo-settings .vo-set-engine { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); flex: none; width: 260px; min-width: 0; }
 .vo-settings .vo-set-state { display: block; width: 260px; height: calc(var(--fs-12) * 1.5); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.vo-settings .vo-progress { flex: none; width: 140px; height: 6px; }
+.vo-settings .vo-progress { display: block; box-sizing: border-box; width: 100%; height: 6px; margin: 0; visibility: hidden; }
+.vo-settings .vo-progress[data-running="true"] { visibility: visible; }
 .vo-settings .vo-set-buttons, .vo-settings .vo-set-preview, .vo-settings .vo-range-row { display: flex; align-items: center; gap: var(--space-2); }
 .vo-settings .vo-set-buttons button, .vo-settings .vo-set-preview button { flex: none; }
 .vo-settings .vo-set-note-row { height: calc(var(--fs-12) * 3); }
