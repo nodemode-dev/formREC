@@ -15,6 +15,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { buildServer, CORE_TOOLS } from '../src/mcp/server.js'
 import { createMcpHttp, serveMcpHttp, type McpHttpServer } from '../src/mcp/http.js'
 import { mcpToken, rotateMcpToken, mcpTokenFile } from '../src/mcp/token.js'
+import { writeConsent } from '../src/mcp/consent.js'
 import { Library } from '../src/store/library.js'
 import type { Recording } from '../src/model/recording.js'
 import { tempDir } from './helpers.js'
@@ -93,6 +94,10 @@ describe('formrec mcp --http', () => {
     const list = (await client.callTool({ name: 'formrec_list', arguments: {} })) as Text & { structuredContent?: { total: number; recordings: { id: string }[] } }
     expect(list.isError).toBeFalsy()
     expect(list.structuredContent).toMatchObject({ total: 1, recordings: [{ id: 'tour-1' }] })
+    const asked = (await client.callTool({ name: 'formrec_comment_add', arguments: { recordingId: 'tour-1', text: 'Hello over HTTP', atMs: 500 } })) as Text
+    expect(asked.isError).toBe(true)
+    expect(asked.content[0]!.text).toContain('no FormREC window is open to ask')
+    await writeConsent(dataDir, { policy: 'allowed', agents: [] })
     const added = (await client.callTool({ name: 'formrec_comment_add', arguments: { recordingId: 'tour-1', text: 'Hello over HTTP', atMs: 500 } })) as Text
     expect(added.isError).toBeFalsy()
     const seen = (await client.callTool({ name: 'formrec_engagement', arguments: { recordingId: 'tour-1' } })) as Text

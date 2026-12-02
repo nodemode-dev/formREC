@@ -569,3 +569,31 @@ Removed from index.ts (each change now also queues the renditions, and the tool'
       ...(voice !== undefined ? { voice } : {}),
       ...(speed !== undefined ? { speed } : {}),
       ...(text !== undefined && stepId ? { lines: [{ stepId, text }] } : {}),
+
+## v0.11.0 · MCP consent: the window asks before an outside agent changes anything {#mcp-consent}
+
+- refers-to: mcp/consent.ts (new: `ConsentBroker`, `remoteGate`, `readConsent`, `writeConsent`, `summarise`, `refusal`), mcp/server.ts `buildServer` (fourth argument `consent`) and `serveMcp`, mcp/http.ts `route` (`req.auth`) and `serveMcpHttp`, mcp/guide.ts (the Consent paragraph), dock/index.ts (`/api/mcp/consent`, `consent` on `DockServer`), app.ts (the /mcp `build`); ../web/src/dock-adapter.ts `outsideAgents`, ../web/index.html (Outside agents and Always allowed rows); ../tests/mcp-http-server.test.ts
+- logged: v0.11.0 · 2026-12-01 21:40 EST (dock-menus, assigned by the coordinator)
+
+FormVis and FormDeck ask the person before an outside agent's MCP call changes anything, and the owner compares the apps side by side. FormREC had only a standing gate: the MCP token, and for the relay a scope and a deny list (mcp/scope.ts). Both stay as they were. The question sits on top of them.
+
+Which calls are asked about. A tool is asked about when its `readOnlyHint` is not true, the same reading of the hints scope.ts uses, so a tool with no annotations is asked about. Read-only tools never are. `buildServer` wraps each handler where it already wraps answers for player links. With no `consent` argument nothing changes, which keeps every test and the relay that builds servers directly as they were. The caller decides who is outside:
+- the app's /mcp asks only for a caller holding the MCP token. The run's token (the window, the extension) and the dock's per-tab tokens (agents the person started in the dock) are the person's own, as FormVis exempts its in-app agent. http.ts puts the bearer on `req.auth`, which the SDK hands to handlers as `extra.authInfo`.
+- `formrec mcp` (stdio) and `formrec mcp --http` are outside by definition. Their `remoteGate` asks the running FormREC that published itself for this data folder (store/server-file.ts `liveServers`, the desktop app first) with `POST /api/mcp/consent/ask` and the run's token, and waits.
+
+The question. The window keeps `GET /api/mcp/consent/stream` open (server-sent events read with fetch, since an EventSource cannot send the token). The dock's existing `Consent` dialog shows each question: "Allow an agent calling itself <name> to make changes in FormREC?", what it asked for (the tool's title and name) and its arguments summarised as FormVis does (strings over 60 characters cut, the whole at most 140). The answers are Deny, Allow once and Always allow any agent named <name>. Esc denies. A question nobody answers is refused after 120 seconds (FormVis's `APPROVAL_SECONDS`). The dialog is a modal `<dialog>` in the top layer, so it moves nothing.
+
+Remembered choices are in `<data>/mcp/consent.json` (0600 in the 0700 mcp folder): `policy` (ask, allowed, blocked; Preferences, Agents, Outside agents) and `agents`, the names chosen Always. Always for an unnamed agent sets the policy to Allowed, as in FormVis. A policy change settles waiting questions at once: Blocked denies them and Allowed allows them. The name is the MCP client's own `clientInfo.name`, which an agent chooses itself; the dialog says "calling itself" for that reason.
+
+With no window to ask (no FormREC running, or `formrec serve` with no page open), Ask refuses with what to do: open FormREC, or set Outside agents to Allowed. This follows FormVis. It changes 0.10.0's behaviour for `formrec mcp` used with no app open: writes such as formrec_record and formrec_rename now need the app open or Allowed. Reads are unchanged. `tests/mcp-http-server.test.ts` "calls a core tool and a feature tool" now first expects that refusal, then sets Allowed with `writeConsent` and adds the comment as before. Removed from it: `const added = (await client.callTool({ name: 'formrec_comment_add', ... })) as Text` as the first call.
+
+Checked under 4x CPU throttling in Chrome against a build served on port 5642, with one client over HTTP with the MCP token and one over stdio:
+- the dialog's title, what and arguments appeared;
+- Allow once ran the tool, and Deny and Esc refused it;
+- Always wrote the name and the next call was not asked;
+- the stdio call was asked in the same window;
+- a read ran without asking;
+- Blocked refused without asking;
+- the Preferences row followed a change made outside the window.
+
+Layout shift was 0 throughout. Evidence: /home/claude/work/captures/formREC/0.11.0/consent-4x.json.
