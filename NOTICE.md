@@ -37,7 +37,7 @@ Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT),
 
 | File | Source | Licence |
 |---|---|---|
-| `demos/self-tour/*` | recorded by FormREC from this repository (`scripts/make-demos.mjs`) | Apache-2.0 |
+| `demos/self-tour/*` | recorded by FormREC from this repository (`scripts/make-demos.mjs`); since 0.11.0 the video carries a narration of its captions spoken with Kokoro-82M (Apache-2.0) through FormREC's built-in voice (`af_heart`); only the spoken audio ships, not the model or its runtime; see its CREDITS.md | Apache-2.0 |
 | `demos/studio-guest/*` | pictures generated with FFmpeg, recorded by FormREC; the two microphone tracks spoken again in 0.11.0 with Kokoro-82M (Apache-2.0) through FormREC's built-in voice (`af_heart`, `af_bella`); only the spoken audio ships; see its CREDITS.md | Apache-2.0 |
 | `demos/podcast-episode/*` | made by `scripts/make-podcast-demo.mjs`: pictures generated with FFmpeg, voices spoken with Kokoro-82M (Apache-2.0) through FormREC's built-in voice (`af_heart`, `am_michael`); only the spoken audio ships, not the model or its runtime; see its CREDITS.md | Apache-2.0 |
 | `assets/app-icon/*`, `src-tauri/icons/*` | FormREC's official app icons (tile, dark and light) from nodemode.ai, resized | all rights reserved by nodemode.ai; not covered by Apache-2.0 |
