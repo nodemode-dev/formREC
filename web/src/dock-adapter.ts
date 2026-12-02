@@ -2,6 +2,7 @@ import type { DockAdapter, DockAgentStatus, DockChannel, DockOwnChat, DockProgra
 import { Dock } from './dock/dock.js'
 import { askView } from './ai-ask.js'
 import { authHeaders } from './api.js'
+import { openSettings } from './settings.js'
 
 export type OwnKind = 'antigravity'
 export const DOCK_KEY = 'formrec.dock'
@@ -141,6 +142,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
       return out
     },
     chat: { pane: askPane, ask: 'line' },
+    openSettings: () => openSettings('agents'),
   }
 }
 

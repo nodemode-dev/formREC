@@ -84,6 +84,7 @@ export function markRoute(hash: string): void {
 }
 
 const go = (hash: string) => (): void => { location.hash = hash }
+const dockShown = (): boolean => document.documentElement.getAttribute('data-ft-dock') === 'open'
 const command = (id: string) => (): void => { void commands.all().find((c) => c.id === id)?.run() }
 const settings = (section: string) => ({ data: { 'settings-open': section }, act: () => openSettings(section) })
 const theme = (mode: ThemeMode, label: string): MenuItem => ({ id: `view.theme-${mode}`, label, radio: true, data: { 'theme-set': mode }, act: () => setTheme(mode), checked: () => themeMode() === mode })
@@ -119,7 +120,7 @@ export const MENUS: MenuDef[] = [
     '-',
     { label: 'Theme', items: [theme('system', 'Match the System'), theme('dark', 'Dark'), theme('light', 'Light')] },
     '-',
-    { id: 'view.dock', label: 'Agent Dock' },
+    { id: 'view.dock', label: 'Agent Dock', keys: 'Mod+J', checked: dockShown },
     { id: 'view.menus-in-window', label: 'Menus in Window', checked: menusInWindow, when: onMacDesktop },
     { id: 'view.reload', label: 'Reload', accel: 'Mod+R', act: () => location.reload(), when: inDesktop },
   ] },
@@ -151,6 +152,7 @@ export function mountMenus(host: HTMLElement, run: (id: string) => void, isEnabl
     enabled: (item) => (item.enabled?.() ?? true) && (isEnabled?.(item.id) ?? true),
   }
   setBarHost(host)
+  if (onMacDesktop()) host.closest('.titlebar')?.setAttribute('data-tauri-drag-region', 'deep')
   if (wantsNativeMenus()) {
     if (!document.documentElement.classList.contains('has-native-menus')) document.documentElement.classList.add('has-native-menus')
     void new NativeMenus(menuHost, () => MENUS).build()
