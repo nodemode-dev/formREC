@@ -1,10 +1,11 @@
-// Makes the podcast demo in demos/podcast-episode/ with ffmpeg alone (drawtext, showwaves and flite), no browser:
-// `node scripts/make-podcast-demo.mjs`. Two invented speakers, each with a camera and a microphone track, written in
+// Makes the podcast demo in demos/podcast-episode/ with ffmpeg (drawtext and showwaves) and the built-in Kokoro voice, no
+// browser: `npm run build && node scripts/make-podcast-demo.mjs`. Two invented speakers, each with a camera and a microphone track, written in
 // the shape FormREC writes a studio take with a guest, with a chapter per part of the episode.
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { HOST_VOICE, normalise, speakTo } from './demo-voice.mjs'
 
 const REPO = path.resolve(import.meta.dirname, '..')
 const OUT = path.join(REPO, 'demos', 'podcast-episode')
@@ -14,8 +15,8 @@ const seconds = (file) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_
 const font = execFileSync('fc-match', ['-f', '%{file}', 'DejaVu Sans:bold']).toString().trim()
 
 const PEOPLE = {
-  host: { name: 'Juno', voice: 'slt', base: '0x1b1724', tint: '0xf97316', role: 'the host' },
-  guest: { name: 'Theo', voice: 'kal', base: '0x12221c', tint: '0x22c55e', role: 'the guest' },
+  host: { name: 'Juno', voice: HOST_VOICE, base: '0x1b1724', tint: '0xf97316', role: 'the host' },
+  guest: { name: 'Theo', voice: 'am_michael', base: '0x12221c', tint: '0x22c55e', role: 'the guest' },
 }
 
 const PARTS = [
@@ -47,7 +48,7 @@ for (const part of PARTS) {
   const start = at
   for (const [who, text] of part.lines) {
     const file = path.join(work, `line-${n++}.wav`)
-    ff('-f', 'lavfi', '-i', `flite=text='${text.replace(/'/g, '')}':voice=${PEOPLE[who].voice}`, '-ar', '48000', '-ac', '1', file)
+    await speakTo(file, text, PEOPLE[who].voice)
     const d = seconds(file)
     cues.push({ who, text, file, start: at, end: at + d })
     at += d + GAP
@@ -57,8 +58,8 @@ for (const part of PARTS) {
 const total = Math.ceil((at + 0.4) * 10) / 10
 chapters[chapters.length - 1].end = total
 
-await rm(OUT, { recursive: true, force: true })
 await mkdir(OUT, { recursive: true })
+for (const name of await readdir(OUT)) if (!name.endsWith('.md')) await rm(path.join(OUT, name), { recursive: true, force: true })
 
 const tracks = []
 for (const who of ['host', 'guest']) {
@@ -67,7 +68,9 @@ for (const who of ['host', 'guest']) {
   const inputs = mine.flatMap((c) => ['-i', c.file])
   const delays = mine.map((c, i) => `[${i}]adelay=${Math.round(c.start * 1000)}[d${i}]`).join(';')
   const mix = `${mine.map((_, i) => `[d${i}]`).join('')}amix=inputs=${mine.length}:normalize=0,apad=whole_dur=${total}[a]`
-  ff(...inputs, '-filter_complex', `${delays};${mix}`, '-map', '[a]', '-t', String(total), '-ar', '48000', '-ac', '1', mic)
+  const bed = path.join(work, `${who}-bed.wav`)
+  ff(...inputs, '-filter_complex', `${delays};${mix}`, '-map', '[a]', '-t', String(total), '-ar', '48000', '-ac', '1', bed)
+  normalise(bed, mic)
   const p = PEOPLE[who]
   const micFile = `track-${who}-mic.webm`
   ff('-i', mic, '-c:a', 'libopus', '-b:a', '64k', path.join(OUT, micFile))

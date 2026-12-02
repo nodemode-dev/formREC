@@ -1,6 +1,6 @@
 // Makes FormRec's demos with FormRec itself and writes them to demos/<id>/: run `npm run build`, then
-// `node scripts/make-demos.mjs`. Needs ffmpeg with drawtext and flite, and Playwright's Chromium.
-// 1. The camera pictures and voices are made here (ffmpeg colour, drawtext and flite), so nothing outside needs credit.
+// `node scripts/make-demos.mjs`. Needs ffmpeg with drawtext, the built-in Kokoro voice, and Playwright's Chromium.
+// 1. The camera pictures and voices are made here (ffmpeg colour and drawtext, Kokoro), so nothing outside needs credit.
 // 2. A host and a guest on this network record a studio take, each in their own browser with those files as fake devices.
 // 3. The self tour (examples/formrec-self-tour.json) is recorded headless against the same library.
 // 4. Each recording is copied to demos/<id>/ with a poster, without this computer's paths or forge links.
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { createApp } from '../dist/src/app.js'
+import { HOST_VOICE, normalise, speakTo } from './demo-voice.mjs'
 
 const REPO = path.resolve(import.meta.dirname, '..')
 const work = await mkdtemp(path.join(tmpdir(), 'formrec-demos-'))
@@ -29,10 +30,13 @@ function camera(name, base, tint, who, line) {
 }
 camera('host', '0x1b1724', '0xf97316', 'Host camera', 'Mara . the host')
 camera('guest', '0x14202a', '0x2f7bf5', 'Guest camera', 'Ada . on the same Wi-Fi')
-ff('-f', 'lavfi', '-i', "flite=text='Welcome to the show. Today Ada joins us from across the room, on the same network, and each of us records our own track at full quality.':voice=slt",
-  '-filter_complex', '[0]aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'host.wav'))
-ff('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=9', '-f', 'lavfi', '-i', "flite=text='Thanks for having me. My camera and microphone go straight to your computer while we talk, so nothing is lost if the call drops.':voice=kal",
-  '-filter_complex', '[0][1]concat=n=2:v=0:a=1,aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'guest.wav'))
+await speakTo(path.join(media, 'host-line.wav'), 'Welcome to the show. Today Ada joins us from across the room, on the same network, and each of us records our own track at full quality.', HOST_VOICE)
+ff('-i', path.join(media, 'host-line.wav'), '-filter_complex', '[0]aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'host-bed.wav'))
+normalise(path.join(media, 'host-bed.wav'), path.join(media, 'host.wav'))
+await speakTo(path.join(media, 'guest-line.wav'), 'Thanks for having me. My camera and microphone go straight to your computer while we talk, so nothing is lost if the call drops.', 'af_bella')
+ff('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=9', '-i', path.join(media, 'guest-line.wav'),
+  '-filter_complex', '[0][1]concat=n=2:v=0:a=1,aresample=48000,apad=whole_dur=24[a]', '-map', '[a]', '-t', '24', '-ac', '1', path.join(media, 'guest-bed.wav'))
+normalise(path.join(media, 'guest-bed.wav'), path.join(media, 'guest.wav'))
 
 const TOKEN = 'd'.repeat(40)
 const app = createApp({ dataDir: data, token: TOKEN, webDir: path.join(REPO, 'dist/web'), guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'] })
