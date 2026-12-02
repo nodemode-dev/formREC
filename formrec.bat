@@ -45,10 +45,10 @@ if /i not "%CMD%"=="boot" if /i not "%CMD%"=="dev" (
   goto usage_fail
 )
 
-start "FormRec client" /min cmd /c "web\boot_frontend.bat"
+start "FormREC client" /min cmd /c "web\boot_frontend.bat"
 echo [formrec] dev: the server prints its address with its token; the client recompiles as you edit (reload to see it)
 call tools\boot_backend.bat --open
-taskkill /fi "WINDOWTITLE eq FormRec client*" /t /f >nul 2>nul
+taskkill /fi "WINDOWTITLE eq FormREC client*" /t /f >nul 2>nul
 exit /b 0
 
 :usage

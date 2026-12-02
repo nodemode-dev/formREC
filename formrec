@@ -3,7 +3,7 @@ set -e
 cd "$(dirname "$0")"
 
 usage() {
-  printf 'FormRec %s · recording for walkthroughs, podcasts and messages, by a person or an agent\n' "$(node -p 'require("./package.json").version' 2>/dev/null)"
+  printf 'FormREC %s · recording for walkthroughs, podcasts and messages, by a person or an agent\n' "$(node -p 'require("./package.json").version' 2>/dev/null)"
   cat << 'EOF'
 
 usage: ./formrec [command] [options]

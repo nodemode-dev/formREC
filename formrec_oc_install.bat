@@ -17,6 +17,6 @@ call web\oc_install.bat || exit /b 1
 
 where ffmpeg >nul 2>nul || echo Optional: FFmpeg gives tracks a seek index and makes exports, GIFs and share renditions (https://ffmpeg.org).
 echo.
-echo FormRec is ready to run from source. Start it with: formrec.bat
+echo FormREC is ready to run from source. Start it with: formrec.bat
 echo Agents (Claude Code, Codex, Cursor) reach it through formrec.bat mcp, or connect them with formrec.bat agents install.
 echo The desktop app: build_app.bat (needs Rust from https://rustup.rs and Git Bash).
