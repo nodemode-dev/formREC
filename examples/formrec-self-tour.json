@@ -87,14 +87,28 @@
       ]
     },
     {
-      "id": "code-field",
-      "title": "Marks carry code",
-      "say": "Each mark can point at code: a path, a line range or a symbol. formrec checks them against the codebase when you save.",
+      "id": "takes",
+      "title": "The Takes tab",
+      "say": "The tabs at the right hold the studio's tools, one group at a time. Takes keeps the tracks, the screenshots and the marks.",
       "action": {
         "kind": "click",
         "target": {
-          "text": "Marks and chapters"
+          "selector": "[data-inspector-tab=\"takes\"]"
         }
+      },
+      "code": [
+        {
+          "path": "web/src/inspector.ts",
+          "symbol": "createInspector"
+        }
+      ]
+    },
+    {
+      "id": "code-field",
+      "title": "Marks carry code",
+      "say": "Each mark can point at code: a path, a line range or a symbol. formrec checks them against the codebase when you save.",
+      "highlight": {
+        "text": "Marks and chapters"
       },
       "code": [
         {
@@ -114,7 +128,7 @@
       "action": {
         "kind": "fill",
         "target": {
-          "selector": "textarea"
+          "selector": "[data-marks-panel] textarea"
         },
         "value": "src/server/http.ts#finishRecording"
       },
@@ -129,8 +143,11 @@
       "id": "guests",
       "title": "Guests on this network",
       "say": "Guests on the same Wi-Fi join over HTTPS with a one-time code and record themselves at full quality.",
-      "highlight": {
-        "text": "Let guests join on this network"
+      "action": {
+        "kind": "click",
+        "target": {
+          "selector": "[data-inspector-tab=\"guests\"]"
+        }
       },
       "code": [
         {

@@ -41,7 +41,7 @@ export async function speakTo(file, text, voice = HOST_VOICE) {
 }
 
 const EVEN = 'highpass=f=70,acompressor=threshold=-28dB:ratio=3:attack=3:release=60'
-const CEILING = 10 ** ((TRUE_PEAK - 2.5) / 20)
+const CEILING = 10 ** ((TRUE_PEAK - 3.5) / 20)
 
 export function normalise(input, output) {
   const report = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-af', `${EVEN},loudnorm=I=${LOUDNESS}:TP=${TRUE_PEAK}:LRA=11:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' }).stderr
