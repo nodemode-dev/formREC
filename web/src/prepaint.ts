@@ -19,6 +19,7 @@
     const accent = localStorage.getItem('formrec.accent')
     if (accent && /^#[0-9a-f]{6}$/.test(accent)) root.style.setProperty('--accent-color', accent)
   } catch {}
+  if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform)) root.classList.add('has-overlay-titlebar')
   try {
     if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform) && localStorage.getItem('formrec.menusInWindow') !== '1') root.classList.add('has-native-menus')
   } catch {}

@@ -15,6 +15,7 @@ mod packaged;
 mod phone;
 mod reveal;
 mod system;
+mod traffic_lights;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -127,7 +128,17 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .or_else(|_| handle.path().home_dir())
         .unwrap_or_else(|_| PathBuf::from("."));
     let finished = handle.clone();
-    let window = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url));
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    let window = builder
+        .on_page_load(|page, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                traffic_lights::follow(&page.as_ref().window());
+            }
+        })
         .title("FormREC")
         .inner_size(width, height)
         .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
@@ -171,6 +182,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .build()?;
     media::allow(&window, port);
     reveal::conceal(&window);
+    traffic_lights::place(&window.as_ref().window());
     Ok(())
 }
 
@@ -408,6 +420,17 @@ fn main() {
         .manage(phone::Phone::default())
         .manage(menu::Rows::default())
         .on_menu_event(menu::handle)
+        .on_window_event(|window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::Focused(_)
+                    | tauri::WindowEvent::ThemeChanged(_)
+                    | tauri::WindowEvent::ScaleFactorChanged { .. }
+            ) {
+                traffic_lights::follow(window);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             reveal::app_ready,
             desktop::desktop_ready,
