@@ -30,7 +30,7 @@ export function browserName() {
 /** Spend a pairing code ("<port>-ABCD-EFGH") and keep the token FormRec returns. */
 export async function pair(input, parsePairing) {
   const parsed = parsePairing(input)
-  if (!parsed) throw new Error('That does not look like a FormRec pairing code (for example 51234-ABCD-EFGH).')
+  if (!parsed) throw new Error('That does not look like a FormREC pairing code (for example 51234-ABCD-EFGH).')
   const browser = browserName()
   const name = `${browser === 'edge' ? 'Edge' : browser === 'firefox' ? 'Firefox' : 'Chrome'} on this computer`
   const res = await fetch(`http://127.0.0.1:${parsed.port}/api/extension/pair`, {
@@ -39,7 +39,7 @@ export async function pair(input, parsePairing) {
     body: JSON.stringify({ code: parsed.code, name, browser }),
   })
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `FormRec answered ${res.status}`)
+  if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `FormREC answered ${res.status}`)
   const value = { port: parsed.port, token: body.token, browserId: body.browser?.id, name }
   await chrome.storage.local.set({ [KEY]: value })
   return value
@@ -52,7 +52,7 @@ export async function x(p, path, init = {}) {
   const res = await fetch(`${baseOf(p)}/api/extension/x/${path}`, { ...init, headers })
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const error = new Error(typeof body.error === 'string' ? body.error : `FormRec answered ${res.status}`)
+    const error = new Error(typeof body.error === 'string' ? body.error : `FormREC answered ${res.status}`)
     error.status = res.status
     error.body = body
     throw error

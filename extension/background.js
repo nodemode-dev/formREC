@@ -165,7 +165,7 @@ async function ensureOffscreen() {
   if (!chrome.offscreen) throw new Error('This browser cannot record a tab from an extension; choose Screen instead.')
   const has = chrome.runtime.getContexts ? (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0 : false
   if (!has) {
-    await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA'], justification: 'Record the tab the person chose and upload it to FormRec on this computer.' })
+    await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA'], justification: 'Record the tab the person chose and upload it to FormREC on this computer.' })
   }
 }
 
@@ -183,7 +183,7 @@ async function hideBubble(tabId) {
 /** Record a tab: the popup and the Quick Record command count as the person invoking the extension on it. */
 async function startTab(tabId, options) {
   const p = await pairing()
-  if (!p) throw new Error('Pair this browser with FormRec first.')
+  if (!p) throw new Error('Pair this browser with FormREC first.')
   if (await getState()) throw new Error('Already recording.')
   const tab = await chrome.tabs.get(tabId)
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId })
@@ -209,7 +209,7 @@ async function startTab(tabId, options) {
 /** Screen, camera or audio: the recorder window picks the source and records. */
 async function openRecorder(mode, options) {
   const p = await pairing()
-  if (!p) throw new Error('Pair this browser with FormRec first.')
+  if (!p) throw new Error('Pair this browser with FormREC first.')
   const params = new URLSearchParams({ mode })
   if (options.composeTab) params.set('compose', String(options.composeTab))
   if (options.title) params.set('title', options.title)
@@ -332,7 +332,7 @@ async function failed(error) {
   console.error('FormRec:', error?.message ?? error)
   await chrome.action.setBadgeText({ text: 'ERR' })
   await chrome.action.setBadgeBackgroundColor({ color: '#d93a3a' })
-  await chrome.action.setTitle({ title: `FormRec: ${error?.message ?? 'the take did not start'}` })
+  await chrome.action.setTitle({ title: `FormREC: ${error?.message ?? 'the take did not start'}` })
 }
 
 // A navigation in the recorded tab loads a new page without the hook: hook it again (the same site only; activeTab

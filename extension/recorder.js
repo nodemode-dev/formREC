@@ -62,7 +62,7 @@ $('[data-recorder="start"]').addEventListener('click', async () => {
     return
   }
   const p = await pairing()
-  if (!p) return say('Pair this browser with FormRec first (the toolbar button).', 'error')
+  if (!p) return say('Pair this browser with FormREC first (the toolbar button).', 'error')
   try {
     const streams = await sources()
     $('[data-recorder-preview]').srcObject = streams.screen ?? streams.camera ?? null

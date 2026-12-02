@@ -34,8 +34,8 @@ async function local() {
   const port = Number(params.get('port'))
   openLink(`http://127.0.0.1:${port}/#/f/${encodeURIComponent(id)}`)
   const p = await pairing()
-  if (!p) return message('Pair the FormRec extension to play this here.')
-  if (p.port !== port) return message('This recording is on another FormRec.')
+  if (!p) return message('Pair the FormREC extension to play this here.')
+  if (p.port !== port) return message('This recording is on another FormREC.')
   try {
     const rec = await x(p, `recordings/${encodeURIComponent(id)}`)
     $('[data-player-title]').textContent = rec.title
@@ -43,15 +43,15 @@ async function local() {
     if (!file) return message('This recording has no picture to play.')
     $('[data-player-video]').src = mediaUrl(p, id, file)
   } catch (error) {
-    message(error.status === 404 ? 'This recording is not in your FormRec library.' : error.message)
+    message(error.status === 404 ? 'This recording is not in your FormREC library.' : error.message)
   }
 }
 
 function share() {
   const url = params.get('url') ?? ''
-  if (!/^https?:\/\//.test(url)) return message('Not a FormRec link.')
+  if (!/^https?:\/\//.test(url)) return message('Not a FormREC link.')
   openLink(url)
-  $('[data-player-title]').textContent = 'FormRec recording'
+  $('[data-player-title]').textContent = 'FormREC recording'
   $('[data-player-video]').hidden = true
   const frame = $('[data-player-frame]')
   frame.src = url

@@ -2,23 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>FormRec</title>
+  <title>FormREC</title>
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body data-popup data-view="loading">
   <header class="fr-head">
     <img src="icons/icon-32.png" width="20" height="20" alt="">
-    <strong>FormRec</strong>
+    <strong>FormREC</strong>
     <span class="fr-note" data-popup-server></span>
   </header>
 
   <section class="fr-body" data-view-pane="pair" hidden>
-    <p class="fr-note">Pair this browser with FormRec on this computer. In FormRec, open Settings, Browser extension, and copy the pairing code.</p>
+    <p class="fr-note">Pair this browser with FormREC on this computer. In FormREC, open Settings, Browser extension, and copy the pairing code.</p>
     <label class="fr-field"><span>Pairing code</span><input class="fr-input" data-pair-code placeholder="51234-ABCD-EFGH" autocomplete="off" spellcheck="false"></label>
     <button class="fr-btn is-primary is-wide" type="button" data-action="pair">Pair</button>
     <div class="fr-status" data-pair-status role="status"></div>
-    <p class="fr-note">The extension gets its own token that can only start recordings, upload them, list them and make links. You can revoke it in FormRec at any time.</p>
+    <p class="fr-note">The extension gets its own token that can only start recordings, upload them, list them and make links. You can revoke it in FormREC at any time.</p>
   </section>
 
   <section class="fr-body" data-view-pane="record" hidden>
@@ -34,7 +34,7 @@
       <label class="fr-toggle"><input type="checkbox" data-pref="mic" checked> Microphone</label>
     </div>
     <label class="fr-toggle" title="Tab recordings only: keeps this tab's console messages, uncaught errors, failed requests and the browser's details with the recording. Secret-looking URL parameters are redacted."><input type="checkbox" data-pref="bugReport"> Bug report (console, failed requests, device)</label>
-    <label class="fr-toggle" title="Tab recordings only: keeps the shortcuts and named keys pressed in this tab (Ctrl+K, Enter, Tab) so FormRec can show them over the picture. Letters, digits and symbols you type are never kept, and nothing in password fields."><input type="checkbox" data-pref="keystrokes"> Keystrokes (shortcuts and named keys)</label>
+    <label class="fr-toggle" title="Tab recordings only: keeps the shortcuts and named keys pressed in this tab (Ctrl+K, Enter, Tab) so FormREC can show them over the picture. Letters, digits and symbols you type are never kept, and nothing in password fields."><input type="checkbox" data-pref="keystrokes"> Keystrokes (shortcuts and named keys)</label>
     <button class="fr-btn is-primary is-wide" type="button" data-action="record"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg><span data-record-label>Quick Record</span></button>
     <div class="fr-row">
       <button class="fr-btn" type="button" data-action="pause" disabled>Pause</button>

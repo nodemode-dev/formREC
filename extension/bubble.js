@@ -5,7 +5,7 @@ document.body.dataset.mirror = new URLSearchParams(location.search).get('mirror'
 navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 480, facingMode: 'user' }, audio: false }).then(
   (stream) => { video.srcObject = stream },
   () => {
-    note.textContent = 'Allow the camera in the FormRec popup'
+    note.textContent = 'Allow the camera in the FormREC popup'
     note.hidden = false
   },
 )

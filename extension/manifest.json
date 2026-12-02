@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "FormRec",
-  "short_name": "FormRec",
+  "name": "FormREC",
+  "short_name": "FormREC",
   "version": "0.10.0",
-  "description": "Record this tab, your screen, your camera or your voice into FormRec on this computer, and play FormRec links where you work.",
+  "description": "Record this tab, your screen, your camera or your voice into FormREC on this computer, and play FormREC links where you work.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
   "action": {
-    "default_title": "FormRec",
+    "default_title": "FormREC",
     "default_popup": "popup.html",
     "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" }
   },
@@ -15,7 +15,7 @@
   "permissions": ["storage", "activeTab", "tabCapture", "offscreen", "scripting"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "commands": {
-    "_execute_action": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "Open FormRec" },
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "Open FormREC" },
     "quick-record": { "suggested_key": { "default": "Alt+Shift+Q" }, "description": "Quick Record: start or stop recording this tab" }
   },
   "content_scripts": [

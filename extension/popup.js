@@ -99,10 +99,10 @@ async function init() {
   } catch (error) {
     if (error.status === 401) {
       await forget()
-      say('[data-pair-status]', 'This browser was unpaired in FormRec. Pair it again.', 'error')
+      say('[data-pair-status]', 'This browser was unpaired in FormREC. Pair it again.', 'error')
       return view('pair')
     }
-    $('[data-popup-server]').textContent = 'FormRec is not running'
+    $('[data-popup-server]').textContent = 'FormREC is not running'
   }
   await showPaired(p)
 }
@@ -145,7 +145,7 @@ $('[data-action="stop"]').addEventListener('click', async () => {
   const reply = await chrome.runtime.sendMessage({ type: 'stop' })
   if (!reply?.ok) return say('[data-record-status]', reply?.error ?? 'Could not stop.', 'error')
   if (reply.last?.warning) say('[data-record-status]', `Saved, but ${reply.last.warning}`, 'error')
-  else say('[data-record-status]', 'Saved in FormRec.', 'ok')
+  else say('[data-record-status]', 'Saved in FormREC.', 'ok')
   await refresh()
   const p = await pairing()
   if (p) await recent(p)
@@ -162,7 +162,7 @@ $('[data-action="allow"]').addEventListener('click', () => void chrome.tabs.crea
 
 $('[data-action="unpair"]').addEventListener('click', async () => {
   await forget()
-  say('[data-pair-status]', 'Unpaired. Revoke it in FormRec too if you will not pair again.')
+  say('[data-pair-status]', 'Unpaired. Revoke it in FormREC too if you will not pair again.')
   view('pair')
 })
 
