@@ -6,4 +6,4 @@ Open it in FormREC from Home (Demos) or Help > Demo: A Studio Take with a Guest.
 
 Files: `recording.json`, one `track-*.webm` per camera and microphone, `captions.vtt`, `chapters.vtt`, `poster.png` (a frame of the host camera).
 
-Remake it with `npm run build && node scripts/make-demos.mjs`: it records a real take in two Chromium browsers, one for the host and one for the guest.
+Remake it with `npm run build && node scripts/make-demos.mjs`: it records a real take in two Chromium browsers, one for the host and one for the guest, with voices spoken by the built-in Kokoro voice (set up in Settings, Voice or by the script on first run).
