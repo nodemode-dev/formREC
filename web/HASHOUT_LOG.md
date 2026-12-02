@@ -225,3 +225,21 @@ The templates are FormREC's own starting points, of the two kinds of file the ap
 - `product-demo.md` loaded through the studio's Script file field shows "6 paragraphs".
 
 Recording the walkthroughs headless was not run, because the recorder browser is not installed on this machine.
+
+## v0.11.0 · Record pages: the stage for Screen, Camera and Audio only {#record-pages-0110}
+
+- refers-to: src/record-stage.ts `recordStage` `guidesArt` `showSource` `draw` `onBlock` `setMic` `release` `ZONE_WORDS`, src/features/record-pages.ts (the `record-pages` studio plugin, order 2000), styles/record-pages.css, the `import './record-pages.js'` line in src/features/index.ts
+- logged: v0.11.0 · 2026-12-01 20:10 EST (record-pages)
+
+The owner said Screen, Camera and Audio only had the Studio's long right column, and that making things in FormREC needed far better UI than that, in the manner of FormCut, FormVFX and FormCraft. The sidebar's Record items open `#/record?mode=screen|camera|audio`, which app.ts draws as `studioView(preset)`. The three pages are the Studio with a preset layout, so the studio role owns their grid, the shared inspector (src/inspector.ts), the transport and the Record button. Before this release the side column was 5044 px tall in a viewport of 836 px (1440 by 900) or 736 px (1280 by 800).
+
+This role adds what the references put on their stage and the Studio did not have, through the studio plugin slot `stage()`, with no change to studio.ts:
+- Screen and Screen with camera: a chip at the stage's top right with the preview's size and frame rate (`1920 x 1080 · 30 fps`), the way FormCut's preview head shows them. It is read from `video.main` in `[data-stage-screen]` on its `loadedmetadata` and `resize` events (caught on the stage) and when the stage box changes children.
+- Camera: framing guides over the preview (thirds, the centre mark, an eye line at 12 percent and a 5 percent safe frame) in one SVG stretched with `preserveAspectRatio="none"` and `vector-effect: non-scaling-stroke`, with a toggle at the stage's top right. The choice is kept in `formrec.record.guides`. The guides dim while a take records.
+- Audio only: the stage becomes a scrolling waveform of the microphone (10 ms columns from the capture tap's 50 ms blocks, newest on the right), drawn on a canvas on dB height against the meter's -60 dBFS floor. The target band (-18 to -12 dBFS) is shaded, the red line is at -3 dBFS, and the bars take the meter's zone colours. A large peak readout, the zone in words, a clip flag and the device's name sit on the stage. It reads its own level engine (level-engine.ts `openEngine`) on the stream the `mic()` hook hands to plugins, and only when the root's `data-layout` is `audio`. The studio's level strip, clip count and level check are untouched.
+
+No layout shift. Every layer is built in the view's first frame, absolutely positioned in the stage at `--z-local-2` (under the prompter and the countdown), and shown by CSS from the studio root's `data-layout` and `data-state`, through `visibility` only. The chip has a fixed width (`--rp-chip-w`), and the readout's number and zone words have fixed widths, because the first runs showed the chip's row and the dBFS unit moving as the text changed. The layer starts `hidden` and is shown on the next frame only once its stylesheet is applied, so without the stylesheet nothing lands in the stage's flow. On the Audio layout the studio's state chip (`.rv-stage-top`) is lifted to `--z-local-4` so the opaque waveform stage does not cover it.
+
+The scale's labels are placed with `data-db` rules, not a custom property in a `style` attribute: the page's content security policy drops inline style attributes, so the first version stacked every label at the top.
+
+Known gap: under Voice master the studio does not run plugins' `mic()` hooks (nothing touches the microphone), so the waveform stage stays hidden and the studio's own level strip is the meter. Asked of studio in rec011-requests.md: a read-only microphone handle for plugins.
