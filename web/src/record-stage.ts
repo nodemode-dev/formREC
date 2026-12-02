@@ -1,6 +1,7 @@
 import { h } from './dom.js'
 import { openEngine, type LevelEngine } from './level-engine.js'
 import { BAND_HIGH_DB, BAND_LOW_DB, blockPeak, CLIP_LEVEL, dbfs, FLOOR_DB, RED_DB, zoneOf, type Zone } from './levels.js'
+import { studioMic } from './studio-control.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const GUIDES_KEY = 'formrec.record.guides'
@@ -77,7 +78,11 @@ export function recordStage(stage: HTMLElement, signal: AbortSignal): RecordStag
       ...[0, -12, -24, -36, -48].map((db) => h('span', { class: 'rp-scale-mark', 'data-db': String(-db) }, String(db)))),
   )
   const el = h('div', { class: 'rp-layer', 'data-rp-layer': '', hidden: true }, guides, audio, top)
-  requestAnimationFrame(() => { if (el.isConnected && getComputedStyle(el).position === 'absolute') el.hidden = false })
+  requestAnimationFrame(() => {
+    if (el.isConnected && getComputedStyle(el).position === 'absolute') el.hidden = false
+    const root = stage.closest<HTMLElement>('[data-view="studio"]')
+    if (root && !signal.aborted) follow(root)
+  })
 
   const findVideo = (): HTMLVideoElement | null => stage.querySelector<HTMLVideoElement>('[data-stage-screen] video.main')
   const showSource = (): void => {
@@ -232,6 +237,22 @@ export function recordStage(stage: HTMLElement, signal: AbortSignal): RecordStag
       sizeCanvas()
       frame = requestAnimationFrame(draw)
     }).catch(() => undefined)
+  }
+
+  let micStream: MediaStream | undefined
+  const follow = (root: HTMLElement): void => {
+    const check = (): void => {
+      const live = root.dataset['state'] !== 'idle' && root.dataset['layout'] === 'audio'
+      const next = live ? studioMic() : undefined
+      if (next === micStream) return
+      micStream = next
+      if (next) setMic(next)
+      else release()
+    }
+    const states = new MutationObserver(check)
+    states.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-layout'] })
+    signal.addEventListener('abort', () => states.disconnect())
+    check()
   }
 
   signal.addEventListener('abort', release)
