@@ -368,45 +368,75 @@ export function voiceoverPanel(ctx: PlayerContext): HTMLElement {
   return root
 }
 
+export const DUCK_ATTACK_MS = 150
+export const DUCK_RELEASE_MS = 400
+export const DUCK_TICK_MS = 40
+
+export function duckGain(ms: number, spans: readonly { atMs: number; durationMs: number }[], level: number): number {
+  let k = 0
+  for (const s of spans) {
+    if (s.durationMs <= 0) continue
+    const up = (ms - s.atMs + DUCK_ATTACK_MS) / DUCK_ATTACK_MS
+    const down = (s.atMs + s.durationMs + DUCK_RELEASE_MS - ms) / DUCK_RELEASE_MS
+    k += Math.min(1, Math.max(0, Math.min(up, down)))
+  }
+  return 1 - (1 - Math.min(1, Math.max(0, level))) * Math.min(1, k)
+}
+
+export class Ducker {
+  private readonly held = new Map<HTMLMediaElement, { base: number; last: number }>()
+
+  apply(els: readonly HTMLMediaElement[], gain: number): void {
+    for (const el of els) {
+      let d = this.held.get(el)
+      if (!d) {
+        if (gain >= 1) continue
+        d = { base: el.volume, last: el.volume }
+        this.held.set(el, d)
+      }
+      if (Math.abs(el.volume - d.last) > 0.001) d.base = el.volume
+      const want = Math.min(1, Math.max(0, d.base * gain))
+      if (Math.abs(el.volume - want) > 0.0005) el.volume = want
+      d.last = el.volume
+      if (gain >= 1) this.held.delete(el)
+    }
+  }
+
+  release(): void {
+    for (const [el, d] of this.held) if (Math.abs(el.volume - d.last) <= 0.001) el.volume = d.base
+    this.held.clear()
+  }
+}
+
 export function voiceoverLayer(ctx: PlayerContext): HTMLElement | null {
   if (ctx.demo) return null
   const layer = h('div', { class: 'vo-layer', 'data-vo-layer': '', hidden: true, 'aria-hidden': 'true' })
   const lines = new Map<string, { el: HTMLAudioElement; atMs: number; durationMs: number }>()
-  const ducked = new Map<HTMLMediaElement, { base: number; set: number }>()
+  const ducker = new Ducker()
   let state: VoState | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   const lead = (): HTMLMediaElement | undefined => ctx.video ?? ctx.media()[0]
   const ours = (el: HTMLMediaElement): boolean => [...lines.values()].some((l) => l.el === el)
 
-  const duck = (on: boolean): void => {
-    if (on && state) {
-      for (const el of ctx.media()) {
-        if (ours(el) || ducked.has(el)) continue
-        const set = el.volume * state.duckLevel
-        ducked.set(el, { base: el.volume, set })
-        el.volume = set
-      }
-      return
-    }
-    for (const [el, d] of ducked) if (Math.abs(el.volume - d.set) < 0.001) el.volume = d.base
-    ducked.clear()
+  const duck = (playing: boolean, ms: number): void => {
+    if (!playing || !state?.on || !state.duck) { ducker.release(); return }
+    ducker.apply(ctx.media().filter((el) => !ours(el)), duckGain(ms, [...lines.values()], state.duckLevel))
   }
 
   const follow = (): void => {
     const l = lead()
     const playing = Boolean(l && !l.paused && !l.ended)
     const ms = ctx.now()
-    let speaking = false
     for (const v of lines.values()) {
       const at = (ms - v.atMs) / 1000
       const end = Number.isFinite(v.el.duration) ? v.el.duration : v.durationMs / 1000
       if (!state?.on || at < 0 || at >= end) { if (!v.el.paused) v.el.pause(); continue }
       if (Math.abs(v.el.currentTime - at) > 0.15) v.el.currentTime = at
       if (l && v.el.playbackRate !== l.playbackRate) v.el.playbackRate = l.playbackRate
-      if (playing) { speaking = true; if (v.el.paused) void v.el.play().catch(() => undefined) }
+      if (playing) { if (v.el.paused) void v.el.play().catch(() => undefined) }
       else if (!v.el.paused) v.el.pause()
     }
-    duck(speaking && Boolean(state?.duck))
+    duck(playing, ms)
   }
 
   const sync = (s: VoState): void => {
@@ -423,7 +453,7 @@ export function voiceoverLayer(ctx: PlayerContext): HTMLElement | null {
     follow()
   }
 
-  const start = (): void => { clearInterval(timer); timer = setInterval(follow, 100); follow() }
+  const start = (): void => { clearInterval(timer); timer = setInterval(follow, DUCK_TICK_MS); follow() }
   const stop = (): void => { clearInterval(timer); timer = undefined; follow() }
   const watch = (el: HTMLMediaElement | undefined): void => {
     if (!el) return
@@ -438,7 +468,7 @@ export function voiceoverLayer(ctx: PlayerContext): HTMLElement | null {
   ctx.signal.addEventListener('abort', () => {
     clearInterval(timer)
     for (const v of lines.values()) v.el.pause()
-    duck(false)
+    ducker.release()
   })
   window.addEventListener(VO_EVENT, (e) => {
     const s = (e as CustomEvent<VoState>).detail
@@ -448,12 +478,30 @@ export function voiceoverLayer(ctx: PlayerContext): HTMLElement | null {
   return layer
 }
 
-export async function voiceoverLanes(id: string, src: (file: string) => string): Promise<{ el: HTMLAudioElement; offsetMs: number }[]> {
+export async function voiceoverLanes(id: string, src: (file: string) => string, bed: readonly { el: HTMLMediaElement; offsetMs: number }[] = [], signal?: AbortSignal): Promise<{ el: HTMLAudioElement; offsetMs: number }[]> {
   const s = await voCall<VoState>(`/api/voiceover/${encodeURIComponent(id)}`).catch(() => null)
   if (!s?.on) return []
-  return s.lines.filter((l) => l.file && l.text.trim()).map((l) => {
+  const made = s.lines.filter((l) => l.file && l.text.trim())
+  const lanes = made.map((l) => {
     const el = h('audio', { preload: 'auto', src: src(l.file!), 'data-vo-lane': l.stepId }) as HTMLAudioElement
     el.hidden = true
     return { el, offsetMs: l.atMs }
   })
+  const lead = bed[0]
+  if (!lead || !s.duck || lanes.length === 0) return lanes
+  const spans = made.map((l) => ({ atMs: l.atMs, durationMs: l.durationMs ?? 0 }))
+  const els = bed.map((b) => b.el)
+  const ducker = new Ducker()
+  let timer: ReturnType<typeof setInterval> | undefined
+  const tick = (): void => {
+    if (lead.el.paused || lead.el.ended) { ducker.release(); return }
+    ducker.apply(els, duckGain(lead.el.currentTime * 1000 + lead.offsetMs, spans, s.duckLevel))
+  }
+  const stop = (): void => { clearInterval(timer); timer = undefined; ducker.release() }
+  lead.el.addEventListener('play', () => { clearInterval(timer); timer = setInterval(tick, DUCK_TICK_MS); tick() }, { signal })
+  lead.el.addEventListener('pause', stop, { signal })
+  lead.el.addEventListener('ended', stop, { signal })
+  lead.el.addEventListener('seeked', tick, { signal })
+  signal?.addEventListener('abort', stop, { once: true })
+  return lanes
 }
