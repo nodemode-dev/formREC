@@ -173,7 +173,7 @@ describe.each([4, 8])('the first paint of the studio at %ix CPU throttling', (ra
     await page.locator('[data-desktop-distraction-hint="quiet"]').waitFor({ state: 'attached' })
     await expect.poll(() => page.locator('[data-desktop-distraction-hint="quiet"]').textContent()).not.toBe('')
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-    expect(await page.locator('.titlebar-tools [data-tool]').count()).toBe(3)
+    expect(await page.locator('.titlebar-tools [data-tool]').count()).toBe(4)
     expect(await moved(page)).toBe('none')
     await close()
   })
