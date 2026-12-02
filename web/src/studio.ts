@@ -816,7 +816,13 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   for (const d of [marks.el, ...pluginPanels.map((p) => p.el)]) if (d instanceof HTMLDetailsElement) d.open = true
   const fxPanel = pluginPanels.find((p) => p.id === 'effects')?.el
   const fx = fxPanel ? splitEffects(fxPanel) : { bubble: [], mic: [] }
-  const tabOf = (p: { id: string; el: HTMLElement }): string => p.el.dataset['inspectorTab'] ?? PLUGIN_TAB[p.id] ?? 'more'
+  for (const p of pluginPanels) {
+    const asked = p.el.dataset['inspectorTab']
+    if (asked === undefined) continue
+    p.el.dataset['studioTab'] ??= asked
+    delete p.el.dataset['inspectorTab']
+  }
+  const tabOf = (p: { id: string; el: HTMLElement }): string => p.el.dataset['studioTab'] ?? PLUGIN_TAB[p.id] ?? 'more'
   const inTab = (tab: string): HTMLElement[] => pluginPanels.filter((p) => tabOf(p) === tab).map((p) => p.el)
   const scene = h('section', { class: 'rv-panel', 'data-studio-scene': '' },
     h('header', { class: 'rv-panel-head' }, sicon('canvas', 14), h('span', { class: 'rv-panel-title' }, 'Canvas and slides')),
