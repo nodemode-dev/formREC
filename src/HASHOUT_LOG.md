@@ -509,3 +509,16 @@ and the search for flite, espeak-ng and espeak:
     }
 
 The edit API's message for no voice changed from "Install flite or espeak-ng (or set FORMREC_TTS)" to "Set up the built-in voice (Kokoro) in Settings, Voice, or set FORMREC_TTS to a program", and tests/edit-api.test.ts matches the new words.
+
+## v0.11.0 · Kokoro download resume and scripts/fetch-kokoro.mjs {#kokoro-resume}
+
+- refers-to: features/voiceover/kokoro.ts `KokoroVoice.download`; scripts/fetch-kokoro.mjs
+- logged: v0.11.0 · 2026-12-02
+
+The model is 354 MB, and FormMorpheus throws its `.part` away on any failure, so a dropped connection at 300 MB started over. FormREC keeps `<name>.part` when the transfer stops (cancel, network, timeout) and the next Set up asks for `Range: bytes=<have>-`. It appends only when the answer is 206 with a `Content-Range` that starts at that byte; anything else (200, or another range) rewrites the file from the start. The SHA-256 is fed the kept bytes first, so the pinned checksum and exact size still decide whether the file is kept. The `.part` is deleted when the server refuses (not 2xx), when the body runs past the pinned size, and when the checksum fails, so a bad partial is never resumed. Checked on 2026-12-01 against the GitHub release: a 20,000,000-byte partial of `voices-v1.0.bin` got 206 `bytes 20000000-28214397/28214398` (through release-assets.githubusercontent.com) and finished with the pinned SHA-256. Removed from `download`:
+
+    } finally {
+      await rm(part, { force: true })
+    }
+
+`scripts/fetch-kokoro.mjs [dataDir]` runs the same `startSetup` from `dist/src`, printing the step and the model's megabytes, Ctrl+C cancels (and keeps the partial), so a developer or a demo build sets the voice up without the window, through the one download path that checks the pins.

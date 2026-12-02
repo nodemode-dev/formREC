@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, lstat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -277,17 +277,28 @@ export class KokoroVoice {
     const target = path.join(this.modelsDir(), name)
     const part = `${target}.part`
     const hash = createHash('sha256')
+    const have = (await stat(part).catch(() => undefined))?.size ?? 0
+    const partial = have > 0 && have < size
     let received = 0
+    let keep = true
     try {
-      const res = await fetch(RELEASE + name, { headers: { 'User-Agent': 'FormREC' }, redirect: 'follow', signal: this.cancel?.signal })
+      const headers: Record<string, string> = { 'User-Agent': 'FormREC' }
+      if (partial) headers.Range = `bytes=${have}-`
+      const res = await fetch(RELEASE + name, { headers, redirect: 'follow', signal: this.cancel?.signal })
       if (!res.url.startsWith('https://')) throw new VoiceError('a redirect left HTTPS', 502)
-      if (!res.ok || !res.body) throw new VoiceError(`the server answered ${res.status}`, 502)
-      const out = createWriteStream(part, { mode: 0o600 })
+      if (!res.ok || !res.body) { keep = false; throw new VoiceError(`the server answered ${res.status}`, 502) }
+      const resumed = partial && res.status === 206 && (res.headers.get('content-range') ?? '').startsWith(`bytes ${have}-`)
+      if (resumed) {
+        for await (const chunk of createReadStream(part)) hash.update(chunk as Buffer)
+        received = have
+        this.set({ done: before + received })
+      }
+      const out = createWriteStream(part, { flags: resumed ? 'a' : 'w', mode: 0o600 })
       try {
         for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
           this.check()
           received += chunk.length
-          if (received > size) throw new VoiceError(`The download of ${name} is larger than it should be, so it was not kept.`, 502)
+          if (received > size) { keep = false; throw new VoiceError(`The download of ${name} is larger than it should be, so it was not kept.`, 502) }
           hash.update(chunk)
           if (!out.write(chunk)) await new Promise<void>((r) => out.once('drain', () => r()))
           this.set({ done: before + received })
@@ -295,14 +306,15 @@ export class KokoroVoice {
       } finally {
         await new Promise<void>((r) => out.end(() => r()))
       }
-      if (received !== size || hash.digest('hex') !== sha256) throw new VoiceError(`The download of ${name} did not match its checksum, so it was not kept. Try again.`, 502)
+      if (received !== size || hash.digest('hex') !== sha256) { keep = false; throw new VoiceError(`The download of ${name} did not match its checksum, so it was not kept. Try again.`, 502) }
       await rename(part, target)
+      keep = false
     } catch (error) {
       if (error instanceof VoiceError || error instanceof Cancelled) throw error
       if (this.cancel?.signal.aborted) throw new Cancelled()
-      throw new VoiceError(`Could not download the voice model (${name}). Check the internet connection and try again. ${lastLine((error as Error).message)}`.trim(), 502)
+      throw new VoiceError(`Could not download the voice model (${name}). Check the internet connection and try again; it goes on from where it stopped. ${lastLine((error as Error).message)}`.trim(), 502)
     } finally {
-      await rm(part, { force: true })
+      if (!keep) await rm(part, { force: true })
     }
     return received
   }
