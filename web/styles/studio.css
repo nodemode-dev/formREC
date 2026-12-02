@@ -49,6 +49,7 @@
 .rv .studio-rec-big-dot { width: var(--studio-rec-dot); height: var(--studio-rec-dot); border-radius: 50%; background: var(--rec-ink); }
 .rv[data-view="studio"] .rv-recbar .rv-record { height: var(--ctl-lg); padding: 0 var(--space-4); border-radius: var(--radius-pill); font-weight: 600; }
 .rv[data-view="studio"] .rv-recbar .rv-record .rv-icon { fill: currentColor; }
+.rv .studio-heading { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rv .studio-mini { display: flex; align-items: center; margin-inline: auto; }
 .rv[data-view="studio"] .studio-tools { flex-wrap: nowrap; }
 .rv[data-view="studio"] .studio-tool { justify-content: center; width: var(--ctl-md); padding: 0; }

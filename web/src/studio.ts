@@ -849,6 +849,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const unsaved = (): void => { const n = Number(recover.el.dataset['unsaved'] ?? 0); inspector.badge('takes', n > 0 ? String(n) : '') }
   new MutationObserver(unsaved).observe(recover.el, { attributes: true, attributeFilter: ['data-unsaved'] })
   const root = h('section', { class: 'studio rv', 'data-view': 'studio', 'data-layout': mode.value() },
+    h('h1', { class: 'studio-heading' }, 'Studio'),
     h('div', { class: 'studio-grid rv-studio' },
       h('div', { class: 'rv-studio-main' },
         h('div', { class: 'studio-toolbar', 'data-studio-toolbar': '' }, mode.el),
