@@ -94,7 +94,7 @@ Open one at `<player base>#/demo/<id>` while FormREC runs (`formrec_demos` retur
 
 | Id | Title | Kind | Chapters | Point a person at it for |
 | --- | --- | --- | --- | --- |
-| `self-tour` | A tour of FormREC | walkthrough | Home, The library, The studio, Marks carry code, A mark with code, Guests on this network, Made by an agent, The player | someone who wants to see what an agent-made walkthrough looks like, or how chapters carry code anchors |
+| `self-tour` | A tour of FormREC | walkthrough | Home, The library, The studio, The Takes tab, Marks carry code, A mark with code, Guests on this network, Made by an agent, The player | someone who wants to see what an agent-made walkthrough looks like, or how chapters carry code anchors |
 | `studio-guest` | A studio take with a guest | studio | Mara opens the show, Ada answers | someone who wants to record a podcast or interview, or to see what guests and a track per source give them |
 | `podcast-episode` | A podcast episode with two speakers | studio | Welcome to Small Tracks, Why a track per voice, Levels before the take, Goodbye | someone planning a podcast or a two-person interview who wants to see the finished shape: tracks to edit apart and chapters to jump between |
 
