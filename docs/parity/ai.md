@@ -1,6 +1,6 @@
 # Parity: the ai feature
 
-FormRec's AI is local first and needs no account. One provider interface (`src/features/ai/provider.ts`: `complete(messages, opts)` and `translate(texts, to)`) has three providers, chosen in Settings, AI:
+FormREC's AI is local first and needs no account. One provider interface (`src/features/ai/provider.ts`: `complete(messages, opts)` and `translate(texts, to)`) has three providers, chosen in Settings, AI:
 
 - **Local templates** (default, no network, always works): `src/features/ai/heuristic.ts`.
 - **Anthropic API** with a key the person enters in Settings: `POST https://api.anthropic.com/v1/messages` with `x-api-key`, `anthropic-version: 2023-06-01` and `content-type`. The key is kept in `<data>/ai/key.json` (0600, folder 0700) and never returned to the client (`hasKey` only).
@@ -12,7 +12,7 @@ Tests: `tests/ai-engine.test.ts` (17 tests: heuristics, the Anthropic provider a
 
 Screenshots (deviceScaleFactor 1, from `FORMREC_SHOTS=<dir> npx vitest run tests/ai-e2e.test.ts`): `ai-panel-summary.png`, `ai-panel-tasks.png`, `ai-panel-documents.png`, `ai-panel-messages.png`, `ai-prompt-dialog.png`, `ai-ask.png`, `ai-settings.png`.
 
-| Row | Loom feature | What FormRec does | Where | Verified by |
+| Row | Loom feature | What FormREC does | Where | Verified by |
 | --- | --- | --- | --- | --- |
 | R2-29 | Auto titles | A title from the named chapters or the first sentence said; "Use" saves it as the recording's title (a new recording.json value). Made automatically after a save when Settings asks (default on). | `heuristic.ts` `title`; `POST /api/ai/recordings/:id/apply`; `[data-ai-out="title"]`, `[data-ai-apply="title"]` | `ai-engine` "reads transcripts.json...", "generates, edits, checks off tasks and applies a title"; e2e "makes, edits and shows outputs"; `ai-panel-summary.png` |
 | R2-30 | Auto summaries | A summary from chapter titles, the first sentence and the action items found; editable; "Use" sets the recording's summary. | `heuristic.ts` `summary`; `[data-ai-out="summary"]` | e2e "makes, edits and shows outputs"; `ai-panel-summary.png` |

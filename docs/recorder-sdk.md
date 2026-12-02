@@ -2,7 +2,7 @@
 
 The recorder SDK lets a website you run record the visitor's screen, camera, or both, in the visitor's browser, with a
 record button or controls the site draws itself. The recording is uploaded in chunks to your relay, is shared at once
-(a `/v/` link and an `/e/` embed on the relay), and reaches your FormRec library on the next relay sync. Your computer
+(a `/v/` link and an `/e/` embed on the relay), and reaches your FormREC library on the next relay sync. Your computer
 stays the source of truth: edit, unshare or delete the recording there and the next sync follows.
 
 It is the same idea as Loom's `@loomhq/record-sdk` (setup, `isSupported`, a record button with `onStart`, `onCancel`,
@@ -14,8 +14,8 @@ hosted by you instead of by a vendor, with no sign-in for guests and no plan lim
 | | Hosted recorder SDK (this page) | LAN pairing SDK (`formrec-sdk.js`) |
 |---|---|---|
 | Script | `<relay>/sdk/formrec-record-sdk.js` | `http://127.0.0.1:8774/formrec-sdk.js` |
-| Pages | any site on the internet | pages in a browser on the same computer as FormRec |
-| Needs | a relay (`docs/relay.md`) and an app in Settings | FormRec running, the listener turned on |
+| Pages | any site on the internet | pages in a browser on the same computer as FormREC |
+| Needs | a relay (`docs/relay.md`) and an app in Settings | FormREC running, the listener turned on |
 | Gate | app id, allowed origins, optional signed token | a six-digit code you approve once per origin |
 | Lands | on the relay, then in your library on sync | in your library at once |
 
@@ -110,7 +110,7 @@ enforces the same split.
 By default the app id plus the origin check is the gate. For a site that signs its users in, switch the app to Signed
 token: the site's server signs a short JWT with a private key and the relay verifies it with the public key you
 registered. Add a key in the app's Keys list: paste an RSA (2048 bits or more) or P-256 public key in PEM form, or
-Generate a key pair (the private key is shown once and never stored by FormRec).
+Generate a key pair (the private key is shown once and never stored by FormREC).
 
 The token is RS256 or ES256 (the key decides) with these claims:
 
@@ -127,7 +127,7 @@ dependency-free Node example.
 
 ## Guest limits
 
-Off by default: FormRec has no plan limits. Set "Guest recordings" (how many recordings one guest may start) and "Guest
+Off by default: FormREC has no plan limits. Set "Guest recordings" (how many recordings one guest may start) and "Guest
 length" (seconds) on an app to turn them on. A guest is a visitor without a valid token, identified by the `guest` id the
 page passes or one the SDK keeps in `localStorage`. The relay refuses the next recording with `guest-limit`, tells the
 recorder the maximum length when a recording starts (it stops itself there), and refuses a longer one at the end with

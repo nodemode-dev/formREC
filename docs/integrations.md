@@ -1,6 +1,6 @@
 # Integrations
 
-FormRec reaches the tools people work in two ways. It sends a recording out through each tool's own public door: an
+FormREC reaches the tools people work in two ways. It sends a recording out through each tool's own public door: an
 incoming webhook, a REST API with a token you create, or a link that opens the tool with the recording filled in. And
 twelve apps run inside the other products (below), so a link pasted there previews, a comment becomes a notification,
 a view reaches the CRM. Everything is set up in Settings, Integrations, and used from the player's Send to menu or by
@@ -15,7 +15,7 @@ web component, a Figma plugin...) lives in `apps/<id>/` of the repository with a
 address, because the other product has to call an HTTPS address:
 
 - your relay, when one is connected (Settings, Relay), or
-- the public link (the tunnel) while FormRec and the tunnel run. Nothing needs a relay for that: the apps work from this
+- the public link (the tunnel) while FormREC and the tunnel run. Nothing needs a relay for that: the apps work from this
   computer's own data while the tunnel is on, and stop when it stops.
 
 Settings, Integrations, Apps lists the twelve in that order. Each has its description, install folder and guide, its
@@ -48,7 +48,7 @@ saved value when you save other fields.
 | GitLab | a prefilled `-/issues/new` page (the GitLab app previews links inside GitLab) | the same page |
 | form.md | the Form family workspace, with your personal API token: `POST /api/pages` makes a page titled by the recording and `PUT /api/pages/{id}/markdown` writes the share link on its own line (a bookmark card), the summary, the chapters as links into the share page, the tasks and, if you choose, the transcript; sending again replaces the body of the same page. With "Video in the page" set to the video itself, the share's MP4 goes up through `POST /api/files` and the page opens with it as a video block that plays in form.md (uploaded again only when the recording changed; over form.md's upload limit the page keeps the card and the status says why) | Download Markdown, paste the link on its own line |
 | Confluence Cloud | `POST /wiki/rest/api/content` in a space (storage format) | Download HTML or Markdown |
-| Email | your mail app (`mailto:`) or Gmail's compose page, with the link, the summary, the chapters and the poster or GIF link; Copy as rich link pastes the poster linked to the recording into a rich mail editor | FormRec does not send mail itself (no SMTP) |
+| Email | your mail app (`mailto:`) or Gmail's compose page, with the link, the summary, the chapters and the poster or GIF link; Copy as rich link pastes the poster linked to the recording into a rich mail editor | FormREC does not send mail itself (no SMTP) |
 | LinkedIn, X, Facebook | their share intents with the link | |
 | Salesforce, HubSpot, Zendesk, Intercom | their apps (above); Copy as rich link (HTML with the poster, or Markdown) and outgoing webhooks also work for records, tickets and conversations | |
 | Google Docs, Slides, Chat | the Google Workspace app (above); the share page's Open Graph tags give link previews everywhere else | |
@@ -99,16 +99,16 @@ A delivery that cannot connect, times out, or gets a 5xx or 429 is retried after
 Add your calendar's iCalendar address (Google Calendar: Settings, your calendar, Secret address in iCal format;
 Outlook: Publish a calendar, ICS link; any `webcal://` link) or an `.ics` file. `#/meetings` lists the next week's
 meetings with their join link and a Record button that opens the studio's Meeting mode,
-`#/record?mode=audio&meeting=<id>`. With reminders turned on (a browser notification permission), FormRec reminds you
+`#/record?mode=audio&meeting=<id>`. With reminders turned on (a browser notification permission), FormREC reminds you
 the number of minutes you chose before each meeting; the notification opens the Meeting mode. Loom sends a bot into the
-call; FormRec records on your computer and joins nothing for you.
+call; FormREC records on your computer and joins nothing for you.
 
 Recurring meetings: DAILY and WEEKLY rules (INTERVAL, COUNT, UNTIL, BYDAY) are expanded, with EXDATE; other rules show
 their first date. Times with a TZID are read in this computer's time zone.
 
-## Recorder SDK: a web page records itself into FormRec
+## Recorder SDK: a web page records itself into FormREC
 
-Turn on Settings, Integrations, Recorder SDK. FormRec then listens on `http://127.0.0.1:8774` (this computer only)
+Turn on Settings, Integrations, Recorder SDK. FormREC then listens on `http://127.0.0.1:8774` (this computer only)
 for pages you pair. In your page:
 
 ```html
@@ -116,7 +116,7 @@ for pages you pair. In your page:
 <script>
   const rec = FormRec.recorder({ name: 'Acme admin', onCode: (code) => showCode(code), onState: (s) => console.log(s) })
   if (FormRec.isSupported()) {
-    await rec.pair()                       // the first time: shows a code; approve the same code in FormRec Settings
+    await rec.pair()                       // the first time: shows a code; approve the same code in FormREC Settings
     await rec.start({ audio: true })       // this tab first (Chrome, Edge), or a window or the screen; mic if asked
     // rec.pause(), rec.resume(), rec.cancel() to throw the take away
     const { id, player } = await rec.stop({ title: 'Checkout bug' })   // saved in your library
@@ -125,7 +125,7 @@ for pages you pair. In your page:
 ```
 
 Pairing: the page asks with its origin, shows a six-digit code, and you approve it in Settings when the codes match.
-The page gets a key bound to its origin (kept in its localStorage; FormRec keeps only its hash). Uploads from another
+The page gets a key bound to its origin (kept in its localStorage; FormREC keeps only its hash). Uploads from another
 origin, or without the key, are refused; Forget in Settings revokes a page. The listener serves the two scripts, the
 pairing routes and the upload route only (see docs/api.md); it never sees the main server's token.
 
@@ -158,7 +158,7 @@ or the embed SDK, which also gives the player's events:
 </script>
 ```
 
-`formrec-embed.js` is served by the recorder SDK listener and by FormRec itself (`/formrec-embed.js`); copy it next to
+`formrec-embed.js` is served by the recorder SDK listener and by FormREC itself (`/formrec-embed.js`); copy it next to
 your share pages to host it. Messages between the page and the player: the player posts
 `{ source: 'formrec-player', event, ms, durationMs }` to its parent (`ready`, `play`, `pause`, `timeupdate`,
 `seeked`, `ended`); the SDK posts `{ source: 'formrec-embed', command: 'play' | 'pause' | 'seek', ms }` to the player.
@@ -166,7 +166,7 @@ The SDK reads only messages from its own iframe's window and origin.
 
 ## The local API
 
-FormRec's whole API is documented in docs/api.md, generated from the code. Loom has no open API; FormRec's is the one
+FormREC's whole API is documented in docs/api.md, generated from the code. Loom has no open API; FormREC's is the one
 its own client uses, on this computer, behind the run's token.
 
 ## MCP tools

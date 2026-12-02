@@ -81,7 +81,7 @@ From `src/apps/google.ts`:
 | GET | `/apps/google/recent` | recent shares for the Gmail compose picker |
 | GET | `/apps/google/insert?shareId=<id>` | the email snippet: the GIF, sized, linked to the share page (R3-26) |
 | GET | `/apps/google/event?eventId=&start=&title=` | the deep link that starts the Meeting layout for a calendar event |
-| GET | `/apps/google/open?link=formrec://...` | a page that hands a FormRec deep link to the desktop app (Card links must be https) |
+| GET | `/apps/google/open?link=formrec://...` | a page that hands a FormREC deep link to the desktop app (Card links must be https) |
 
 From `src/apps/slack.ts`:
 
@@ -175,7 +175,7 @@ From `src/features/desktop/index.ts`:
 | PUT | `/api/desktop/settings` | save them (validated; the page then hands them to the shell) |
 | PUT | `/api/desktop/recordings/:id/clicks` | the take's system-wide click log (desktop-clicks.json), then imported |
 | GET | `/api/desktop/recordings/:id/clicks` | read it back |
-| GET | `/api/desktop/distractions` | what FormRec can hide and quiet on this computer, and what is changed now |
+| GET | `/api/desktop/distractions` | what FormREC can hide and quiet on this computer, and what is changed now |
 | POST | `/api/desktop/distractions/apply` | { hide?, quiet? } tidy the desktop for a take (undo commands saved first) |
 | POST | `/api/desktop/distractions/restore` | put everything back (also what a take that never ended left) |
 | POST | `/api/desktop/distractions/setup` | open the one-time set up for Do not disturb (Shortcuts, Settings) |
@@ -425,7 +425,7 @@ From `src/features/meetings/index.ts`:
 | POST | `/api/meetings/accounts/:provider/connect` | start the PKCE sign-in through a loopback redirect -> { authUrl } |
 | GET | `/api/meetings/accounts/:provider/status` | { state: waiting \| done \| failed \| none } |
 | GET | `/api/meetings/notetaker` | the notetaker's runs |
-| POST | `/api/meetings/notetaker` | { url, title?, meeting? } send FormRec Notetaker to a link |
+| POST | `/api/meetings/notetaker` | { url, title?, meeting? } send FormREC Notetaker to a link |
 | POST | `/api/meetings/notetaker/:run/stop` | leave now and save |
 | GET | `/api/meetings/recordings/:id` | the meeting a recording is (meetings.json) |
 | PUT | `/api/meetings/recordings/:id` | { title, link?, attendees?, meetingId?, noticeShown? } mark a studio recording as a meeting |

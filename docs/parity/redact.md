@@ -1,6 +1,6 @@
 # Automatic redaction: Loom parity
 
-Loom's blur is manual: the person picks page elements to blur in the Chrome extension, on DOM-based sites only, on Business, Business + AI and Enterprise plans (https://support.atlassian.com/loom/docs/blur-sensitive-information/). Automatic detection of what is secret, and redaction of the transcript, were not found in Loom's documentation. FormRec's manual blur is `annotate.md` R1-49. The redact feature adds three automatic layers. Nothing found is ever logged, returned or sent anywhere: replies and files hold kinds, places, times and boxes, never the matched text.
+Loom's blur is manual: the person picks page elements to blur in the Chrome extension, on DOM-based sites only, on Business, Business + AI and Enterprise plans (https://support.atlassian.com/loom/docs/blur-sensitive-information/). Automatic detection of what is secret, and redaction of the transcript, were not found in Loom's documentation. FormREC's manual blur is `annotate.md` R1-49. The redact feature adds three automatic layers. Nothing found is ever logged, returned or sent anywhere: replies and files hold kinds, places, times and boxes, never the matched text.
 
 Layers.
 
@@ -8,7 +8,7 @@ Layers.
 2. Words. The finder looks for emails, card numbers, phone numbers and keys or tokens (known prefixes, JSON web tokens, long random-looking strings by entropy) in the transcript, its captions and translations, and the AI outputs that quote it. Applying replaces each match with a fixed word such as "[redacted card]" through the transcripts feature's own writer (the VTT, SRT and TXT are made again) and records only a kind and a place in `redact.json`.
 3. Pictures. FFmpeg samples the main picture (at most 90 frames, at least one second apart), Tesseract reads each sample, the finder looks at what was read, and each find becomes a suggested blur with a kind, a time span and a box (0 to 1); consecutive samples in the same place become one. Applying adds a blur item to the annotate track, which the player and every export draw; the source video is never changed.
 
-Needs: layers 1 and 2 need nothing beyond the runner and the transcript. Layer 3 needs FFmpeg and Tesseract, a system tool FormRec calls and never ships, found through `FORMREC_TESSERACT` or `tesseract` on the PATH; without it the scan says so with an install hint.
+Needs: layers 1 and 2 need nothing beyond the runner and the transcript. Layer 3 needs FFmpeg and Tesseract, a system tool FormREC calls and never ships, found through `FORMREC_TESSERACT` or `tesseract` on the PATH; without it the scan says so with an install hint.
 
 Code: `src/runner/redact.ts` (the page script), `src/features/redact/` (`finder.ts` one source for the server and the page, `transcript.ts` layer 2, `ocr.ts`, `scan.ts` layer 3, `service.ts`, `schema.ts`, `index.ts` routes and tools), `src/model/walkthrough.ts` (`redact`), `src/runner/headless.ts` (`autoRedact`); client `web/src/redact-panel.ts` (the player's Privacy panel), `web/src/redact-logic.ts`, `web/src/features/redact.ts`, `web/styles/redact.css`.
 
@@ -16,7 +16,7 @@ Routes (behind the token): `GET /api/redact/:id`, `POST /api/redact/:id` (`ids`,
 
 Tests: `tests/redact-runner.test.ts` (real walkthroughs in Chromium), `tests/redact-transcript.test.ts`, `tests/redact-scan.test.ts` (real FFmpeg and Tesseract), `tests/redact-e2e.test.ts` (Chromium, layout shift at 4x CPU throttling).
 
-| Row | Loom feature | What FormRec does | Where | Verified |
+| Row | Loom feature | What FormREC does | Where | Verified |
 | --- | --- | --- | --- | --- |
 | R1-49 | Blur sensitive information (Loom: manual, extension, paid plans) | Adds automatic layers 1 to 3 to the manual blur. The status of R1-49 is unchanged. | as below | rows below |
 | BL-redact-1 | Not found in Loom's documentation | Layer 1: a walkthrough with a secret shows the values with redaction off and none of them with it on; no value is in the recording, its files or the notes. | `src/runner/redact.ts`, `headless.ts` | `redact-runner` "shows the values with redaction off and none of them with it on", "keeps no value in the recording, its files or the notes" (negative control: the text shows with redaction off, read by Tesseract) |
