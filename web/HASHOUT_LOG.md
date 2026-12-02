@@ -226,6 +226,46 @@ The templates are FormREC's own starting points, of the two kinds of file the ap
 
 Recording the walkthroughs headless was not run, because the recorder browser is not installed on this machine.
 
+## v0.11.0 · Dock and macOS menus {#dock-menus-0110}
+
+- refers-to: src/menus.ts `MENUS` (View, Agent Dock) `dockShown` `mountMenus`, src/dock-adapter.ts `formrecDock` `openSettings`, src/prepaint.ts, styles/menu.css; ../src-tauri/src/traffic_lights.rs, ../src-tauri/src/main.rs `open_main`, ../src-tauri/capabilities/main.json
+- logged: v0.11.0 · 2026-12-01 20:00 EST (dock-menus)
+
+Why the owner saw no dock on macOS in 0.10.0. The dock was there: `mountDock(.shell)` mounts FormVis's dock (web/src/dock/, the shell, Claude Code, Codex, Cursor and Antigravity tabs, Ask), the backend serves `/api/terminal` through `@lydell/node-pty`, which the desktop build stages and checks, and `dock-prepaint.js` applies the stored open state and size before the first paint. But it starts closed (`formrec.dock` has no `open: true` until someone opens it), and nothing on screen opened it: the title bar had no agent button, View, Agent Dock showed no shortcut (Cmd+J worked only from the dock's own key handler) and no tick, and the Show and Hide row sat in Preferences. Nothing in the window pointed at the dock. The macOS menu bar in the owner's screenshot (FormREC, File, Edit, View, Window, Help) is the window's own `MENUS` list sent by `menu_set`, so line 4 already held. Only the menu's rows lacked the shortcut and the state.
+
+Changed:
+- View, Agent Dock now has `keys: 'Mod+J'` and `checked: dockShown`. It shows Cmd J or Ctrl J in the window's bar and is the Cmd+J accelerator and a check item in the macOS bar. The tick follows `data-ft-dock`, which the dock writes. In the window the page still takes Cmd/Ctrl+J first (the dock's `isDockChord` prevents the default), so the dock toggles once. Removed: `{ id: 'view.dock', label: 'Agent Dock' },`.
+- The dock's "Outside agents" link in its More menu now opens Preferences at Agents (`openSettings: () => openSettings('agents')`). It was hidden because the adapter gave no `openSettings`.
+- The agent button and the "Show the agent dock" row are the shell role's markup. They run `view.dock` through `formrec:command` and read `data-ft-dock` (rec011-requests.md).
+
+The MCP consent bridge (FormVis's and FormDeck's) was ported later the same evening, when the coordinator assigned src/mcp to this role. The reasoning is in ../src/HASHOUT_LOG.md {#mcp-consent}. In the window, `outsideAgents` in dock-adapter.ts reads `GET /api/mcp/consent/stream` with fetch and the token, and feeds the dock's `Consent` dialog (`dock/consent.ts`, unused until now). It answers with `POST /api/mcp/consent/answer`, and gives the adapter `consent` and `storedChoice`. The Preferences Agents section gained two static rows under Show the agent dock:
+- Outside agents (`data-outside-set` ask, allowed, blocked; Ask pressed in the markup, the default);
+- Always allowed (`data-outside-agents`, a one-line `settings-value`, and Forget, `data-outside-forget`).
+
+`outsideAgents` marks both from the stream's `state` events, which change only `aria-pressed`, text and `disabled`. Clicks are delegated on the document, so the rows work without any change to preferences.ts.
+
+macOS title bar (standard line 5). The main window is now an overlay title bar with the native title hidden (src-tauri/src/main.rs), so the page's 40 px title row is the title bar. Before this, the window had the system's own title bar with "FormREC" in it above the page's row. `prepaint.js` adds `html.has-overlay-titlebar` on the macOS desktop app before the first paint. `menu.css` then pads the title bar's left by `--traffic-w: 78px`, unless `html.is-fullscreen` is set, which the shell sets and clears on every resize (macOS hides the lights in full screen). `mountMenus` marks the title bar `data-tauri-drag-region="deep"` on the macOS desktop app, so its empty parts move the window and a double click zooms it, while buttons and links inside it keep their clicks (Tauri's drag script skips clickable elements). `capabilities/main.json` allows the two window commands that script calls. Linux and Windows keep the system frame and get none of this.
+
+## v0.11.0 · Preferences dialog and top bar {#prefs-topbar-0110}
+
+- refers-to: index.html (`.titlebar-tools`, `[data-dock-toggle]`, `[data-prefs-open]`, `.side-brand-text`, `dialog.cv-prefs-dlg[data-settings]`), app.css (`.titlebar-tools`, `.icon-btn`), styles/prefs.css (new), src/settings.ts `RAIL_GROUP` `mark` `go` `drawWire` `wireRail` `pressOpeners` `openSettings`, src/preferences.ts `markDock` `wirePreferences`
+- logged: v0.11.0 · 2026-12-01 19:40 EST (shell)
+
+The owner said FormREC's gear was not FormPortal's and its Settings had no wire. In 0.10.0 the title bar's right side had home, theme and a stroked gear, all `.icon-button`. Settings was a dialog whose sections were one long scroll beside a rail, and it had no wire.
+
+Top bar (standard line 1). The far right is now FormPortal's `.icon-btn` row (30 px square, 1 px soft border, 7 px radius, 6 px gap, 16 px icons) in FormPortal's order. Home and theme come first, then the agent (robot) button, then FormPortal's exact gear path from fp75 index.html line 59 with `data-prefs-open`, `aria-haspopup="dialog"` and `aria-expanded`. The workspace picker keeps its name and gets the same border, radius and height (`.icon-btn-text`). `.titlebar-tools` reserves `4 * 30 + 3 * 6` px, so the row is final in the first frame. The agent button dispatches `formrec:command` with `view.dock`, the dock-menus role's toggle. Its pressed look comes from `:root[data-ft-dock="open"]` from the first frame, and `aria-pressed` follows the same attribute through the existing MutationObserver. The sidebar head shows the icon, the name and the version (`[data-side-version]`, filled from `/api/info` into a line that already holds its height). Removed: `<small>by nodemode.ai</small>`, `.titlebar-tools { ... width: calc(var(--ctl-md) * 3 + var(--space-1) * 2); ... }`, and the gear `<button class="icon-button" ... data-tool="settings" title="Settings" aria-label="Settings">` with its stroked cog.
+
+Preferences (standard line 2). It is FormVis's and FormPortal's `cv-prefs` frame, written for FormREC on the native `<dialog>`:
+- `showModal` gives the dimmed window (`::backdrop`, `--bg-scrim`), the focus trap and Esc. A click on the backdrop and the Close and Done buttons close it.
+- The rail floats at the frame's left. With 36 sections, its tabs are 34 px and grouped under General, Recording, Sharing, Workspace, Agents and connections, and More (`RAIL_GROUP`; an unknown id goes to More, before About). It folds to icons, and the choice is kept in `formrec.prefsRailCollapsed`.
+- The wire `svg.cv-prefs-wire` (shade and line paths) runs from the active tab to the port at the header divider. `drawWire` runs on rAF when a section is chosen, on open, on resize and on rail scroll. It changes only the two `d` attributes and the port's transform, as in FormVis's `drawWire`.
+- One section is shown at a time: `.settings-page.is-current` is displayed and the rest are `display: none`, so choosing a tab replaces one card inside a frame whose size never changes. FormVis and FormPortal scroll one long column with a scroll spy, but standard line 2 asks for one section at a time, and 36 cards would be the long page the owner objected to.
+- There is no open or close animation, as in FormVis (its `Dialog.open` only unhides the scrim).
+
+Every feature section (`settingsSections`, Voice included) is still built once at start into the closed dialog, with the same `data-settings-tab` and `data-settings-page` hooks, so the existing tests and openers (gear, sidebar Settings, Cmd/Ctrl+, in menus.ts, the app menu's Preferences command, Home's settings menu) work unchanged. Removed from app.css: the `.settings`, `.settings[open]`, `.settings::backdrop`, `.settings-rail`, `.settings-nav`, `.settings-tab*`, `.settings-frame`, `.settings-head`, `.settings-title`, `.settings-pages` and `.settings-page` rules, and their five lines in the 760 px media query, for example `.settings[open] { display: grid; grid-template-columns: var(--settings-rail-w) minmax(0, 1fr); gap: var(--space-4); }` and `.settings-page:last-child { min-height: 100%; }`. Removed from settings.ts: `spy()` and its scroll listener, the `spyMuted` flag, and the header comment that described "one scrolling page".
+
+Checked at 4x CPU throttling in Chrome at 1440 by 900 and 1280 by 800, on a scratch build served on port 5655. Load, opening by gear, sidebar, Ctrl+, and the app menu, choosing each of the 36 tabs, closing, and toggling the dock with the agent button all gave zero layout-shift entries. Folding the rail to icons and back moves the rail's tabs. That is the fold's purpose, and Chrome reports it with `hadRecentInput: true`, so it is left out of the layout-shift score.
+
 ## v0.11.0 · Record pages: the stage for Screen, Camera and Audio only {#record-pages-0110}
 
 - refers-to: src/record-stage.ts `recordStage` `guidesArt` `showSource` `draw` `onBlock` `setMic` `follow` `release` `ZONE_WORDS`, src/features/record-pages.ts (the `record-pages` studio plugin, order 2000), styles/record-pages.css, the `import './record-pages.js'` line in src/features/index.ts
@@ -285,3 +325,26 @@ The Studio's Voice tab (studio plugin `voiceover`, `data-inspector-tab="voice"`,
 The editor's Replace with speech no longer names flite or espeak-ng (the lead's ask). Removed from edit-editor.ts:
 
       : 'No text-to-speech program was found. Install flite or espeak-ng (or set FORMREC_TTS) to replace speech.'),
+
+Verify's FAIL (ae73b8b): the setup bar sat beside the state, 140 px past a 260 px state, so it ran 15 px out of the section card and showed as a stray line while nothing was set up. It now sits under the state, in the same 260 px column (`.vo-set-engine` is a column), its 6 px box always there and `visibility: hidden` unless `data-running="true"`, which `showEngine` sets from the setup job. The row's height comes from its two-line hint, so the column fits in it. Removed from voiceover.css:
+
+    .vo-settings .vo-set-engine { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+    .vo-settings .vo-progress { flex: none; width: 140px; height: 6px; }
+
+The Studio panel now sets `data-studio-tab="voice"` (studio's rule since 2bdebf6) in place of `data-inspector-tab="voice"`, which studio.ts used to rename.
+
+Ducking in the previews (d9e3ab4, the lead's and coordinator's ask): the player stepped the picture's volume to the ducked level the moment a line started, and the editor did not duck at all. Both now follow the export's envelope (`duckGain`, the same formula as media.ts `duckEnvelope`): the level from Settings, Voice (0.25 by default) inside each line, a 150 ms ramp down before it and a 400 ms ramp up after it, recomputed every 40 ms while playing. `Ducker` remembers each element's own volume, takes a change made meanwhile (the volume control) as the new one, and puts it back on pause, at the end and when the view leaves. In the editor, `voiceoverLanes` gets the recording's own lanes (the picture and the microphones, copied before the voice lanes join) and the view's leave signal, and reads the time from the lead lane as the Timeline does. Removed from voiceover-panel.ts:
+
+    const ducked = new Map<HTMLMediaElement, { base: number; set: number }>()
+        const set = el.volume * state.duckLevel
+    duck(speaking && Boolean(state?.duck))
+      const start = (): void => { clearInterval(timer); timer = setInterval(follow, 100); follow() }
+
+Removed from edit-editor.ts:
+
+      for (const lane of await voiceoverLanes(id, media)) { lanes.push(lane); stageParts.push(lane.el) }
+
+Checked at 4x CPU throttling in Chrome on a scratch build (port 5657), with lines at 1.0 to 4.71 s, 4.0 to 6.21 s and 7.0 to 9.58 s:
+- Settings, Voice, idle, at 1440 by 900 and 1280 by 800, dark and light: the bar is hidden, ends at x 1226 inside a card that ends at 1243 (1146 against 1163), sits inside its row, keeps its first-frame box, and there are no layout-shift entries. With `data-running="true"` it is visible in the same box.
+- Player and editor, the picture's volume sampled every 70 ms while playing: 1 until 0.85 s, then 0.78 to 0.83 at 0.93 s, 0.25 from 1.1 s through 6.2 s, back up through 0.34, 0.48, 0.63 and 0.78 to 1 by 6.67 s, down again into 7.0 s, 0.25 until 9.6 s, then up to 1 by 10.0 s. On pause it is 1 again.
+- The Studio panel is in the Voice tab, with one rail match for `[data-inspector-tab="voice"]`.
