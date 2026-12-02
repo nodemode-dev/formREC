@@ -30,6 +30,10 @@ const dockOpen = (): boolean => document.documentElement.getAttribute('data-ft-d
 
 function markDock(): void {
   press('[data-dock-set]', 'data-dock-set', dockOpen() ? 'show' : 'hide')
+  const on = String(dockOpen())
+  for (const button of document.querySelectorAll<HTMLElement>('[data-dock-toggle]')) {
+    if (button.getAttribute('aria-pressed') !== on) button.setAttribute('aria-pressed', on)
+  }
 }
 
 export function showDock(on: boolean): void {
@@ -65,5 +69,7 @@ export function wirePreferences(): void {
     if (menus && canChooseMenus()) setMenusInWindow(menus === 'window')
     const shown = target.closest<HTMLElement>('[data-dock-set]')?.dataset.dockSet
     if (shown) showDock(shown === 'show')
+    if (target.closest('[data-dock-toggle]')) window.dispatchEvent(new CustomEvent('formrec:command', { detail: 'view.dock' }))
   })
+  markDock()
 }

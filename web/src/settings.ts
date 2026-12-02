@@ -1,9 +1,3 @@
-/**
- * Settings (the family's Preferences dialog): a rail of sections beside one scrolling page, static in index.html so it
- * exists before the first paint. Opened by any [data-settings-open] control (the gear in the title bar, the FormRec,
- * File and Help menus, the Home settings menu, the sidebar), at the section the control names. This fills values in
- * place (text only, in rows of fixed height) and never rebuilds the dialog.
- */
 import { api } from './api.js'
 import { defaultMode, setDefaultMode, type StudioMode } from './prefs.js'
 import { h } from './dom.js'
@@ -15,20 +9,32 @@ export type Section = string
 
 const SECTIONS: Section[] = ['appearance', 'recording', 'guests', 'library', 'agents', 'about']
 
-/** Feature sections join the rail and the page before About. The dialog is closed while this runs, so nothing moves. */
+const RAIL_GROUP: Record<string, string> = {
+  notifications: 'general', 'library-trash': 'general', desktop: 'general',
+  studio: 'recording', effects: 'recording', transcripts: 'recording', edit: 'recording', voice: 'recording', phone: 'recording', redaction: 'recording',
+  sharing: 'sharing', 'viewer-signin': 'sharing', 'public-link': 'sharing', relay: 'sharing', mail: 'sharing', extension: 'sharing',
+  profiles: 'workspace', people: 'workspace', roles: 'workspace', policies: 'workspace', branding: 'workspace', activity: 'workspace', 'privacy-security': 'workspace', sso: 'workspace', 'team-library': 'workspace', meetings: 'workspace',
+  'agents-dock': 'connections', integrations: 'connections', 'analytics-export': 'connections', ai: 'connections', 'ai-avatar': 'connections',
+}
+
+const RAIL_KEY = 'formrec.prefsRailCollapsed'
+
 function addFeatureSections(dialog: HTMLDialogElement, titles: Record<string, string>): void {
-  const nav = dialog.querySelector<HTMLElement>('.settings-nav')
+  const nav = dialog.querySelector<HTMLElement>('[data-prefs-nav]')
   const aboutTab = nav?.querySelector<HTMLElement>('[data-settings-tab="about"]')
   const aboutPage = dialog.querySelector<HTMLElement>('[data-settings-page="about"]')
   if (!nav || !aboutTab || !aboutPage) return
   for (const s of settingsSections.all()) {
     if (SECTIONS.includes(s.id)) continue
     const title = titles[s.id] ?? s.title
-    const tab = h('button', { class: 'settings-tab', type: 'button', role: 'tab', 'aria-selected': 'false', 'data-settings-tab': s.id },
-      s.icon ? s.icon() : '', h('span', {}, title))
-    nav.insertBefore(tab, aboutTab)
+    const tab = h('button', { class: 'cv-prefs-railtab', type: 'button', role: 'tab', 'aria-selected': 'false', 'data-settings-tab': s.id, title },
+      h('span', { class: 'cv-prefs-tabicon' }, s.icon ? s.icon() : ''), h('span', { class: 'cv-prefs-tablabel' }, title))
+    const group = nav.querySelector<HTMLElement>(`[data-prefs-railgroup="${RAIL_GROUP[s.id] ?? 'more'}"]`)
+    if (group && group.contains(aboutTab)) group.insertBefore(tab, aboutTab)
+    else if (group) group.append(tab)
+    else nav.insertBefore(tab, aboutTab)
     const heading = `set-${s.id}`
-    const page = h('section', { class: 'settings-page', 'data-settings-page': s.id, 'aria-labelledby': heading },
+    const page = h('section', { class: 'settings-page', role: 'tabpanel', 'data-settings-page': s.id, 'aria-labelledby': heading },
       h('h3', { class: 'settings-sechead', id: heading }, title), s.render())
     aboutPage.before(page)
     SECTIONS.splice(SECTIONS.indexOf('about'), 0, s.id)
@@ -37,8 +43,11 @@ function addFeatureSections(dialog: HTMLDialogElement, titles: Record<string, st
 
 let dialog: HTMLDialogElement | null = null
 let pages: HTMLElement | null = null
-let current: Section = 'appearance'
-let spyMuted = false
+let current: Section = ''
+let wireFrame = 0
+let wireD = ''
+let portY = Number.NaN
+let reveal = false
 
 function setText(selector: string, text: string): void {
   for (const node of document.querySelectorAll<HTMLElement>(selector)) {
@@ -48,32 +57,125 @@ function setText(selector: string, text: string): void {
 }
 
 function mark(name: Section): void {
+  if (!dialog || current === name) return
   current = name
-  for (const tab of document.querySelectorAll<HTMLElement>('[data-settings-tab]')) {
+  for (const tab of dialog.querySelectorAll<HTMLElement>('[data-settings-tab]')) {
     const on = tab.dataset.settingsTab === name
     if (tab.classList.contains('is-active') !== on) tab.classList.toggle('is-active', on)
-    tab.setAttribute('aria-selected', String(on))
+    if (tab.getAttribute('aria-selected') !== String(on)) tab.setAttribute('aria-selected', String(on))
+  }
+  for (const page of dialog.querySelectorAll<HTMLElement>('[data-settings-page]')) {
+    const on = page.dataset.settingsPage === name
+    if (page.classList.contains('is-current') !== on) page.classList.toggle('is-current', on)
   }
 }
 
 function go(name: Section): void {
-  const page = pages?.querySelector<HTMLElement>(`[data-settings-page="${name}"]`)
-  if (!pages || !page) return
-  spyMuted = true
-  pages.scrollTop = page.offsetTop - parseFloat(getComputedStyle(pages).paddingTop)
+  if (!pages || !pages.querySelector(`[data-settings-page="${name}"]`)) return
+  const moved = current !== name
   mark(name)
-  requestAnimationFrame(() => { spyMuted = false })
+  if (moved && pages.scrollTop !== 0) pages.scrollTop = 0
+  reveal = true
+  queueWire()
 }
 
-function spy(): void {
-  if (!pages || spyMuted) return
-  const top = pages.scrollTop + 48
-  let seen: Section = 'appearance'
-  for (const name of SECTIONS) {
-    const page = pages.querySelector<HTMLElement>(`[data-settings-page="${name}"]`)
-    if (page && page.offsetTop <= top) seen = name
+function queueWire(): void {
+  if (wireFrame) return
+  wireFrame = requestAnimationFrame(() => { wireFrame = 0; drawWire() })
+}
+
+function drawWire(): void {
+  if (!dialog?.open) return
+  const nav = dialog.querySelector<HTMLElement>('[data-prefs-nav]')
+  const rail = dialog.querySelector<HTMLElement>('.cv-prefs-rail')
+  const head = dialog.querySelector<HTMLElement>('.cv-prefs-head')
+  const tab = nav?.querySelector<HTMLElement>('.cv-prefs-railtab.is-active')
+  const shade = dialog.querySelector<SVGPathElement>('.cv-prefs-wire-shade')
+  const line = dialog.querySelector<SVGPathElement>('.cv-prefs-wire-line')
+  const port = dialog.querySelector<HTMLElement>('.cv-prefs-port')
+  const F = dialog.getBoundingClientRect()
+  if (!nav || !rail || !head || !tab || !shade || !line || !port || !F.width) return
+  const N = nav.getBoundingClientRect()
+  let T = tab.getBoundingClientRect()
+  if (reveal && (T.top < N.top || T.bottom > N.bottom)) {
+    nav.scrollTop += T.top < N.top ? T.top - N.top - 6 : T.bottom - N.bottom + 6
+    T = tab.getBoundingClientRect()
   }
-  if (seen !== current) mark(seen)
+  reveal = false
+  const R = rail.getBoundingClientRect()
+  const H = head.getBoundingClientRect()
+  const toY = Math.round(H.bottom - F.top)
+  const fromX = Math.round(T.right - F.left)
+  const fromY = Math.round(Math.min(Math.max(T.top + T.height / 2, N.top + 6), N.bottom - 6) - F.top)
+  const edge = R.right - F.left
+  const trunk = Math.round(edge - edge * 0.45)
+  const dy = toY - fromY
+  const r = 10
+  const dir = dy > 0 ? 1 : -1
+  const d = Math.abs(dy) < 2 * r
+    ? `M ${fromX} ${fromY} H ${trunk} V ${toY} H -7`
+    : `M ${fromX} ${fromY} H ${trunk - r} a ${r} ${r} 0 0 ${dir > 0 ? 1 : 0} ${r} ${dir * r} V ${toY - dir * r} a ${r} ${r} 0 0 ${dir > 0 ? 0 : 1} ${r} ${dir * r} H -7`
+  if (d !== wireD) {
+    wireD = d
+    shade.setAttribute('d', d)
+    line.setAttribute('d', d)
+  }
+  if (toY !== portY) {
+    portY = toY
+    port.style.transform = `translateY(${toY}px)`
+  }
+}
+
+function pressOpeners(): void {
+  const on = String(dialog?.open ?? false)
+  for (const opener of document.querySelectorAll<HTMLElement>('[data-prefs-open]')) {
+    if (opener.getAttribute('aria-expanded') !== on) opener.setAttribute('aria-expanded', on)
+  }
+}
+
+function wireRail(root: HTMLDialogElement): void {
+  const nav = root.querySelector<HTMLElement>('[data-prefs-nav]')
+  const fold = root.querySelector<HTMLButtonElement>('[data-prefs-rail-fold]')
+  if (!nav || !fold) return
+  let collapsed = false
+  try {
+    collapsed = localStorage.getItem(RAIL_KEY) === '1'
+  } catch {
+    collapsed = false
+  }
+  const paint = (): void => {
+    if (root.classList.contains('is-rail-collapsed') !== collapsed) root.classList.toggle('is-rail-collapsed', collapsed)
+    const label = collapsed ? 'Expand tabs' : 'Collapse tabs'
+    if (fold.title !== label) fold.title = label
+    if (fold.getAttribute('aria-label') !== label) fold.setAttribute('aria-label', label)
+    fold.setAttribute('aria-expanded', String(!collapsed))
+  }
+  paint()
+  fold.addEventListener('click', () => {
+    collapsed = !collapsed
+    try {
+      localStorage.setItem(RAIL_KEY, collapsed ? '1' : '0')
+    } catch {
+      collapsed = !collapsed
+    }
+    paint()
+    reveal = true
+    queueWire()
+  })
+  nav.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const tabs = [...nav.querySelectorAll<HTMLElement>('[data-settings-tab]')]
+    const at = tabs.findIndex((t) => t === document.activeElement)
+    if (at < 0) return
+    e.preventDefault()
+    const next = tabs[(at + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)) % tabs.length]
+    next?.focus()
+    if (next?.dataset.settingsTab) go(next.dataset.settingsTab)
+  })
+  nav.addEventListener('scroll', queueWire, { passive: true })
+  new ResizeObserver(queueWire).observe(root)
+  window.addEventListener('resize', queueWire)
+  root.addEventListener('close', pressOpeners)
 }
 
 async function refreshGuests(): Promise<void> {
@@ -90,7 +192,8 @@ async function refreshGuests(): Promise<void> {
 export function openSettings(section: Section = 'appearance'): void {
   if (!dialog) return
   if (!dialog.open) dialog.showModal()
-  go(section)
+  pressOpeners()
+  go(SECTIONS.includes(section) ? section : 'appearance')
   void refreshGuests()
   void refreshAgents()
 }
@@ -100,6 +203,7 @@ function fillInfo(): void {
   void api.info().then((info) => {
     if (info.dataDir) setText('[data-settings-value="data-dir"]', info.dataDir)
     setText('[data-settings-value="version"]', info.version)
+    setText('[data-side-version]', `v${info.version}`)
   }, () => undefined)
   void api.list().then((all) => setText('[data-settings-value="recordings"]', String(all.length)), () => undefined)
 }
@@ -109,6 +213,8 @@ export function wireSettings(titles: Record<string, string> = {}): void {
   pages = dialog?.querySelector<HTMLElement>('[data-settings-pages]') ?? null
   if (!dialog || !pages) return
   addFeatureSections(dialog, titles)
+  mark('appearance')
+  wireRail(dialog)
   document.addEventListener('click', (e) => {
     const opener = (e.target as HTMLElement).closest<HTMLElement>('[data-settings-open]')
     if (!opener) return
@@ -118,7 +224,7 @@ export function wireSettings(titles: Record<string, string> = {}): void {
   })
   dialog.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    if (target === dialog || target.closest('[data-settings-close]')) { dialog?.close(); return }
+    if (target === dialog || target.closest('[data-settings-close], [data-prefs-done]')) { dialog?.close(); return }
     const tab = target.closest<HTMLElement>('[data-settings-tab]')?.dataset.settingsTab as Section | undefined
     if (tab) { go(tab); return }
     const copy = target.closest<HTMLButtonElement>('[data-copy]')
@@ -132,7 +238,6 @@ export function wireSettings(titles: Record<string, string> = {}): void {
     // A link in the dialog leaves it.
     if (target.closest('a[href^="#"]')) dialog?.close()
   })
-  pages.addEventListener('scroll', spy, { passive: true })
   wireAgents()
   const mode = dialog.querySelector<HTMLSelectElement>('[data-pref="defaultMode"]')
   if (mode) {
