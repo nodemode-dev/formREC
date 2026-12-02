@@ -59,6 +59,7 @@
 .rv .studio-source .rv-field-pair:not(:has(> :not([hidden]))) { display: none; }
 .rv .studio-source { display: flex; flex-direction: column; gap: var(--space-3); }
 .rv .studio-fx-part .fx-subhead:first-child { margin-top: 0; }
+.ins .studio-fx-part[data-studio-fx-part="mic"] > .rv-panel-body > .fx-subhead:first-child { display: none; }
 @media (max-width: 900px) {
   .rv[data-view="studio"] { height: auto; }
   .rv[data-view="studio"] > .studio-grid { grid-template-rows: auto; }

@@ -206,8 +206,8 @@ export function studioSound(): StudioSound {
 
   const api: StudioSound = {
     panel: panel('Sound', 'wave', [
-      field('Microphone preset', preset), presetNote, roomField,
-      h('div', { class: 'rv-row studio-row' }, check), checkLine, note,
+      field('Microphone preset', preset), presetNote,
+      h('div', { class: 'rv-row studio-row' }, check), checkLine, roomField, note,
     ], { 'data-studio-sound': '' }),
     strip: m.strip,
     mini: m.mini,

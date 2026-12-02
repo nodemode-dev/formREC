@@ -230,19 +230,24 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     notes.prompter, counter.el, asker.el, rewinder.el, sound.stage)
   const emptyIcon = h('span', { class: 'studio-empty-icon', 'aria-hidden': 'true' })
   const emptyTitle = h('strong', { 'data-studio-empty-title': '' })
+  const emptyHint = h('span', { class: 'studio-empty-hint', 'data-studio-empty-hint': '' })
   const stageSource = button('Choose source', 'screen', { class: 'studio-empty-btn', 'data-studio-stage-action': 'source' })
   const stageReady = button('Preview', 'ready', { class: 'studio-empty-btn', 'data-studio-stage-action': 'ready', title: 'Get ready: open the sources and show them here' })
   const stageRecord = h('button', { type: 'button', class: 'studio-rec-big', 'data-studio-stage-action': 'record', title: 'Get ready and record (Alt+Shift+L)' },
     h('span', { class: 'studio-rec-big-dot', 'aria-hidden': 'true' }), h('span', { class: 'rv-label' }, 'Record now')) as HTMLButtonElement
   const empty = h('div', { class: 'rv-stage-empty studio-empty', 'data-studio-empty': '' },
     emptyIcon, emptyTitle,
-    h('span', { class: 'studio-empty-hint' }, 'Choose a source, then Preview to see it here.'),
+    emptyHint,
     h('div', { class: 'studio-empty-actions' }, stageSource, stageRecord, stageReady),
     h('kbd', { class: 'studio-empty-key' }, 'Alt+Shift+L'))
   const placeholder = (): void => {
     const chosen = MODES.find((m) => m.layout === mode.value())!
+    const copy = EMPTY_COPY[chosen.layout]
     emptyIcon.replaceChildren(anyIcon(chosen.icon, 32))
     emptyTitle.textContent = layoutInfo(chosen.layout).label
+    emptyHint.textContent = copy.hint
+    relabel(stageSource, copy.pick)
+    stageSource.querySelector('svg')?.replaceWith(anyIcon(copy.icon, 16))
     if (empty.parentElement !== screenBox) screenBox.replaceChildren(empty)
   }
   placeholder()
@@ -736,7 +741,12 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   })
   stageReady.addEventListener('click', openThen(false))
   stageRecord.addEventListener('click', openThen(true))
-  stageSource.addEventListener('click', () => (mode.value() === 'audio' ? inspector.reveal(mic) : inspector.select('source', true)))
+  stageSource.addEventListener('click', () => {
+    const goTo = EMPTY_COPY[mode.value()].reveal
+    if (goTo === 'mic') inspector.reveal(mic)
+    else if (goTo === 'scene') inspector.select('scene', true)
+    else inspector.select('source', true)
+  })
   // The studio's commands (R1-52), run by shortcut, menu or the desktop app through web/src/features/studio.ts.
   setActiveStudio({
     'studio.start': guard(async () => { if (!session) await getReady(); if (session?.state === 'ready') await start() }),
@@ -824,6 +834,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   for (const d of [marks.el, ...pluginPanels.map((p) => p.el)]) if (d instanceof HTMLDetailsElement) d.open = true
   const fxPanel = pluginPanels.find((p) => p.id === 'effects')?.el
   const fx = fxPanel ? splitEffects(fxPanel) : { bubble: [], mic: [] }
+  const noiseControl = fx.mic[0]?.querySelector('[data-effects-noise]')
+  const checkRow = sound.panel.querySelector('[data-sound-check]')?.parentElement
+  if (noiseControl && checkRow) checkRow.before(noiseControl)
   for (const p of pluginPanels) {
     const asked = p.el.dataset['inspectorTab']
     if (asked === undefined) continue
@@ -844,17 +857,13 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     audioPage ? null : deviceRow.el,
     systemField,
     regionField)
-  const micSection = audioPage
-    ? h('section', { class: 'rv-panel studio-mic', 'data-studio-mic-section': '' },
-      h('header', { class: 'rv-panel-head' }, icon('mic', 14), h('span', { class: 'rv-panel-title' }, 'Input')),
-      h('div', { class: 'rv-panel-body' }, micField, deviceRow.el))
-    : null
+  if (audioPage) sound.panel.querySelector('.rv-panel-body')?.prepend(micField, deviceRow.el)
   const tabs: InspectorTab[] = [
     { id: 'source', group: 'in', label: 'Source', icon: icon('screen', 18), body: [source] },
     { id: 'display', group: 'in', label: 'Display', icon: sicon('displays', 18), body: inTab('display') },
     { id: 'phone', group: 'in', label: 'Phone', icon: sicon('phone', 18), body: inTab('phone') },
     { id: 'camera', group: 'look', label: 'Camera', icon: icon('camera', 18), body: inTab('camera') },
-    { id: 'sound', group: 'look', label: 'Sound', icon: icon('mic', 18), body: [micSection, sound.panel, ...fx.mic, ...inTab('sound')] },
+    { id: 'sound', group: 'look', label: 'Sound', icon: icon('mic', 18), body: [sound.panel, ...fx.mic, ...inTab('sound')] },
     { id: 'scene', group: 'look', label: 'Scene', icon: sicon('canvas', 18), body: [scene, ...fx.bubble, ...inTab('scene')] },
     { id: 'prompter', group: 'say', label: 'Prompter', icon: sicon('notes', 18), body: [notes.el, script.panel, ...inTab('prompter')] },
     { id: 'voice', group: 'say', label: 'Voice', icon: sicon('voice', 18), body: inTab('voice') },
@@ -882,6 +891,16 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 }
 
 const KIND_LABEL: Record<Kind, string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
+
+const EMPTY_COPY: Record<Layout, { hint: string; pick: string; icon: IconName | StudioIcon; reveal: 'source' | 'mic' | 'scene' }> = {
+  'screen-camera': { hint: 'Choose what to share and your camera, then Preview to see them here.', pick: 'Choose source', icon: 'screen', reveal: 'source' },
+  screen: { hint: 'Choose what to share, then Preview to see it here.', pick: 'Choose source', icon: 'screen', reveal: 'source' },
+  camera: { hint: 'Choose a camera and microphone, then Preview to see yourself here.', pick: 'Choose camera', icon: 'camera', reveal: 'source' },
+  audio: { hint: 'Choose a microphone, then Preview to see its level here.', pick: 'Choose microphone', icon: 'mic', reveal: 'mic' },
+  meeting: { hint: 'Choose the call\'s window, then Preview to see it here.', pick: 'Choose window', icon: 'screen', reveal: 'source' },
+  presentation: { hint: 'Add slides or choose a tab, then Preview to see them here.', pick: 'Add slides', icon: 'slides', reveal: 'scene' },
+  canvas: { hint: 'Write the heading and text, then Preview to see the canvas here.', pick: 'Edit canvas', icon: 'canvas', reveal: 'scene' },
+}
 
 const PLUGIN_TAB: Record<string, string> = {
   effects: 'camera', 'ai-avatar': 'camera', 'transcripts-live': 'guests', live: 'stream', 'phone-capture': 'phone',
