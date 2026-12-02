@@ -183,7 +183,7 @@ final class FormRecClient: NSObject, URLSessionDelegate, @unchecked Sendable {
         } catch let error as FormRecError {
             throw error
         } catch let error as URLError where error.code == .cancelled || error.code == .serverCertificateUntrusted || error.code == .secureConnectionFailed {
-            throw FormRecError.untrusted("This is not the computer FormRec was paired with (its certificate changed). Pair again.")
+            throw FormRecError.untrusted("This is not the computer FormREC was paired with (its certificate changed). Pair again.")
         } catch {
             throw FormRecError.network(error.localizedDescription)
         }
@@ -199,7 +199,7 @@ final class FormRecClient: NSObject, URLSessionDelegate, @unchecked Sendable {
     /// Connect once and read the certificate's fingerprint, to show the person before they trust it.
     func observeFingerprint() async throws -> String {
         _ = try? await send(try request("/phone/api/me"))
-        guard let observed else { throw FormRecError.network("Could not reach the computer at \(base.host ?? "that address"). Is FormRec's phone switch on, on the same network?") }
+        guard let observed else { throw FormRecError.network("Could not reach the computer at \(base.host ?? "that address"). Is FormREC's phone switch on, on the same network?") }
         return observed
     }
 

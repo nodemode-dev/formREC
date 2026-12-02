@@ -39,7 +39,7 @@ targets:
     info:
       path: FormRec/Info.plist
       properties:
-        CFBundleDisplayName: FormRec
+        CFBundleDisplayName: FormREC
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -48,8 +48,8 @@ targets:
         # The App Group both targets share (settings and the upload spool), and the extension the picker offers.
         FormRecAppGroup: group.ai.nodemode.formrec
         FormRecBroadcastBundleID: ai.nodemode.formrec.broadcast
-        NSCameraUsageDescription: FormRec uses the camera only to scan the QR code your computer shows.
-        NSLocalNetworkUsageDescription: FormRec sends your recordings to your own computer on this network.
+        NSCameraUsageDescription: FormREC uses the camera only to scan the QR code your computer shows.
+        NSLocalNetworkUsageDescription: FormREC sends your recordings to your own computer on this network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     entitlements:
@@ -74,9 +74,9 @@ targets:
     info:
       path: FormRecBroadcast/Info.plist
       properties:
-        CFBundleDisplayName: FormRec
+        CFBundleDisplayName: FormREC
         FormRecAppGroup: group.ai.nodemode.formrec
-        NSLocalNetworkUsageDescription: FormRec sends your recordings to your own computer on this network.
+        NSLocalNetworkUsageDescription: FormREC sends your recordings to your own computer on this network.
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler

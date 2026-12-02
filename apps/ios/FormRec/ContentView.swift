@@ -31,7 +31,7 @@ struct ContentView: View {
                 .tint(.red)
                 .overlay { picker.hostView.frame(width: 0, height: 0) }
             } footer: {
-                Text("Choose FormRec in the list that opens, turn the microphone on if you want your voice, and tap Start Broadcast. Stop from the red bar or Control Centre. The recording goes straight to your computer.")
+                Text("Choose FormREC in the list that opens, turn the microphone on if you want your voice, and tap Start Broadcast. Stop from the red bar or Control Centre. The recording goes straight to your computer.")
             }
 
             if let last = model.last {
@@ -54,7 +54,7 @@ struct ContentView: View {
                 Button("Pair with another computer", role: .destructive) { model.pairingChanged(nil) }
             }
         }
-        .navigationTitle("FormRec")
+        .navigationTitle("FormREC")
     }
 }
 

@@ -11,7 +11,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         guard let pairing = SharedSettings.loadPairing() else {
-            finishBroadcastWithError(NSError(domain: "FormRec", code: 1, userInfo: [NSLocalizedDescriptionKey: "Open FormRec and pair it with your computer first."]))
+            finishBroadcastWithError(NSError(domain: "FormRec", code: 1, userInfo: [NSLocalizedDescriptionKey: "Open FormREC and pair it with your computer first."]))
             return
         }
         do {
