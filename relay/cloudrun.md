@@ -1,6 +1,6 @@
 # Run a relay on Cloud Run
 
-This puts a FormRec relay behind a Google-managed https address, with the relay's data on a Cloud Storage bucket. See
+This puts a FormREC relay behind a Google-managed https address, with the relay's data on a Cloud Storage bucket. See
 [docs/relay.md](../docs/relay.md) for what a relay is and what it holds.
 
 Every flag below was checked against Google's documentation on 2026-11-10:
@@ -68,7 +68,7 @@ Notes on the flags:
   `--add-volume mount-path=/data,type=cloud-storage,bucket=...` also works for a single container. Volume mounts need the
   second-generation execution environment, which Cloud Run picks automatically.
 - `--allow-unauthenticated` is right: share links are public by design. Everything that changes data needs a signed
-  request from an enrolled FormRec, and the relay checks that itself. If your organization blocks
+  request from an enrolled FormREC, and the relay checks that itself. If your organization blocks
   `--allow-unauthenticated` by policy, the relay cannot serve viewers.
 - `--update-secrets` is the flag Google's page shows for `gcloud run deploy`. It pins secret version `1`, as Google recommends
   over `latest`, because environment variables are read once when an instance starts.
@@ -85,7 +85,7 @@ URL=$(gcloud run services describe formrec-relay --region=$REGION --project=$PRO
 gcloud run services update formrec-relay --region=$REGION --project=$PROJECT --update-env-vars=FORMREC_RELAY_URL=$URL
 ```
 
-## 4. Enroll FormRec
+## 4. Enroll FormREC
 
 The first start prints a single-use enrollment code, good for 24 hours, in the service logs:
 
@@ -93,14 +93,14 @@ The first start prints a single-use enrollment code, good for 24 hours, in the s
 gcloud run services logs read formrec-relay --region=$REGION --project=$PROJECT --limit=50 | grep "enrollment code"
 ```
 
-Paste the address and the code into FormRec, Settings, Relay. If the code has expired, run `formrec relay enroll`
+Paste the address and the code into FormREC, Settings, Relay. If the code has expired, run `formrec relay enroll`
 against the same data folder (for example from a Cloud Run job that mounts the same bucket at `/data`).
 
 ## Things to know
 
 - **The 32 MiB request limit.** Cloud Run limits a request to 32 MiB when the container speaks HTTP/1
   (https://docs.cloud.google.com/run/quotas: "Limit applies if using HTTP/1 server"). The relay's server speaks HTTP/1, so
-  FormRec uploads every file in 16 MiB chunks (`PUT ...?offset=N`), each checked against its own hash, and the whole file is
+  FormREC uploads every file in 16 MiB chunks (`PUT ...?offset=N`), each checked against its own hash, and the whole file is
   checked again at publish. A recording of any size gets through.
 - **Cloud Storage is not a disk.** A bucket mounted through Cloud Storage FUSE writes an object when a file is closed and
   is slower than local disk for many small files. The relay stages chunks in `/data/relay/staging` and moves them with
@@ -109,4 +109,4 @@ against the same data folder (for example from a Cloud Run job that mounts the s
 - **Cold starts.** With the default of zero minimum instances, the first request after a quiet period waits for the container.
   `--min-instances=1` avoids that for a small cost.
 - **Backups.** Turn on object versioning on the bucket. The computer is the source of truth for recordings, so the thing worth
-  protecting on the relay is what viewers did since FormRec last synced, plus the keys in `/data/relay/auth.json`.
+  protecting on the relay is what viewers did since FormREC last synced, plus the keys in `/data/relay/auth.json`.

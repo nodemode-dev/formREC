@@ -1,8 +1,8 @@
-# FormRec for Salesforce
+# FormREC for Salesforce
 
-Shows what the people on a Lead, Contact, Opportunity or Account watched in FormRec (views, completion, last viewed, and a player), and logs a completed Task ("Watched <title> (NN%)") on the matching Lead or Contact when a viewer identified by email watches.
+Shows what the people on a Lead, Contact, Opportunity or Account watched in FormREC (views, completion, last viewed, and a player), and logs a completed Task ("Watched <title> (NN%)") on the matching Lead or Contact when a viewer identified by email watches.
 
-You need the Salesforce CLI (`sf`), a FormRec relay reachable over HTTPS, and a Salesforce org on an edition with API access (Enterprise, Unlimited, Developer).
+You need the Salesforce CLI (`sf`), a FormREC relay reachable over HTTPS, and a Salesforce org on an edition with API access (Enterprise, Unlimited, Developer).
 
 ## 1. Point the metadata at your relay
 
@@ -23,7 +23,7 @@ sf project deploy start --source-dir force-app --target-org formrec-org
 
 1. Setup, Named Credentials, External Credentials, "FormRec Relay": on the principal "FormRecPrincipal" add an authentication parameter named `Secret` and enter a long random value (this is the shared secret).
 2. Assign the permission set "FormRec Player" to the users who see the component.
-3. Enter the same value in FormRec, Settings, Salesforce, "Shared secret for the Lightning component".
+3. Enter the same value in FormREC, Settings, Salesforce, "Shared secret for the Lightning component".
 
 ## 4. Add the component
 
@@ -32,7 +32,7 @@ Open a Lead, Contact, Opportunity or Account record, Edit Page, drag "FormRec Pl
 ## 5. Connect the Task logging
 
 1. Setup, App Manager, New External Client App (or Connected App): enable OAuth, callback URL `https://<your relay>/apps/salesforce/callback`, scopes "Manage user data via APIs (api)" and "Perform requests at any time (refresh_token, offline_access)", enable PKCE (Require Proof Key for Code Exchange), keep "Require Secret for Web Server Flow".
-2. In FormRec, Settings, Salesforce: enter the consumer key and secret (and the login URL if you use a sandbox or My Domain).
+2. In FormREC, Settings, Salesforce: enter the consumer key and secret (and the login URL if you use a sandbox or My Domain).
 3. Open `https://<your relay>/apps/salesforce/connect` and approve.
 
 The connected user needs Create on Task and Read on Contact and Lead.

@@ -1,6 +1,6 @@
-# oEmbed for FormRec links
+# oEmbed for FormREC links
 
-FormRec share links (`/v/<shareId>`) and player links (`/e/<shareId>`) answer oEmbed 1.0 (https://oembed.com/): the
+FormREC share links (`/v/<shareId>`) and player links (`/e/<shareId>`) answer oEmbed 1.0 (https://oembed.com/): the
 share server answers `GET /oembed?url=<link>&format=json|xml&maxwidth=&maxheight=` with a `video` response whose
 `html` is an iframe of the player, and every share page advertises the endpoint with
 `<link rel="alternate" type="application/json+oembed">` and `type="text/xml+oembed"`, and carries Open Graph video tags

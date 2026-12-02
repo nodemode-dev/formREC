@@ -1,24 +1,24 @@
-# FormRec for Intercom
+# FormREC for Intercom
 
 A Canvas Kit app. In the Inbox, a teammate picks a recording in the conversation details panel, sees a preview, and inserts it into the reply as a card. In the Messenger, that card shows the recording's picture with a Watch link and Play here, which opens the share's player in a sheet (an iframe inside the Messenger window).
 
-There is nothing to upload to Intercom: the app is two URLs on your FormRec relay, which Intercom calls with signed requests.
+There is nothing to upload to Intercom: the app is two URLs on your FormREC relay, which Intercom calls with signed requests.
 
 ## What you need
 
-- A FormRec relay reachable over HTTPS (FormRec Settings, Sharing). Intercom's servers call it.
+- A FormREC relay reachable over HTTPS (FormREC Settings, Sharing). Intercom's servers call it.
 - An Intercom workspace where you can open the Developer Hub.
 
 ## Steps
 
-1. In the Intercom Developer Hub create an app (or open the one you use for FormRec).
-2. Under Basic information copy the Client secret. In FormRec open Settings, Apps, Intercom and save it. FormRec uses it only to check each request.
+1. In the Intercom Developer Hub create an app (or open the one you use for FormREC).
+2. Under Basic information copy the Client secret. In FormREC open Settings, Apps, Intercom and save it. FormREC uses it only to check each request.
 3. In the Developer Hub open Configure, Canvas Kit (the Canvas Kit settings) and set:
    - Initialize URL: `https://<your relay>/apps/intercom/initialize`
    - Submit URL: `https://<your relay>/apps/intercom/submit`
    - Leave the Configure URL empty. The Inbox picker runs inside the conversation details panel, so no separate configure flow is needed.
 4. Turn on the locations: the Inbox conversation details (so teammates can pick a recording) and the Messenger (so the inserted card can play).
-5. Add the app to the Inbox: in a conversation, open the conversation details panel, add the FormRec app. Pick a recording, check the preview, choose Insert into reply.
+5. Add the app to the Inbox: in a conversation, open the conversation details panel, add the FormREC app. Pick a recording, check the preview, choose Insert into reply.
 
 ## How a request is checked
 

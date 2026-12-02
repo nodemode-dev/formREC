@@ -1,6 +1,6 @@
-# FormRec for iOS
+# FormREC for iOS
 
-A SwiftUI app and a ReplayKit Broadcast Upload Extension that record the iPhone's screen into the FormRec on your
+A SwiftUI app and a ReplayKit Broadcast Upload Extension that record the iPhone's screen into the FormREC on your
 computer, over your own network. The wire contract is `apps/mobile-api.md`; the server half is
 `src/features/phone/native.ts`.
 
@@ -34,7 +34,7 @@ https://www.swift.org/install/linux/ describes), for example Swift 6.4.2 for Ubu
     cd apps/ios
     swift build
     swift test --skip RealServerTests         # unit tests: link, client shapes, uploader, pending queue, pin rule
-    npx vitest run tests/phone-ios-e2e.test.ts   # starts a real FormRec and runs RealServerTests against it
+    npx vitest run tests/phone-ios-e2e.test.ts   # starts a real FormREC and runs RealServerTests against it
 
 `tests/phone-ios-e2e.test.ts` finds Swift through `FORMREC_SWIFT`, `/opt/swift/usr/bin/swift` or the PATH, and is
 skipped with a message when there is none (or no ffmpeg, or no `unshare` with user and mount namespaces). It builds into

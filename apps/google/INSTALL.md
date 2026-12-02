@@ -1,10 +1,10 @@
-# FormRec for Google Workspace: install
+# FormREC for Google Workspace: install
 
-The add-on is an Apps Script project (this folder) that calls your FormRec relay at `https://<relay>/apps/google/...`
+The add-on is an Apps Script project (this folder) that calls your FormREC relay at `https://<relay>/apps/google/...`
 with the Google-signed ID token of the person using it. The relay verifies the token (signature, issuer, audience,
 expiry, verified email, optional domain) before it answers.
 
-## 1. Settings in FormRec
+## 1. Settings in FormREC
 
 Settings, Apps, Google Workspace:
 
@@ -34,8 +34,8 @@ Google Cloud console, Google Workspace Marketplace SDK, App Configuration: visib
 
 ## Notes
 
-- Deep links (`formrec://...`) cannot be opened directly from an add-on card, which allows https links only, so the buttons open `https://<relay>/apps/google/open?link=...`, a small page that hands the link to the FormRec app on that person's computer.
-- A share that hides previews shows as "FormRec recording" with no picture in chips, the picker and emails.
+- Deep links (`formrec://...`) cannot be opened directly from an add-on card, which allows https links only, so the buttons open `https://<relay>/apps/google/open?link=...`, a small page that hands the link to the FormREC app on that person's computer.
+- A share that hides previews shows as "FormREC recording" with no picture in chips, the picker and emails.
 - Not verified without a Google account: the OAuth consent screen and the Marketplace review.
 
 ## Google documentation for each manifest field
