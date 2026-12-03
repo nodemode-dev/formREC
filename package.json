@@ -16,6 +16,7 @@
     "build": "npm run clean && tsc -p tsconfig.json && tsc -p web/tsconfig.json && node scripts/copy-web.mjs",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "npm run build && vitest run",
+    "test:critical": "npm run build && vitest run --config vitest.critical.config.ts",
     "coverage": "npm run build && vitest run --coverage",
     "mcp": "node dist/src/cli.js mcp",
     "agents": "node scripts/agents.mjs",
