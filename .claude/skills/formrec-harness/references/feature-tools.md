@@ -4,7 +4,7 @@ Generated from the FormREC MCP server by `formrec agents sync` (`npm run agents:
 
 The tools FormREC's feature modules add next to the core tools in tools.md: editing, transcripts, sharing, comments, the library, documents, integrations and the rest. Each carries a title and annotations; trust "Changes anything" and ask the person before a tool that removes or reaches outside FormREC. They take a recording id from `formrec_list` or `formrec_record` unless they say otherwise.
 
-115 tools.
+120 tools.
 
 ## Tools
 
@@ -56,6 +56,9 @@ The tools FormREC's feature modules add next to the core tools in tools.md: edit
 | `formrec_integrations` | List integrations | no | Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, form.md, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers, and the recorder SDK apps (id, mode, allowed origins, key ids, guest limits, and the relay script address). Secrets are never shown. Read this before posting or creating issues. |
 | `formrec_interactive_demo` | Build or read an interactive demo | yes | Make a click-through demo from a recording that has steps (a walkthrough): one picture per step, a hotspot over the element the step pointed at, the step's words as the callout, Back and Next, and an end card with the recording's call to action when it has one. Builds it when there is none (or when build is true; the owner's edits are kept), otherwise reads it. A person's recording with chapters gets its recorded clicks as hotspots, and one with only clicks gets a step per click. Returns the steps (id, title, text, hidden, hotspot in the picture's pixels), the viewers' insights (views, where they stop, hotspot against Next, call to action, completion; shown steps only), the languages it can be translated into and the demo links on the share servers (/i/[shareId], and ?embed=1 for an embed), which exist once the recording is shared. Needs FFmpeg. |
 | `formrec_interactive_export` | Export an interactive demo as a zip | yes | Write the recording's demo as a zip with demo.html and its pictures. The page works offline, from a file or any static host. Hidden steps are left out. Build the demo first with formrec_interactive_demo. |
+| `formrec_job_cancel` | Cancel a background job | yes | Stop a running job, as cancelling the tool call would (formrec_record saves nothing when cancelled). A job that already ended is left as it is. |
+| `formrec_job_start` | Start a tool as a background job | yes | Run any other FormREC tool (for example formrec_record, formrec_export, formrec_edit_export, formrec_transcribe, formrec_make_clips, formrec_voiceover, formrec_walkthrough_rerecord) in the background and answer at once with a jobId. Poll formrec_job_status every few seconds until state is done, failed or cancelled; the result is then exactly what the tool would have answered. Use it for anything that can take more than a few seconds. |
+| `formrec_job_status` | Poll a background job | no | A job's state (running, done, failed, cancelled), its latest progress, and once it ended the tool's result or error. Without jobId: every job of this server, newest first, without results. |
 | `formrec_keycast` | Keystrokes on screen | yes | Show or change the keys drawn over a recording: whether they are on, where (bottom-left, bottom-center, bottom-right, top-left, top-center, top-right), the size (1 to 5), how long each shows (400 to 6000 ms), and whether share pages show them (share). A walkthrough records its presses (Ctrl+K, Enter, Tab x3) and counts of typed characters (never the characters, nothing for a secret); a tab recorded with the browser extension with keystrokes on brings shortcuts and named keys. The reply has counts and the choices, not the keys themselves. Give only the recording to read. |
 | `formrec_library_archive` | Archive or unarchive recordings | yes | Archived recordings leave the library's Videos tab for its Archive tab; unarchive returns them where they were. Nothing is deleted. |
 | `formrec_library_export` | Export recordings to a folder | yes | Copy recordings (all of them when ids is omitted) with every file and a formrec-library.json manifest of their tags, folders and spaces into a new `formrec-export-<time>` folder inside dest. People can also download a zip from the library. |
@@ -124,6 +127,8 @@ The tools FormREC's feature modules add next to the core tools in tools.md: edit
 | `formrec_walkthrough_rerecord` | Record a walkthrough's changed steps again | yes, reaches outside FormREC | Make a new version of an agent's recording and keep the old one: by default only the steps the last check found changed or broken are recorded again and spliced between the unchanged parts of the video, with chapters and code anchors updated; steps "all" records the whole walkthrough again; or name step ids. The recording keeps its id and share link; a share page then shows "Updated on" the date. |
 | `formrec_walkthrough_schedule` | Schedule a walkthrough's freshness check | yes | Choose when a recording is checked by itself: "off" (only on demand), "daily", or "head" (when the git HEAD of its codebase changes; for walkthroughs with code anchors). A recording whose last check found it out of date shows a badge in the library. |
 | `formrec_webhook_test` | Send a webhook test | yes, reaches outside FormREC | Send one signed test delivery to an outgoing webhook (ids from formrec_integrations) and report the status. The receiver checks X-FormREC-Signature as docs/integrations.md shows. |
+| `formrec_window_command_run` | Run a window command | yes | Run one command in the open FormREC window by id with its args (see formrec_window_commands), exactly as if the person chose it: the window shows the result at once. Commands that delete, publish outside this computer, or turn on the camera, microphone or screen ask the person in the window every time and fail if they decline. Returns { ok, id, risk, value? } with what the command reports (for example prefs.get's values, or the page it opened). Fails when no window is open or the command cannot run now (no studio open, no recording open), saying why. |
+| `formrec_window_commands` | List or describe the window's commands | no | Every action a person can take in the open FormREC window, as commands: pages (nav.go), menus (file.*, view.*, help.*), the studio (studio.*: start, pause, stop, camera...), drawing (annotate.*), the player (player.play, player.seek, player.panel), recording actions from the library card and player menus (recording.action), Preferences (settings.open, prefs.get, prefs.set) and each feature's commands. Without id: a compact list (id, label, args as `name?: type`, risk), filtered by query words. With id: that command's full arguments (types, allowed values, ranges) and whether it can run now. window says which page is open. Use the engine tools for data (they work without a window); use these to make the window do what the person would click. |
 | `formrec_zoom_import` | Import Zoom cloud recordings | yes, reaches outside FormREC | Zoom cloud recordings, through the Zoom app the person connected in Settings, Zoom. action "list": one page (30) of cloud meetings, newest range first, optional from and to (yyyy-mm-dd, at most a month apart) and next (the previous page's nextPageToken), each marked with whether it is imported. action "import": give uuids from a list; each meeting's MP4 is imported into the library (with its transcript VTT, chat and audio when Zoom has them), once only. action "status": the connection, auto-import, the last check and the last error. Reads from and downloads from Zoom, so it needs the internet. |
 
 ## Parameters and results
@@ -419,6 +424,19 @@ No parameters.
 ### formrec_interactive_export
 
 - `id`: string. recording id from formrec_list
+
+### formrec_job_cancel
+
+- `jobId`: string. the job to stop
+
+### formrec_job_start
+
+- `tool`: string. the tool to run, for example formrec_record
+- `args` (optional): object. that tool's arguments
+
+### formrec_job_status
+
+- `jobId` (optional): string. the id formrec_job_start answered
 
 ### formrec_keycast
 
@@ -840,6 +858,17 @@ No parameters.
 ### formrec_webhook_test
 
 - `id`: string.
+
+### formrec_window_command_run
+
+- `id`: string. the command id, for example nav.go, studio.start or recording.action
+- `args` (optional): object. the command's arguments, for example { "page": "library" }
+
+### formrec_window_commands
+
+- `query` (optional): string. words that must all appear in the id or label, for example "studio" or "theme"
+- `id` (optional): string. describe this one command
+- `limit` (optional): integer. at most this many (default 200)
 
 ### formrec_zoom_import
 
