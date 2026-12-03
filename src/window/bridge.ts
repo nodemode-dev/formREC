@@ -10,12 +10,12 @@
  * at once (web/src/agent-bridge.ts).
  *
  * Routes (behind the run's token, like every /api route):
- *   GET  /api/window/stream                 the window's end of the bridge
- *   POST /api/window/result                 { callId, ok, value?, error? }
- *   POST /api/window/focus                  { windowId }
- *   GET  /api/window/commands?query=&id=    the catalogue, or one command described (for `formrec mcp` over stdio)
- *   POST /api/window/run                    { id, args?, agent? } with the approval below (for `formrec mcp` over stdio)
- *   POST /api/window/changed                { ids, tool } a change made by another process (`formrec mcp` over stdio)
+ *   GET  /api/window/stream                 the window's end: events hello, call (list, describe, run) and changed
+ *   POST /api/window/result                 { callId, ok, value?, error? } the window's answer to a call
+ *   POST /api/window/focus                  { windowId } this window answers the next calls
+ *   GET  /api/window/commands?query=&id=    the window's commands (id, label, args, risk), or one described in full
+ *   POST /api/window/run                    { id, args?, agent? } runs one; destructive, external and privacy ones ask the person first
+ *   POST /api/window/changed                { ids, tool } an agent in another process (`formrec mcp`) changed these recordings
  *
  * Approval: a command whose risk is destructive, external or privacy (deleting, publishing outside this computer, the
  * camera, microphone or screen) asks the person in the window every time an agent runs it, through the dock's consent
