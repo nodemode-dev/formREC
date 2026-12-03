@@ -75,8 +75,9 @@ a track per source).
 Everything a person can do in the window, you can do too, when a FormREC window is open:
 formrec_window_commands lists its commands (pages with nav.go, the menus, the studio's
 studio.start, studio.stop and the rest, drawing tools, player.seek and player.panel, the library
-card and player menus with recording.action, Preferences with settings.open, prefs.get and
-prefs.set), compactly, with each one's args and risk; pass id to see one in full. Run one with
+card and player menus with recording.action, Preferences with settings.open, prefs.get, prefs.set,
+and any control of any section with settings.controls and settings.set), compactly, with each
+one's args and risk; pass id to see one in full. Run one with
 formrec_window_command_run; the window shows the result at once. A command whose risk is
 destructive, external or privacy (deleting, publishing, the camera, microphone or screen) asks the
 person in the window every time. Prefer the engine tools for data (they work without a window) and
