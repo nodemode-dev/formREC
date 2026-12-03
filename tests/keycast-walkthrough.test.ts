@@ -50,11 +50,13 @@ async function owner(p: string, method = 'GET', body?: unknown): Promise<{ statu
   return { status: res.status, body: await res.json().catch(() => ({})) }
 }
 
+// The recording's features may still be writing (transcripts, AI outputs): an atomic write's `<name>.<tail>.tmp` or a
+// `.part` is renamed away at any moment, so it is not listed; the file it becomes is, and is read below.
 async function* files(dir: string): AsyncGenerator<string> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) yield* files(full)
-    else yield full
+    else if (!/\.(part|tmp)$/.test(entry.name)) yield full
   }
 }
 
@@ -114,8 +116,10 @@ describe('the runner records keys', () => {
     const dir = app.features.library.folder(id)
     const seen: string[] = []
     for await (const file of files(dir)) {
+      // A file deleted between the listing and the read (a work file removed when the work ends) holds nothing now.
+      const bytes = await readFile(file).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return undefined; throw e })
+      if (!bytes) continue
       seen.push(path.relative(dir, file))
-      const bytes = await readFile(file)
       expect(bytes.includes(Buffer.from(SECRET)), `${file} holds the secret`).toBe(false)
       expect(bytes.includes(Buffer.from(encodeURIComponent(SECRET))), `${file} holds the encoded secret`).toBe(false)
     }
