@@ -29,7 +29,7 @@ The app is FormREC (window title, brand, docs headings). The CLI and package `fo
 
 ## Checks
 
-`npm run check` (tsc for server and client), `npm test` (builds, then vitest; includes real headless recordings and the studio in Chromium with fake camera and microphone, host and guest, needs `npx playwright install chromium`), `npm run coverage` (keep it above 80%), `npm run notices:check` (THIRD-PARTY-NOTICES.txt lists exactly the npm packages, crates, Node runtime, vendored module and downloads that ship; after a dependency change run `npm run notices` with the cargo registry filled, `tests/notices.test.ts`). CI runs the same.
+`npm run check` (tsc for server and client), `npm test` (builds, then vitest; includes real headless recordings and the studio in Chromium with fake camera and microphone, host and guest, needs `npx playwright install chromium`), `npm run test:critical` (the critical-path suite PRs run, coverage off: the files listed in `vitest.critical.config.ts`, picked so the PR job stays within the owner's 7 minutes; add a file there only if it covers a core path and is quick), `npm run coverage` (keep it above 80%), `npm run notices:check` (THIRD-PARTY-NOTICES.txt lists exactly the npm packages, crates, Node runtime, vendored module and downloads that ship; after a dependency change run `npm run notices` with the cargo registry filled, `tests/notices.test.ts`). CI: pull requests run check, notices and the critical suite (`.github/workflows/ci.yml`); the full suite with coverage runs on pushes to main, nightly and by hand (`.github/workflows/full-suite.yml`).
 
 ## Rules
 
