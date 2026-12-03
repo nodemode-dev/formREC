@@ -11,6 +11,7 @@ import { icon } from '../view-kit.js'
 import { commands, playerLayers, playerPanels, settingsSections, viewRoutes, type PlayerContext } from './registry.js'
 import { engageClient, glyph, mountComments, mountReactions, mountTimeline, type EngageWidgetContext, type WCta, type WState } from '../engage-widgets.js'
 import { historyView, hubView, notificationsView } from '../engage-views.js'
+import { DEMOS } from '../demos.js'
 
 /** The owner's engage API: the token as a header, never in a URL that could be logged. */
 export function engageFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -69,6 +70,33 @@ playerPanels.add({
     mountComments(root, widgetContext(ctx))
     root.append(switchesBox(ctx))
     return root
+  },
+})
+
+/**
+ * A demo's comments: read only, from the demo's comments.json (a fixed file name the server allows), each at its moment;
+ * the time seeks the player. Only demos that list comments in demos.ts get the tab, so no demo shows an empty one.
+ */
+playerPanels.add({
+  id: 'demo-comments',
+  title: 'Comments',
+  order: 21,
+  demo: true,
+  when: (ctx) => ctx.demo && DEMOS.some((d) => d.id === ctx.rec.id && d.comments === true),
+  render(ctx) {
+    const list = h('div', { class: 'eg-demo-comments', 'data-demo-comments': ctx.rec.id })
+    const note = h('p', { class: 'eg-empty' }, 'Comments from viewers of this demo, each at its moment. Comments on your own recordings are left and answered here.')
+    void fetch(ctx.src('comments.json')).then((r) => (r.ok ? r.json() : { comments: [] })).then((data: { comments?: { id: string; atMs: number; who: string; text: string }[] }) => {
+      list.replaceChildren(...(data.comments ?? []).map((c) => {
+        const time = h('button', { type: 'button', class: 'eg-time', 'data-eg-seek': '', title: 'Play from here' }, clock(c.atMs))
+        time.addEventListener('click', () => { ctx.seek(c.atMs); ctx.play() })
+        return h('div', { class: 'eg-thread', 'data-demo-comment': c.id },
+          h('div', { class: 'eg-comment is-root' },
+            h('div', { class: 'eg-meta' }, h('span', { class: 'eg-avatar', 'aria-hidden': 'true' }, c.who.slice(0, 1).toUpperCase()), h('strong', { class: 'eg-author' }, c.who), time),
+            h('div', { class: 'eg-text' }, c.text)))
+      }))
+    }, () => undefined)
+    return h('div', { class: 'eg-root eg-panel', 'data-engage-panel': 'demo-comments' }, note, list)
   },
 })
 

@@ -39,8 +39,8 @@ export const MEDIA = /^(video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a
 const CLIENT_FILE = /^(?:(?:features|styles|dock)\/)?[a-z0-9-]+\.(html|js|css)$/
 const VENDOR_WASM = 'rnnoise.wasm'
 /** The demos that ship in web/demos (the client's demos.ts lists the same ids). */
-export const DEMO_IDS = new Set(['self-tour', 'studio-guest', 'podcast-episode'])
-const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
+export const DEMO_IDS = new Set(['self-tour', 'studio-guest', 'podcast-episode', 'formvis-walkthrough', 'formportal-walkthrough'])
+const DEMO_FILE = /^(recording\.json|poster\.png|video\.webm|captions\.vtt|chapters\.vtt|comments\.json|track-[a-z0-9][a-z0-9-]{0,40}\.webm)$/
 /** The official in-app mark at the sizes the shell shows, and the favicon (web/brand). Nothing else is served from there. */
 export const BRAND_FILES = new Set([
   ...['dark', 'light'].flatMap((tone) => [40, 64, 128, 192].map((size) => `mark-${tone}-${size}.png`)),
