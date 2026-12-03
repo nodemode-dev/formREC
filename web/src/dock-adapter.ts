@@ -240,10 +240,22 @@ export function formrecDock(): DockAdapter<OwnKind> {
 let mounted: Dock<OwnKind> | null = null
 
 export function mountDock(host: HTMLElement): { toggle(): void; open(): void; close(): void } {
-  const dock = mounted ?? new Dock<OwnKind>(formrecDock())
   if (!mounted) {
+    const adapter = formrecDock()
+    const dock = new Dock<OwnKind>(adapter)
     mounted = dock
     dock.mount(host, host.querySelector(':scope > .statusbar'))
+    // A program installed while the window was away shows up when it comes back (FormDeck's dock does the same), and
+    // a "not installed" note left from before is taken down once the engine finds Claude Code.
+    window.addEventListener('focus', () => {
+      dock.refresh()
+      const cmd = host.querySelector<HTMLElement>('.ft-dock-note:not([hidden]) .ft-dock-note-cmd:not([hidden])')
+      if (!cmd?.textContent) return
+      void adapter.agentStatus().then((st) => {
+        if (st?.claude?.installed && cmd.textContent && !cmd.closest('[hidden]')) host.querySelector<HTMLButtonElement>('[data-dock-part="note.dismiss"]')?.click()
+      })
+    })
   }
+  const dock = mounted
   return { toggle: () => dock.toggle(), open: () => dock.toggle(true), close: () => dock.toggle(false) }
 }
