@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import https from 'node:https'
 import net, { type AddressInfo } from 'node:net'
@@ -161,6 +161,18 @@ function dtsOf(file: string): Map<number, number[]> {
     by.set(Number(i), [...(by.get(Number(i)) ?? []), Number(t)])
   }
   return by
+}
+
+/** The last dts (seconds) of any stream in a file an ingest server writes (0 while it has none). */
+const feedSeconds = (file: string): number => Math.max(0, ...[...dtsOf(file).values()].map((l) => l.length > 0 ? l[l.length - 1]! : 0))
+
+/** Whether something listens on this TCP port (from /proc/net/tcp, without connecting: FFmpeg's -listen 1 takes one). */
+function listening(port: number): boolean {
+  const hex = `:${port.toString(16).toUpperCase().padStart(4, '0')}`
+  return ['/proc/net/tcp', '/proc/net/tcp6'].some((f) => existsSync(f) && readFileSync(f, 'utf8').split('\n').some((l) => {
+    const [, local, , st] = l.trim().split(/\s+/)
+    return local?.endsWith(hex) === true && st === '0A'
+  }))
 }
 
 /** The number of the newest segment the playlist lists (the media sequence only moves once the window is full). */
@@ -319,7 +331,10 @@ maybe('one take with an RTMP destination and a live link at once', () => {
   }, 200_000)
 
   it('starts the destinations again on a take whose link is on, after stopping them, and the link never stops', async () => {
-    const made = { screen: webm('a3c-screen', 'screen', 60), camera: webm('a3c-camera', 'camera', 60), mic: webm('a3c-mic', 'mic', 60) }
+    // 120 seconds of feed, a second a chunk: on a slow runner the restarted destination took three connections and the
+    // feed ran out before the second server had more than a second of it.
+    const parts = 120
+    const made = { screen: webm('a3c-screen', 'screen', parts), camera: webm('a3c-camera', 'camera', parts), mic: webm('a3c-mic', 'mic', parts) }
     const port = await freePort()
     const first = rtmpServer(port, 'a3-d')
     const dest = (await call('/api/live/destinations', 'PUT', { name: 'Local3', url: `rtmp://127.0.0.1:${port}/live`, key: KEY, enabled: true })).json.id as string
@@ -335,9 +350,9 @@ maybe('one take with an RTMP destination and a live link at once', () => {
     let sent = 0
     let running = true
     const player = (async () => {
-      while (running && sent < 60) {
+      while (running && sent < parts) {
         for (const t of tracks) {
-          const size = Math.ceil(t.data.length / 60)
+          const size = Math.ceil(t.data.length / parts)
           await call(`/api/sessions/${id}/tracks/${t.id}/chunks?seq=${t.seq}`, 'POST', undefined, t.data.subarray(sent * size, (sent + 1) * size))
           t.seq += 1
         }
@@ -357,7 +372,7 @@ maybe('one take with an RTMP destination and a live link at once', () => {
     const port2 = await freePort()
     const second = rtmpIngest(port2, 'a3-e')
     await call('/api/live/destinations', 'PUT', { id: dest, name: 'Local3', url: `rtmp://127.0.0.1:${port2}/live`, enabled: true })
-    await new Promise((r) => setTimeout(r, 1500))
+    await until('the second server listening', () => listening(port2) || !second.alive(), 15_000)
     expect(second.alive(), 'the second server listens').toBe(true)
     const at = sequenceOf(await playlist())
     const again = await call(`/api/live/${id}`, 'POST', {})
@@ -373,6 +388,8 @@ maybe('one take with an RTMP destination and a live link at once', () => {
     expect(JSON.parse((await viewer(`/s-api/${liveId}/live/state`)).body).state).toBe('live')
     // A second start while destinations run still says so.
     expect((await call(`/api/live/${id}`, 'POST', {})).status).toBe(409)
+    // The feed runs on until the second server has more than two seconds of it (checked again from the whole file).
+    await until('the second server receiving the feed', () => feedSeconds(second.files().at(-1)!) > 2, 60_000)
     // Stop on the take ends the destination server's stream cleanly with data in its file.
     running = false
     await player
@@ -381,8 +398,7 @@ maybe('one take with an RTMP destination and a live link at once', () => {
     await until('no ffmpeg child', () => ffmpegChildren().length === 0, 40_000)
     await Promise.race([second.done(), new Promise((r) => setTimeout(r, 15_000))])
     second.kill()
-    const seconds = Math.max(0, ...[...dtsOf(second.files().at(-1)!).values()].map((l) => l.length > 0 ? l[l.length - 1]! : 0))
-    expect(seconds, 'the second server received the feed').toBeGreaterThan(2)
+    expect(feedSeconds(second.files().at(-1)!), 'the second server received the feed').toBeGreaterThan(2)
     await call(`/api/live/destinations/${dest}`, 'DELETE')
   }, 240_000)
 })

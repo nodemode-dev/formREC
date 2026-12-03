@@ -48,11 +48,13 @@ beforeAll(async () => {
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required'],
   })
 }, 120_000)
+// Stopping ends the take's FFmpeg children, the share listener and the browser: on a two-core runner with coverage on
+// that took more than the default 10 s hook timeout.
 afterAll(async () => {
   await browser?.close()
   if (app) await runtimeFor(app.features).stop()
   await app?.close()
-})
+}, 60_000)
 
 async function api(p: string, method = 'GET', body?: unknown): Promise<any> {
   const res = await fetch(`${base}${p}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
