@@ -350,3 +350,51 @@ Checked at 4x CPU throttling in Chrome on a scratch build (port 5657), with line
 - Settings, Voice, idle, at 1440 by 900 and 1280 by 800, dark and light: the bar is hidden, ends at x 1226 inside a card that ends at 1243 (1146 against 1163), sits inside its row, keeps its first-frame box, and there are no layout-shift entries. With `data-running="true"` it is visible in the same box.
 - Player and editor, the picture's volume sampled every 70 ms while playing: 1 until 0.85 s, then 0.78 to 0.83 at 0.93 s, 0.25 from 1.1 s through 6.2 s, back up through 0.34, 0.48, 0.63 and 0.78 to 1 by 6.67 s, down again into 7.0 s, 0.25 until 9.6 s, then up to 1 by 10.0 s. On pause it is 1 again.
 - The Studio panel is in the Voice tab, with one rail match for `[data-inspector-tab="voice"]`.
+
+## v0.12.0 · agent parity: every UI action is a typed command, and agents' changes are drawn at once {#agent-parity}
+
+_web/src/features/registry.ts (Command), web/src/agent-commands.ts, web/src/agent-bridge.ts, web/src/app.ts_
+
+Agents run the window through the command registry (the engine side is in src/HASHOUT_LOG.md, agent-parity), so the registry had to hold every action a person can take, with arguments an agent can see before it calls.
+
+`Command` gained `params` (string, number or boolean; an enum fixed or computed when asked; a range; optional), `risk` (read, change, destructive, external, privacy; a function when it depends on the arguments) and `unavailable()`, and `run` takes the arguments and may return a small value. Menus and shortcuts still call `run()` with none, so no existing command changed. Commands that other modules register without a risk get one from a table in agent-commands.ts rather than an edit in each feature file: studio.start, start-stop, restart, resume, toggle-pause, camera, screenshot and the desktop controls are privacy; studio.cancel and rewind, documents-clear-recent and agents.rotate-player-links are destructive; navigation is read; the rest change.
+
+What was not a command before and is now: `nav.go` (31 pages: Home, the Library and its tabs, Studio, Screen, Camera, Audio only, the studio layouts, effects, Shared, Notifications, Insights, Recently watched, Meetings, Ask, the tour, a demo, a recording, its editor, annotate, clips, interactive, a team recording, a playlist), `window.state`, `recording.action` (every `recordingActions` entry, which is what the library card menus and the player's More menu show; FormREC has no other right-click menus), `player.play`, `pause`, `seek`, `panel` (through a hidden player layer that keeps the open player's context, so no player code changed), `settings.open`, `prefs.get` and `prefs.set` (the window's own settings, which live in localStorage and so had no engine tool), `settings.controls` and `settings.set` (any control of any Preferences section by its data attribute, since most sections are forms and several have no engine tool: a field, select, checkbox or Save is a change, any other button is destructive and asks, and Outside agents is neither listed nor settable, refused before anyone is asked), `view.controls` and `view.set` (the same helpers over the open page, for what has no named command: the studio's inspector panels with its devices, Live, guests, script and sound, the library's search and filters, the editors' fields; in the studio every `view.set` is privacy and asks, because any control there may choose or turn on a device; a file picker is refused, since it needs the person), `studio.configure` (the layout buttons and the target and quality selects, set as a person would, with a change event), and every File, View and Help row that only had an `act`, under its menu id. Item rows are left to their commands where they already are ones.
+
+Arguments are checked in the window, against the same params the agent was shown: unknown names, missing ones, wrong types, out-of-range numbers and values outside an enum each fail with a message naming what is allowed. A command's value is cut at 16 KB. The list is compact (`args` as `name?: type`, enums inline up to eight values); `describe` gives the full spec.
+
+Drawing an agent's change: app.ts listens for `formrec:agent-change` and coalesces a burst for 150 ms, then counts again and draws the view again only when it shows what changed: Home, the Library, Shared, Notifications, Insights, Recently watched, a playlist, or the player of a named recording. The player keeps its moment and whether it was playing: `ctx.seek` always plays (it is the chapter click), so the hold remembers both and pauses after seeking when it was paused. A recording deleted under its player goes to the Library. The studio and the editors (edit, annotate, clips, interactive) are never drawn again under the person, since they can hold unsaved work. The redraw is the router's own `route()`: the new view is built off-screen and swapped in one `replaceChildren`, as every navigation is, so it adds no new flash or shift path.
+
+Checked live (see src/HASHOUT_LOG.md for the run): every sidebar page and the tour by `nav.go`, the player's seek and panels, the theme, Preferences, a menu row, the studio layout, and a rename, import and comment drawn at once in the open library and player (still paused at 3.0 s). No test was added (owner's rule).
+
+## v0.12.0 · FormVis and FormPortal walkthrough demos, and demo comments {#walkthrough-demos-0120}
+
+- refers-to: ../demos/formvis-walkthrough/, ../demos/formportal-walkthrough/, ../demos/README.md, ../scripts/make-walkthrough-demos.mjs, ../scripts/copy-web.mjs (demos/sources left out), src/demos.ts `DEMOS` (`comments`), src/features/engage.ts (`demo-comments` panel), styles/engage.css `.eg-demo-comments`, src/menus.ts `DEMO_LABELS`, index.html (Learn rows), ../src/server/http.ts `DEMO_IDS` `DEMO_FILE`, ../src/mcp/demos.ts `DEMOS`
+- logged: v0.12.0 · 2026-12-03 03:45 EST (rec-demos)
+
+The owner wants demos that are interesting, one on FormVis and one on FormPortal, from their walkthrough videos. YouTube refuses downloads from the sandbox, so both demos are made from the promo videos on the formai.tools walkthrough pages (media.formai.studio, the owner's own), pinned by SHA-256 in the script. The full walkthroughs replace them with no code change when dropped at `demos/sources/<id>.mp4` (demos/README.md).
+
+Each demo is a screen take in the shape the studio writes:
+- `track-screen.webm`, 1280x720 VP9 CRF 38, picture only.
+- `track-host-camera.webm`, the narrator Juno's card with the waveform of her voice. The player draws it as the bubble because it is the host's camera on a screen take.
+- `track-host-mic.webm`, the Kokoro narration (`af_heart`, -16.5 LUFS measured), a sentence per caption cue.
+- `track-soundtrack-mic.webm`, the video's own sound at -27 LUFS.
+
+The chapters sit at the second where each section's heading starts typing on screen, read off 1 fps contact sheets and 0.2 s title strips:
+- FormVis: 0, 5, 17, 29, 38 and 51 s.
+- FormPortal: 0, 5, 15, 23, 31 and 44 s.
+
+Every narrated line ends before its chapter does (the script warns otherwise; it did not). The promo shows Generative Fill, Relight, Remove background and the agent over MCP. Pen Brush, Liquify and Timeline are only in the full walkthrough, so they are chapters only when that video is dropped in.
+
+Comments. Demos never had comments: engage's Comments panel talks to the owner's API and is not a demo panel. The new `demo-comments` panel (`demo: true`) shows only for demos with `comments: true` in demos.ts. It fetches `comments.json` through the demo route; `DEMO_FILE` gained that one fixed name. It draws each comment with engage's own classes (`eg-thread`, `eg-meta`, `eg-avatar`, `eg-time`, `eg-text`), inside an `eg-root` so the engage tokens apply. The time button seeks and plays. The tab's page is hidden until chosen, so the rows filling in after the fetch move nothing on screen.
+
+Zoom and cursor highlights were not added. The autozoom and keycast layers are not demo layers. A promo's picture already carries its own cursor and camera moves, and zooming into it again would crop the owner's framing.
+
+Checked on the production build in Chromium at 4x CPU throttling, dark and light, 1440x900 (captures in /home/claude/work/captures/formrec/0.12.0/demos/):
+- Home: five demo cards, every poster loaded at 640x360, and five Learn rows. Cumulative layout shift is 0.
+- Each new demo, layout shift 0 on open:
+  - Both videos reach readyState 4 and play in step after a chapter click (21.2 and 21.1 s).
+  - The bubble is drawn, the four tracks are listed and a caption shows.
+  - The tabs are Chapters, Transcript and Comments.
+  - A comment's time seeks (0:09 to 10.5 s after 1.5 s of play).
+- The only console errors are the existing 409 from `/api/relay/sso`, which Home and the podcast demo also give.
