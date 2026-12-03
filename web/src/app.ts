@@ -14,6 +14,9 @@ import { wireTheme } from './theme.js'
 // Every feature registers its slots before the first view is drawn.
 import './features/index.js'
 import { commands, viewRoutes } from './features/registry.js'
+// After the features: every page, menu row, recording action and preference as a command agents can run.
+import { holdPlayerTime } from './agent-commands.js'
+import { AGENT_CHANGE, startAgentBridge } from './agent-bridge.js'
 
 /** 'mod+shift+l' and the like: mod is Cmd on a Mac and Ctrl elsewhere. */
 export function shortcutMatches(shortcut: string, e: KeyboardEvent): boolean {
@@ -109,3 +112,39 @@ countRecordings()
 window.addEventListener('hashchange', countRecordings)
 window.addEventListener('hashchange', () => void route())
 void route()
+
+/**
+ * An agent changed something (agent-bridge.ts): the counts follow, and the view is drawn again when it shows what
+ * changed (the library, Home, Shared, or the open recording, whose player keeps its place, playing or paused). The
+ * studio and the editors (edit, annotate, clips, interactive), which can hold the person's unsaved work, are never
+ * redrawn under them.
+ */
+const LISTS = /^\/(?:$|library|shared|notifications|insights|history|playlist\/)/
+let changedIds = new Set<string>()
+let changedTools = new Set<string>()
+let changeTimer: ReturnType<typeof setTimeout> | undefined
+const showChange = (): void => {
+  const ids = changedIds
+  const tools = changedTools
+  changedIds = new Set()
+  changedTools = new Set()
+  changeTimer = undefined
+  countRecordings()
+  const hash = location.hash.replace(/^#/, '') || '/'
+  const open = /^\/(?:f|edit|annotate|clips|interactive|team)\/([a-z0-9-]+)/.exec(hash)?.[1]
+  if (open && ids.has(open) && /^\/(?:f|team)\//.test(hash)) {
+    if (tools.has('formrec_delete')) { location.hash = '#/library'; return }
+    holdPlayerTime()
+    void route()
+    return
+  }
+  if (!open && LISTS.test(hash)) void route()
+}
+// A burst of changes (an agent tagging ten recordings) is drawn once.
+window.addEventListener(AGENT_CHANGE, (e) => {
+  const { ids, tool } = (e as CustomEvent<{ ids: string[]; tool: string }>).detail
+  for (const id of ids) changedIds.add(id)
+  changedTools.add(tool)
+  changeTimer ??= setTimeout(showChange, 150)
+})
+if (token() && document.getElementById('view')) startAgentBridge()
