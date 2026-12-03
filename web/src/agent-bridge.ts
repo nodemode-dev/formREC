@@ -1,5 +1,6 @@
 /**
- * The window's end of the agent bridge (src/window/bridge.ts): it keeps /api/window/stream open, answers the engine's
+ * The window's end of the agent bridge (src/window/bridge.ts): it takes the bridge's events on the consent stream
+ * (/api/mcp/consent/stream?window=1, kept open by dock-adapter.ts), answers the engine's
  * calls (list the commands, describe one, run one) from the command registry (./features/registry.ts, filled by every
  * feature and by ./agent-commands.ts), and turns the engine's `changed` notices into a 'formrec:agent-change' event
  * that app.ts answers by showing the change. Arguments are checked here against each command's params before it runs.
@@ -8,6 +9,7 @@
 import { authHeaders } from './api.js'
 import { commands, type Command, type CommandParam } from './features/registry.js'
 import { riskOf } from './agent-commands.js'
+import { outsideAgents } from './dock-adapter.js'
 
 type Call = { type: 'call'; callId: string; op: 'list' | 'describe' | 'run'; id?: string; args?: Record<string, unknown>; query?: string }
 type Event = { type: 'hello'; windowId: string } | Call | { type: 'changed'; ids: string[]; tool: string }
@@ -100,35 +102,17 @@ function take(event: Event): void {
   )
 }
 
-/** Opens the bridge and keeps it open (it reconnects after the engine restarts). */
+/**
+ * Opens the bridge and keeps it open: its events come on the consent stream the dock keeps (dock-adapter.ts, which
+ * opens it again after the engine restarts), so the window holds one long request to the engine, not two.
+ */
 export function startAgentBridge(): void {
   window.addEventListener('focus', () => { if (windowId) void post('/api/window/focus', { windowId }) })
-  void (async () => {
-    for (;;) {
-      try {
-        const r = await fetch('/api/window/stream', { headers: authHeaders() })
-        if (r.ok && r.body) {
-          const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
-          let held = ''
-          for (;;) {
-            const { value, done } = await reader.read()
-            if (done) break
-            held += value
-            let cut = held.indexOf('\n\n')
-            while (cut >= 0) {
-              const block = held.slice(0, cut)
-              held = held.slice(cut + 2)
-              const data = block.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n')
-              if (data) { try { take(JSON.parse(data) as Event) } catch { /* a malformed event is skipped */ } }
-              cut = held.indexOf('\n\n')
-            }
-          }
-        }
-      } catch {
-        // The engine is restarting or the workspace switched; try again shortly.
-      }
-      windowId = ''
-      await new Promise((r) => setTimeout(r, 3000))
-    }
-  })()
+  outsideAgents.carry({
+    take: (event) => {
+      if (event.type !== 'hello' && event.type !== 'call' && event.type !== 'changed') return
+      try { take(event as Event) } catch { /* a malformed event is skipped */ }
+    },
+    lost: () => { windowId = '' },
+  })
 }

@@ -102,6 +102,8 @@ commands.add({ id: 'view.menus-in-window', label: 'Menus in Window', run: () => 
 wireCommands()
 const menubar = document.querySelector<HTMLElement>('[data-menubar]')
 if (menubar) mountMenus(menubar, (id) => void commands.all().find((c) => c.id === id)?.run())
+// The agent bridge rides on the dock's consent stream: asked for before the dock opens that stream, so it opens once.
+if (token() && document.getElementById('view')) startAgentBridge()
 const shell = document.querySelector<HTMLElement>('.shell')
 if (shell) attachDock(mountDock(shell))
 void api.info().then((info) => {
@@ -147,4 +149,3 @@ window.addEventListener(AGENT_CHANGE, (e) => {
   changedTools.add(tool)
   changeTimer ??= setTimeout(showChange, 150)
 })
-if (token() && document.getElementById('view')) startAgentBridge()

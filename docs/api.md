@@ -864,7 +864,7 @@ From `src/window/bridge.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| GET | `/api/window/stream` | the window's end: events hello, call (list, describe, run) and changed |
+| GET | `/api/window/stream` | the window's end: events hello, call (list, describe, run) and changed; the app's window takes the same events on `/api/mcp/consent/stream?window=1`, so it holds one long request |
 | POST | `/api/window/result` | { callId, ok, value?, error? } the window's answer to a call |
 | POST | `/api/window/focus` | { windowId } this window answers the next calls |
 | GET | `/api/window/commands?query=&id=` | the window's commands (id, label, args, risk), or one described in full |

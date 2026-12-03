@@ -3,14 +3,16 @@
  * every menu item, sidebar page, recording action, player control and client preference) offered to agents, as
  * FormDeck's list_commands and run_command and FormCite's window_commands do.
  *
- * The window keeps `GET /api/window/stream` open (server-sent events read with fetch, as the consent stream is, since
- * an EventSource cannot send the token). The engine sends it calls ({ type: 'call', callId, op, ... }) and the window
+ * The window keeps one event stream open (server-sent events read with fetch, since an EventSource cannot send the
+ * token): the app's window reads these events on the consent stream, `GET /api/mcp/consent/stream?window=1`, and
+ * `GET /api/window/stream` carries them alone for any other client. The engine sends it calls ({ type: 'call', callId, op, ... }) and the window
  * answers each with `POST /api/window/result`. The window that last took focus answers; the others are spares. The
  * same stream carries `changed` notices, sent after an agent's tool changed something, so the window shows the change
  * at once (web/src/agent-bridge.ts).
  *
  * Routes (behind the run's token, like every /api route):
  *   GET  /api/window/stream                 the window's end: events hello, call (list, describe, run) and changed
+ *                                           (the app's window takes them on /api/mcp/consent/stream?window=1)
  *   POST /api/window/result                 { callId, ok, value?, error? } the window's answer to a call
  *   POST /api/window/focus                  { windowId } this window answers the next calls
  *   GET  /api/window/commands?query=&id=    the window's commands (id, label, args, risk), or one described in full
@@ -70,16 +72,27 @@ export class WindowBridge {
     return this.windows.size
   }
 
-  /** The window's end: an event stream that lives as long as the request. */
+  /** The window's end on its own event stream, which lives as long as the request. */
   stream(req: IncomingMessage, res: ServerResponse): void {
-    const windowId = randomUUID()
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
+    this.attach(req, res)
+    const beat = setInterval(() => { if (!res.writableEnded) res.write(': keep\n\n') }, 25_000)
+    beat.unref()
+    req.on('close', () => clearInterval(beat))
+  }
+
+  /**
+   * The window's end on an event stream that is already open: the app's window reads the consent stream with
+   * `?window=1` (src/dock/index.ts) and takes these events from it, so a window holds one long request, not two, of
+   * the six a browser opens to one host (the player's media and the studio's uploads need the rest).
+   */
+  attach(req: IncomingMessage, res: ServerResponse): void {
+    if (res.destroyed || res.writableEnded) return
+    const windowId = randomUUID()
     const send = (event: WindowEvent): void => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`) }
     this.windows.set(windowId, { send, focusedAt: Date.now() })
     send({ type: 'hello', windowId })
-    const beat = setInterval(() => { if (!res.writableEnded) res.write(': keep\n\n') }, 25_000)
-    beat.unref()
-    req.on('close', () => { clearInterval(beat); this.windows.delete(windowId) })
+    req.on('close', () => { this.windows.delete(windowId) })
   }
 
   focus(windowId: string): boolean {

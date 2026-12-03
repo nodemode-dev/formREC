@@ -80,9 +80,10 @@ export function createApp(opts: AppOptions): App {
     const port = ctx.port()
     return port === undefined ? [] : [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
   }
-  const dock = createDock({ dataDir: opts.dataDir, port: ctx.port, codebase: opts.codebase })
   // The agent bridge to the open window (window/bridge.ts): its command registry, and live notices of agents' changes.
+  // The window takes its events on the dock's consent stream, so the dock is given the bridge.
   const bridge = new WindowBridge()
+  const dock = createDock({ dataDir: opts.dataDir, port: ctx.port, codebase: opts.codebase, windows: bridge })
   const windowCaller = localCaller(bridge, dock.consent, opts.dataDir)
   const mcp = createMcpHttp({
     build: () =>

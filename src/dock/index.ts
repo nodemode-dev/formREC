@@ -16,6 +16,8 @@ export interface DockServerOptions {
   dataDir: string
   port(): number | undefined
   codebase?: { root: string }
+  /** The agent bridge (src/window/bridge.ts): a consent stream opened with `?window=1` carries its events too. */
+  windows?: { attach(req: IncomingMessage, res: ServerResponse): void }
 }
 
 export interface DockServer {
@@ -86,6 +88,8 @@ export function createDock(o: DockServerOptions): DockServer {
     beat.unref()
     streams.add(res)
     req.on('close', () => { off(); clearInterval(beat); streams.delete(res) })
+    // The app's window: one long request carries both, so it holds one of the browser's six connections to this host.
+    if (o.windows && new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('window') === '1') o.windows.attach(req, res)
   }
 
   const consentRoutes = async (req: IncomingMessage, res: ServerResponse, b: string | undefined, method: string): Promise<boolean> => {
