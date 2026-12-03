@@ -1,0 +1,112 @@
+{
+  "formrec": 1,
+  "id": "formvis-walkthrough",
+  "title": "A FormVis walkthrough, narrated",
+  "summary": "FormVis, the Form family's image editor, shown section by section with a narrator: Generative Fill, Relight, Remove background and an agent finishing the picture over MCP. The screen, the narrator's camera, the narration and the video's own sound are each their own track.",
+  "source": "person",
+  "createdAt": "2026-12-03T12:00:00.000Z",
+  "mode": "screen",
+  "video": "track-screen.webm",
+  "tracks": [
+    {
+      "id": "screen",
+      "kind": "screen",
+      "person": "FormVis promo",
+      "host": true,
+      "file": "track-screen.webm",
+      "offsetMs": 0,
+      "durationMs": 56000,
+      "bytes": 1457138,
+      "complete": true
+    },
+    {
+      "id": "host-camera",
+      "kind": "camera",
+      "person": "Juno",
+      "host": true,
+      "file": "track-host-camera.webm",
+      "offsetMs": 0,
+      "durationMs": 56000,
+      "bytes": 633236,
+      "complete": true
+    },
+    {
+      "id": "host-mic",
+      "kind": "mic",
+      "person": "Juno",
+      "host": true,
+      "file": "track-host-mic.webm",
+      "offsetMs": 0,
+      "durationMs": 56008,
+      "bytes": 276150,
+      "complete": true
+    },
+    {
+      "id": "soundtrack-mic",
+      "kind": "mic",
+      "person": "FormVis promo soundtrack",
+      "host": false,
+      "file": "track-soundtrack-mic.webm",
+      "offsetMs": 0,
+      "durationMs": 56008,
+      "bytes": 407657,
+      "complete": true
+    }
+  ],
+  "pauses": [],
+  "durationMs": 56000,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "chapters": [
+    {
+      "stepId": "intro",
+      "title": "Meet FormVis",
+      "say": "This is FormVis, the image editor of the Form family.",
+      "startMs": 0,
+      "endMs": 5000,
+      "code": []
+    },
+    {
+      "stepId": "fill",
+      "title": "Generative Fill",
+      "say": "Generative Fill. Draw around what is missing, describe it, and it lands as a new layer with its own mask.",
+      "startMs": 5000,
+      "endMs": 17000,
+      "code": []
+    },
+    {
+      "stepId": "relight",
+      "title": "Relight",
+      "say": "Relight lights the picture again. Drag the lights and the wet street follows, all on your own computer.",
+      "startMs": 17000,
+      "endMs": 29000,
+      "code": []
+    },
+    {
+      "stepId": "remove-background",
+      "title": "Remove background",
+      "say": "Remove background finds the subject on your computer, and keeps it as a mask you can switch off.",
+      "startMs": 29000,
+      "endMs": 38000,
+      "code": []
+    },
+    {
+      "stepId": "agents",
+      "title": "Your agent finishes it",
+      "say": "And your agent can finish it. Claude Code, Codex and Cursor work in FormVis over MCP. You allow it, and each change is one undo step.",
+      "startMs": 38000,
+      "endMs": 51000,
+      "code": []
+    },
+    {
+      "stepId": "outro",
+      "title": "Free and open source",
+      "say": "FormVis is free and open source.",
+      "startMs": 51000,
+      "endMs": 56000,
+      "code": []
+    }
+  ]
+}

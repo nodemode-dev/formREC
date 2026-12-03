@@ -25,4 +25,5 @@ await cp('web/vendor', 'dist/web/vendor', { recursive: true })
 // The official mark at the sizes the shell shows, and the favicon; the server serves only names on its fixed list.
 await cp('web/brand', 'dist/web/brand', { recursive: true })
 // The demos ship with the client: each demos/<id>/ holds a finished recording, its poster, README and CREDITS.
-await cp('demos', 'dist/web/demos', { recursive: true, filter: (from) => !/\.md$/.test(from) })
+// demos/sources/ (the walkthrough videos make-walkthrough-demos.mjs reads, never committed) stays out.
+await cp('demos', 'dist/web/demos', { recursive: true, filter: (from) => !/\.md$/.test(from) && !/^demos[\\/]sources([\\/]|$)/.test(from) })

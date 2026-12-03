@@ -1,0 +1,22 @@
+{
+  "comments": [
+    {
+      "id": "c1",
+      "atMs": 10000,
+      "who": "Ada",
+      "text": "Checked against the SHA-256 before it unpacks. Good, that is what I look for in an installer."
+    },
+    {
+      "id": "c2",
+      "atMs": 18000,
+      "who": "Theo",
+      "text": "Going back to the version an update replaced, in one click, is the part I needed."
+    },
+    {
+      "id": "c3",
+      "atMs": 36000,
+      "who": "Ada",
+      "text": "I asked Claude Code to update the whole family and it did, one app at a time."
+    }
+  ]
+}

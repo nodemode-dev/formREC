@@ -163,15 +163,17 @@ To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-da
 
 ## Demos
 
-Three demos ship inside FormREC, each a finished recording. Open them from Home (Demos), the sidebar (Learn) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
+Five demos ship inside FormREC, each a finished recording. Open them from Home (Demos), the sidebar (Learn) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
 
 | Demo | What it shows |
 |---|---|
+| [A FormVis walkthrough, narrated](demos/formvis-walkthrough/README.md) | FormVis's video as the screen track, a narrator in a camera bubble, the narration and the soundtrack on their own tracks, a chapter per tool, captions and viewer comments. |
+| [A FormPortal walkthrough, narrated](demos/formportal-walkthrough/README.md) | The same for FormPortal, the installer for the Form apps: install, update and go back, files with history, agents. |
 | [A tour of FormREC](demos/self-tour/README.md) | A walkthrough an agent made with no person: Home, the library, the studio and the player, each chapter linked to the code that draws it. |
 | [A studio take with a guest](demos/studio-guest/README.md) | A host and a guest on the same network, every camera and microphone on its own track at its offset. |
 | [A podcast episode with two speakers](demos/podcast-episode/README.md) | A short show with a host and a guest: each voice and camera on its own track, captions naming who speaks, a chapter per part. |
 
-`npm run build && node scripts/make-demos.mjs` remakes the first two from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless), and `node scripts/make-podcast-demo.mjs` remakes the podcast with ffmpeg alone; see each demo's CREDITS.md.
+`npm run build && node scripts/make-demos.mjs` remakes the first two from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless), `node scripts/make-podcast-demo.mjs` remakes the podcast with ffmpeg alone, and `node scripts/make-walkthrough-demos.mjs` remakes the FormVis and FormPortal walkthroughs from their videos on formai.tools; see each demo's CREDITS.md. [demos/README.md](demos/README.md) says where to drop the full walkthrough videos so the next build uses them.
 
 ### Templates
 

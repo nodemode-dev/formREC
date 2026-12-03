@@ -15,3 +15,5 @@ src-tauri/tauri.macos.conf.json
 src-tauri/tauri.linux.conf.json
 src-tauri/tauri.windows.conf.json
 release-dist/
+# The walkthrough videos dropped in for scripts/make-walkthrough-demos.mjs and its promo cache (demos/README.md)
+demos/sources/
