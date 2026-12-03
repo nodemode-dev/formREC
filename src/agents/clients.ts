@@ -46,6 +46,12 @@ export interface Env {
   env: NodeJS.ProcessEnv
   /** File existence (tests pass their own). */
   exists?: (file: string) => boolean
+  /**
+   * The environment the claude command runs with, when it is not this process's (the app's Settings, Agents passes one
+   * whose PATH holds the login shell's and the known install folders, src/dock/lookup.ts, so an npm-installed claude
+   * finds node when the app was started from the Finder or the Dock). Default: this process's environment.
+   */
+  toolEnv?: NodeJS.ProcessEnv
 }
 
 /**
@@ -185,10 +191,12 @@ export function which(bin: string, env: NodeJS.ProcessEnv = process.env, platfor
  * Connect runs this inside the server, which must never hang on a stuck claude command. Returns why the add failed.
  */
 export function claudeReplace(bin: string, name: string, addArgs: string[], e: Env): string | undefined {
-  const le: LaunchEnv = { platform: e.platform, env: e.env, exists: e.exists, which: (b) => which(b, e.env, e.platform) }
+  const runEnv = e.toolEnv ?? e.env
+  const le: LaunchEnv = { platform: e.platform, env: runEnv, exists: e.exists, which: (b) => which(b, runEnv, e.platform) }
+  const own = e.toolEnv ? { env: e.toolEnv } : {}
   try {
-    runTool(bin, ['mcp', 'remove', name, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000 }, le)
-    const add = runTool(bin, ['mcp', 'add', ...addArgs], { encoding: 'utf8', timeout: 15_000 }, le)
+    runTool(bin, ['mcp', 'remove', name, '--scope', 'user'], { encoding: 'utf8', timeout: 10_000, ...own }, le)
+    const add = runTool(bin, ['mcp', 'add', ...addArgs], { encoding: 'utf8', timeout: 15_000, ...own }, le)
     return add.status === 0 ? undefined : (add.stderr || add.stdout || add.error?.message || '').trim()
   } catch (err) {
     if (err instanceof LaunchRefused) return err.message

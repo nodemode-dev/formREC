@@ -72,6 +72,13 @@ export async function agentEnv(file: string, extra: Record<string, string> = {})
   return { ...env, PATH }
 }
 
+/** base with the PATH an agent program needs to start (see lookup.ts `agentPath`); for Settings, Agents' claude runs. */
+export async function toolEnv(file: string | undefined, base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
+  const env: NodeJS.ProcessEnv = { ...base }
+  if (process.platform === 'win32') for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
+  return { ...env, PATH: await agentPath(file, SPECS, { env: base }) }
+}
+
 function versionOf(file: string, env: Record<string, string>): Promise<string | null> {
   const known = versions.get(file)
   if (known && Date.now() - known.at < VERSION_KEEP_MS) return known.value
