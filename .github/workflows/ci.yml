@@ -79,7 +79,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ env.ImageOS }}-${{ steps.playwright.outputs.version }}-chromium
-      # 23 critical files make or read media with FFmpeg and FFprobe; none reads a PDF, so no poppler, and no Android.
+      # Critical files make or read media with FFmpeg and FFprobe (the studio take, the library, documents); none reads a
+      # PDF, so no poppler, and no Android.
       # FFmpeg without recommends: they are the VA-API and VDPAU drivers (Mesa and LLVM), not the codecs, filters or
       # RTMP the tests use. Chromium is the cached one (install is a no-op when it is there) plus its OS packages.
       # The build (once, here) needs none of this, so it runs at the same time.
