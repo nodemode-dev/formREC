@@ -91,8 +91,10 @@ body.phone main { max-width: none; padding: var(--space-3); padding-bottom: calc
 .rv-phone[data-phone-step="paused"] [data-phone-action="pause"] svg { display: none; }
 .rv-phone[data-phone-step="paused"] [data-phone-action="pause"] svg + svg { display: block; }
 .rv .rv-phone-rec { display: grid; place-items: center; width: var(--phone-rec-size); height: var(--phone-rec-size); padding: 0; border-radius: 50%; border: 4px solid var(--text); background: transparent; }
-.rv .rv-phone-rec-core { display: block; width: calc(var(--phone-rec-size) * .66); height: calc(var(--phone-rec-size) * .66); border-radius: 50%; background: var(--rec); transition: border-radius .15s, width .15s, height .15s; }
-.rv-phone:is([data-phone-step="recording"], [data-phone-step="paused"]) .rv-phone-rec-core { width: calc(var(--phone-rec-size) * .38); height: calc(var(--phone-rec-size) * .38); border-radius: var(--radius); }
+/* The dot becomes the stop square by transform only: a width and height transition is layout, and one still running
+   past the tap's input window counted as a layout shift at 4x CPU throttling. The radius is scaled up to look the same. */
+.rv .rv-phone-rec-core { display: block; width: calc(var(--phone-rec-size) * .66); height: calc(var(--phone-rec-size) * .66); border-radius: 50%; background: var(--rec); transition: border-radius .15s, transform .15s; }
+.rv-phone:is([data-phone-step="recording"], [data-phone-step="paused"]) .rv-phone-rec-core { transform: scale(calc(.38 / .66)); border-radius: calc(var(--radius) * .66 / .38); }
 .rv .rv-phone-rec:disabled { opacity: .4; }
 .rv-phone[data-phone-step="stopped"] [data-phone-section="record"] .rv-phone-controls,
 .rv-phone[data-phone-step="stopped"] [data-phone-section="record"] .rv-phone-modes,
