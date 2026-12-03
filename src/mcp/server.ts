@@ -43,10 +43,13 @@ export const CORE_TOOLS = [
   'formrec_delete',
   'formrec_open_in_formcut',
   'formrec_demos',
-  // Only where the server has a window caller (the app, `formrec mcp`): the window's commands and background jobs.
-  ...WINDOW_TOOLS,
-  ...JOB_TOOLS,
 ] as const
+
+/**
+ * Registered right after the core tools, but only where the server has a window caller (the app's /mcp,
+ * `formrec mcp` and `formrec mcp --http`): the window's commands and background jobs. Not on the relay's bridge.
+ */
+export const WINDOW_AND_JOB_TOOLS = [...WINDOW_TOOLS, ...JOB_TOOLS] as const
 
 /** The ids a tool's arguments or answer name: the recordings a window should show again after an agent changed them. */
 function changedIds(args: unknown, out: ToolReply): string[] {
