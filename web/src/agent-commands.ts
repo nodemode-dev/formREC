@@ -238,6 +238,97 @@ commands.add({
   run: (args = {}) => { openSettings(str(args['section']) || 'appearance'); return { section: str(args['section']) || 'appearance' } },
 })
 
+/**
+ * Any control of a Preferences page, by its data attribute: `name` or `name=value` without the `data-` prefix, as
+ * settings.controls lists them (for example `studio-setting=check-in` or `theme-set=dark`). The agent's own consent
+ * (Outside agents) is the person's to choose and is never offered. A button that is not a pressed-or-not choice may
+ * remove or send something, so pressing one asks the person.
+ */
+const NEVER = /^(outside-|consent)/
+const CONTROLS = 'input, select, textarea, button'
+
+function settingsPage(section: string): HTMLElement {
+  const page = [...document.querySelectorAll<HTMLElement>('[data-settings-page]')].find((p) => p.dataset['settingsPage'] === section)
+  if (!page) throw new Error(`no Preferences section ${section}`)
+  return page
+}
+
+function keyOf(el: Element): string | undefined {
+  const attr = [...el.attributes].find((a) => a.name.startsWith('data-'))
+  if (!attr) return undefined
+  const name = attr.name.slice(5)
+  return attr.value ? `${name}=${attr.value}` : name
+}
+
+function control(section: string, key: string): HTMLElement {
+  if (NEVER.test(key)) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
+  const all = [...settingsPage(section).querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => keyOf(el) === key)
+  if (all.length !== 1) throw new Error(all.length ? `${key} names ${all.length} controls in ${section}` : `no control ${key} in ${section}; settings.controls lists them`)
+  return all[0]!
+}
+
+/** Fields, pressed-or-not choices, tabs and Save buttons change settings; any other button may remove or send. */
+const isChoice = (el: HTMLElement): boolean =>
+  el.tagName !== 'BUTTON' || el.hasAttribute('aria-pressed') || el.getAttribute('role') === 'tab' || /(^|-)save(-|=|$)/.test(keyOf(el)?.split('=')[0] ?? '')
+
+const sectionIds = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-settings-page]')].map((p) => p.dataset['settingsPage'] ?? '')
+
+commands.add({
+  id: 'settings.controls',
+  label: 'Preferences: the controls of a section, with their current values',
+  risk: 'read',
+  params: { section: { type: 'string', enum: sectionIds, description: 'the section' } },
+  run: (args = {}) => {
+    const controls = [...settingsPage(str(args['section'])).querySelectorAll<HTMLElement>(CONTROLS)].flatMap((el) => {
+      const key = keyOf(el)
+      if (!key || NEVER.test(key)) return []
+      const row = el.closest('.settings-row')?.querySelector('.settings-label strong')?.textContent ?? el.getAttribute('aria-label') ?? (el.tagName === 'BUTTON' ? el.textContent : '') ?? ''
+      const input = el as HTMLInputElement
+      const kind = el.tagName === 'INPUT' ? input.type : el.tagName.toLowerCase()
+      const value = kind === 'checkbox' || kind === 'radio' ? { checked: input.checked }
+        : kind === 'password' ? { set: input.value !== '' }
+        : el.tagName === 'BUTTON' ? (el.hasAttribute('aria-pressed') ? { pressed: el.getAttribute('aria-pressed') === 'true' } : {})
+        : { value: String(input.value).slice(0, 200) }
+      return [{ control: key, kind, label: row.trim().slice(0, 80), ...value, ...((el as HTMLButtonElement).disabled ? { disabled: true } : {}) }]
+    })
+    return { section: str(args['section']), controls }
+  },
+})
+
+commands.add({
+  id: 'settings.set',
+  label: 'Preferences: set or press one control of a section (settings.controls lists them)',
+  params: {
+    section: { type: 'string', enum: sectionIds, description: 'the section' },
+    control: { type: 'string', description: 'the control, as settings.controls names it' },
+    value: { type: 'string', optional: true, description: 'for a text, number or select control' },
+    checked: { type: 'boolean', optional: true, description: 'for a checkbox' },
+  },
+  risk: (args) => {
+    // Refused before anyone is asked (the bridge describes a command, with its risk, before it asks).
+    if (NEVER.test(str(args['control']))) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
+    try { return isChoice(control(str(args['section']), str(args['control']))) ? 'change' : 'destructive' } catch { return 'destructive' }
+  },
+  run: (args = {}) => {
+    openSettings(str(args['section']))
+    const el = control(str(args['section']), str(args['control']))
+    if ((el as HTMLButtonElement).disabled) throw new Error(`${str(args['control'])} is turned off now`)
+    const input = el as HTMLInputElement
+    if (el.tagName === 'BUTTON') el.click()
+    else if (input.type === 'checkbox' || input.type === 'radio') {
+      if (typeof args['checked'] !== 'boolean') throw new Error('give checked for a checkbox')
+      if (input.checked !== args['checked']) input.click()
+    } else {
+      if (typeof args['value'] !== 'string') throw new Error('give value for this control')
+      input.value = args['value']
+      if (input.value !== args['value']) throw new Error(`${str(args['value'])} is not a value this control takes`)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    return { section: str(args['section']), control: str(args['control']) }
+  },
+})
+
 const THEMES = ['system', 'dark', 'light'] as const
 const MODES = ['screen', 'camera', 'audio'] as const
 const QUALITIES = ['720p', '1080p', '1440p', '2160p'] as const
