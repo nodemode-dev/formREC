@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.11.0
-Last updated: 2026-12-01 · v0.11.0 the built-in voice (Kokoro), the voice-over and the MCP consent bridge
+Current build version: v0.12.0
+Last updated: 2026-12-03 · v0.12.0 finding agent programs on the login shell's PATH, the walkthrough demos and agent parity
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 

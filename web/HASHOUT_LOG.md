@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.11.0
-Last updated: 2026-12-01 · v0.11.0 the voice-over, the Studio inspector, the Preferences dialog and the agent dock
+Current build version: v0.12.0
+Last updated: 2026-12-03 · v0.12.0 the walkthrough demos, the window command bridge and rechecking agent programs on focus
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
