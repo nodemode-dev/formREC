@@ -129,7 +129,7 @@ What FormREC does that Loom's own pages do not offer, each checked against Loom'
 - **Keystrokes on screen.** Shortcuts and named keys over the picture, from walkthroughs and from tab recordings in the extension when you turn it on; never the characters typed, never a secret.
 - **Scene chapters.** For recordings with little speech, chapters from where the screen changes, named from the page or the words at the top of the frame.
 - **Voice-over.** A natural built-in voice, Kokoro (54 voices, Heart by default), set up once from Settings, Voice and offline after that, as in FormCut and FormMorpheus. Each chapter's text becomes a line at the chapter's time, made, heard and made again one line at a time in the player's Voice-over tab, and mixed into exports and share links with the recording lowered under it.
-- **Agents.** 124 MCP tools, among them object tools that read up to 20 recordings and meetings in one call, and a prompt for an agent sent to Jira as a work item assigned to an agent. Since 0.9.0 you choose what a remote agent reaching this computer through the bridge is offered: everything, no destructive tools or read only, plus tool names to withhold; the bridge never hands out the app's own token.
+- **Agents.** 129 MCP tools, among them the window's whole command registry (an agent can do anything you can do in the window, asking you before it deletes, publishes or turns on a camera, microphone or screen), background jobs for long work, object tools that read up to 20 recordings and meetings in one call, and a prompt for an agent sent to Jira as a work item assigned to an agent. Since 0.9.0 you choose what a remote agent reaching this computer through the bridge is offered: everything, no destructive tools or read only, plus tool names to withhold; the bridge never hands out the app's own token.
 - **Variants.** A walkthrough that declares `{{variables}}` is recorded once for each row of a JSON or CSV file (`formrec variants`, the Variants panel, an MCP tool): one recording per set of values, each linked to its source, with the same redaction and no variable allowed to carry a secret. It is not Loom's personalised video, whose spoken variables Loom is deprecating; nothing here is spoken.
 - **Linux.** On X11 the desktop app records the display you pick directly, with no system picker. 0.9.0 built the Linux app and ran that feed inside it; the same run found that the Linux app's window cannot yet use a microphone or camera, which is open.
 
@@ -247,6 +247,15 @@ Core tools, each with a title, annotations (read only, destructive, open world) 
 | `formrec_delete` | removes a recording for good (destructive; `confirm` repeats the id) |
 | `formrec_open_in_formcut` | hands a recording to FormCut as a new project |
 | `formrec_demos` | the demos that ship with FormREC, with a player link for each |
+
+**Everything you can do, an agent can do.** While a FormREC window is open, an agent sees its whole command registry (every page of the sidebar, every menu row, the studio's start, pause and stop, the drawing tools, the player, each action of a recording's menu, every control of Preferences and of the open page) and runs any of it as if you had clicked. What it changes with any tool shows in the window at once: the library, Home and the open player are drawn again, the player keeping its moment. Moving a recording to the Trash, sharing or publishing, and turning on the camera, microphone or screen ask you in the window every time, whichever agent asks and whatever you chose for it before; an agent can never change Outside agents itself. These tools are offered by the app, `formrec mcp` and `formrec mcp --http`, not by the relay:
+
+| Tool | What it does |
+|---|---|
+| `formrec_window_commands` | every command of the open window, with its arguments and risk: pages, menus, the studio, the player, a recording's menus, Preferences, any control of the page |
+| `formrec_window_command_run` | runs one in the window, which shows it at once; deleting, publishing and the camera, microphone or screen ask you there every time |
+| `formrec_job_start` | runs any other tool in the background (record, export, transcribe, clips) and answers with a job id |
+| `formrec_job_status`, `formrec_job_cancel` | a job's state, progress and result; stop it |
 
 The feature modules add their own tools (editing, transcripts, sharing, comments, folders and more), listed from the live server in `.claude/skills/formrec-harness/references/feature-tools.md`. Two skills ship in `.claude/skills/` (mirrored in `.agents/skills/`, each with `EVALS.json`): `formrec-harness` for using FormREC through its tools and `formrec-skillset` for changing FormREC's code. This checkout carries `.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json` and `.cursor/rules/formrec.mdc`.
 
