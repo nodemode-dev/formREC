@@ -41,6 +41,7 @@
 }
 .eg-root[hidden], .eg-root [hidden] { display: none !important; }
 .eg-panel { display: flex; flex-direction: column; gap: var(--eg-s3); padding: var(--eg-s3); min-width: 0; }
+.eg-demo-comments { display: flex; flex-direction: column; gap: var(--eg-s2); min-width: 0; }
 .eg-head { display: flex; align-items: center; gap: var(--eg-s2); min-height: var(--eg-ctl-md); color: var(--eg-muted); font-size: var(--eg-fs-12); }
 .eg-head-title { color: var(--eg-text); font-weight: 600; font-size: var(--eg-fs-13); }
 .eg-count { min-width: 3ch; padding: 0 var(--eg-s2); border-radius: var(--eg-pill); background: var(--eg-input); color: var(--eg-muted); font: 600 var(--eg-fs-11)/18px var(--eg-mono); text-align: center; }

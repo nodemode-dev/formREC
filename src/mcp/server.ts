@@ -21,6 +21,9 @@ import { DESTRUCTIVE, OPEN_WORLD, READ_ONLY, UPDATES, reply, type ToolReply } fr
 import { keyReply } from './player-links.js'
 import { DeleteOutput, DemosOutput, FormcutOutput, GetOutput, ListOutput, RecordOutput, RenameOutput, ValidateOutput } from './schemas.js'
 import { FEATURES } from '../features/index.js'
+import { registerJobTools, JOB_TOOLS, type JobTarget } from './jobs.js'
+import { registerWindowTools, WINDOW_TOOLS } from '../window/tools.js'
+import { remoteCaller } from '../window/bridge.js'
 
 const walkInput = {
   walkthrough: z.record(z.string(), z.unknown()).optional().describe('the walkthrough object (see formrec_guide)'),
@@ -41,6 +44,24 @@ export const CORE_TOOLS = [
   'formrec_open_in_formcut',
   'formrec_demos',
 ] as const
+
+/**
+ * Registered right after the core tools, but only where the server has a window caller (the app's /mcp,
+ * `formrec mcp` and `formrec mcp --http`): the window's commands and background jobs. Not on the relay's bridge.
+ */
+export const WINDOW_AND_JOB_TOOLS = [...WINDOW_TOOLS, ...JOB_TOOLS] as const
+
+/** The ids a tool's arguments or answer name: the recordings a window should show again after an agent changed them. */
+function changedIds(args: unknown, out: ToolReply): string[] {
+  const ids: string[] = []
+  const take = (v: unknown): void => { if (typeof v === 'string') ids.push(v); else if (Array.isArray(v)) for (const x of v) if (typeof x === 'string') ids.push(x) }
+  const a = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>
+  for (const k of ['id', 'ids', 'recordingId', 'recordingIds']) take(a[k])
+  const s = out.structuredContent ?? {}
+  take(s['id'])
+  take((s['recording'] as { id?: unknown } | undefined)?.id)
+  return ids
+}
 
 /**
  * Which tools a server offers. Stdio, HTTP inside the app and `formrec mcp --http` offer all of them (no `ToolSet`);
@@ -72,19 +93,38 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
   const registered = new Map<string, RegisteredTool>()
   const register = server.registerTool.bind(server)
   const base = (): Promise<string | undefined> => resolvePlayerBase(deps.playerBase)
+  // What a background job runs (jobs.ts): the tool's own handler, after the consent formrec_job_start already passed.
+  const runners = new Map<string, JobTarget>()
   server.registerTool = ((name: string, ...rest: unknown[]) => {
     // Every answer's player links get their form in one place (player-links.ts): no run token, a player key per recording.
     const handler = rest[rest.length - 1] as (...args: unknown[]) => unknown
-    const config = rest[0] as { title?: string; annotations?: { readOnlyHint?: boolean } } | undefined
-    const asks = consent !== undefined && config?.annotations?.readOnlyHint !== true
+    const config = rest[0] as { title?: string; inputSchema?: Record<string, z.ZodType> | z.ZodType; annotations?: { readOnlyHint?: boolean } } | undefined
+    const reads = config?.annotations?.readOnlyHint === true
+    const asks = consent !== undefined && !reads
+    const finish = async (args: unknown, out: ToolReply): Promise<ToolReply> => {
+      const keyedOut = await keyReply(out, base, deps.library.dataDir)
+      // An agent's change shows in the open window at once (window/bridge.ts `changed`).
+      if (!reads && !keyedOut.isError && deps.window && !name.startsWith('formrec_window_') && !name.startsWith('formrec_job_')) deps.window.changed(changedIds(args, keyedOut), name)
+      return keyedOut
+    }
     const keyed = async (...args: unknown[]): Promise<unknown> => {
       if (asks) {
         const extra = args[args.length - 1] as { authInfo?: { token?: string } } | undefined
         const why = await consent({ agent: server.server.getClientVersion()?.name ?? '', tool: name, title: config?.title, args: args.length > 1 ? args[0] : undefined, token: extra?.authInfo?.token })
         if (why) return { content: [{ type: 'text', text: why }], isError: true }
       }
-      return keyReply((await handler(...args)) as ToolReply, base, deps.library.dataDir)
+      return finish(args.length > 1 ? args[0] : undefined, (await handler(...args)) as ToolReply)
     }
+    const shape = config?.inputSchema
+    const schema = shape === undefined ? undefined : shape instanceof z.ZodType ? shape : z.object(shape)
+    runners.set(name, {
+      check: (args) => {
+        if (!schema) return { ok: true, value: undefined }
+        const parsed = schema.safeParse(args)
+        return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; ') }
+      },
+      run: async (args, extra) => finish(args, (await (schema ? handler(args, extra) : handler(extra))) as ToolReply),
+    })
     const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest.slice(0, -1), keyed)
     registered.set(name, tool)
     return tool
@@ -224,6 +264,17 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
     },
     () => reply(() => demosTool(deps), { structured: true }),
   )
+  if (deps.window) {
+    registerWindowTools(server, deps.window, () => server.server.getClientVersion()?.name ?? '')
+    // A job may run only what this server offers: not a tool removed below, nor one its scope disabled.
+    registerJobTools(server, (tool) => {
+      const r = registered.get(tool)
+      const runner = runners.get(tool)
+      if (!r || !runner) return `no tool ${tool} on this server`
+      if (!r.enabled) return `${tool} is not offered on this server`
+      return runner
+    })
+  }
   if (tools.core) {
     for (const [name, tool] of [...registered]) {
       if (tools.core.includes(name)) continue
@@ -246,5 +297,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
 }
 
 export async function serveMcp(deps: ToolDeps, version: string): Promise<void> {
-  await buildServer(deps, version, {}, remoteGate(deps.library.dataDir)).connect(new StdioServerTransport())
+  // Window commands reach the running app's window over its loopback API (window/bridge.ts remoteCaller).
+  const withWindow: ToolDeps = { ...deps, window: deps.window ?? remoteCaller(deps.library.dataDir) }
+  await buildServer(withWindow, version, {}, remoteGate(deps.library.dataDir)).connect(new StdioServerTransport())
 }

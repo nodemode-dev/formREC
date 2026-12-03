@@ -154,13 +154,39 @@ export interface StudioPlugin {
   /** Extra data saved with the take, written by the feature's own API after 'saved'. */
 }
 
-/** A command anyone can run: menus, keyboard shortcuts, the desktop app's native menu (by id). */
+/** One argument a command takes (agents read these through formrec_window_commands, ../agent-bridge.ts). */
+export interface CommandParam {
+  type: 'string' | 'number' | 'boolean'
+  /** The values allowed, when they are a fixed set (a function when the set is known only at run time). */
+  enum?: readonly string[] | (() => readonly string[])
+  optional?: boolean
+  min?: number
+  max?: number
+  description?: string
+}
+
+/**
+ * What a command does beyond the window, for the agent bridge's approval: 'read' changes nothing, 'change' (the
+ * default) changes this window or library, 'destructive' removes something, 'external' sends or publishes outside this
+ * computer, 'privacy' turns on the camera, the microphone or the screen. The last three ask the person every time an
+ * agent runs them.
+ */
+export type CommandRisk = 'read' | 'change' | 'destructive' | 'external' | 'privacy'
+
+/** A command anyone can run: menus, keyboard shortcuts, the desktop app's native menu (by id), agents (by id, with args). */
 export interface Command {
   id: string
   label: string
   /** For example 'mod+shift+l' (mod is Cmd on a Mac, Ctrl elsewhere). Shown in menus; bound while no input has focus. */
   shortcut?: string
-  run(): void | Promise<void>
+  /** The arguments it takes, checked before run; menus and shortcuts run it with none. */
+  params?: Readonly<Record<string, CommandParam>>
+  /** Default 'change'. A function when it depends on the arguments (a recording action's risk is the action's). */
+  risk?: CommandRisk | ((args: Record<string, unknown>) => CommandRisk)
+  /** Why it cannot run now (no studio open, no recording open), or undefined when it can. */
+  unavailable?(): string | undefined
+  /** May return a small JSON value for the agent that ran it. */
+  run(args?: Record<string, unknown>): unknown
 }
 
 function registry<T extends { id: string; order?: number }>() {

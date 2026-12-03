@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { readJsonBody } from '../server/files.js'
 import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
 import { ptyMissing } from './pty.js'
-import { AGENT_TABS, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, writeTabEntry, type AgentTab } from './programs.js'
+import { AGENT_TABS, agentEnv, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
 import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
 
@@ -16,6 +16,8 @@ export interface DockServerOptions {
   dataDir: string
   port(): number | undefined
   codebase?: { root: string }
+  /** The agent bridge (src/window/bridge.ts): a consent stream opened with `?window=1` carries its events too. */
+  windows?: { attach(req: IncomingMessage, res: ServerResponse): void }
 }
 
 export interface DockServer {
@@ -74,6 +76,7 @@ export function createDock(o: DockServerOptions): DockServer {
   const mcpUrl = (): string => `http://127.0.0.1:${o.port() ?? 8770}/mcp`
   const consent = new ConsentBroker(o.dataDir)
   const streams = new Set<ServerResponse>()
+  warmLookup()
 
   const consentStream = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
@@ -85,6 +88,8 @@ export function createDock(o: DockServerOptions): DockServer {
     beat.unref()
     streams.add(res)
     req.on('close', () => { off(); clearInterval(beat); streams.delete(res) })
+    // The app's window: one long request carries both, so it holds one of the browser's six connections to this host.
+    if (o.windows && new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('window') === '1') o.windows.attach(req, res)
   }
 
   const consentRoutes = async (req: IncomingMessage, res: ServerResponse, b: string | undefined, method: string): Promise<boolean> => {
@@ -137,24 +142,27 @@ export function createDock(o: DockServerOptions): DockServer {
   const openShell = (cols?: number, rows?: number, title?: string): Session =>
     open(() => terminals.open('shell', title || `Terminal ${terminals.shells() + 1}`, home(), shellLaunch(), childEnv(), cols ?? 100, rows ?? 30))
 
-  const openClaude = (b: z.infer<typeof ClaudeBody>): Session => {
-    const file = locate('claude')
+  const openClaude = async (b: z.infer<typeof ClaudeBody>): Promise<Session> => {
+    const file = await locate('claude')
     if (!file) throw new Refusal(409, 'not-installed', 'Claude Code is not installed. Install it with npm install -g @anthropic-ai/claude-code, then sign in once by running claude in a terminal.')
+    const env = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     let config = ''
     return withToken((token) => open(() => {
       config = claudeConfig(path.join(tabsDir(), 'claude'), tabToken().slice(0, 12), mcpUrl(), token)
       const args = ['--mcp-config', config, ...(b.resume ? ['--resume', b.resume] : []), ...(b.prompt ? [b.prompt] : [])]
-      return terminals.open('claude', 'Claude Code', home(), programLaunch(file, args), childEnv({ FORMREC_MCP_URL: mcpUrl() }), b.cols ?? 100, b.rows ?? 30)
+      return terminals.open('claude', 'Claude Code', home(), programLaunch(file, args, env), env, b.cols ?? 100, b.rows ?? 30)
     }), () => { if (config) removeFile(config) })
   }
 
-  const openAgent = (kind: AgentTab, cols?: number, rows?: number): Session => {
-    const file = locate(kind)
+  const openAgent = async (kind: AgentTab, cols?: number, rows?: number): Promise<Session> => {
+    const file = await locate(kind)
     if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${PROGRAMS[kind].install ? ` Install it with ${PROGRAMS[kind].install}.` : ''}`)
     const own = kind === 'antigravity' ? path.join(tabsDir(), kind) : undefined
+    const base = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     return withToken((token) => open(() => {
       if (own) writeTabEntry(own, mcpUrl(), token)
-      return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, []), childEnv({ FORMREC_MCP_URL: mcpUrl(), FORMREC_INAPP_TOKEN: token }), cols ?? 100, rows ?? 30)
+      const env = { ...base, FORMREC_INAPP_TOKEN: token }
+      return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, [], env), env, cols ?? 100, rows ?? 30)
     }), (token) => { if (own) removeTabEntry(own, token) })
   }
 
@@ -184,10 +192,10 @@ export function createDock(o: DockServerOptions): DockServer {
       return true
     }
     if (parts.length === 3 && a === 'ticket' && method === 'POST') { sendJson(res, 200, { ticket: tickets.issue() }); return true }
-    if (parts.length === 3 && a === 'claude' && method === 'POST') { sendJson(res, 200, openClaude(await body(req, ClaudeBody)).describe()); return true }
+    if (parts.length === 3 && a === 'claude' && method === 'POST') { sendJson(res, 200, (await openClaude(await body(req, ClaudeBody))).describe()); return true }
     if (parts.length === 3 && a === 'agent' && method === 'POST') {
       const o2 = await body(req, AgentBody)
-      sendJson(res, 200, openAgent(o2.kind, o2.cols, o2.rows).describe())
+      sendJson(res, 200, (await openAgent(o2.kind, o2.cols, o2.rows)).describe())
       return true
     }
     if (!a) return false

@@ -67,8 +67,26 @@ The full format follows (the same text formrec_walkthrough_format returns):
 
 ${WALKTHROUGH_FORMAT}
 
-Studio takes and guests are made by a person in the FormREC window (Record), not over MCP: any
-screen, window or app, camera and microphone is its own track, guests on the same network join with a six-digit
-code and record themselves. formrec_list and formrec_get return those recordings too (source "person", with a track per source).
+Studio takes and guests are made in the FormREC window (Record): any screen, window or app,
+camera and microphone is its own track, guests on the same network join with a six-digit code and
+record themselves. formrec_list and formrec_get return those recordings too (source "person", with
+a track per source).
+
+Everything a person can do in the window, you can do too, when a FormREC window is open:
+formrec_window_commands lists its commands (pages with nav.go, the menus, the studio's
+studio.start, studio.stop and the rest, drawing tools, player.seek and player.panel, the library
+card and player menus with recording.action, Preferences with settings.open, prefs.get, prefs.set,
+and any control of any section with settings.controls and settings.set; any other control of the
+open page, such as the studio's devices and Live panel, with view.controls and view.set),
+compactly, with each one's args and risk; pass id to see one in full. Run one with
+formrec_window_command_run; the window shows the result at once. A command whose risk is
+destructive, external or privacy (deleting, publishing, the camera, microphone or screen) asks the
+person in the window every time. Prefer the engine tools for data (they work without a window) and
+the window commands to show the person something or do what only the window does (studio takes).
+Changes you make with the engine tools also show in the open window at once.
+
+Long work: formrec_job_start runs any tool (formrec_record, formrec_export, formrec_transcribe,
+formrec_make_clips...) in the background and answers with a jobId; poll formrec_job_status until
+its state is done, failed or cancelled, or stop it with formrec_job_cancel.
 
 ${demosGuide()}`

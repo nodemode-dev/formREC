@@ -2,6 +2,13 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.12.0 · 2026-12-03
+
+- The Mac app finds Claude Code. Opened from the Finder or the Dock, a Mac app only sees the system's few program folders, so the agent dock and Settings, Agents said Claude Code was not installed when it was. FormREC now looks the way FormDeck and FormVis do: its own PATH, then the usual install folders (npm's prefix, Homebrew, nvm, fnm, asdf, mise, volta, bun, pnpm, `~/.local/bin`, `~/.claude/local`), then your login shell's PATH, asked once and kept. Claude Code, Codex, Cursor and Antigravity tabs start with that PATH, so an npm-installed program also runs. The dock checks again when the window comes back into focus, so installing one while FormREC is open is picked up. Windows also reads its registry Path and npm's folders.
+- Two new demos, first on Home and in the sidebar's Learn rows: a FormVis tour and a FormPortal tour. Each has the app's video as the screen track, a narrator bubble, a voice-over in FormREC's own Kokoro voice, the video's own sound on a second track, chapters at the moments each feature appears, captions, a transcript and comments that jump to their moment. They are built from the promos on formai.tools; `demos/README.md` shows how to rebuild them from the full YouTube walkthroughs with one command.
+- Agents can do everything you can in the window. Every page, the tour, the player (play, pause, seek, panels), the recording menus, every Preferences control, every control on the open page and every menu row is a typed command that Claude Code and the other agents can list and run (`formrec_window_commands`, `formrec_window_command_run`), from the dock, `formrec mcp` and `formrec mcp --http`. Any tool can run as a background job to poll. What an agent changes shows at once in the open Library, Home or player; the studio and the editors are never redrawn, so unsaved work is safe.
+  - Deleting, publishing or sharing outside this computer, and the camera, microphone and screen ask you every time, for every agent, the dock's included. An agent cannot change its own consent setting, and read-only access stays read-only.
+
 ## v0.11.0 · 2026-12-02
 
 - A natural voice, built in: Kokoro, the same voice FormCut and FormMorpheus speak with, in place of the robotic Flite and eSpeak voices.

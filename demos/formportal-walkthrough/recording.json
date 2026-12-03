@@ -1,0 +1,112 @@
+{
+  "formrec": 1,
+  "id": "formportal-walkthrough",
+  "title": "A FormPortal walkthrough, narrated",
+  "summary": "FormPortal, the one installer for the Form apps, shown section by section with a narrator: installing from a signed catalogue, updating and going back, files with history, and agents managing the family. The screen, the narrator's camera, the narration and the video's own sound are each their own track.",
+  "source": "person",
+  "createdAt": "2026-12-03T12:00:00.000Z",
+  "mode": "screen",
+  "video": "track-screen.webm",
+  "tracks": [
+    {
+      "id": "screen",
+      "kind": "screen",
+      "person": "FormPortal promo",
+      "host": true,
+      "file": "track-screen.webm",
+      "offsetMs": 0,
+      "durationMs": 48700,
+      "bytes": 1505566,
+      "complete": true
+    },
+    {
+      "id": "host-camera",
+      "kind": "camera",
+      "person": "Juno",
+      "host": true,
+      "file": "track-host-camera.webm",
+      "offsetMs": 0,
+      "durationMs": 48734,
+      "bytes": 513954,
+      "complete": true
+    },
+    {
+      "id": "host-mic",
+      "kind": "mic",
+      "person": "Juno",
+      "host": true,
+      "file": "track-host-mic.webm",
+      "offsetMs": 0,
+      "durationMs": 48708,
+      "bytes": 245873,
+      "complete": true
+    },
+    {
+      "id": "soundtrack-mic",
+      "kind": "mic",
+      "person": "FormPortal promo soundtrack",
+      "host": false,
+      "file": "track-soundtrack-mic.webm",
+      "offsetMs": 0,
+      "durationMs": 48603,
+      "bytes": 344371,
+      "complete": true
+    }
+  ],
+  "pauses": [],
+  "durationMs": 48700,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "chapters": [
+    {
+      "stepId": "intro",
+      "title": "Meet FormPortal",
+      "say": "This is FormPortal, one installer for every Form app.",
+      "startMs": 0,
+      "endMs": 5000,
+      "code": []
+    },
+    {
+      "stepId": "install",
+      "title": "Install every app",
+      "say": "Install every app from one signed catalogue. Each download is checked against its SHA-256 before it is unpacked.",
+      "startMs": 5000,
+      "endMs": 15000,
+      "code": []
+    },
+    {
+      "stepId": "update",
+      "title": "Update, then go back",
+      "say": "Update, then go back. Every update keeps the version it replaced.",
+      "startMs": 15000,
+      "endMs": 23000,
+      "code": []
+    },
+    {
+      "stepId": "files",
+      "title": "Files with history",
+      "say": "Files with history. A version each time you save, up to twenty.",
+      "startMs": 23000,
+      "endMs": 31000,
+      "code": []
+    },
+    {
+      "stepId": "agents",
+      "title": "Built for agents",
+      "say": "And it is built for agents. Claude Code, Codex and Cursor can install, update and manage the whole family for you.",
+      "startMs": 31000,
+      "endMs": 44000,
+      "code": []
+    },
+    {
+      "stepId": "outro",
+      "title": "Free and open source",
+      "say": "FormPortal is free and open source.",
+      "startMs": 44000,
+      "endMs": 48700,
+      "code": []
+    }
+  ]
+}

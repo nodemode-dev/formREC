@@ -16,6 +16,7 @@ import { buildServer, CORE_TOOLS } from '../src/mcp/server.js'
 import { createMcpHttp, serveMcpHttp, type McpHttpServer } from '../src/mcp/http.js'
 import { mcpToken, rotateMcpToken, mcpTokenFile } from '../src/mcp/token.js'
 import { writeConsent } from '../src/mcp/consent.js'
+import { remoteCaller } from '../src/window/bridge.js'
 import { Library } from '../src/store/library.js'
 import type { Recording } from '../src/model/recording.js'
 import { tempDir } from './helpers.js'
@@ -30,7 +31,8 @@ type Text = { content: { type: string; text: string }[]; isError?: boolean }
 
 async function stdioToolNames(library: Library): Promise<string[]> {
   const [a, b] = InMemoryTransport.createLinkedPair()
-  await buildServer({ library }, '0.5.0').connect(a)
+  // As serveMcp builds it: stdio reaches the running app's window (window/bridge.ts remoteCaller).
+  await buildServer({ library, window: remoteCaller(library.dataDir) }, '0.5.0').connect(a)
   const client = new Client({ name: 'stdio-side', version: '1' })
   await client.connect(b)
   const names = (await client.listTools()).tools.map((t) => t.name)

@@ -19,7 +19,8 @@ import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { Feature, FeatureContext } from '../types.js'
-import { CLIENT_IDS, clientStatus, currentEnv, findRoot, HTTP_CLIENT_IDS, installClient, installHttpClient, isHttpClient, serverEntry, type HttpEndpoint } from '../../agents/clients.js'
+import { CLIENT_IDS, clientStatus, currentEnv, findRoot, HTTP_CLIENT_IDS, installClient, installHttpClient, isHttpClient, serverEntry, which, type Env, type HttpEndpoint } from '../../agents/clients.js'
+import { locate, locateFound, toolEnv } from '../../dock/programs.js'
 import { installRelayClient, relaySnippet, relayState } from '../../agents/relay-clients.js'
 import { mcpToken, rotateMcpToken } from '../../mcp/token.js'
 import { rotatePlayerLinks } from '../../server/player-link.js'
@@ -70,10 +71,30 @@ async function listTools(ctx: FeatureContext): Promise<string[]> {
   }
 }
 
-function state(ep: HttpEndpoint) {
+interface Located { e: Env; find: (bin: string) => string | undefined; claudeBin: string | null }
+
+/**
+ * This account, with claude and codex found the way the dock finds them (src/dock/lookup.ts: the engine's PATH, the
+ * known install folders, the login shell's PATH), not by the engine's PATH alone: the desktop app started from the
+ * Finder or the Dock has launchd's short PATH. The claude command then runs with that PATH (Env.toolEnv). wait: a
+ * Connect press, which may wait for the shell to be asked again when claude is missing; a status read does not.
+ */
+async function located(wait: boolean): Promise<Located> {
   const e = currentEnv()
+  const look = (kind: 'claude' | 'codex'): Promise<string | undefined> => (wait ? locate(kind) : locateFound(kind).then((f) => f.file))
+  const [claude, codex] = await Promise.all([look('claude'), look('codex')])
+  const files: Record<string, string | undefined> = { claude, codex }
+  return {
+    e: { ...e, toolEnv: await toolEnv(claude) },
+    find: (bin) => (bin in files ? files[bin] : which(bin)),
+    claudeBin: claude ?? null,
+  }
+}
+
+async function state(ep: HttpEndpoint, at?: Located) {
+  const { e, find } = at ?? (await located(false))
   const entry = serverEntry({ root: findRoot(), e })
-  return { entry, clients: clientStatus(entry, e, undefined, ep) }
+  return { entry, clients: clientStatus(entry, e, find, ep) }
 }
 
 export const feature: Feature = {
@@ -84,14 +105,14 @@ export const feature: Feature = {
     if (parts.length === 2 && method === 'GET') {
       toolNames ??= listTools(ctx).catch(() => [])
       const http = await endpoint(ctx)
-      const { entry, clients } = state(http)
+      const { entry, clients } = await state(http)
       sendJson(res, 200, { server: entry, clients, tools: await toolNames, http, relay: await relayInfo(ctx) })
       return true
     }
     if (parts.length === 4 && parts[2] === 'mcp-token' && parts[3] === 'rotate' && method === 'POST') {
       await rotateMcpToken(ctx.dataDir)
       const http = await endpoint(ctx)
-      sendJson(res, 200, { http, clients: state(http).clients })
+      sendJson(res, 200, { http, clients: (await state(http)).clients })
       return true
     }
     if (parts.length === 4 && parts[2] === 'player-links' && parts[3] === 'rotate' && method === 'POST') {
@@ -105,7 +126,7 @@ export const feature: Feature = {
         sendJson(res, 400, { error: `send { "client": ${CLIENT_IDS.map((c) => `"${c}"`).join(' | ')} }` })
         return true
       }
-      const e = currentEnv()
+      const { e, find, claudeBin } = await located(parsed.data.client === 'claude')
       const entry = serverEntry({ root: findRoot(), e })
       const http = await endpoint(ctx)
       try {
@@ -115,8 +136,8 @@ export const feature: Feature = {
           if (!relay.connected || !relay.url) sendJson(res, 409, { error: 'not connected to a relay; connect one in Settings, Relay' })
           else if (!isHttpClient(id)) sendJson(res, 400, { error: `${id} cannot connect to a relay` })
           else {
-            const said = installRelayClient(id, { url: relay.url, e })
-            sendJson(res, 200, { said, clients: clientStatus(entry, e, undefined, http), relay: await relayInfo(ctx) })
+            const said = installRelayClient(id, { url: relay.url, e, claudeBin })
+            sendJson(res, 200, { said, clients: clientStatus(entry, e, find, http), relay: await relayInfo(ctx) })
           }
           return true
         }
@@ -124,8 +145,8 @@ export const feature: Feature = {
           sendJson(res, 400, { error: `${id} cannot connect over HTTP` })
           return true
         }
-        const said = parsed.data.transport === 'http' && isHttpClient(id) ? installHttpClient(id, { ep: http, e }) : installClient(id, { root: findRoot(), entry, e })
-        sendJson(res, 200, { said, clients: clientStatus(entry, e, undefined, http) })
+        const said = parsed.data.transport === 'http' && isHttpClient(id) ? installHttpClient(id, { ep: http, e, claudeBin }) : installClient(id, { root: findRoot(), entry, e, claudeBin })
+        sendJson(res, 200, { said, clients: clientStatus(entry, e, find, http) })
       } catch (error) {
         sendJson(res, 500, { error: (error as Error).message })
       }

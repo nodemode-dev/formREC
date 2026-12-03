@@ -12,18 +12,39 @@ concurrency:
 permissions:
   contents: read
 
+# The owner's rule: a PR's checks finish within 7 minutes. PRs run the critical-path suite (vitest.critical.config.ts,
+# `npm run test:critical`, coverage off) on one runner, with the type checks and notices in a parallel job. The full
+# suite, every test file with coverage (about 70 minutes of test files), runs in full-suite.yml on pushes to main,
+# every night and by hand. vitest.config.ts sets no pool or maxWorkers, so vitest runs the cores less one files at
+# once: three on the four cores this public repository's runners have (one on a private repository's two).
+# timeout-minutes catches a hang; the 7 minutes is the target, not the timeout.
 jobs:
-  # The suite (real recordings, the studio in Chromium, FFmpeg media and live tests) takes about an hour as one
-  # run: a hosted Linux runner for a private repository has two cores, so vitest runs one test file at a time.
-  # Four runners each take a quarter of the files and write a blob report with their coverage; `test` merges them.
-  test-shard:
-    name: test shard ${{ matrix.shard }}/4
+  # Type checks and the notices, beside the tests.
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ env.ImageOS }}-node22-${{ hashFiles('package-lock.json') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      # THIRD-PARTY-NOTICES.txt lists exactly the npm packages, crates, runtime and downloads that ship.
+      - run: npm run notices:check
+      - run: npm run check
+
+  # The critical-path suite, built once. Named `test` as before, so a required check of that name still applies.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Apt mirror fallback
         if: runner.os == 'Linux'
@@ -35,70 +56,58 @@ jobs:
             grep -q '//archive.ubuntu.com' /etc/apt/apt-mirrors.txt || printf 'http://archive.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee -a /etc/apt/apt-mirrors.txt >/dev/null
           fi
           printf 'Acquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
+          # dpkg's man-db trigger rebuilds the manual index after every install (tens of seconds); nobody reads it here.
+          sudo rm -f /var/lib/man-db/auto-update
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      # THIRD-PARTY-NOTICES.txt lists exactly the npm packages, crates, runtime and downloads that ship.
-      - run: npm run notices:check
-      - run: npx playwright install --with-deps chromium
-      # The media tests make and read their files with FFmpeg and FFprobe; the picture guide's PDF test reads the
-      # PDF with pdftotext and pdfimages (poppler-utils). Tesseract, Xvfb and the phone tools skip when absent.
-      - name: FFmpeg and poppler for the media tests
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg poppler-utils
-      - run: npm run build
-      - name: Tests and coverage for this shard
-        run: >-
-          npx vitest run --coverage --shard=${{ matrix.shard }}/4
-          --reporter=default --reporter=blob --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}.json
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+      # node_modules itself is cached (restored in seconds; npm ci only when package-lock.json or the image changes).
+      - id: modules
+        uses: actions/cache@v4
         with:
-          name: vitest-blob-${{ matrix.shard }}
-          path: .vitest-reports/
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
-  # Type checks, then every shard's results and coverage as one report (what `npm run coverage` prints).
-  test:
-    needs: test-shard
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ env.ImageOS }}-node22-${{ hashFiles('package-lock.json') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - id: playwright
+        name: Playwright's version
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: vitest-blob-*
-          path: .vitest-reports
-          merge-multiple: true
-      - name: Merged results and coverage
-        run: npx vitest run --mergeReports=.vitest-reports --coverage
-      - name: Every shard finished
-        if: ${{ needs.test-shard.result != 'success' }}
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ env.ImageOS }}-${{ steps.playwright.outputs.version }}-chromium
+      # Critical files make or read media with FFmpeg and FFprobe (the studio take, the library, documents); none reads a
+      # PDF, so no poppler, and no Android.
+      # FFmpeg without recommends: they are the VA-API and VDPAU drivers (Mesa and LLVM), not the codecs, filters or
+      # RTMP the tests use. Chromium is the cached one (install is a no-op when it is there) plus its OS packages.
+      # The build (once, here) needs none of this, so it runs at the same time.
+      - name: FFmpeg and Chromium's packages, beside the build
         run: |
-          echo "A test shard did not pass: ${{ needs.test-shard.result }}"
-          exit 1
+          npm run build > "$RUNNER_TEMP/build.log" 2>&1 &
+          build=$!
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends ffmpeg
+          npx playwright install-deps chromium
+          npx playwright install chromium
+          status=0
+          wait "$build" || status=$?
+          cat "$RUNNER_TEMP/build.log"
+          exit "$status"
+      # What `npm run test:critical` runs after its build.
+      - name: The critical-path suite
+        run: npx vitest run --config vitest.critical.config.ts
 
   # The desktop shell compiles (as formcut's checks.yml does): FormCompiler builds the real app from
   # setup/build_release; this only proves src-tauri still compiles, is formatted and passes its unit test.
+  # rust-cache keeps the compiled dependencies (keyed on Cargo.lock and the toolchain), so a run compiles only the
+  # crate itself. A cold cache (a new stable Rust or a Cargo.lock change) compiles Tauri's tree once and can take
+  # longer than the 7 minutes; the timeout allows for that run, not the usual one.
   desktop:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Apt mirror fallback
         if: runner.os == 'Linux'
@@ -110,6 +119,7 @@ jobs:
             grep -q '//archive.ubuntu.com' /etc/apt/apt-mirrors.txt || printf 'http://archive.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee -a /etc/apt/apt-mirrors.txt >/dev/null
           fi
           printf 'Acquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
+          sudo rm -f /var/lib/man-db/auto-update
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

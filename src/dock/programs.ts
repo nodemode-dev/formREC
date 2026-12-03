@@ -4,37 +4,88 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import path from 'node:path'
 import { which } from '../agents/clients.js'
 import { launchArgv } from '../agents/win-launch.js'
+import { agentPath, find, shellPath, type Found, type How, type Spec } from './lookup.js'
 import type { Launch } from './terminals.js'
 
 export const PROGRAMS = {
-  claude: { bin: 'claude', title: 'Claude Code', install: 'npm install -g @anthropic-ai/claude-code' },
-  codex: { bin: 'codex', title: 'Codex', install: 'npm install -g @openai/codex' },
-  cursor: { bin: 'cursor-agent', title: 'Cursor', install: 'curl https://cursor.com/install -fsS | bash' },
-  antigravity: { bin: 'agy', title: 'Antigravity', install: '' },
-} as const
+  claude: { bin: 'claude', title: 'Claude Code', install: 'npm install -g @anthropic-ai/claude-code',
+    lookup: { names: ['claude'], home: ['.claude/local', '.claude/bin'], windows: ['home:.claude/local', 'home:.claude/bin', 'local:Programs/claude', 'roaming:Programs/claude'] } },
+  codex: { bin: 'codex', title: 'Codex', install: 'npm install -g @openai/codex',
+    lookup: { names: ['codex'], windows: ['local:Programs/OpenAI/Codex/bin'], macFiles: ['Codex.app/Contents/Resources/codex', 'Codex.app/Contents/Resources/bin/codex'] } },
+  cursor: { bin: 'cursor-agent', title: 'Cursor', install: 'curl https://cursor.com/install -fsS | bash',
+    lookup: { names: ['cursor-agent'], home: ['.local/share/cursor-agent/versions/*'], windows: ['local:cursor-agent'] } },
+  antigravity: { bin: 'agy', title: 'Antigravity', install: '', lookup: { names: ['agy'] } },
+} as const satisfies Record<string, { bin: string; title: string; install: string; lookup: Spec }>
 
 export type ProgramKind = keyof typeof PROGRAMS
 export const AGENT_TABS = ['codex', 'cursor', 'antigravity'] as const
 export type AgentTab = (typeof AGENT_TABS)[number]
+const SPECS: Spec[] = Object.values(PROGRAMS).map((p) => p.lookup)
 
-export interface ProgramStatus { installed: boolean; version: string | null; install: string; signedIn: boolean | null; title: string; said?: string; finding: 'runs' | 'missing' }
+export interface ProgramStatus {
+  installed: boolean; version: string | null; install: string; signedIn: boolean | null; title: string; said?: string; finding: 'runs' | 'missing'
+  path?: string; how?: How; looked?: string[]
+}
 
 export const TAB_ENTRY = 'formrec_tab'
 const VERSION_MS = 4000
 const VERSION_KEEP_MS = 10 * 60 * 1000
 const versions = new Map<string, { at: number; value: Promise<string | null> }>()
 
-export function locate(kind: ProgramKind, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return which(PROGRAMS[kind].bin, env)
+/**
+ * A missing program has the person's shell asked again (an install may have changed its PATH), at most this often and
+ * in the background, so the status route never waits on a slow shell twice; the next check (the window regaining
+ * focus, the dock's menu) sees the new answer. The folders themselves are looked in afresh on every check.
+ */
+const FRESH_MS = 30_000
+let freshAt = 0
+
+/** Ask the person's shell for its PATH now, at the engine's start, so the dock's first question does not wait on it. */
+export function warmLookup(): void {
+  freshAt = Date.now()
+  void shellPath().catch(() => undefined)
 }
 
-function versionOf(file: string): Promise<string | null> {
+/** Where the program is (the engine's PATH, the known install folders, the person's shell PATH), and where it looked. */
+export async function locateFound(kind: ProgramKind): Promise<Found> {
+  const found = await find(PROGRAMS[kind].lookup)
+  if (!found.file && Date.now() - freshAt >= FRESH_MS) {
+    freshAt = Date.now()
+    void shellPath({ fresh: true }).catch(() => undefined)
+  }
+  return found
+}
+
+/** The program's file. Asked to start one, so worth a wait: when it is missing the shell is asked again first. */
+export async function locate(kind: ProgramKind): Promise<string | undefined> {
+  const found = await find(PROGRAMS[kind].lookup)
+  if (found.file) return found.file
+  freshAt = Date.now()
+  return (await find(PROGRAMS[kind].lookup, { fresh: true })).file
+}
+
+/** The environment of an agent program: childEnv with the PATH it needs to start (see lookup.ts `agentPath`). */
+export async function agentEnv(file: string, extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const env = childEnv(extra)
+  const PATH = await agentPath(file, SPECS)
+  if (process.platform === 'win32') for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
+  return { ...env, PATH }
+}
+
+/** base with the PATH an agent program needs to start (see lookup.ts `agentPath`); for Settings, Agents' claude runs. */
+export async function toolEnv(file: string | undefined, base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
+  const env: NodeJS.ProcessEnv = { ...base }
+  if (process.platform === 'win32') for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
+  return { ...env, PATH: await agentPath(file, SPECS, { env: base }) }
+}
+
+function versionOf(file: string, env: Record<string, string>): Promise<string | null> {
   const known = versions.get(file)
   if (known && Date.now() - known.at < VERSION_KEEP_MS) return known.value
   const value = new Promise<string | null>((resolve) => {
     try {
-      const launch = launchArgv(file, ['--version'], { platform: process.platform, env: process.env, which: (b) => which(b) })
-      execFile(launch.command, launch.args, { timeout: VERSION_MS, windowsHide: true, windowsVerbatimArguments: launch.verbatim, encoding: 'utf8' }, (error, stdout) => {
+      const launch = launchArgv(file, ['--version'], { platform: process.platform, env, which: (b) => which(b, env) })
+      execFile(launch.command, launch.args, { env, timeout: VERSION_MS, windowsHide: true, windowsVerbatimArguments: launch.verbatim, encoding: 'utf8' }, (error, stdout) => {
         const line = String(stdout ?? '').trim().split('\n')[0] ?? ''
         const found = /\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.-]+)?/.exec(line)?.[0]
         resolve(error && !found ? null : found ?? (line || null))
@@ -49,14 +100,15 @@ function versionOf(file: string): Promise<string | null> {
 
 export async function programStatus(kind: ProgramKind): Promise<ProgramStatus> {
   const p = PROGRAMS[kind]
-  const file = locate(kind)
+  const found = await locateFound(kind)
+  const file = found.file
   if (!file) {
     const said = kind === 'antigravity'
       ? 'Antigravity was not found on this computer. Install it from antigravity.google, then open a new tab here.'
       : `${p.title} was not found on this computer. Install it with the command below, then sign in once in a terminal.`
-    return { installed: false, version: null, install: p.install, signedIn: null, title: p.title, said, finding: 'missing' }
+    return { installed: false, version: null, install: p.install, signedIn: null, title: p.title, said, finding: 'missing', looked: found.looked }
   }
-  return { installed: true, version: await versionOf(file), install: '', signedIn: null, title: p.title, finding: 'runs' }
+  return { installed: true, version: await versionOf(file, await agentEnv(file)), install: '', signedIn: null, title: p.title, finding: 'runs', path: file, how: found.how }
 }
 
 export function childEnv(extra: Record<string, string> = {}): Record<string, string> {
@@ -73,8 +125,8 @@ export function shellLaunch(): Launch {
   return { command: process.env.SHELL || which('bash') || '/bin/sh', args: ['-l'] }
 }
 
-export function programLaunch(file: string, args: string[]): Launch {
-  const launch = launchArgv(file, args, { platform: process.platform, env: process.env, which: (b) => which(b) })
+export function programLaunch(file: string, args: string[], env: Record<string, string> = process.env as Record<string, string>): Launch {
+  const launch = launchArgv(file, args, { platform: process.platform, env, which: (b) => which(b, env) })
   return { command: launch.command, args: launch.verbatim ? launch.args.join(' ') : launch.args }
 }
 

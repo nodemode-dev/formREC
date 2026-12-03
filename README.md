@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="version v0.11.0" src="https://img.shields.io/badge/version-v0.11.0-eef0f4?style=flat-square">
+  <img alt="version v0.12.0" src="https://img.shields.io/badge/version-v0.12.0-eef0f4?style=flat-square">
   <img alt="Node 22+" src="https://img.shields.io/badge/Node-22%2B-5fa04e?style=flat-square&logo=node.js&logoColor=white">
   <img alt="TypeScript, no framework" src="https://img.shields.io/badge/TypeScript-no%20framework-3178c6?style=flat-square">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-formrec__*-8b5cf6?style=flat-square">
@@ -129,7 +129,7 @@ What FormREC does that Loom's own pages do not offer, each checked against Loom'
 - **Keystrokes on screen.** Shortcuts and named keys over the picture, from walkthroughs and from tab recordings in the extension when you turn it on; never the characters typed, never a secret.
 - **Scene chapters.** For recordings with little speech, chapters from where the screen changes, named from the page or the words at the top of the frame.
 - **Voice-over.** A natural built-in voice, Kokoro (54 voices, Heart by default), set up once from Settings, Voice and offline after that, as in FormCut and FormMorpheus. Each chapter's text becomes a line at the chapter's time, made, heard and made again one line at a time in the player's Voice-over tab, and mixed into exports and share links with the recording lowered under it.
-- **Agents.** 124 MCP tools, among them object tools that read up to 20 recordings and meetings in one call, and a prompt for an agent sent to Jira as a work item assigned to an agent. Since 0.9.0 you choose what a remote agent reaching this computer through the bridge is offered: everything, no destructive tools or read only, plus tool names to withhold; the bridge never hands out the app's own token.
+- **Agents.** 129 MCP tools, among them the window's whole command registry (an agent can do anything you can do in the window, asking you before it deletes, publishes or turns on a camera, microphone or screen), background jobs for long work, object tools that read up to 20 recordings and meetings in one call, and a prompt for an agent sent to Jira as a work item assigned to an agent. Since 0.9.0 you choose what a remote agent reaching this computer through the bridge is offered: everything, no destructive tools or read only, plus tool names to withhold; the bridge never hands out the app's own token.
 - **Variants.** A walkthrough that declares `{{variables}}` is recorded once for each row of a JSON or CSV file (`formrec variants`, the Variants panel, an MCP tool): one recording per set of values, each linked to its source, with the same redaction and no variable allowed to carry a secret. It is not Loom's personalised video, whose spoken variables Loom is deprecating; nothing here is spoken.
 - **Linux.** On X11 the desktop app records the display you pick directly, with no system picker. 0.9.0 built the Linux app and ran that feed inside it; the same run found that the Linux app's window cannot yet use a microphone or camera, which is open.
 
@@ -163,15 +163,17 @@ To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-da
 
 ## Demos
 
-Three demos ship inside FormREC, each a finished recording. Open them from Home (Demos), the sidebar (Learn) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
+Five demos ship inside FormREC, each a finished recording. Open them from Home (Demos), the sidebar (Learn) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.
 
 | Demo | What it shows |
 |---|---|
+| [A FormVis walkthrough, narrated](demos/formvis-walkthrough/README.md) | FormVis's video as the screen track, a narrator in a camera bubble, the narration and the soundtrack on their own tracks, a chapter per tool, captions and viewer comments. |
+| [A FormPortal walkthrough, narrated](demos/formportal-walkthrough/README.md) | The same for FormPortal, the installer for the Form apps: install, update and go back, files with history, agents. |
 | [A tour of FormREC](demos/self-tour/README.md) | A walkthrough an agent made with no person: Home, the library, the studio and the player, each chapter linked to the code that draws it. |
 | [A studio take with a guest](demos/studio-guest/README.md) | A host and a guest on the same network, every camera and microphone on its own track at its offset. |
 | [A podcast episode with two speakers](demos/podcast-episode/README.md) | A short show with a host and a guest: each voice and camera on its own track, captions naming who speaks, a chapter per part. |
 
-`npm run build && node scripts/make-demos.mjs` remakes the first two from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless), and `node scripts/make-podcast-demo.mjs` remakes the podcast with ffmpeg alone; see each demo's CREDITS.md.
+`npm run build && node scripts/make-demos.mjs` remakes the first two from nothing (generated pictures and voices, a real take in two browsers, the self tour recorded headless), `node scripts/make-podcast-demo.mjs` remakes the podcast with ffmpeg alone, and `node scripts/make-walkthrough-demos.mjs` remakes the FormVis and FormPortal walkthroughs from their videos on formai.tools; see each demo's CREDITS.md. [demos/README.md](demos/README.md) says where to drop the full walkthrough videos so the next build uses them.
 
 ### Templates
 
@@ -246,6 +248,15 @@ Core tools, each with a title, annotations (read only, destructive, open world) 
 | `formrec_open_in_formcut` | hands a recording to FormCut as a new project |
 | `formrec_demos` | the demos that ship with FormREC, with a player link for each |
 
+**Everything you can do, an agent can do.** While a FormREC window is open, an agent sees its whole command registry (every page of the sidebar, every menu row, the studio's start, pause and stop, the drawing tools, the player, each action of a recording's menu, every control of Preferences and of the open page) and runs any of it as if you had clicked. What it changes with any tool shows in the window at once: the library, Home and the open player are drawn again, the player keeping its moment. Moving a recording to the Trash, sharing or publishing, and turning on the camera, microphone or screen ask you in the window every time, whichever agent asks and whatever you chose for it before; an agent can never change Outside agents itself. These tools are offered by the app, `formrec mcp` and `formrec mcp --http`, not by the relay:
+
+| Tool | What it does |
+|---|---|
+| `formrec_window_commands` | every command of the open window, with its arguments and risk: pages, menus, the studio, the player, a recording's menus, Preferences, any control of the page |
+| `formrec_window_command_run` | runs one in the window, which shows it at once; deleting, publishing and the camera, microphone or screen ask you there every time |
+| `formrec_job_start` | runs any other tool in the background (record, export, transcribe, clips) and answers with a job id |
+| `formrec_job_status`, `formrec_job_cancel` | a job's state, progress and result; stop it |
+
 The feature modules add their own tools (editing, transcripts, sharing, comments, folders and more), listed from the live server in `.claude/skills/formrec-harness/references/feature-tools.md`. Two skills ship in `.claude/skills/` (mirrored in `.agents/skills/`, each with `EVALS.json`): `formrec-harness` for using FormREC through its tools and `formrec-skillset` for changing FormREC's code. This checkout carries `.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json` and `.cursor/rules/formrec.mdc`.
 
 ## Public links
@@ -280,7 +291,7 @@ Ports: 8770 the command line's app, 8772 the desktop app, 8775 `formrec mcp --ht
 
 ## Develop
 
-`npm run check` type-checks the server and the client; `npm test` runs the suite (unit, server, MCP and real headless recordings); `npm run coverage` adds coverage; `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where FormREC is going.
+`npm run check` type-checks the server and the client; `npm test` runs the full suite (unit, server, MCP and real headless recordings, about an hour); `npm run test:critical` runs the critical-path suite, the files listed in `vitest.critical.config.ts` (54 files on the paths that must never break: the window and its shell, recording a take, the library, the player and sharing, MCP and the agents, documents, demos, settings, version sites and notices: about four minutes on two cores); `npm run coverage` adds coverage to the full suite. Pull requests run the critical suite (`.github/workflows/ci.yml`, within 7 minutes); the full suite runs on pushes to main, every night and by hand (`.github/workflows/full-suite.yml`); `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where FormREC is going.
 
 **Contributing:** fork, keep changes to one thing, and open a pull request into `main`; packaging and releases are left to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`SECURITY.md`](SECURITY.md) (security problems are reported privately, never in a public issue).
 

@@ -1,0 +1,28 @@
+{
+  "comments": [
+    {
+      "id": "c1",
+      "atMs": 9000,
+      "who": "Theo",
+      "text": "The fill lands as its own layer with a mask, so the photo underneath is never touched. That is the part I wanted."
+    },
+    {
+      "id": "c2",
+      "atMs": 22000,
+      "who": "Ada",
+      "text": "Relight runs on this computer? No upload at all?"
+    },
+    {
+      "id": "c3",
+      "atMs": 24000,
+      "who": "Juno",
+      "text": "None. Relight runs on your computer, and the picture never leaves it."
+    },
+    {
+      "id": "c4",
+      "atMs": 44000,
+      "who": "Theo",
+      "text": "One undo step per agent change makes it safe to let Claude Code try things."
+    }
+  ]
+}

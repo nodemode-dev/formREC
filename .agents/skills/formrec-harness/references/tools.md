@@ -94,6 +94,8 @@ Open one at `<player base>#/demo/<id>` while FormREC runs (`formrec_demos` retur
 
 | Id | Title | Kind | Chapters | Point a person at it for |
 | --- | --- | --- | --- | --- |
+| `formvis-walkthrough` | A FormVis walkthrough, narrated | studio | Meet FormVis, Generative Fill, Relight, Remove background, Your agent finishes it, Free and open source | someone who wants to record a narrated product walkthrough of an app, or to see a screen take with a presenter, chapters and comments |
+| `formportal-walkthrough` | A FormPortal walkthrough, narrated | studio | Meet FormPortal, Install every app, Update, then go back, Files with history, Built for agents, Free and open source | someone recording an install or onboarding walkthrough, or who wants to see a narrated screen take with chapters |
 | `self-tour` | A tour of FormREC | walkthrough | Home, The library, The studio, The Takes tab, Marks carry code, A mark with code, Guests on this network, Made by an agent, The player | someone who wants to see what an agent-made walkthrough looks like, or how chapters carry code anchors |
 | `studio-guest` | A studio take with a guest | studio | Mara opens the show, Ada answers | someone who wants to record a podcast or interview, or to see what guests and a track per source give them |
 | `podcast-episode` | A podcast episode with two speakers | studio | Welcome to Small Tracks, Why a track per voice, Levels before the take, Goodbye | someone planning a podcast or a two-person interview who wants to see the finished shape: tracks to edit apart and chapters to jump between |

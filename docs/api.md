@@ -860,6 +860,17 @@ From `src/server/player-link.ts`:
 | GET | `/api/player/:id?key=` | the recording (what the player draws) |
 | GET | `/api/player/:id/:file?key=` | its video, tracks, captions and chapters (the core media names, server/http.ts MEDIA) |
 
+From `src/window/bridge.ts`:
+
+| method | path | what it does |
+|---|---|---|
+| GET | `/api/window/stream` | the window's end: events hello, call (list, describe, run) and changed |
+| POST | `/api/window/result` | { callId, ok, value?, error? } the window's answer to a call |
+| POST | `/api/window/focus` | { windowId } this window answers the next calls |
+| GET | `/api/window/commands?query=&id=` | the window's commands (id, label, args, risk), or one described in full |
+| POST | `/api/window/run` | { id, args?, agent? } runs one; destructive, external and privacy ones ask the person first |
+| POST | `/api/window/changed` | { ids, tool } an agent in another process (`formrec mcp`) changed these recordings |
+
 ## The guest listener
 
 HTTPS on the local network, on only while guests are turned on in the studio. A guest pairs with a six-digit code

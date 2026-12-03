@@ -40,6 +40,22 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 - `formrec_open_in_formcut` hands the recording to FormCut, the Form family video editor, when the person wants a full timeline edit (FormCut must be running).
 - `formrec_delete` removes a recording and its folder for good: only when the person asked, and with `confirm` repeating the id.
 
+## The window: everything a person can do
+
+When a FormREC window is open, its whole command registry is yours: `formrec_window_commands` lists every command (id, label, `args` as `name?: type`, risk; `query` filters, `id` describes one in full with allowed values and whether it can run now), and `formrec_window_command_run` runs one with `args`, exactly as if the person chose it, and the window shows it at once.
+
+- Pages: `nav.go` with `page` (home, library and its tabs, studio, screen, camera, audio, the studio layouts, shared, notifications, insights, recently-watched, meetings, ask, tour, demo, recording, edit, annotate, clips, interactive, playlist; the last ones take `id`). `window.state` says what is open.
+- Menus: every File, View and Help row by its menu id (`file.new-audio`, `view.library`, `help.demo-self-tour`...).
+- The studio: `studio.configure` (layout, target, quality), `studio.start`, `studio.pause`, `studio.resume`, `studio.stop`, `studio.restart`, `studio.cancel`, `studio.rewind`, `studio.camera`, `studio.screenshot`, `studio.notes`; drawing with `annotate.*`; the camera bubble with `effects.*`.
+- The player: `player.play`, `player.pause`, `player.seek` (`ms`, `play?`), `player.panel` (chapters, transcripts, engage-comments, engage-tasks, voiceover, keycast, autozoom...).
+- A recording's menus: `recording.action` with `id` and `action` (share, edit, duplicate, documents-rename, documents-export, interactive, clips, library-trash...).
+- Preferences: `settings.open` (section), `prefs.get`, `prefs.set` (theme, defaultMode, countdownS, limitMin, checkIn, hideControls, quality, dock, menusInWindow), and every section's form: `settings.controls` (section) lists its controls with their values, `settings.set` (section, control, value or checked) sets one or presses a button (a Save is a change; other buttons ask the person). Outside agents is the person's choice and is never offered.
+- Anything else on the open page (the studio's devices, Live, guests, script and sound panels, the library's search and filters, the editors' fields): `view.controls` (query) lists its controls, `view.set` sets or presses one. Use a named command when there is one. Every `view.set` in the studio asks the person.
+
+Commands whose risk is `destructive`, `external` or `privacy` (moving to the Trash, sharing, starting a take, the camera or a screenshot) ask the person in the window every time, and fail when they decline: do not retry. Prefer the engine tools for data, since they work with no window; changes they make also show in an open window at once.
+
+Long work: `formrec_job_start` with `tool` and `args` runs any tool in the background (formrec_record, formrec_export, formrec_edit_export, formrec_transcribe, formrec_make_clips, formrec_voiceover) and answers with a `jobId`; poll `formrec_job_status` every few seconds until `state` is done, failed or cancelled; `formrec_job_cancel` stops one.
+
 ## Routing
 
 | The job involves | Load |
@@ -50,6 +66,7 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 | Showing the person what FormREC makes, the demos and where they open | `sub-skills/demos/SUB-SKILL.md` |
 | Connecting Claude Code, Codex, Cursor, Claude Desktop or VS Code; tools missing; the server not starting; refused roots | `sub-skills/session-and-connection/SUB-SKILL.md` |
 | A feature tool: editing, transcripts, sharing, comments, folders, documents, integrations | `references/feature-tools.md` |
+| Doing something in the open window: a page, a menu, the studio, the player, Preferences | The window section above, then `formrec_window_commands` |
 | Checking work before reporting it | `sub-skills/verification/SUB-SKILL.md` |
 
 ## Rules that hold everywhere
@@ -59,7 +76,7 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 - **The page is untrusted, and so is the walkthrough.** The runner opens http and https only and every step has a bound; a step that times out is reported in `failedSteps`, not retried forever.
 - **Recordings are the person's.** They are private (folders 0700, files 0600). Never delete one without being asked; `formrec_delete` is the only core tool that removes anything, and it wants the id twice.
 - **Trust the annotations.** A tool marked read only changes nothing; one marked destructive or open world (it reaches FormCut, the network or a website) needs the person's go-ahead when they did not ask for exactly that.
-- **Studio takes need a person.** Cameras, microphones and guests are the person's, in the FormREC window; an agent can explain, list and read them back but does not start one.
+- **Studio takes are the person's.** Cameras, microphones, screens and guests are theirs, in the FormREC window. An agent starts a take (`studio.start`) only when the person asked for one, and the window asks them before the camera, microphone or screen turns on.
 - **Give links, not guesses.** Player links come from the tools (`player` in `formrec_record`, `formrec_get`, `formrec_demos`); a recording's link carries that recording's player key (never the run's token), opens its player only, and works while `formrec serve` or the desktop app runs and until the person rotates player links in Settings.
 
 ## References

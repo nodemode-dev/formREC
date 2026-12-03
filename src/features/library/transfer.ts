@@ -14,20 +14,29 @@ import { checkDirectory, LibraryError, type LibraryStore } from './store.js'
 import { syncFolder, type FolderSync } from './sync-folder.js'
 import type { ZipEntry } from './zip.js'
 
-/** The regular files of one recording folder (one level: recordings keep no subfolders). */
+const gone = (error: unknown): boolean => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+
+/**
+ * The regular files of one recording folder (one level: recordings keep no subfolders). A recording can be written
+ * to while it is exported (an atomic write's `<name>.<tail>.tmp`, a rendition's `.part`, a progress file deleted when
+ * the work ends): the work files are left out, and a file that is gone by the time it is looked at is not listed.
+ */
 async function folderFiles(dir: string): Promise<string[]> {
   const out: string[] = []
   for (const name of await readdir(dir).catch(() => [] as string[])) {
     if (/\.(part|tmp)$/.test(name)) continue
-    const info = await lstat(path.join(dir, name))
-    if (info.isFile()) out.push(name)
+    const info = await lstat(path.join(dir, name)).catch((e: unknown) => { if (gone(e)) return undefined; throw e })
+    if (info?.isFile()) out.push(name)
   }
   return out.sort()
 }
 
+/** Copies a recording's files; one deleted between the listing and its copy is skipped, as if listed a moment later. */
 async function copyFolder(from: string, to: string): Promise<void> {
   await mkdir(to, { recursive: true, mode: 0o700 })
-  for (const name of await folderFiles(from)) await cp(path.join(from, name), path.join(to, name))
+  for (const name of await folderFiles(from)) {
+    await cp(path.join(from, name), path.join(to, name)).catch((e: unknown) => { if (!gone(e)) throw e })
+  }
 }
 
 /** The ids to export: the ones asked for (each must exist), or every recording outside the Trash. */
@@ -49,7 +58,7 @@ export async function zipEntries(store: LibraryStore, ids?: string[]): Promise<Z
   const entries: ZipEntry[] = [{ name: 'formrec-library.json', data: await manifest(store, list) }]
   for (const id of list) {
     const dir = store.library.folder(id)
-    for (const name of await folderFiles(dir)) entries.push({ name: `${id}/${name}`, file: path.join(dir, name) })
+    for (const name of await folderFiles(dir)) entries.push({ name: `${id}/${name}`, file: path.join(dir, name), mayVanish: true })
   }
   return entries
 }

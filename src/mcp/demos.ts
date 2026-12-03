@@ -19,6 +19,22 @@ export interface DemoEntry {
 
 export const DEMOS: readonly DemoEntry[] = [
   {
+    id: 'formvis-walkthrough',
+    title: 'A FormVis walkthrough, narrated',
+    kind: 'studio',
+    shows:
+      "A screen take of FormVis, the Form family's image editor, from its video on formai.tools: the screen track, a narrator's camera as the bubble, the narration and the video's own soundtrack each on a microphone track, captions, a chapter per tool (Generative Fill, Relight, Remove background, an agent finishing the picture over MCP) and a few viewer comments at their moments.",
+    pointAt: 'someone who wants to record a narrated product walkthrough of an app, or to see a screen take with a presenter, chapters and comments',
+  },
+  {
+    id: 'formportal-walkthrough',
+    title: 'A FormPortal walkthrough, narrated',
+    kind: 'studio',
+    shows:
+      "A screen take of FormPortal, the installer for the Form apps, from its video on formai.tools: the screen track, a narrator's camera as the bubble, the narration and the soundtrack on their own tracks, captions, a chapter per section (install every app, update then go back, files with history, built for agents) and viewer comments.",
+    pointAt: 'someone recording an install or onboarding walkthrough, or who wants to see a narrated screen take with chapters',
+  },
+  {
     id: 'self-tour',
     title: 'A tour of FormREC',
     kind: 'walkthrough',

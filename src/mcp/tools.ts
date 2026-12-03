@@ -30,6 +30,8 @@ export interface ToolDeps {
   demosDir?: string
   /** Open a recording in FormCut (tests); default: find FormCut's engine and call it over JSON-RPC. */
   formcut?: (rec: Recording) => Promise<{ projectId: string; clips: number }>
+  /** The open window's commands (window/bridge.ts). Given: formrec_window_* and formrec_job_* are offered, and changes are announced. */
+  window?: import('../window/bridge.js').WindowCaller
 }
 
 export type PlayerBase = string | (() => Promise<string | undefined>)

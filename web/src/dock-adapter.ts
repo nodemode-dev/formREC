@@ -63,6 +63,8 @@ const program = (s: Said | undefined): DockProgramStatus | undefined => s && {
 interface OutsideState { policy: StoredChoice; agents: string[] }
 interface OutsideQuestion { id: string; agent: string; what: string; notes: string[]; expires: number }
 type OutsideEvent = { type: 'add'; question: OutsideQuestion } | { type: 'withdraw'; id: string } | { type: 'state'; state: OutsideState }
+/** The agent bridge's end of the shared stream: each of its events, and the stream ending (it opens again). */
+export interface WindowEvents { take(event: { type: string }): void; lost(): void }
 
 export const outsideAgents = (() => {
   const adders: Array<(r: ConsentRequest) => void> = []
@@ -84,15 +86,22 @@ export const outsideAgents = (() => {
     }
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-outside-forget]')) if (b.disabled !== !state.agents.length) b.disabled = !state.agents.length
   }
-  const take = (event: OutsideEvent): void => {
-    if (event.type === 'state') { state = event.state; mark(); return }
-    if (event.type === 'add') { const r = request(event.question); for (const add of adders) add(r); return }
-    for (const withdraw of withdrawers) withdraw(event.id)
+  // The agent bridge (agent-bridge.ts) takes its events on this stream (`?window=1`), so the window holds one long
+  // request to the engine, not two: the browser opens six to one host, and the player's media and the uploads need them.
+  let carried: WindowEvents | undefined
+  let open: { controller: AbortController; window: boolean } | undefined
+  const take = (event: OutsideEvent | { type: string }): void => {
+    if (event.type === 'state') { state = (event as { state: OutsideState }).state; mark(); return }
+    if (event.type === 'add') { const r = request((event as { question: OutsideQuestion }).question); for (const add of adders) add(r); return }
+    if (event.type === 'withdraw') { for (const withdraw of withdrawers) withdraw((event as { id: string }).id); return }
+    carried?.take(event)
   }
   const listen = async (): Promise<void> => {
     for (;;) {
+      const controller = new AbortController()
+      open = { controller, window: carried !== undefined }
       try {
-        const r = await fetch('/api/mcp/consent/stream', { headers: authHeaders() })
+        const r = await fetch(open.window ? '/api/mcp/consent/stream?window=1' : '/api/mcp/consent/stream', { headers: authHeaders(), signal: controller.signal })
         if (r.ok && r.body) {
           const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
           let held = ''
@@ -113,7 +122,10 @@ export const outsideAgents = (() => {
       } catch {
         state = { ...state }
       }
-      await new Promise((r) => setTimeout(r, 3000))
+      open = undefined
+      carried?.lost()
+      // Opened again at once when the bridge asked for its events after this stream began; otherwise after a pause.
+      if (!controller.signal.aborted) await new Promise((r) => setTimeout(r, 3000))
     }
   }
   const post = async (path: string, payload: unknown): Promise<OutsideState | null> => {
@@ -135,6 +147,12 @@ export const outsideAgents = (() => {
       if (started) return
       started = true
       void listen()
+    },
+    /** The agent bridge's events (any type but the consent ones) go to events; the stream opens if it was not open. */
+    carry(events: WindowEvents): void {
+      carried = events
+      if (open && !open.window) open.controller.abort()
+      outsideAgents.start()
     },
     subscribe(add: (r: ConsentRequest) => void, withdraw: (id: string) => void): void {
       adders.push(add)
@@ -240,10 +258,22 @@ export function formrecDock(): DockAdapter<OwnKind> {
 let mounted: Dock<OwnKind> | null = null
 
 export function mountDock(host: HTMLElement): { toggle(): void; open(): void; close(): void } {
-  const dock = mounted ?? new Dock<OwnKind>(formrecDock())
   if (!mounted) {
+    const adapter = formrecDock()
+    const dock = new Dock<OwnKind>(adapter)
     mounted = dock
     dock.mount(host, host.querySelector(':scope > .statusbar'))
+    // A program installed while the window was away shows up when it comes back (FormDeck's dock does the same), and
+    // a "not installed" note left from before is taken down once the engine finds Claude Code.
+    window.addEventListener('focus', () => {
+      dock.refresh()
+      const cmd = host.querySelector<HTMLElement>('.ft-dock-note:not([hidden]) .ft-dock-note-cmd:not([hidden])')
+      if (!cmd?.textContent) return
+      void adapter.agentStatus().then((st) => {
+        if (st?.claude?.installed && cmd.textContent && !cmd.closest('[hidden]')) host.querySelector<HTMLButtonElement>('[data-dock-part="note.dismiss"]')?.click()
+      })
+    })
   }
+  const dock = mounted
   return { toggle: () => dock.toggle(), open: () => dock.toggle(true), close: () => dock.toggle(false) }
 }
