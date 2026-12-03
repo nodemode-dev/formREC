@@ -260,11 +260,50 @@ function keyOf(el: Element): string | undefined {
   return attr.value ? `${name}=${attr.value}` : name
 }
 
-function control(section: string, key: string): HTMLElement {
+/** The one control under root that key names (settings.controls and view.controls list them). */
+function controlIn(root: HTMLElement, where: string, key: string, lister: string): HTMLElement {
   if (NEVER.test(key)) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
-  const all = [...settingsPage(section).querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => keyOf(el) === key)
-  if (all.length !== 1) throw new Error(all.length ? `${key} names ${all.length} controls in ${section}` : `no control ${key} in ${section}; settings.controls lists them`)
+  const all = [...root.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => keyOf(el) === key)
+  if (all.length !== 1) throw new Error(all.length ? `${key} names ${all.length} controls in ${where}` : `no control ${key} in ${where}; ${lister} lists them`)
   return all[0]!
+}
+
+const control = (section: string, key: string): HTMLElement => controlIn(settingsPage(section), section, key, 'settings.controls')
+
+/** Every control under root that has a data attribute: its key, kind, label and current value (never a password). */
+function listControls(root: HTMLElement): Record<string, unknown>[] {
+  return [...root.querySelectorAll<HTMLElement>(CONTROLS)].flatMap((el) => {
+    const key = keyOf(el)
+    if (!key || NEVER.test(key)) return []
+    const row = el.closest('.settings-row')?.querySelector('.settings-label strong')?.textContent ?? el.getAttribute('aria-label') ?? el.getAttribute('title') ?? (el.tagName === 'BUTTON' ? el.textContent : '') ?? ''
+    const input = el as HTMLInputElement
+    const kind = el.tagName === 'INPUT' ? input.type : el.tagName.toLowerCase()
+    const value = kind === 'checkbox' || kind === 'radio' ? { checked: input.checked }
+      : kind === 'password' ? { set: input.value !== '' }
+      : kind === 'file' ? {}
+      : el.tagName === 'BUTTON' ? (el.hasAttribute('aria-pressed') ? { pressed: el.getAttribute('aria-pressed') === 'true' } : {})
+      : el.tagName === 'SELECT' ? { value: input.value, options: [...(el as HTMLSelectElement).options].filter((o) => !o.disabled).map((o) => o.value).slice(0, 40) }
+      : { value: String(input.value).slice(0, 200) }
+    return [{ control: key, kind, label: row.trim().replace(/\s+/g, ' ').slice(0, 80), ...value, ...((el as HTMLButtonElement).disabled ? { disabled: true } : {}) }]
+  })
+}
+
+/** Sets a field or select, ticks a checkbox or presses a button, as a person's edit does. */
+function setControl(el: HTMLElement, key: string, args: Record<string, unknown>): void {
+  if ((el as HTMLButtonElement).disabled) throw new Error(`${key} is turned off now`)
+  const input = el as HTMLInputElement
+  if (el.tagName === 'BUTTON') el.click()
+  else if (input.type === 'file') throw new Error('a file picker needs the person; use formrec_import or formrec_library_import')
+  else if (input.type === 'checkbox' || input.type === 'radio') {
+    if (typeof args['checked'] !== 'boolean') throw new Error('give checked for a checkbox')
+    if (input.checked !== args['checked']) input.click()
+  } else {
+    if (typeof args['value'] !== 'string') throw new Error('give value for this control')
+    input.value = args['value']
+    if (input.value !== args['value']) throw new Error(`${args['value']} is not a value this control takes`)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  }
 }
 
 /** Fields, pressed-or-not choices, tabs and Save buttons change settings; any other button may remove or send. */
@@ -278,21 +317,7 @@ commands.add({
   label: 'Preferences: the controls of a section, with their current values',
   risk: 'read',
   params: { section: { type: 'string', enum: sectionIds, description: 'the section' } },
-  run: (args = {}) => {
-    const controls = [...settingsPage(str(args['section'])).querySelectorAll<HTMLElement>(CONTROLS)].flatMap((el) => {
-      const key = keyOf(el)
-      if (!key || NEVER.test(key)) return []
-      const row = el.closest('.settings-row')?.querySelector('.settings-label strong')?.textContent ?? el.getAttribute('aria-label') ?? (el.tagName === 'BUTTON' ? el.textContent : '') ?? ''
-      const input = el as HTMLInputElement
-      const kind = el.tagName === 'INPUT' ? input.type : el.tagName.toLowerCase()
-      const value = kind === 'checkbox' || kind === 'radio' ? { checked: input.checked }
-        : kind === 'password' ? { set: input.value !== '' }
-        : el.tagName === 'BUTTON' ? (el.hasAttribute('aria-pressed') ? { pressed: el.getAttribute('aria-pressed') === 'true' } : {})
-        : { value: String(input.value).slice(0, 200) }
-      return [{ control: key, kind, label: row.trim().slice(0, 80), ...value, ...((el as HTMLButtonElement).disabled ? { disabled: true } : {}) }]
-    })
-    return { section: str(args['section']), controls }
-  },
+  run: (args = {}) => ({ section: str(args['section']), controls: listControls(settingsPage(str(args['section']))) }),
 })
 
 commands.add({
@@ -311,21 +336,50 @@ commands.add({
   },
   run: (args = {}) => {
     openSettings(str(args['section']))
-    const el = control(str(args['section']), str(args['control']))
-    if ((el as HTMLButtonElement).disabled) throw new Error(`${str(args['control'])} is turned off now`)
-    const input = el as HTMLInputElement
-    if (el.tagName === 'BUTTON') el.click()
-    else if (input.type === 'checkbox' || input.type === 'radio') {
-      if (typeof args['checked'] !== 'boolean') throw new Error('give checked for a checkbox')
-      if (input.checked !== args['checked']) input.click()
-    } else {
-      if (typeof args['value'] !== 'string') throw new Error('give value for this control')
-      input.value = args['value']
-      if (input.value !== args['value']) throw new Error(`${str(args['value'])} is not a value this control takes`)
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-      el.dispatchEvent(new Event('change', { bubbles: true }))
-    }
+    setControl(control(str(args['section']), str(args['control'])), str(args['control']), args)
     return { section: str(args['section']), control: str(args['control']) }
+  },
+})
+
+// ---------- any control of the open page (studio panels, devices, live, library filters, editors) ----------
+
+const viewRoot = (): HTMLElement => {
+  const view = document.getElementById('view')
+  if (!view) throw new Error('no page is open')
+  return view
+}
+const inStudio = (): boolean => /^#\/record/.test(location.hash)
+
+commands.add({
+  id: 'view.controls',
+  label: 'The open page\'s controls (studio panels and devices, live, library filters, the editors...), with their values',
+  risk: 'read',
+  params: { query: { type: 'string', optional: true, description: 'words that must all be in the control or its label' } },
+  run: (args = {}) => {
+    const words = str(args['query']).toLowerCase().split(/\s+/).filter(Boolean)
+    const all = listControls(viewRoot()).filter((c) => words.every((w) => `${String(c['control'])} ${String(c['label'])}`.toLowerCase().includes(w)))
+    return { page: location.hash.slice(1) || '/', count: all.length, controls: all.slice(0, 150), ...(all.length > 150 ? { more: all.length - 150 } : {}) }
+  },
+})
+
+commands.add({
+  id: 'view.set',
+  label: 'Set or press one control of the open page (view.controls lists them); prefer a named command when there is one',
+  params: {
+    control: { type: 'string', description: 'the control, as view.controls names it' },
+    value: { type: 'string', optional: true, description: 'for a text, number or select control' },
+    checked: { type: 'boolean', optional: true, description: 'for a checkbox' },
+  },
+  // In the studio any control may choose or turn on a camera, microphone or screen; elsewhere a button that is not a
+  // choice or a Save may remove or send something. Both ask the person.
+  risk: (args) => {
+    if (NEVER.test(str(args['control']))) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
+    if (inStudio()) return 'privacy'
+    try { return isChoice(controlIn(viewRoot(), 'this page', str(args['control']), 'view.controls')) ? 'change' : 'destructive' } catch { return 'destructive' }
+  },
+  run: (args = {}) => {
+    setControl(controlIn(viewRoot(), 'this page', str(args['control']), 'view.controls'), str(args['control']), args)
+    return { page: location.hash.slice(1) || '/', control: str(args['control']) }
   },
 })
 
