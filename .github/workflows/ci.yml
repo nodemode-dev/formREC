@@ -51,6 +51,25 @@ jobs:
       - name: FFmpeg and poppler for the media tests
         run: sudo apt-get update && sudo apt-get install -y ffmpeg poppler-utils
       - run: npm run build
+      # tests/phone-android-e2e.test.ts runs on these runners (they have ANDROID_HOME and a JDK): Robolectric fetches its
+      # Android jar from Maven Central while the Kotlin tests run, and one dropped download failed them all. The jar is
+      # cached, and fetched before the tests with retries into ~/.m2, where Robolectric looks first. It follows
+      # apps/android's robolectric version (4.14.1: API 34 is 14-robolectric-10818077, pre-instrumented i7) and the
+      # tests' @Config(sdk = [34]). Every shard does it (vitest list does not say which shard has the file); with the
+      # cache that is a restore, not a download.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-instrumented-14-robolectric-10818077-i7
+      - name: Robolectric's Android jar, with retries
+        run: |
+          if [ -z "$ANDROID_HOME" ]; then echo "no Android SDK on this runner: the test skips"; exit 0; fi
+          for attempt in 1 2 3 4; do
+            mvn -B -q dependency:get -Dartifact=org.robolectric:android-all-instrumented:14-robolectric-10818077-i7 -Dtransitive=false && exit 0
+            echo "attempt $attempt did not fetch it; trying again"
+            sleep $((attempt * 15))
+          done
+          echo "::warning::Robolectric's Android jar was not fetched; the Kotlin tests will try once more themselves"
       - name: Tests and coverage for this shard
         run: >-
           npx vitest run --coverage --shard=${{ matrix.shard }}/4
