@@ -23,6 +23,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js'
 import { remoteGate } from './consent.js'
+import { remoteCaller } from '../window/bridge.js'
 import { hostAllowed } from '../server/http.js'
 import { tokenMatches } from '../server/token.js'
 import { buildServer } from './server.js'
@@ -238,7 +239,8 @@ export async function serveMcpHttp(o: McpHttpServerOptions): Promise<McpHttpServ
   const token = await mcpToken(o.dataDir)
   const wildcard = host === '0.0.0.0' || host === '::'
   const mcp = createMcpHttp({
-    build: () => buildServer(o.deps, o.version, {}, remoteGate(o.dataDir)),
+    // Window commands reach the running app's window over its loopback API (window/bridge.ts remoteCaller).
+    build: () => buildServer({ ...o.deps, window: o.deps.window ?? remoteCaller(o.dataDir) }, o.version, {}, remoteGate(o.dataDir)),
     tokens: async () => [await mcpToken(o.dataDir), ...(o.extraTokens ?? [])],
     allowedOrigins: () => [],
     allowedHosts: () => [wildcard ? '*' : host],

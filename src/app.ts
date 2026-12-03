@@ -17,6 +17,7 @@ import { mcpToken } from './mcp/token.js'
 import { playerLinkGate } from './server/player-link.js'
 import { version } from './version.js'
 import { createDock } from './dock/index.js'
+import { localCaller, WindowBridge, windowRoutes } from './window/bridge.js'
 
 export interface AppOptions {
   dataDir: string
@@ -80,6 +81,9 @@ export function createApp(opts: AppOptions): App {
     return port === undefined ? [] : [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
   }
   const dock = createDock({ dataDir: opts.dataDir, port: ctx.port, codebase: opts.codebase })
+  // The agent bridge to the open window (window/bridge.ts): its command registry, and live notices of agents' changes.
+  const bridge = new WindowBridge()
+  const windowCaller = localCaller(bridge, dock.consent, opts.dataDir)
   const mcp = createMcpHttp({
     build: () =>
       buildServer(
@@ -88,6 +92,7 @@ export function createApp(opts: AppOptions): App {
           // No run token: buildServer gives each recording's link its own player key (mcp/player-links.ts).
           playerBase: async () => `${origin()[0] ?? 'http://127.0.0.1:8770'}/`,
           allowedRoots: opts.codebase ? [opts.codebase.root] : undefined,
+          window: windowCaller,
         },
         version(),
         {},
@@ -106,6 +111,7 @@ export function createApp(opts: AppOptions): App {
       studioRoutes({ sessions, room, devices, guests, codebase: opts.codebase, engine: opts.engine }),
       ...FEATURES.flatMap((f) => (f.routes ? [f.routes(ctx)] : [])),
       dock.routes,
+      windowRoutes(bridge, dock.consent, opts.dataDir),
     ],
     mediaFile: featureFile,
     gates: [playerLinkGate(library), extensionGate(ctx), mailGate()],
