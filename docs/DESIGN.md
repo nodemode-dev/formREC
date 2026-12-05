@@ -24,7 +24,7 @@ The agent path records a web page only, not the desktop: it is reproducible, nee
 2. **Edit in formcut.** Export a formcut project (video, chapters as markers, captions) through formcut's MCP, so a recording can be trimmed, zoomed on the ring and rendered as MP4.
 3. **Staleness.** `formrec check <id>` re-resolves a recording's anchors at the current commit and reports chapters whose code moved or vanished; re-record the agent-made ones from their `walkthrough.json`.
 4. **Code-first walkthroughs.** An agent tool that proposes a walkthrough from a codebase: routes from the router, components per route, handlers per control, so the anchors come from the code rather than being typed.
-5. **Desktop app.** The family shell (formvis v1.96.4: splash, title bar, menus, status bar, Preferences, tokens) and a Tauri window around `formrec serve`, registered with formcompiler and listed on formai.studio.
+5. **Desktop app.** The family shell (formvis v1.96.4: splash, title bar, menus, status bar, Preferences, tokens) and a Tauri window around `formrec serve`, registered with formcompiler and listed on formai.tools.
 6. **Camera bubble and trimming** in the person recorder; seekable WebM (MediaRecorder output has no duration index).
 7. **Sharing.** Recordings are local files today. Publishing one (a link others can open) is an owner decision: where it is hosted and who can see it.
 
@@ -73,4 +73,4 @@ The walkthrough features stay: they become one recording type (walkthrough, podc
 ## Owner decisions
 
 - Licence (Apache-2.0 assumed, like most of the family).
-- Whether formrec joins formcompiler releases and the formai.studio catalogue, and when.
+- Whether formrec joins formcompiler releases and the formai.tools catalogue, and when.
