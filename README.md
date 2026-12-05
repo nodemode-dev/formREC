@@ -32,10 +32,10 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/screens/studio-light.webp">
-    <img src="assets/screens/studio.webp" alt="FormREC's Studio in camera mode, ready to record: a 16:9 stage showing the test camera with its drawing toolbar, the input level meter with its target band, the Get ready, Record, Pause and Stop bar with the 0:00 timer, and the Source panel on the right, under the menu bar with the sidebar on the left" width="100%">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screens/walkthrough-light.webp">
+    <img src="assets/screens/walkthrough.webp" alt="The FormVis walkthrough demo open in FormREC's player at 0:29 of 5:13, under the Demo bar: FormVis relighting a rainy street with the caption Pick a Look like Candlelight, and a warm glow wraps the sign, the FormVis bubble over the picture, the control bar with its chapter marks, the Tracks list below, and the Chapters panel on the right with Relight a street marked current among 10 chapters" width="100%">
   </picture><br>
-  <sub>The Studio: the stage, the level meter, the record bar and a track per source, with the menu bar above and the sidebar beside it.</sub>
+  <sub>The player: the FormVis walkthrough demo with its captions, its bubble, a chapter per section and a track per source.</sub>
 </p>
 
 <br>
@@ -57,33 +57,33 @@
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/screens/tour-light.webp">
-        <img src="assets/screens/tour.webp" alt="A walkthrough an agent made, open in FormREC's player at 0:29: the video of the app with its control bar and chapter marks, and the Chapters panel on the right showing the chapter Marks carry code with the code each step is linked to, a file path, a line number and its snippet marked current" width="100%">
+        <source media="(prefers-color-scheme: light)" srcset="assets/screens/transcript-light.webp">
+        <img src="assets/screens/transcript.webp" alt="The same demo at 2:51, FormVis's Liquify dialog over a picture of paper lanterns, and the Transcript tab on the right: a search box, the Captions switch, the caption style and language pickers, 636 words, and the narration line by line with the time each line starts" width="100%">
       </picture>
-      <br><sub>An agent-made walkthrough: chapters with their routes and code, marked on the player's own control bar.</sub>
+      <br><sub>The transcript: every line at its moment, searchable, with captions styled and translated from the same tab.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/screens/share-light.webp">
-        <img src="assets/screens/share.webp" alt="The public share page for the same walkthrough, a page of its own with no app menu bar: the title and the sender's message, the video with its control bar at 0:29, quality and speed pickers, and a list of eight chapters beside it with Marks carry code highlighted" width="100%">
+        <img src="assets/screens/share.webp" alt="The public share page for the FormVis walkthrough, a page of its own with no app menu bar: the title, the sender's message, Watch later and Download, the video at 1:17 with the caption The chain is gone, and the fill sits on its own separate layer, and the chapter list beside it with Generative fill highlighted" width="100%">
       </picture>
-      <br><sub>The share page: the same player and chapters for anyone with the link, from this network, a relay or a tunnel.</sub>
+      <br><sub>The share page: the same player, captions and chapters for anyone with the link, from this network, a relay or a tunnel.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/screens/library-light.webp">
-        <img src="assets/screens/library.webp" alt="FormREC's Library with three recordings on this computer: the cards for a podcast episode with two speakers and the agent-made tour, with their lengths, chapter counts and kinds, beside the folders, spaces, playlists and tags lists" width="100%">
+        <img src="assets/screens/library.webp" alt="FormREC's Library with the FormVis walkthrough on this computer: its card with the poster, 5:13, 10 chapters and 3 tracks, beside the Videos, History, Archive and Trash lists and the folders, spaces, playlists and tags, under Upload videos, Import a folder and Export" width="100%">
       </picture>
       <br><sub>The Library: folders, spaces, playlists and tags, and a card for every recording.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/screens/preferences-light.webp">
-        <img src="assets/screens/preferences.webp" alt="FormREC's Preferences window over Home, with the list of sections down the left, from Appearance and General through Guests, Library, Agents and Studio to Editing, and on the right the Appearance section with the theme choice, seven accent colours and Menus in Window, then General with the default recording mode" width="100%">
+        <source media="(prefers-color-scheme: light)" srcset="assets/screens/home-light.webp">
+        <img src="assets/screens/home.webp" alt="FormREC's Home at its Demos: cards for the FormVis and FormPortal walkthroughs, the tour of FormREC, a studio take with a guest and a podcast episode with two speakers, each with a picture and a line, above Recent recordings" width="100%">
       </picture>
-      <br><sub>Preferences: every feature's section in one window, here Appearance with the theme, an accent and Menus in Window.</sub>
+      <br><sub>Home: the demos that ship with FormREC, the FormVis walkthrough first, and your recent recordings under them.</sub>
     </td>
   </tr>
 </table>
@@ -325,4 +325,4 @@ Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 
 FormREC is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md).
 
-<sub>Screenshot content: the bundled demo recordings, made with this project's own tools, and Chrome's built-in test camera.</sub>
+<sub>Screenshot content: FormREC 0.12.0 with the FormVis walkthrough demo, made with this project's own tools from FormVis's walkthrough video.</sub>
