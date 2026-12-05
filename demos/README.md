@@ -15,7 +15,7 @@ A demo is listed in `web/src/demos.ts`, `src/mcp/demos.ts`, `src/server/http.ts`
 
 `npm run build && node scripts/make-walkthrough-demos.mjs` remakes both (`formvis-walkthrough` or `formportal-walkthrough` as an argument makes one). It needs ffmpeg with libvpx and libopus, and the built-in voice (Kokoro, set up in Settings, Voice, or by the script on first run).
 
-By default the picture is the app's promo from formai.tools, downloaded once from media.formai.studio into `demos/sources/.promo/` and accepted only with the SHA-256 pinned in the script. It is narrated by the built-in voice (Juno, `af_heart`), a line per chapter, with the promo's own sound on a quieter track of its own.
+By default the picture is the app's promo from formai.tools, downloaded once from media.formai.tools into `demos/sources/.promo/` and accepted only with the SHA-256 pinned in the script. It is narrated by the built-in voice (Juno, `af_heart`), a line per chapter, with the promo's own sound on a quieter track of its own.
 
 ### Using the real walkthrough videos
 

@@ -137,9 +137,9 @@ What FormREC does that Loom's own pages do not offer, each checked against Loom'
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormREC for macOS](https://formai.studio/get/formrec/macos) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
-| Windows | [Download FormREC for Windows](https://formai.studio/get/formrec/windows) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
-| Linux | [Download FormREC for Linux](https://formai.studio/get/formrec/linux) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
+| macOS | [Download FormREC for macOS](https://formai.tools/get/formrec/macos) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
+| Windows | [Download FormREC for Windows](https://formai.tools/get/formrec/windows) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
+| Linux | [Download FormREC for Linux](https://formai.tools/get/formrec/linux) | [FormREC releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formrec-v&expanded=true) |
 
 All FormREC builds are compiled, signed and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler) and installed from FormPortal; this repo holds the source.
 
