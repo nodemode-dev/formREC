@@ -23,7 +23,7 @@ beforeAll(async () => {
   if (!existsSync(path.join(WEB, 'index.html'))) throw new Error('run npm run build first')
   home = await tempDir()
   process.env.FORMREC_AGENTS_HOME = home
-  app = createApp({ dataDir: await tempDir(), token: TOKEN, webDir: WEB, guestPort: 0 })
+  app = createApp({ dataDir: await tempDir(), token: TOKEN, windowKey: 'w'.repeat(43), webDir: WEB, guestPort: 0 })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   browser = await chromium.launch()
@@ -55,7 +55,8 @@ describe('Settings, Agents, Over HTTP', () => {
     })
     const page = await context.newPage()
     page.on('pageerror', (e) => { throw e })
-    await page.goto(`${base}/?token=${TOKEN}#/`)
+    // The address `formrec serve` prints: the run's token and the window key (Settings, Agents changes are the window's).
+    await page.goto(`${base}/?token=${TOKEN}&window=${'w'.repeat(43)}#/`)
     await page.evaluate(() => { const b = document.createElement('button'); b.dataset['settingsOpen'] = 'agents'; document.body.append(b); b.click(); b.remove() })
     const token = page.locator('[data-settings-value="agents-http-token"]')
     await expect.poll(async () => (await token.textContent())?.length, { timeout: 30_000 }).toBe(43)

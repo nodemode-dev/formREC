@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 import { sendJson } from '../../server/http.js'
-import { loadToken } from '../../server/token.js'
+import { mcpToken } from '../../mcp/token.js'
 import { liveServers } from '../../store/server-file.js'
 import type { Feature } from '../types.js'
 import { phoneHost, phoneLinks } from './host.js'
@@ -41,7 +41,8 @@ type Fetch = (url: string, init: { method: string; headers: Record<string, strin
 
 /** What formrec_phone answers: the phone link and whether a pairing code is live, asking the running server. */
 export async function phoneTool(dataDir: string, input: { enable?: boolean; newCode?: boolean }, fetcher: Fetch = fetch as unknown as Fetch): Promise<Record<string, unknown>> {
-  const token = await loadToken(dataDir)
+  // The MCP token, not the run's: it opens only the routes this tool calls (src/server/http.ts AGENT_ROUTES).
+  const token = await mcpToken(dataDir)
   const [server] = await liveServers(dataDir, token)
   if (!server) return { running: false, hint: 'FormREC is not running. Start it (formrec serve, or open the desktop app), then ask again.' }
   const base = `http://127.0.0.1:${server.port}`

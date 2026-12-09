@@ -33,7 +33,7 @@ export function registerRunnerTools(server: McpServer, deps: Pick<FeatureMcpDeps
       description:
         'The full walkthrough format for recording ANY website (public sites without a codebase, signed-in sites, mobile emulation): every action, target, page setting, sign-in option, pacing and capture setting, the limits, and how to go from a plain-language goal to a recording.',
       inputSchema: {},
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     () => reply(async () => WALKTHROUGH_FORMAT),
   )
@@ -50,7 +50,7 @@ export function registerRunnerTools(server: McpServer, deps: Pick<FeatureMcpDeps
           .optional()
           .describe('optional walkthrough settings to open it with: {viewport?, page?, auth?, baseUrl?}'),
       },
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     (input) => reply(() => inspectPage({ url: input.url, walkthrough: input.settings }, { dataDir: deps.dataDir })),
   )
@@ -61,7 +61,7 @@ export function registerRunnerTools(server: McpServer, deps: Pick<FeatureMcpDeps
       description:
         'The signed-in states the person saved with `formrec login URL --name NAME` (names and when they were saved, never their contents), and whether the recorder browsers and FFmpeg are installed. Use a name as "auth": {"state": NAME}. If the site you need is missing, ask the person to run formrec login for it.',
       inputSchema: {},
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     () =>
       reply(async () => ({

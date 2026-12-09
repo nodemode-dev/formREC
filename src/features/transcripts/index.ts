@@ -332,7 +332,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
       language: z.string().optional().describe('a language code such as "en" or "de", or "auto" to detect it (default: the Settings choice)'),
       replace: z.boolean().optional().describe('overwrite a transcript a person corrected'),
     },
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, (input) => reply(async () => {
     const parsed = TranscribeSchema.parse({ language: input.language, replace: input.replace })
     const q = queueFor(library, dataDir)
@@ -351,7 +351,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
       format: z.enum(['text', 'json']).optional().describe('text (default) or json with word timings'),
       language: z.string().optional().describe('a translation\'s language code, when one was made'),
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(async () => {
     const t = await transcriptOf(library, input.id)
     if (!t) throw new Error(`recording ${input.id} has no transcript yet: run formrec_transcribe, or import one in the player`)
@@ -364,7 +364,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
     title: 'Search transcripts',
     description: 'Find recordings by words said in them (and by title). Every word must appear; put a phrase in double quotes to match it exactly. Returns ids, titles and the matching lines with startMs, to open at #/f/<id>.',
     inputSchema: { query: z.string().min(1).max(200).describe('words or a "quoted phrase"') },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(() => searchTranscripts(library, input.query)))
   server.registerTool('formrec_set_transcript', {
     title: 'Set a corrected transcript',
@@ -377,7 +377,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
       })).max(200_000).describe('every word, in order'),
       language: z.string().optional().describe('the transcript\'s language code, if it changed'),
     },
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(async () => {
     const parsed = CorrectSchema.parse({ words: input.words, language: input.language })
     if (!(await library.exists(input.id))) throw new Error(`no recording ${input.id}`)

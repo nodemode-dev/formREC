@@ -1,6 +1,6 @@
 /**
  * /mcp inside the app server (formrec serve, the desktop app): the same endpoint on the main loopback server, with the
- * MCP token or the run's token, the app's own origin allowed and every other origin refused, the Host check shared with
+ * MCP token (never the run's token, which would skip the person's consent), the app's own origin allowed and every other origin refused, the Host check shared with
  * the rest of the server, and Settings > Agents' API (endpoint, token, Rotate, Connect over HTTP) that crosses into
  * the agents install writers.
  */
@@ -12,9 +12,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createApp, type App } from '../src/app.js'
 import { CORE_TOOLS } from '../src/mcp/server.js'
+import { WINDOW_HEADER } from '../src/server/window-key.js'
 import { tempDir } from './helpers.js'
 
 const RUN = 'r'.repeat(40)
+const WINDOW = 'w'.repeat(43)
 const INIT = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'raw', version: '1' } } }
 const ACCEPT = 'application/json, text/event-stream'
 
@@ -28,7 +30,7 @@ describe('/mcp inside the app', () => {
     home = await tempDir()
     process.env.FORMREC_AGENTS_HOME = home
     dataDir = await tempDir()
-    app = createApp({ dataDir, token: RUN, guestPort: 0 })
+    app = createApp({ dataDir, token: RUN, windowKey: WINDOW, guestPort: 0 })
     await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   })
@@ -38,7 +40,7 @@ describe('/mcp inside the app', () => {
   })
 
   const api = async (p: string, init: RequestInit = {}) =>
-    fetch(`${base}${p}`, { ...init, headers: { Authorization: `Bearer ${RUN}`, 'Content-Type': 'application/json', ...init.headers } })
+    fetch(`${base}${p}`, { ...init, headers: { Authorization: `Bearer ${RUN}`, [WINDOW_HEADER]: WINDOW, 'Content-Type': 'application/json', ...init.headers } })
   const endpoint = async (): Promise<{ url: string; token: string }> => ((await (await api('/api/agents')).json()) as { http: { url: string; token: string } }).http
   const raw = (token: string | undefined, headers: Record<string, string> = {}) =>
     fetch(`${base}/mcp`, { method: 'POST', body: JSON.stringify(INIT), headers: { 'Content-Type': 'application/json', Accept: ACCEPT, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers } })
@@ -57,18 +59,19 @@ describe('/mcp inside the app', () => {
     await client.close()
   })
 
-  it('also accepts the run token, and refuses a missing or wrong one', async () => {
-    expect((await raw(RUN)).status).toBe(200)
+  it('refuses the run token, a missing one and a wrong one', async () => {
+    expect((await raw(RUN)).status).toBe(401)
     expect((await raw(undefined)).status).toBe(401)
     expect((await raw('x'.repeat(43))).status).toBe(401)
   })
 
   it('allows the app\'s own origin and refuses every other', async () => {
     const own = base
-    expect((await raw(RUN, { Origin: own })).status).toBe(200)
-    expect((await raw(RUN, { Origin: own.replace('127.0.0.1', 'localhost') })).status).toBe(200)
-    expect((await raw(RUN, { Origin: 'https://evil.example' })).status).toBe(403)
-    expect((await raw(RUN, { Origin: 'http://127.0.0.1:9' })).status).toBe(403)
+    const { token } = await endpoint()
+    expect((await raw(token, { Origin: own })).status).toBe(200)
+    expect((await raw(token, { Origin: own.replace('127.0.0.1', 'localhost') })).status).toBe(200)
+    expect((await raw(token, { Origin: 'https://evil.example' })).status).toBe(403)
+    expect((await raw(token, { Origin: 'http://127.0.0.1:9' })).status).toBe(403)
   })
 
   it('shares the server\'s loopback Host check', async () => {
@@ -100,6 +103,7 @@ describe('/mcp inside the app', () => {
     expect((await raw(rotated.http.token)).status).toBe(200)
     expect(readFileSync(path.join(dataDir, 'mcp', 'token'), 'utf8').trim()).toBe(rotated.http.token)
     expect((await fetch(`${base}/api/agents/mcp-token/rotate`, { method: 'POST' })).status).toBe(401)
+    expect((await fetch(`${base}/api/agents/mcp-token/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${RUN}` } })).status).toBe(403)
   })
 
   it('Connect over HTTP writes the client\'s config, and that token then works against /mcp', async () => {

@@ -5,7 +5,7 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { loadToken } from '../../server/token.js'
+import { mcpToken } from '../../mcp/token.js'
 import { liveServers } from '../../store/server-file.js'
 import { UPDATES, reply } from '../../mcp/reply.js'
 import type { FeatureMcpDeps } from '../types.js'
@@ -26,7 +26,8 @@ export const OutputShape = {
 }
 
 export async function tunnelTool(dataDir: string, input: { action: 'status' | 'start' | 'stop' }, fetcher: Fetch = fetch as unknown as Fetch): Promise<Record<string, unknown>> {
-  const token = await loadToken(dataDir)
+  // The MCP token, not the run's: it opens only the routes this tool calls (src/server/http.ts AGENT_ROUTES).
+  const token = await mcpToken(dataDir)
   const [server] = await liveServers(dataDir, token)
   const settings = await readSettings(dataDir)
   if (!server) {

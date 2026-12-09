@@ -52,7 +52,7 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'List library profiles',
     description: 'The library profiles (separate data folders, like Loom workspaces): which is active in the app, which folder this MCP server reads now, and the command that connects an agent to each one.',
     inputSchema: {},
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, () => reply(() => profilesTool(dataDir)))
 
   server.registerTool('formrec_profile_switch', {
@@ -70,14 +70,14 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps): void {
       since: z.string().optional().describe('ISO date or time; only entries at or after it'),
       limit: z.number().int().min(1).max(1000).optional().describe('at most this many (default 100)'),
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (q) => reply(async () => ({ readingNow: path.resolve(dataDir), ...(await readActivity(dataDir, { ...q, limit: q.limit ?? 100 })) })))
 
   server.registerTool('formrec_policy_get', {
     title: 'Read the library policy',
     description: 'The library policy: who may make network links, default privacy for new shares, allowed email domains, link expiry, downloads, required passcode, retention rules, storage limits and per-recording defaults. With a relay, also `sso`: the verified domains (method and date), each domain\'s single sign-on connection (Enforce SSO, Domain Capture, role claim; never a secret) and whether SCIM provisioning is on, as of the last sync.',
     inputSchema: {},
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, () => reply(async () => ({ readingNow: path.resolve(dataDir), policy: await policy(dataDir), sso: (await readSsoSummary(dataDir)) ?? null })))
 
   server.registerTool('formrec_policy_set', {
@@ -96,6 +96,6 @@ export function registerTools(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'Library insights',
     description: 'Counts for this library: recordings, total length, by person or agent, per month, the largest recordings, storage per profile, activity in the last 90 days, and usage against the storage limits.',
     inputSchema: {},
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, () => reply(async () => ({ readingNow: path.resolve(dataDir), ...(await insights(deps.library, dataDir)), usage: await usage(deps.library, dataDir) })))
 }

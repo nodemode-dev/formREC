@@ -18,6 +18,8 @@ import { playerLinkGate } from './server/player-link.js'
 import { version } from './version.js'
 import { createDock } from './dock/index.js'
 import { localCaller, WindowBridge, windowRoutes } from './window/bridge.js'
+import { WindowKey } from './server/window-key.js'
+import { tokenMatches } from './server/token.js'
 
 export interface AppOptions {
   dataDir: string
@@ -30,6 +32,8 @@ export interface AppOptions {
   engine?: () => Promise<string>
   /** Lets the workspace switch be live: `formrec serve` gives it (src/serve.ts); without it a switch only remembers. */
   host?: AppHost
+  /** The window key `formrec serve` printed (src/server/window-key.ts); without it a fresh one nobody holds. */
+  windowKey?: string
 }
 
 export interface App {
@@ -55,6 +59,18 @@ export function createApp(opts: AppOptions): App {
   )
   let server: http.Server | undefined
   const host = opts.host
+  const windowKey = new WindowKey(opts.windowKey)
+  // The agent bridge to the open window (window/bridge.ts): its command registry, and live notices of agents' changes.
+  // The window takes its events on the dock's consent stream, so the dock is given the bridge.
+  const port = (): number | undefined => {
+    const address = server?.address()
+    return address && typeof address === 'object' ? address.port : undefined
+  }
+  const bridge = new WindowBridge()
+  const dock = createDock({ dataDir: opts.dataDir, port, codebase: opts.codebase, windows: bridge, window: windowKey })
+  // Every caller of /mcp but an agent tab the dock started is an outside agent, asked per call (mcp/consent.ts).
+  const outside = async (bearer: string | undefined): Promise<boolean> => !dock.tabTokens().some((t) => tokenMatches(t, bearer))
+  const consentGate = dock.consent.gate(outside)
   const ctx: FeatureContext = {
     // A take that is still recording would be lost by a switch: the switch waits until it is saved or abandoned.
     host: host && {
@@ -68,22 +84,18 @@ export function createApp(opts: AppOptions): App {
     dataDir: opts.dataDir,
     token: opts.token,
     events: library.events,
-    port: () => {
-      const address = server?.address()
-      return address && typeof address === 'object' ? address.port : undefined
-    },
+    port,
     now: () => new Date(),
     webDir,
     codebase: opts.codebase,
+    window: windowKey,
+    // The relay's bridge runs a remote agent's calls here: that agent is outside, always (features/relay/bridge.ts).
+    consent: dock.consent.gate(async () => true),
   }
   const origin = (): string[] => {
     const port = ctx.port()
     return port === undefined ? [] : [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
   }
-  // The agent bridge to the open window (window/bridge.ts): its command registry, and live notices of agents' changes.
-  // The window takes its events on the dock's consent stream, so the dock is given the bridge.
-  const bridge = new WindowBridge()
-  const dock = createDock({ dataDir: opts.dataDir, port: ctx.port, codebase: opts.codebase, windows: bridge })
   const windowCaller = localCaller(bridge, dock.consent, opts.dataDir)
   const mcp = createMcpHttp({
     build: () =>
@@ -97,14 +109,16 @@ export function createApp(opts: AppOptions): App {
         },
         version(),
         {},
-        dock.consent.gate(async (bearer) => bearer !== undefined && bearer === (await mcpToken(opts.dataDir))),
+        consentGate,
       ),
-    tokens: async () => [await mcpToken(opts.dataDir), opts.token, ...dock.tabTokens()],
+    // The MCP token and the agent tabs' own; never the run's token, which would skip the person's consent.
+    tokens: async () => [await mcpToken(opts.dataDir), ...dock.tabTokens()],
     allowedOrigins: origin,
   })
   server = createServer({
     library,
     token: opts.token,
+    agentToken: () => mcpToken(opts.dataDir),
     mcp: (req, res) => mcp.handle(req, res),
     codebase: opts.codebase,
     webDir,
@@ -112,7 +126,7 @@ export function createApp(opts: AppOptions): App {
       studioRoutes({ sessions, room, devices, guests, codebase: opts.codebase, engine: opts.engine }),
       ...FEATURES.flatMap((f) => (f.routes ? [f.routes(ctx)] : [])),
       dock.routes,
-      windowRoutes(bridge, dock.consent, opts.dataDir),
+      windowRoutes(bridge, dock.consent, opts.dataDir, windowKey),
     ],
     mediaFile: featureFile,
     gates: [playerLinkGate(library), extensionGate(ctx), mailGate()],

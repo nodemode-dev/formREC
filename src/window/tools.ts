@@ -4,7 +4,7 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { READ_ONLY, reply, UPDATES } from '../mcp/reply.js'
+import { READ_ONLY, reply } from '../mcp/reply.js'
 import type { WindowCaller } from './bridge.js'
 
 export const WINDOW_TOOLS = ['formrec_window_commands', 'formrec_window_command_run'] as const
@@ -35,7 +35,8 @@ export function registerWindowTools(server: McpServer, caller: WindowCaller, age
         id: z.string().min(1).max(120).describe('the command id, for example nav.go, studio.start or recording.action'),
         args: z.record(z.string(), z.unknown()).optional().describe('the command\'s arguments, for example { "page": "library" }'),
       },
-      annotations: UPDATES,
+      // Any window command: deleting and publishing outside this computer among them (each of those asks every time).
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     (input) => reply(() => caller.run({ id: input.id, args: input.args, agent: agent() })),
   )

@@ -12,9 +12,12 @@ import { createApp, type App } from '../src/app.js'
 import type { Recording } from '../src/model/recording.js'
 import { keyLinks, keyLinksIn } from '../src/mcp/player-links.js'
 import { playerKey, playerKeyMatches, rotatePlayerLinks } from '../src/server/player-link.js'
+import { mcpToken } from '../src/mcp/token.js'
+import { WINDOW_HEADER } from '../src/server/window-key.js'
 import { tempDir } from './helpers.js'
 
 const TOKEN = 'p'.repeat(40)
+const WINDOW = 'w'.repeat(43)
 let app: App
 let base: string
 let client: Client
@@ -27,7 +30,8 @@ function sample(id: string): Recording {
 }
 
 beforeAll(async () => {
-  app = createApp({ dataDir: await tempDir('formrec-plink-'), token: TOKEN, guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'] })
+  const dataDir = await tempDir('formrec-plink-')
+  app = createApp({ dataDir, token: TOKEN, windowKey: WINDOW, guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'] })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   const lib = app.features.library
@@ -36,7 +40,7 @@ beforeAll(async () => {
     await writeFile(lib.file(id, 'video.webm'), Buffer.from('not really a video'))
   }
   client = new Client({ name: 'player-link-test', version: '1' })
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } } }))
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await mcpToken(dataDir)}` } } }))
 })
 afterAll(async () => {
   await client?.close().catch(() => undefined)
@@ -95,7 +99,8 @@ describe('player links in MCP answers', () => {
   it('Rotate in Settings stops every player link given so far, and new answers carry working ones', async () => {
     const old = (await linkOf('tour')).searchParams.get('player')!
     expect((await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${old}` } })).status).toBe(401)
-    const rotated = await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })
+    expect((await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(403)
+    const rotated = await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, [WINDOW_HEADER]: WINDOW } })
     expect(rotated.status).toBe(200)
     expect(await rotated.json()).toEqual({ rotated: true })
     expect((await get(`/api/player/tour?key=${old}`)).status).toBe(401)

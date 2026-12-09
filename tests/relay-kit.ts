@@ -7,6 +7,7 @@ import http from 'node:http'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { createApp, type App } from '../src/app.js'
+import { WINDOW_HEADER } from '../src/server/window-key.js'
 import { startRelay, type Relay, type RelayOptions } from '../src/relay/server.js'
 import { runtimeFor } from '../src/features/relay/runtime.js'
 import { tempDir } from './helpers.js'
@@ -47,12 +48,16 @@ export async function startTestRelay(extra: Partial<RelayOptions> = {}): Promise
 
 export interface TestApp { app: App; base: string; dataDir: string; owner(p: string, method?: string, body?: unknown): Promise<Reply> }
 
+/** The window key the test app's window holds. */
+export const WINDOW = 'k'.repeat(43)
+
 export async function startTestApp(): Promise<TestApp> {
   const dataDir = await tempDir('formrec-relay-app-')
-  const app = createApp({ dataDir, token: TOKEN, webDir: WEB })
+  const app = createApp({ dataDir, token: TOKEN, webDir: WEB, windowKey: WINDOW })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
-  return { app, base, dataDir, owner: (p, method = 'GET', body) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}` }) }
+  // The owner works in the FormREC window: the run's token and the window key (src/server/window-key.ts).
+  return { app, base, dataDir, owner: (p, method = 'GET', body) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}`, [WINDOW_HEADER]: WINDOW }) }
 }
 
 export async function stopTestApp(t: TestApp): Promise<void> {

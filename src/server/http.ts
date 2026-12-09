@@ -14,7 +14,9 @@
  *   POST /api/uploads            body = webm from the recorder; returns { id }
  *   PUT  /api/uploads/:id        body = PersonRecording JSON; saves the recording
  *   DELETE /api/recordings/:id
- *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or the run's token)
+ *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or an agent tab's token, never the run's)
+ * Outside agents (`formrec mcp` in another process) send the MCP token instead of the run's token, and it opens only the
+ * routes in AGENT_ROUTES. Window-only routes also need the window key (window-key.ts).
  * The studio and the guests' admin add theirs through `routes` (studio-routes.ts).
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
@@ -68,7 +70,29 @@ export interface ServerOptions {
   mcp?: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   /** THIRD-PARTY-NOTICES.txt for /api/notices; by default the one beside package.json (src/notices.ts). */
   noticesFile?: string
+  /** The MCP token (src/mcp/token.ts): accepted in place of the run's token on AGENT_ROUTES only. */
+  agentToken?: () => Promise<string>
 }
+
+/**
+ * What an outside agent's own process (`formrec mcp`) may reach with the MCP token: asking the person, the window's
+ * commands, and the tunnel and phone routes its tools call. That process asks the person before each change
+ * (mcp/consent.ts `remoteGate`); these routes do not ask again.
+ */
+export const AGENT_ROUTES: readonly string[] = [
+  'GET /api/info',
+  'POST /api/mcp/consent/ask',
+  'GET /api/window/commands',
+  'POST /api/window/run',
+  'POST /api/window/changed',
+  // formrec_tunnel and formrec_phone ask the running app (src/features/tunnel/mcp.ts, src/features/phone/index.ts).
+  'GET /api/tunnel',
+  'POST /api/tunnel/start',
+  'POST /api/tunnel/stop',
+  'GET /api/phone',
+  'PUT /api/guests',
+  'POST /api/guests/code',
+]
 
 export function defaultWebDir(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web')
@@ -96,7 +120,9 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   for (const gate of opts.gates ?? []) {
     if (await gate(req, res, parts, url)) return
   }
-  if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
+  if (!authorized(req, url, opts.token) && !(await agentAuthorized(req, url, opts.agentToken))) {
+    return sendJson(res, 401, { error: 'missing or wrong token' })
+  }
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
   if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version(), dataDir: opts.library.dataDir, cli: CLI })
@@ -123,6 +149,13 @@ export function hostAllowed(host: string | undefined): boolean {
 function authorized(req: IncomingMessage, url: URL, token: string): boolean {
   const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
   return tokenMatches(token, bearer ?? url.searchParams.get('token'))
+}
+
+/** The MCP token as a bearer header (never the query string), on one of AGENT_ROUTES only. */
+async function agentAuthorized(req: IncomingMessage, url: URL, agentToken: (() => Promise<string>) | undefined): Promise<boolean> {
+  if (!agentToken || !AGENT_ROUTES.includes(`${req.method ?? 'GET'} ${url.pathname}`)) return false
+  const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+  return tokenMatches(await agentToken().catch(() => ''), bearer)
 }
 
 async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {

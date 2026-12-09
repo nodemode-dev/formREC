@@ -16,6 +16,8 @@ import type { EventEmitter } from 'node:events'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Library } from '../store/library.js'
 import type { Recording } from '../model/recording.js'
+import type { WindowKey } from '../server/window-key.js'
+import type { ConsentGate } from '../mcp/consent.js'
 
 /** Returns true when it answered the request. `parts` is the path split on "/", starting with "api". */
 export type FeatureRoutes = (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL) => Promise<boolean>
@@ -54,6 +56,10 @@ export interface FeatureContext {
   /** The client folder (web/ in a checkout, dist/web when built), for features that serve their own pages. */
   webDir: string
   codebase?: { root: string; repoUrl?: string }
+  /** The window key: routes that only the window may use (agent settings, the relay bridge's switch) check it. */
+  window?: WindowKey
+  /** Asks the person in the window before an outside agent's call that can change something (mcp/consent.ts). */
+  consent?: ConsentGate
 }
 
 /**

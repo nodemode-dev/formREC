@@ -242,7 +242,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
     title: 'Recording material for an AI output',
     description: `The "your agent" provider: a recording's transcript with timestamps, chapters, code anchors, links, frames and metadata, plus the instruction for one output. Write the output yourself, then save it with formrec_ai_set. Kinds: ${KIND_LIST}.`,
     inputSchema: { id: rid, kind: KindSchema.default('summary').describe('which output to write'), tone: ToneSchema.optional(), target: TargetSchema.optional() },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(async () => {
     const m = await engine.material(input.id)
     return { kind: input.kind, instruction: instruction(input.kind, input), saveWith: `formrec_ai_set { id: "${input.id}", kind: "${input.kind}", text }`, material: materialText(m), frames: m.frames }
@@ -260,7 +260,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
     title: 'Make AI outputs with the configured provider',
     description: 'Make outputs for a recording with the provider chosen in FormREC Settings: local templates (no network) or the Anthropic API with the saved key (sends the transcript to Anthropic). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
     inputSchema: { id: rid, kinds: z.array(KindSchema).min(1).max(KINDS.length), tone: ToneSchema.optional(), target: TargetSchema.optional(), provider: z.enum(['local', 'anthropic']).optional().describe('override the provider in Settings') },
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }, (input) => reply(async () => {
     const file = await engine.generate(input.id, input.kinds, input)
     return Object.fromEntries(input.kinds.map((k) => [k, file.outputs[k]]))
@@ -269,19 +269,19 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
     title: 'Read AI outputs',
     description: 'Every AI output saved for a recording (title, summary, chapters, tasks with check marks, links, documents, issues, messages, prompt for agents), with who wrote each.',
     inputSchema: { id: rid },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(() => engine.read(input.id)))
   server.registerTool('formrec_agent_prompt', {
     title: 'Recording as a prompt for an agent',
     description: 'Record for agent: turn a recording (narration, chapters, pages, code anchors, frames) into a step-by-step task prompt with timestamps, for Claude Code, Cursor or Codex. Read it and do the task, or hand it on.',
     inputSchema: { id: rid, target: TargetSchema.default('claude') },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(() => agentPromptText(engine, input.id, input.target)))
   server.registerTool('formrec_search', {
     title: 'Search recordings',
     description: 'Search inside recordings by words and by meaning (hybrid: keyword ranking and vector similarity, merged). Covers transcripts, titles, summaries, chapters, comments and documents. Answers with moments, best first: recording id, title, atMs and endMs, time (m:ss), speaker, the words, and a formrec://f/<id>?t=<seconds> link that opens the player at that moment. Filters: id, space, tag, from and to (YYYY-MM-DD), person.',
     inputSchema: { query: z.string().min(1).max(500), limit: z.number().int().min(1).max(50).default(20).optional(), ...FilterShape, id: z.string().regex(ID).optional().describe('only this recording') },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(async () => {
     const { query, limit, ...filters } = input
     return engine.search(query, limit ?? 20, undefined, filters)
@@ -290,7 +290,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
     title: 'Ask your recordings',
     description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id, time in ms and m:ss, a link that opens the player at that time), and `markdown` with each [n] written as [Title, m:ss](link). Retrieval is the hybrid search of formrec_search. Uses the Anthropic API when it is the provider in Settings, otherwise quotes the best moments. Same filters as formrec_search.',
     inputSchema: { question: z.string().min(1).max(2000), ...FilterShape },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, (input) => reply(() => {
     const { question, ...filters } = input
     return engine.ask(question, undefined, filters)

@@ -43,23 +43,38 @@ export interface MarkInput { title: string; say: string; atMs: number; ui?: { ro
 
 const TOKEN_KEY = 'formrec.token'
 
-/** The run's token: from ?token= on first load, then kept for the tab only. */
+const WINDOW_KEY = 'formrec.windowKey'
+
+/**
+ * The run's token: from ?token= on first load, then kept for the tab only. The window key (?window=, only in the
+ * address `formrec serve` or the desktop app opened) is taken from the same address and kept the same way; a page
+ * opened with the token alone keeps the key it had, so a workspace switch, which moves to a new token, keeps it too.
+ */
 export function token(): string {
-  const fromUrl = new URLSearchParams(location.search).get('token')
+  const params = new URLSearchParams(location.search)
+  const fromUrl = params.get('token')
   if (fromUrl) {
     sessionStorage.setItem(TOKEN_KEY, fromUrl)
+    const key = params.get('window')
+    if (key) sessionStorage.setItem(WINDOW_KEY, key)
     history.replaceState(null, '', `/${location.hash}`)
     return fromUrl
   }
   return sessionStorage.getItem(TOKEN_KEY) ?? ''
 }
 
+/** The window key, or '' for a page that was not opened by FormREC itself (it cannot answer agents). */
+export function windowKey(): string {
+  return sessionStorage.getItem(WINDOW_KEY) ?? ''
+}
+
 export function authHeaders(): Record<string, string> {
-  return { Authorization: `Bearer ${token()}` }
+  const key = windowKey()
+  return { Authorization: `Bearer ${token()}`, ...(key ? { 'X-Formrec-Window': key } : {}) }
 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token()}` } })
+  const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), ...authHeaders() } })
   const body = (await res.json().catch(() => ({}))) as T & { error?: unknown }
   if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : JSON.stringify(body.error ?? res.statusText))
   return body

@@ -28,8 +28,8 @@ const rid = z.string().describe('the recording id (formrec_list gives them)')
 const ms = z.number().int().min(0).describe('a time on the recording, in ms from its start')
 
 export function engageTools(server: McpServer, deps: FeatureMcpDeps, store = new EngageStore(deps.library, deps.dataDir)): void {
-  const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
-  const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+  const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   server.registerTool('formrec_engagement', {
     title: 'Read a recording\'s comments, reactions, tasks and CTAs',
     description: 'Everything viewers left on one recording: comment threads (with timestamps, mentions and resolved state), reactions, tasks and call-to-action buttons. Use before answering or resolving comments.',

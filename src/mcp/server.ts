@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { refusalFor, TOOL_SCOPES, type ToolScope } from './scope.js'
 import { remoteGate, type ConsentGate } from './consent.js'
+import { contractConfig } from './contract.js'
 import { GUIDE } from './guide.js'
 import { demosTool } from './demos.js'
 import {
@@ -31,6 +32,15 @@ const walkInput = {
 }
 
 const recordingId = z.string().min(1).max(81).describe('recording id from formrec_list or formrec_record')
+
+/** What `initialize` tells every agent before its first call: how to look, how to change things, and who decides. */
+export const INSTRUCTIONS =
+  'FormREC records walkthroughs of websites and keeps a library of recordings on this computer. Read formrec_guide first. ' +
+  'Look before and after you change anything: formrec_list and formrec_get read the library, formrec_window_commands shows what the open window can do. ' +
+  'Every tool that changes something asks the person in the FormREC window first, per call: they can deny, allow once, or always allow that tool. ' +
+  'A refusal says why; do not retry a declined or blocked call unless the person asks. With no FormREC window open, changes are refused unless the person allowed outside agents in Settings, Agents. ' +
+  'Library and document imports and exports reach the home or temporary folder only, and never replace an existing file. ' +
+  'Long work (recording, exports, transcripts) can run as a background job with formrec_job_start and formrec_job_status.'
 
 /** The core tools' names, in the order they are registered; feature tools come after them. */
 export const CORE_TOOLS = [
@@ -89,16 +99,24 @@ export function toolReport(server: McpServer): { names: readonly string[]; refus
 
 /** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */
 export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}, consent?: ConsentGate): McpServer {
-  const server = new McpServer({ name: 'formrec', version })
+  const server = new McpServer({ name: 'formrec', version }, { instructions: INSTRUCTIONS })
   const registered = new Map<string, RegisteredTool>()
   const register = server.registerTool.bind(server)
   const base = (): Promise<string | undefined> => resolvePlayerBase(deps.playerBase)
   // What a background job runs (jobs.ts): the tool's own handler, after the consent formrec_job_start already passed.
   const runners = new Map<string, JobTarget>()
+  const jobSubject = (input: unknown): { tool: string; title?: string; args: unknown; reads: boolean } => {
+    const given = (input && typeof input === 'object' ? input : {}) as { tool?: unknown; args?: unknown }
+    const target = typeof given.tool === 'string' ? registered.get(given.tool) : undefined
+    // A name that is not a tool is asked about as the job tool itself (jobs.ts then refuses it), never stored as Always.
+    const tool = target && typeof given.tool === 'string' ? given.tool : 'formrec_job_start'
+    return { tool, title: target?.title ? `${target.title} (as a background job)` : undefined, args: given.args, reads: target?.annotations?.readOnlyHint === true }
+  }
   server.registerTool = ((name: string, ...rest: unknown[]) => {
     // Every answer's player links get their form in one place (player-links.ts): no run token, a player key per recording.
     const handler = rest[rest.length - 1] as (...args: unknown[]) => unknown
-    const config = rest[0] as { title?: string; inputSchema?: Record<string, z.ZodType> | z.ZodType; annotations?: { readOnlyHint?: boolean } } | undefined
+    // The contract (contract.ts): a tool with no real title or a hint left out does not load; schemas are strict.
+    const config = contractConfig(name, rest[0] as { title?: string; inputSchema?: Record<string, z.ZodType> | z.ZodType; annotations?: { readOnlyHint?: boolean } } | undefined)
     const reads = config?.annotations?.readOnlyHint === true
     const asks = consent !== undefined && !reads
     const finish = async (args: unknown, out: ToolReply): Promise<ToolReply> => {
@@ -110,8 +128,13 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
     const keyed = async (...args: unknown[]): Promise<unknown> => {
       if (asks) {
         const extra = args[args.length - 1] as { authInfo?: { token?: string } } | undefined
-        const why = await consent({ agent: server.server.getClientVersion()?.name ?? '', tool: name, title: config?.title, args: args.length > 1 ? args[0] : undefined, token: extra?.authInfo?.token })
-        if (why) return { content: [{ type: 'text', text: why }], isError: true }
+        const input = args.length > 1 ? args[0] : undefined
+        // A background job is asked about as the tool it runs, so "always" for one tool never covers every other one.
+        const subject = name === 'formrec_job_start' ? jobSubject(input) : { tool: name, title: config?.title, args: input, reads: false }
+        if (!subject.reads) {
+          const why = await consent({ agent: server.server.getClientVersion()?.name ?? '', tool: subject.tool, title: subject.title, args: subject.args, token: extra?.authInfo?.token })
+          if (why) return { content: [{ type: 'text', text: why }], isError: true }
+        }
       }
       return finish(args.length > 1 ? args[0] : undefined, (await handler(...args)) as ToolReply)
     }
@@ -125,7 +148,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
       },
       run: async (args, extra) => finish(args, (await (schema ? handler(args, extra) : handler(extra))) as ToolReply),
     })
-    const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, ...rest.slice(0, -1), keyed)
+    const tool = (register as (n: string, ...r: unknown[]) => RegisteredTool)(name, config, ...rest.slice(1, -1), keyed)
     registered.set(name, tool)
     return tool
   }) as typeof server.registerTool

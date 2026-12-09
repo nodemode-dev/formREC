@@ -255,7 +255,7 @@ export const feature: Feature = {
       title: 'Clicks of a desktop recording',
       description: 'The clicks the FormREC desktop app saw in any app while a screen take recorded (macOS and Windows): each click\'s time in ms on the recording\'s timeline, its position in pixels of the recorded display, and the button. Use it to find the moments a person clicked, for chapters or zooms. Returns an empty list when the recording has none.',
       inputSchema: { id: z.string().regex(RECORDING_ID).describe('The recording id, from formrec_list') },
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async ({ id }) => {
       const log = (await deps.library.exists(id)) ? await readSidecar(deps.library, id, CLICKS_SIDECAR, ClickLogSchema) : undefined
       const value = log ?? { formrec: 1, kind: 'clicks', screen: null, clicks: [] }

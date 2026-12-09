@@ -478,19 +478,19 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
     title: 'List integrations',
     description: 'Which services are connected (Slack, Teams, Jira, Linear, GitHub, GitLab, form.md, Confluence, calendar), their non-secret settings and last test, the outgoing webhooks, the twelve integration apps (Slack, Google, Salesforce, HubSpot, Zendesk, Intercom, GitHub, GitLab, Jira, Linear, form.md, Figma): for each its install folder and INSTALL.md, whether it is configured, which fields are set, the public address it uses (relay or tunnel) and whether that address answers, and the recorder SDK apps (id, mode, allowed origins, key ids, guest limits, and the relay script address). Secrets are never shown. Read this before posting or creating issues.',
     inputSchema: {},
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, () => reply(async () => ({ ...redact(await readConnections(deps.dataDir)), apps: await appsState({ dataDir: deps.dataDir, now: () => new Date() }, true), recorderSdk: await recSdkReport(deps.dataDir) })))
   server.registerTool('formrec_post_message', {
     title: 'Post a recording to Slack or Teams',
     description: "Post a recording's link, poster, title and summary (the ai feature's summary when there is one) to the Slack or Microsoft Teams channel the person connected with an incoming webhook. Add a short note above it if useful. Fails with a clear message when the service is not connected.",
     inputSchema: { recording, to: z.enum(['slack', 'teams']), note: z.string().max(2000).optional().describe('a line above the card, for example "Here is the walkthrough of the new export"') },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: OPEN_WORLD,
   }, (input) => reply(async () => { const { c, s } = await mcpSubject(deps, input.recording); return sendTo(deps.library, c, input.to, s, input) }))
   server.registerTool('formrec_create_issue', {
     title: 'Create an issue from a recording',
     description: "Create a Jira work item, Linear issue or GitHub issue from a recording through the service's API with the token the person saved; the body is the ai feature's bug report when there is one, else the summary, with the link and chapters. Without a token (or with prefilledOnly) it returns a prefilled new-issue link to give the person instead, and creates nothing.",
     inputSchema: { recording, service: z.enum(['jira', 'linear', 'github']), title: z.string().max(250).optional(), prefilledOnly: z.boolean().optional() },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: OPEN_WORLD,
   }, (input) => reply(async () => {
     const { c, s } = await mcpSubject(deps, input.recording)
     const tokenless = input.prefilledOnly || (input.service === 'github' && !service(c, 'github')?.token) || !service(c, input.service)
@@ -524,7 +524,7 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
     title: 'Export a recording as a page',
     description: 'The recording as a page with its link (paste it on its own line in form.md, Confluence, Trello or Medium: form.md makes a bookmark card, Trello and Medium a player), poster, summary and chapters: Markdown or HTML returned as text, or published to form.md or Confluence with the token the person saved. Publishing to form.md writes the share link, summary, chapters as timestamped links and tasks (and the transcript when transcript is true or the person turned it on) to a page in the workspace they chose; calling it again for the same recording replaces that page body instead of making a second page, and the reply has the page link. Confluence creates a new page each time.',
     inputSchema: { recording, format: z.enum(['markdown', 'html']).default('markdown'), publish: z.enum(['formmd', 'confluence']).optional(), transcript: z.boolean().optional().describe('form.md only: include the transcript (default: the person\'s setting)') },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: OPEN_WORLD,
   }, (input) => reply(async () => {
     const { c, s } = await mcpSubject(deps, input.recording)
     if (input.publish === 'formmd') return publishToFormmd(deps.library, c, s, { transcript: input.transcript })
@@ -535,19 +535,19 @@ function mcp(server: import('@modelcontextprotocol/sdk/server/mcp.js').McpServer
     title: 'Share links for a recording',
     description: "Links that open another app with the recording filled in, without any token: mailto and Gmail compose (with the poster or GIF preview), LinkedIn, X and Facebook share intents, prefilled new-issue pages for GitHub, GitLab, Jira and Linear, and a rich link (HTML and Markdown with the poster) to paste into Salesforce, HubSpot, Zendesk, Intercom or Google Docs. 'local' true means the link only opens on this computer until the recording is shared.",
     inputSchema: { recording },
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(async () => { const { c, s } = await mcpSubject(deps, input.recording); return targets(c, s) }))
   server.registerTool('formrec_webhook_test', {
     title: 'Send a webhook test',
     description: 'Send one signed test delivery to an outgoing webhook (ids from formrec_integrations) and report the status. The receiver checks X-FormREC-Signature as docs/integrations.md shows.',
     inputSchema: { id: z.string().regex(/^wh-[a-f0-9]{12}$/) },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, (input) => reply(() => testWebhook(deps.dataDir, input.id)))
   server.registerTool('formrec_meetings', {
     title: 'Upcoming meetings',
     description: "The next week's meetings from the calendar the person connected (an iCalendar link or .ics file), each with its join link and the studio route that records it on this computer (#/record?mode=audio&meeting=<id>).",
     inputSchema: {},
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, () => reply(async () => upcomingMeetings(await readConnections(deps.dataDir))))
 }
 

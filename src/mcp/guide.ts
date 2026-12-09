@@ -17,8 +17,9 @@ editor, formrec_delete removes it (ask the person first). The feature tools (edi
 sharing, comments, folders and more) take the same recording id.
 
 Consent: a tool that changes something waits while FormREC asks the person in its window (Allow
-once, Always, Deny; up to 120 seconds), unless they set Preferences, Agents, Outside agents to
-Allowed or chose Always for your name. Tools that only read are never asked about. A refusal
+once, Always for that tool, Deny; up to 90 seconds; the arguments you sent are shown), unless they
+set Preferences, Agents, Outside agents to Allowed or chose Always for that tool. With no window
+open, the call is refused. Tools that only read are never asked about. A refusal
 says why and what to do next: do not retry a declined call.
 
 A website, no code:

@@ -28,6 +28,7 @@ import type { BridgeRuntime } from './bridge.js'
 import { BridgeInput, remoteStatus, revokeAgent, setBridge } from './remote.js'
 import type { RelayRuntime } from './runtime.js'
 import { connectRelay, disconnectRelay, recordingRelay, relayStatus } from './service.js'
+import { requireWindow, type WindowKey } from '../../server/window-key.js'
 
 const Connect = z.object({ url: z.string().min(8).max(300), code: z.string().min(8).max(40), name: z.string().max(80).optional() })
 const Disconnect = z.object({ unpublish: z.boolean().default(false) })
@@ -51,7 +52,7 @@ export function ssoPath(rest: string[], method: string): string | undefined {
   return undefined
 }
 
-export function relayRoutes(rt: RelayRuntime, bridge: BridgeRuntime): FeatureRoutes {
+export function relayRoutes(rt: RelayRuntime, bridge: BridgeRuntime, window?: WindowKey): FeatureRoutes {
   return async (req, res, parts) => {
     if (parts[1] !== 'relay') return false
     const method = req.method ?? 'GET'
@@ -75,6 +76,8 @@ export function relayRoutes(rt: RelayRuntime, bridge: BridgeRuntime): FeatureRou
       }
       if (kind === 'remote') {
         if (!id && method === 'GET') return sendJson(res, 200, await remoteStatus(env, bridge)), true
+        // What a remote agent may do on this computer is the window's choice alone (src/server/window-key.ts).
+        if (method !== 'GET' && !requireWindow(window, req, res)) return true
         if (id === 'bridge' && method === 'PUT') {
           await setBridge(env, bridge, BridgeInput.parse(await readJsonBody(req, 4096)))
           return sendJson(res, 200, await remoteStatus(env, bridge)), true

@@ -49,7 +49,7 @@ export function bridgeFor(ctx: FeatureContext): BridgeRuntime {
 
 export const feature: Feature = {
   id: 'relay',
-  routes: (ctx) => relayRoutes(runtimeFor(ctx), bridgeFor(ctx)),
+  routes: (ctx) => relayRoutes(runtimeFor(ctx), bridgeFor(ctx), ctx.window),
   async start(ctx) {
     const rt = runtimeFor(ctx)
     rt.start(ctx)

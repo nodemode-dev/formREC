@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { failure, READ_ONLY, reply, UPDATES, WRITES, type ToolReply } from './reply.js'
+import { failure, READ_ONLY, reply, type ToolReply } from './reply.js'
 
 export const JOB_TOOLS = ['formrec_job_start', 'formrec_job_status', 'formrec_job_cancel'] as const
 const MAX_JOBS = 100
@@ -72,7 +72,8 @@ export function registerJobTools(server: McpServer, find: (tool: string) => JobT
         tool: z.string().min(1).max(80).describe('the tool to run, for example formrec_record'),
         args: z.record(z.string(), z.unknown()).optional().describe('that tool\'s arguments'),
       },
-      annotations: WRITES,
+      // It runs any other tool, destructive and open world ones included; consent is asked for that tool (server.ts).
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     async (input, extra) => {
       if (input.tool.startsWith('formrec_job_')) return failure(new Error('a job cannot start another job tool'))
@@ -122,7 +123,8 @@ export function registerJobTools(server: McpServer, find: (tool: string) => JobT
       title: 'Cancel a background job',
       description: 'Stop a running job, as cancelling the tool call would (formrec_record saves nothing when cancelled). A job that already ended is left as it is.',
       inputSchema: { jobId: z.string().max(60).describe('the job to stop') },
-      annotations: UPDATES,
+      // Cancelling work cannot be undone: the job's result is lost.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     (input) => reply(() => {
       const j = jobs.get(input.jobId)

@@ -99,7 +99,7 @@ describe('formrec mcp --http', () => {
     const asked = (await client.callTool({ name: 'formrec_comment_add', arguments: { recordingId: 'tour-1', text: 'Hello over HTTP', atMs: 500 } })) as Text
     expect(asked.isError).toBe(true)
     expect(asked.content[0]!.text).toContain('no FormREC window is open to ask')
-    await writeConsent(dataDir, { policy: 'allowed', agents: [] })
+    await writeConsent(dataDir, { policy: 'allowed', tools: [] })
     const added = (await client.callTool({ name: 'formrec_comment_add', arguments: { recordingId: 'tour-1', text: 'Hello over HTTP', atMs: 500 } })) as Text
     expect(added.isError).toBeFalsy()
     const seen = (await client.callTool({ name: 'formrec_engagement', arguments: { recordingId: 'tour-1' } })) as Text

@@ -105,7 +105,7 @@ export function annotateTools(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'Read a recording\'s annotations',
     description: 'The annotate track of one recording: every overlay (text, box, arrow, highlight), pen stroke, click ripple, confetti burst, blur area and zoom keyframe, with startMs and endMs and coordinates from 0 to 1 on the screen picture (0,0 is the top left). Read this before adding, to avoid covering an existing callout.',
     inputSchema: { id: recId },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, ({ id }) => reply(async () => {
     const track = await readTrack(lib, id)
     const counts = Object.fromEntries(KINDS.map((k) => [k, track.items.filter((i) => i.kind === k).length]))
