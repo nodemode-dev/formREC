@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { createApp, type App } from '../src/app.js'
 import { runtimeFor } from '../src/features/share/index.js'
 import { readEvents } from '../src/features/share/store.js'
-import { tempDir } from './helpers.js'
+import { tempDir, TEST_WINDOW, WINDOW_HEADERS } from './helpers.js'
 
 const TOKEN = 's'.repeat(40)
 const WEB = path.resolve('dist/web')
@@ -39,7 +39,7 @@ function request(url: string, method = 'GET', body?: unknown, headers: Record<st
   })
 }
 
-const owner = (p: string, method = 'GET', body?: unknown) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}` })
+const owner = (p: string, method = 'GET', body?: unknown) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}`, ...WINDOW_HEADERS })
 const viewer = (p: string, method = 'GET', body?: unknown, cookie?: string) => request(`${shareBase}${p}`, method, body, cookie ? { Cookie: cookie } : {})
 const cookieOf = (r: Reply): string => String(r.headers['set-cookie']?.[0] ?? '').split(';')[0]!
 
@@ -57,7 +57,7 @@ async function recording(id: string, title: string): Promise<void> {
 
 beforeAll(async () => {
   dataDir = await tempDir('formrec-share-')
-  app = createApp({ dataDir, token: TOKEN, webDir: WEB })
+  app = createApp({ dataDir, token: TOKEN, webDir: WEB, windowKey: TEST_WINDOW })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   const on = await owner('/api/share/settings', 'PUT', { listener: { enabled: true, port: 0 } })
@@ -249,8 +249,8 @@ describe('share listener', () => {
 
   it('branding: an accent stylesheet, a logo, and hiding FormRec branding', async () => {
     const png = await readFile(path.join(WEB, 'brand/icon-dark-32.png'))
-    expect((await request(`${base}/api/share/logo`, 'PUT', png, { Authorization: `Bearer ${TOKEN}` })).status).toBe(200)
-    expect((await request(`${base}/api/share/logo`, 'PUT', Buffer.from('not a png at all, really not'), { Authorization: `Bearer ${TOKEN}` })).status).toBe(400)
+    expect((await request(`${base}/api/share/logo`, 'PUT', png, { Authorization: `Bearer ${TOKEN}`, ...WINDOW_HEADERS })).status).toBe(200)
+    expect((await request(`${base}/api/share/logo`, 'PUT', Buffer.from('not a png at all, really not'), { Authorization: `Bearer ${TOKEN}`, ...WINDOW_HEADERS })).status).toBe(400)
     await owner('/api/share/settings', 'PUT', { branding: { accent: '#3366ff', name: 'Team <x>', hideBranding: true } })
     const id = (await owner('/api/share/recordings/alpha')).body.share.shareId
     const page = await viewer(`/v/${id}`)

@@ -9,7 +9,7 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { chromium, type Browser, type Page } from 'playwright'
 import { createApp, type App } from '../src/app.js'
-import { tempDir } from './helpers.js'
+import { holdWindowKey, tempDir, TEST_WINDOW, WINDOW_HEADERS } from './helpers.js'
 
 const WEB = path.resolve(import.meta.dirname, '..', 'dist', 'web')
 const TOKEN = 'e'.repeat(40)
@@ -19,7 +19,7 @@ let base: string
 
 beforeAll(async () => {
   if (!existsSync(path.join(WEB, 'guest.js'))) throw new Error('run npm run build first')
-  app = createApp({ dataDir: await tempDir(), token: TOKEN, webDir: WEB, guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'] })
+  app = createApp({ dataDir: await tempDir(), token: TOKEN, webDir: WEB, guestPort: 0, guestHost: '127.0.0.1', addresses: () => ['127.0.0.1'], windowKey: TEST_WINDOW })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   browser = await chromium.launch({
@@ -38,6 +38,7 @@ afterAll(async () => {
 
 async function hostPage(): Promise<Page> {
   const context = await browser.newContext({ permissions: ['camera', 'microphone'] })
+  await holdWindowKey(context)
   const page = await context.newPage()
   page.on('pageerror', (e) => { throw e })
   await page.goto(`${base}/?token=${TOKEN}#/record`)
@@ -46,7 +47,7 @@ async function hostPage(): Promise<Page> {
 }
 
 async function api(path: string, method = 'GET', body?: unknown): Promise<any> {
-  const res = await fetch(`${base}${path}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  const res = await fetch(`${base}${path}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, ...WINDOW_HEADERS, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
   return res.json()
 }
 

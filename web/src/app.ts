@@ -1,4 +1,4 @@
-import { api, token } from './api.js'
+import { api, claimWindow, installWindowFetch, token } from './api.js'
 import { DEMOS } from './demos.js'
 import { h } from './dom.js'
 import { homeView } from './home.js'
@@ -92,6 +92,9 @@ export function countRecordings(): void {
 // A player link's key leaves the address first (player-link.ts), then the run's token, when the address has one.
 takePlayerKey()
 token()
+installWindowFetch()
+// The window key: the address's one-use code is traded before the dock and the agent bridge open their streams.
+const claimed = claimWindow()
 wireTheme()
 wireChrome()
 wirePreferences()
@@ -103,9 +106,13 @@ wireCommands()
 const menubar = document.querySelector<HTMLElement>('[data-menubar]')
 if (menubar) mountMenus(menubar, (id) => void commands.all().find((c) => c.id === id)?.run())
 // The agent bridge rides on the dock's consent stream: asked for before the dock opens that stream, so it opens once.
-if (token() && document.getElementById('view')) startAgentBridge()
-const shell = document.querySelector<HTMLElement>('.shell')
-if (shell) attachDock(mountDock(shell))
+const openStreams = (): void => {
+  if (token() && document.getElementById('view')) startAgentBridge()
+  const shell = document.querySelector<HTMLElement>('.shell')
+  if (shell) attachDock(mountDock(shell))
+}
+if (claimed) void claimed.then(openStreams)
+else openStreams()
 void api.info().then((info) => {
   const slot = document.querySelector('[data-status="version"]')
   if (slot) slot.textContent = `FormREC ${info.version}`

@@ -16,7 +16,9 @@
  *   DELETE /api/recordings/:id
  *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or an agent tab's token, never the run's)
  * Outside agents (`formrec mcp` in another process) send the MCP token instead of the run's token, and it opens only the
- * routes in AGENT_ROUTES. Window-only routes also need the window key (window-key.ts).
+ * routes in AGENT_ROUTES; the app asks the person before the changes among them (ASKED_ROUTES). A change on a
+ * WINDOW_ROUTES path made with the run's token also needs the window key (window-key.ts): settings, credentials, who
+ * may act, and what reaches outside this computer are the window's alone.
  * The studio and the guests' admin add theirs through `routes` (studio-routes.ts).
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
@@ -29,6 +31,8 @@ import { PersonRecordingSchema, markSpans, stepIdFor } from '../model/person.js'
 import { newId, type Library } from '../store/library.js'
 import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './files.js'
 import { tokenMatches } from './token.js'
+import { WINDOW_ONLY, type WindowKey } from './window-key.js'
+import { refusal, type ConsentGate } from '../mcp/consent.js'
 import { version } from '../version.js'
 import { readNotices } from '../notices.js'
 import { serveVendor } from '../dock/vendor.js'
@@ -72,7 +76,32 @@ export interface ServerOptions {
   noticesFile?: string
   /** The MCP token (src/mcp/token.ts): accepted in place of the run's token on AGENT_ROUTES only. */
   agentToken?: () => Promise<string>
+  /** The window key: without it every WINDOW_ROUTES change is refused. */
+  window?: WindowKey
+  /** Asks the person before an agent's change on ASKED_ROUTES (the dock's consent); without it those are refused. */
+  askAgent?: ConsentGate
 }
+
+/** Changes (any method but GET and HEAD) that only the window may make with the run's token. */
+export const WINDOW_ROUTES: readonly RegExp[] = [
+  /^\/api\/[a-z-]+\/settings$/,
+  /^\/api\/window\/run$/,
+  /^\/api\/(tunnel|guests|relay)(\/.*)?$/,
+  /^\/api\/workspace\/(profiles|policy)(\/.*)?$/,
+  /^\/api\/integrations\/(services|apps|options|webhooks|sdk)(\/.*)?$/,
+  /^\/api\/(mail|zoom|meetings)\/(oauth|accounts|connect)(\/.*)?$/,
+]
+
+/** The AGENT_ROUTES changes the app asks the person about, as the tool that makes them (the window's run asks itself). */
+export const ASKED_ROUTES: Readonly<Record<string, { tool: string; title: string }>> = {
+  'POST /api/tunnel/start': { tool: 'formrec_tunnel', title: 'Start the public link tunnel' },
+  'POST /api/tunnel/stop': { tool: 'formrec_tunnel', title: 'Stop the public link tunnel' },
+  'PUT /api/guests': { tool: 'formrec_phone', title: 'Turn the network listener for phones and guests on or off' },
+  'POST /api/guests/code': { tool: 'formrec_phone', title: 'Make a new pairing code for a phone' },
+}
+
+const changes = (method: string): boolean => method !== 'GET' && method !== 'HEAD'
+const windowRoute = (method: string, pathname: string): boolean => changes(method) && WINDOW_ROUTES.some((r) => r.test(pathname))
 
 /**
  * What an outside agent's own process (`formrec mcp`) may reach with the MCP token: asking the person, the window's
@@ -120,8 +149,17 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   for (const gate of opts.gates ?? []) {
     if (await gate(req, res, parts, url)) return
   }
-  if (!authorized(req, url, opts.token) && !(await agentAuthorized(req, url, opts.agentToken))) {
+  const run = authorized(req, url, opts.token)
+  if (!run && !(await agentAuthorized(req, url, opts.agentToken))) {
     return sendJson(res, 401, { error: 'missing or wrong token' })
+  }
+  if (run && windowRoute(req.method ?? 'GET', url.pathname) && !opts.window?.held(req)) {
+    return sendJson(res, 403, { error: WINDOW_ONLY, code: 'window-only' })
+  }
+  if (!run) {
+    const asked = ASKED_ROUTES[`${req.method ?? 'GET'} ${url.pathname}`]
+    const why = asked ? (opts.askAgent ? await opts.askAgent({ agent: '', tool: asked.tool, title: asked.title }) : refusal('no-window', asked.tool)) : undefined
+    if (why) return sendJson(res, 403, { error: why, code: 'declined' })
   }
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'

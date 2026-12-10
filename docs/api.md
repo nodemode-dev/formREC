@@ -868,7 +868,8 @@ From `src/window/bridge.ts`:
 | POST | `/api/window/result` | { callId, ok, value?, error? } the window's answer to a call |
 | POST | `/api/window/focus` | { windowId } this window answers the next calls |
 | GET | `/api/window/commands?query=&id=` | the window's commands (id, label, args, risk), or one described in full |
-| POST | `/api/window/run` | { id, args?, agent? } runs one; destructive, external and privacy ones ask the person first |
+| POST | `/api/window/run` | { id, args?, agent? } runs one after asking the person (the run's token needs the window key) |
+| POST | `/api/window/claim` | { code } the page trades its address's one-use code for the window key |
 | POST | `/api/window/changed` | { ids, tool } an agent in another process (`formrec mcp`) changed these recordings |
 
 ## The guest listener

@@ -38,8 +38,11 @@ export interface ConsentCall {
   title?: string
   args?: unknown
   token?: string
-  /** false: the question offers deny and once only (a window command that asks every time). */
+  /** false: the question offers deny and once only (a window command that asks every time); no standing choice, not
+   * even the Allowed policy, answers it. */
   always?: boolean
+  /** The tool may destroy or reach outside this computer (its hints): an agent tab the person started is asked too. */
+  risky?: boolean
   /** The argument lines already written by describeArgs (a question relayed from another process). */
   notes?: string[]
 }
@@ -133,8 +136,9 @@ export function refusal(verdict: Exclude<ConsentVerdict, 'allow'> | 'blocked', t
   }
 }
 
-function standing(state: ConsentState, tool: string): 'run' | 'ask' | 'blocked' {
+function standing(state: ConsentState, tool: string, always = true): 'run' | 'ask' | 'blocked' {
   if (state.policy === 'blocked') return 'blocked'
+  if (!always) return 'ask'
   if (state.policy === 'allowed' || state.tools.includes(tool)) return 'run'
   return 'ask'
 }
@@ -229,9 +233,7 @@ export class ConsentBroker {
   private async publish(state: ConsentState): Promise<ConsentState> {
     const kept = await writeConsent(this.dataDir, state)
     for (const p of [...this.pending.values()]) {
-      const s = standing(kept, p.question.tool)
-      // A question that offers no "always" (a window command asked every time) waits for its own answer.
-      if (s === 'run' && !p.question.offers.includes('always') && kept.policy !== 'allowed') continue
+      const s = standing(kept, p.question.tool, p.question.offers.includes('always'))
       if (s === 'blocked') this.settle(p.question.id, 'deny')
       else if (s === 'run') this.settle(p.question.id, 'allow')
     }
@@ -239,10 +241,11 @@ export class ConsentBroker {
     return kept
   }
 
-  gate(outside: (token: string | undefined) => Promise<boolean>): ConsentGate {
+  /** `outside`: whether this call is asked about at all (app.ts: every caller but an agent tab, and tabs for risky tools). */
+  gate(outside: (call: ConsentCall) => Promise<boolean>): ConsentGate {
     return async (call) => {
-      if (!(await outside(call.token))) return undefined
-      const s = standing(await this.state(), call.tool)
+      if (!(await outside(call))) return undefined
+      const s = standing(await this.state(), call.tool, call.always !== false)
       if (s === 'run') return undefined
       if (s === 'blocked') return refusal('blocked', call.tool)
       const verdict = await this.ask(call)
@@ -282,7 +285,7 @@ function askServer(port: number, token: string, call: ConsentCall): Promise<Cons
  */
 export function remoteGate(dataDir: string): ConsentGate {
   return async (call) => {
-    const s = standing(await readConsent(dataDir), call.tool)
+    const s = standing(await readConsent(dataDir), call.tool, call.always !== false)
     if (s === 'run') return undefined
     if (s === 'blocked') return refusal('blocked', call.tool)
     const published = await access(serversDir(dataDir)).then(() => true, () => false)

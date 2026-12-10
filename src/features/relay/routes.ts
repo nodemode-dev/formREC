@@ -24,7 +24,7 @@ import { sendJson } from '../../server/http.js'
 import type { FeatureRoutes } from '../types.js'
 import { RelayHttpError } from './client.js'
 import { clientFor, publishRecording, unpublishRecording } from './publish.js'
-import type { BridgeRuntime } from './bridge.js'
+import { readRemote, writeRemote, type BridgeRuntime } from './bridge.js'
 import { BridgeInput, remoteStatus, revokeAgent, setBridge } from './remote.js'
 import type { RelayRuntime } from './runtime.js'
 import { connectRelay, disconnectRelay, recordingRelay, relayStatus } from './service.js'
@@ -52,18 +52,30 @@ export function ssoPath(rest: string[], method: string): string | undefined {
   return undefined
 }
 
+async function bridgeOff(dataDir: string, bridge: BridgeRuntime): Promise<void> {
+  await writeRemote(dataDir, { ...(await readRemote(dataDir)), bridge: false, ownerEmail: '' })
+  bridge.poke()
+}
+
 export function relayRoutes(rt: RelayRuntime, bridge: BridgeRuntime, window?: WindowKey): FeatureRoutes {
   return async (req, res, parts) => {
     if (parts[1] !== 'relay') return false
     const method = req.method ?? 'GET'
     const [, , kind, id] = parts
+    // Every change here (the relay, its keys, publishing, SSO, apps, the bridge) is the window's alone (window-key.ts).
+    if (method !== 'GET' && !requireWindow(window, req, res)) return true
     try {
       const env = rt.env
       if (!kind) {
         if (method === 'GET') return sendJson(res, 200, await relayStatus(env, rt.syncing)), true
-        if (method === 'DELETE') return sendJson(res, 200, await disconnectRelay(env, Disconnect.parse(await readJsonBody(req, 4096).catch(() => ({}))).unpublish)), true
+        if (method === 'DELETE') {
+          await bridgeOff(env.dataDir, bridge)
+          return sendJson(res, 200, await disconnectRelay(env, Disconnect.parse(await readJsonBody(req, 4096).catch(() => ({}))).unpublish)), true
+        }
       }
       if (kind === 'connect' && method === 'POST') {
+        // A new relay starts with the bridge off and no owner address: the old relay's choice never carries over.
+        await bridgeOff(env.dataDir, bridge)
         const status = await connectRelay(env, Connect.parse(await readJsonBody(req, 8192)))
         void rt.syncNow().catch(() => undefined)
         return sendJson(res, 200, status), true
@@ -76,8 +88,6 @@ export function relayRoutes(rt: RelayRuntime, bridge: BridgeRuntime, window?: Wi
       }
       if (kind === 'remote') {
         if (!id && method === 'GET') return sendJson(res, 200, await remoteStatus(env, bridge)), true
-        // What a remote agent may do on this computer is the window's choice alone (src/server/window-key.ts).
-        if (method !== 'GET' && !requireWindow(window, req, res)) return true
         if (id === 'bridge' && method === 'PUT') {
           await setBridge(env, bridge, BridgeInput.parse(await readJsonBody(req, 4096)))
           return sendJson(res, 200, await remoteStatus(env, bridge)), true

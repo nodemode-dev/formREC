@@ -90,12 +90,26 @@ export interface ToolSet {
 
 export { refusalFor, TOOL_SCOPES, type ToolScope }
 
-const built = new WeakMap<McpServer, { names: string[]; refused: Map<string, string> }>()
+const built = new WeakMap<McpServer, { names: string[]; refused: Map<string, string>; titles: Map<string, string> }>()
 
 /** Every tool the server registered, and the reason for each one it does not offer. */
-export function toolReport(server: McpServer): { names: readonly string[]; refused: ReadonlyMap<string, string> } {
-  return built.get(server) ?? { names: [], refused: new Map() }
+export function toolReport(server: McpServer): { names: readonly string[]; refused: ReadonlyMap<string, string>; titles: ReadonlyMap<string, string> } {
+  return built.get(server) ?? { names: [], refused: new Map(), titles: new Map() }
 }
+
+/**
+ * Tools whose changes go through an app route that asks the person itself (server/http.ts `askedRoute`, the window's
+ * /api/window/run): asking here as well would ask twice, and an ask in the agent's own process is only advisory.
+ */
+export const ASKED_BY_THE_APP: ReadonlySet<string> = new Set(['formrec_window_command_run', 'formrec_tunnel', 'formrec_phone'])
+
+type Hints = { readOnlyHint?: boolean; destructiveHint?: boolean; openWorldHint?: boolean } | undefined
+interface Subject { tool: string; title?: string; args: unknown; quiet: boolean; risky: boolean }
+
+/** Not asked about: a tool that only reads this computer, or one the app asks about at its own route. */
+const quiet = (name: string, a: Hints): boolean => ASKED_BY_THE_APP.has(name) || (a?.readOnlyHint === true && a.openWorldHint !== true)
+/** May destroy or reach outside: asked about even for an agent the person started in the dock. */
+const risky = (a: Hints): boolean => (a?.readOnlyHint !== true && a?.destructiveHint !== false) || a?.openWorldHint !== false
 
 /** The one place an MCP server is built, for every transport: stdio, Streamable HTTP, and the relay's remote agents. */
 export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}, consent?: ConsentGate): McpServer {
@@ -105,20 +119,20 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
   const base = (): Promise<string | undefined> => resolvePlayerBase(deps.playerBase)
   // What a background job runs (jobs.ts): the tool's own handler, after the consent formrec_job_start already passed.
   const runners = new Map<string, JobTarget>()
-  const jobSubject = (input: unknown): { tool: string; title?: string; args: unknown; reads: boolean } => {
+  const jobSubject = (input: unknown): Subject => {
     const given = (input && typeof input === 'object' ? input : {}) as { tool?: unknown; args?: unknown }
     const target = typeof given.tool === 'string' ? registered.get(given.tool) : undefined
     // A name that is not a tool is asked about as the job tool itself (jobs.ts then refuses it), never stored as Always.
-    const tool = target && typeof given.tool === 'string' ? given.tool : 'formrec_job_start'
-    return { tool, title: target?.title ? `${target.title} (as a background job)` : undefined, args: given.args, reads: target?.annotations?.readOnlyHint === true }
+    if (!target || typeof given.tool !== 'string') return { tool: 'formrec_job_start', args: given.args, quiet: false, risky: true }
+    return { tool: given.tool, title: target.title ? `${target.title} (as a background job)` : undefined, args: given.args, quiet: quiet(given.tool, target.annotations), risky: risky(target.annotations) }
   }
   server.registerTool = ((name: string, ...rest: unknown[]) => {
     // Every answer's player links get their form in one place (player-links.ts): no run token, a player key per recording.
     const handler = rest[rest.length - 1] as (...args: unknown[]) => unknown
     // The contract (contract.ts): a tool with no real title or a hint left out does not load; schemas are strict.
-    const config = contractConfig(name, rest[0] as { title?: string; inputSchema?: Record<string, z.ZodType> | z.ZodType; annotations?: { readOnlyHint?: boolean } } | undefined)
+    const config = contractConfig(name, rest[0] as { title?: string; inputSchema?: Record<string, z.ZodType> | z.ZodType; annotations?: Hints } | undefined)
     const reads = config?.annotations?.readOnlyHint === true
-    const asks = consent !== undefined && !reads
+    const asks = consent !== undefined
     const finish = async (args: unknown, out: ToolReply): Promise<ToolReply> => {
       const keyedOut = await keyReply(out, base, deps.library.dataDir)
       // An agent's change shows in the open window at once (window/bridge.ts `changed`).
@@ -130,9 +144,9 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
         const extra = args[args.length - 1] as { authInfo?: { token?: string } } | undefined
         const input = args.length > 1 ? args[0] : undefined
         // A background job is asked about as the tool it runs, so "always" for one tool never covers every other one.
-        const subject = name === 'formrec_job_start' ? jobSubject(input) : { tool: name, title: config?.title, args: input, reads: false }
-        if (!subject.reads) {
-          const why = await consent({ agent: server.server.getClientVersion()?.name ?? '', tool: subject.tool, title: subject.title, args: subject.args, token: extra?.authInfo?.token })
+        const subject: Subject = name === 'formrec_job_start' ? jobSubject(input) : { tool: name, title: config?.title, args: input, quiet: quiet(name, config?.annotations), risky: risky(config?.annotations) }
+        if (!subject.quiet) {
+          const why = await consent({ agent: server.server.getClientVersion()?.name ?? '', tool: subject.tool, title: subject.title, args: subject.args, token: extra?.authInfo?.token, risky: subject.risky })
           if (why) return { content: [{ type: 'text', text: why }], isError: true }
         }
       }
@@ -315,7 +329,7 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
     refused.set(name, why)
     tool.disable()
   }
-  built.set(server, { names: [...registered.keys()], refused })
+  built.set(server, { names: [...registered.keys()], refused, titles: new Map([...registered].map(([n, t]) => [n, t.title ?? n])) })
   return server
 }
 

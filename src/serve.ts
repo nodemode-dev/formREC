@@ -7,13 +7,14 @@
  * folder already open changes nothing. When the new folder cannot be opened the old one is opened again.
  *
  * The host makes one window key for its whole run (src/server/window-key.ts) and gives it to every app it opens, so the
- * window keeps it across a switch. `url` carries it, and is only ever printed on this process's standard output (the
- * line `formrec serve` prints, or the desktop app's JSON line on its pipe); it is never written to a file.
+ * window keeps it across a switch. `url` carries a fresh one-use claim code for it in the fragment (`#claim=`), never
+ * the key itself, and is only ever printed on this process's standard output (the line `formrec serve` prints, or the
+ * desktop app's JSON line on its pipe); neither is ever written to a file.
  */
 import path from 'node:path'
 import { createApp, type App, type AppOptions } from './app.js'
 import { loadToken } from './server/token.js'
-import { newWindowKey, WINDOW_PARAM } from './server/window-key.js'
+import { CLAIM_PARAM, newWindowKey, WindowClaims } from './server/window-key.js'
 import { publishServer } from './store/server-file.js'
 import { version } from './version.js'
 
@@ -25,7 +26,7 @@ export interface ServeOptions {
   /** Desktop mode: when the port is taken, any free loopback port will do (the first open only). */
   desktop?: boolean
   /** The rest of the app's options (codebase, guest listener, client folder, engine); dataDir and token are the host's. */
-  app?: Omit<AppOptions, 'dataDir' | 'token' | 'host' | 'windowKey'>
+  app?: Omit<AppOptions, 'dataDir' | 'token' | 'host' | 'windowKey' | 'claims'>
 }
 
 export interface Serving {
@@ -78,11 +79,12 @@ export async function startServe(options: ServeOptions): Promise<Serving> {
   let port = options.port
   let chain: Promise<unknown> = Promise.resolve()
   const windowKey = newWindowKey()
+  const claims = new WindowClaims(windowKey)
   const urlOf = (token: string): string => `http://${options.host}:${port}/?token=${token}`
 
   const open = async (dataDir: string, first: boolean): Promise<Open> => {
     const token = await loadToken(dataDir)
-    const app = createApp({ ...options.app, dataDir, token, windowKey, host: { switchTo: (dir) => serving.switchTo(dir) } })
+    const app = createApp({ ...options.app, dataDir, token, windowKey, claims, host: { switchTo: (dir) => serving.switchTo(dir) } })
     try {
       if (first) {
         try {
@@ -122,7 +124,7 @@ export async function startServe(options: ServeOptions): Promise<Serving> {
   }
 
   const serving: Serving = {
-    get url() { return `${urlOf(current.token)}&${WINDOW_PARAM}=${windowKey}` },
+    get url() { return `${urlOf(current.token)}#${CLAIM_PARAM}=${claims.mint()}` },
     get port() { return port },
     get dataDir() { return current.dataDir },
     get app() { return current.app },

@@ -24,7 +24,12 @@ export interface DockServerOptions {
    * terminals, the questions waiting, the answers and the outside-agents policy are the window's alone.
    */
   window: WindowKey
+  /** The tools the app offers, name to title: a question another process relays must name one of them. */
+  tools?: () => ReadonlyMap<string, string>
 }
+
+/** The first line of a relayed question's notes: the arguments come from the agent's own process, unchecked. */
+export const RELAYED_NOTE = 'As the agent\'s own process reported them (FormREC did not see the call):'
 
 export interface DockServer {
   routes(req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean>
@@ -110,7 +115,10 @@ export function createDock(o: DockServerOptions): DockServer {
     if (method !== 'POST') return false
     if (b === 'ask') {
       const a = await body(req, AskBody)
-      const verdict = await consent.ask({ agent: a.agent, tool: a.tool, title: a.title, args: a.args, notes: a.notes })
+      // The asker names a tool; the app words the question from its own list, so it cannot be dressed up.
+      const title = o.tools?.().get(a.tool)
+      if (title === undefined) throw new Refusal(400, 'unknown-tool', `${a.tool.slice(0, 120)} is not a FormREC tool.`)
+      const verdict = await consent.ask({ agent: a.agent, tool: a.tool, title, notes: [RELAYED_NOTE, ...(a.notes ?? []).slice(0, 13)] })
       sendJson(res, 200, { verdict })
       return true
     }

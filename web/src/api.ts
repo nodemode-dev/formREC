@@ -46,21 +46,67 @@ const TOKEN_KEY = 'formrec.token'
 const WINDOW_KEY = 'formrec.windowKey'
 
 /**
- * The run's token: from ?token= on first load, then kept for the tab only. The window key (?window=, only in the
- * address `formrec serve` or the desktop app opened) is taken from the same address and kept the same way; a page
- * opened with the token alone keeps the key it had, so a workspace switch, which moves to a new token, keeps it too.
+ * The run's token: from ?token= on first load, then kept for the tab only. A page opened with the token alone keeps
+ * the window key it had, so a workspace switch, which moves to a new token, keeps it too.
  */
 export function token(): string {
   const params = new URLSearchParams(location.search)
   const fromUrl = params.get('token')
   if (fromUrl) {
     sessionStorage.setItem(TOKEN_KEY, fromUrl)
-    const key = params.get('window')
-    if (key) sessionStorage.setItem(WINDOW_KEY, key)
     history.replaceState(null, '', `/${location.hash}`)
     return fromUrl
   }
   return sessionStorage.getItem(TOKEN_KEY) ?? ''
+}
+
+/**
+ * The window key, from the one-use code in the fragment of the address `formrec serve` or the desktop app opened
+ * (#claim=, src/server/window-key.ts): traded once with POST /api/window/claim and kept for the tab only. The code
+ * leaves the address first. Undefined when the address has no code.
+ */
+export function claimWindow(): Promise<void> | undefined {
+  const code = /(?:^#|&)claim=([A-Za-z0-9_-]{16,64})/.exec(location.hash)?.[1]
+  if (!code) return undefined
+  history.replaceState(null, '', `${location.pathname}#/`)
+  return fetch('/api/window/claim', { method: 'POST', headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+    .then(async (res) => {
+      const got = res.ok ? ((await res.json()) as { key?: unknown }).key : undefined
+      if (typeof got === 'string') sessionStorage.setItem(WINDOW_KEY, got)
+    }, () => undefined)
+}
+
+let agentRuns = 0
+
+/**
+ * Runs an agent's window command (agent-bridge.ts): every request it causes, and those in the second after it ends,
+ * carry X-Formrec-Agent, which the server never takes as the window's own (an agent cannot make the window change who
+ * may act, src/server/window-key.ts).
+ */
+export async function asAgent<T>(run: () => T | Promise<T>): Promise<T> {
+  agentRuns++
+  try {
+    return await run()
+  } finally {
+    setTimeout(() => { agentRuns-- }, 1000)
+  }
+}
+
+/**
+ * Every request to this app's /api carries the window key when the tab holds one, whichever module sends it, and the
+ * agent mark while an agent's command runs. The bridge's own routes (/api/window/) never carry the mark.
+ */
+export function installWindowFetch(): void {
+  const plain = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+    if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return plain(input, init)
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    const key = windowKey()
+    if (key && !headers.has('X-Formrec-Window')) headers.set('X-Formrec-Window', key)
+    if (agentRuns > 0 && !url.pathname.startsWith('/api/window/')) headers.set('X-Formrec-Agent', '1')
+    return plain(input, { ...init, headers })
+  }
 }
 
 /** The window key, or '' for a page that was not opened by FormREC itself (it cannot answer agents). */

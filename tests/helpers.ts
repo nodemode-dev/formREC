@@ -42,3 +42,12 @@ export function walk(overrides: Record<string, unknown> = {}): Record<string, un
     ...overrides,
   }
 }
+
+/** The window key test apps are given (createApp's windowKey), and the header the window sends it in. */
+export const TEST_WINDOW = 'w'.repeat(43)
+export const WINDOW_HEADERS: Readonly<Record<string, string>> = { 'x-formrec-window': TEST_WINDOW }
+
+/** A browser context whose pages hold the window key, as the window does once it traded its address's claim code. */
+export async function holdWindowKey(context: { addInitScript(script: (key: string) => void, arg: string): Promise<void> }): Promise<void> {
+  await context.addInitScript((key) => sessionStorage.setItem('formrec.windowKey', key), TEST_WINDOW)
+}
