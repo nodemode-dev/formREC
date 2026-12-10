@@ -14,7 +14,7 @@ import { keyLinks, keyLinksIn } from '../src/mcp/player-links.js'
 import { playerKey, playerKeyMatches, rotatePlayerLinks } from '../src/server/player-link.js'
 import { mcpToken } from '../src/mcp/token.js'
 import { WINDOW_HEADER } from '../src/server/window-key.js'
-import { tempDir } from './helpers.js'
+import { NO_WINDOW, tempDir } from './helpers.js'
 
 const TOKEN = 'p'.repeat(40)
 const WINDOW = 'w'.repeat(43)
@@ -99,7 +99,7 @@ describe('player links in MCP answers', () => {
   it('Rotate in Settings stops every player link given so far, and new answers carry working ones', async () => {
     const old = (await linkOf('tour')).searchParams.get('player')!
     expect((await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${old}` } })).status).toBe(401)
-    expect((await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(403)
+    expect((await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, [WINDOW_HEADER]: NO_WINDOW } })).status).toBe(403)
     const rotated = await fetch(`${base}/api/agents/player-links/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, [WINDOW_HEADER]: WINDOW } })
     expect(rotated.status).toBe(200)
     expect(await rotated.json()).toEqual({ rotated: true })

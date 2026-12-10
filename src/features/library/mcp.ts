@@ -10,8 +10,7 @@ import { ORG_ID, REC_ID } from './model.js'
 import { search } from './search.js'
 import { LibraryStore } from './store.js'
 import { exportToFolder, importFolder } from './transfer.js'
-import { grantedPath } from './agent-paths.js'
-import { agentRoots } from '../documents/service.js'
+import { agentRoots, grantedPath } from './agent-paths.js'
 
 const ids = z.array(z.string().regex(REC_ID)).min(1).max(5000).describe('recording ids, from formrec_list or formrec_library_search')
 

@@ -1,4 +1,4 @@
-import { api, claimWindow, installWindowFetch, token } from './api.js'
+import { api, claimWindow, installWindowFetch, token, watchGestures } from './api.js'
 import { DEMOS } from './demos.js'
 import { h } from './dom.js'
 import { homeView } from './home.js'
@@ -93,6 +93,7 @@ export function countRecordings(): void {
 takePlayerKey()
 token()
 installWindowFetch()
+watchGestures()
 // The window key: the address's one-use code is traded before the dock and the agent bridge open their streams.
 const claimed = claimWindow()
 wireTheme()

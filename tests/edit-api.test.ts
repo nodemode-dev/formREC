@@ -14,7 +14,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
 import { describeMedia, editLibrary } from './edit-helpers.js'
-import { tempDir } from './helpers.js'
+import { tempDir, testWindow } from './helpers.js'
 
 const TOKEN = 'e'.repeat(40)
 let server: http.Server
@@ -30,7 +30,7 @@ beforeAll(async () => {
   const webDir = await tempDir('formrec-web-')
   await writeFile(path.join(webDir, 'index.html'), '<!doctype html>')
   const ctx: FeatureContext = { library, dataDir: ids.dir, token: TOKEN, events: library.events, port: () => undefined, now: () => new Date(), webDir }
-  server = createServer({ library, token: TOKEN, webDir, routes: [feature.routes!(ctx)], mediaFile: featureFile })
+  server = createServer({ library, token: TOKEN, webDir, routes: [feature.routes!(ctx)], mediaFile: featureFile, window: testWindow() })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }, 120_000)

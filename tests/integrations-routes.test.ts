@@ -15,7 +15,7 @@ import { AiEngine } from '../src/features/ai/engine.js'
 import type { FeatureContext } from '../src/features/types.js'
 import { verify } from '../src/features/integrations/webhooks.js'
 import { fakeServices, type Fake } from './integrations-fake.js'
-import { tempDir } from './helpers.js'
+import { tempDir, testWindow } from './helpers.js'
 
 const TOKEN = 'i'.repeat(40)
 let server: http.Server
@@ -50,7 +50,7 @@ beforeAll(async () => {
   await writeFile(path.join(library.folder(REC), 'share.json'), JSON.stringify({ url: 'https://videos.example.com/demo-bug/', poster: 'https://videos.example.com/demo-bug/poster.png', posterUrl: 'javascript:alert(1)' }))
   let port: number | undefined
   const ctx: FeatureContext = { library, dataDir, token: TOKEN, events: library.events, port: () => port, now: () => new Date('2026-11-10T09:00:00Z'), webDir: dataDir }
-  server = createServer({ library, token: TOKEN, webDir: dataDir, routes: [feature.routes!(ctx)] })
+  server = createServer({ library, token: TOKEN, webDir: dataDir, routes: [feature.routes!(ctx)], window: testWindow() })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   port = (server.address() as AddressInfo).port
   base = `http://127.0.0.1:${port}`

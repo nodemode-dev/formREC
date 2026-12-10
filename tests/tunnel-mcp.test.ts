@@ -14,6 +14,7 @@ import { loadToken } from '../src/server/token.js'
 import { publishServer } from '../src/store/server-file.js'
 import { Library } from '../src/store/library.js'
 import { registerTunnelTool, tunnelTool } from '../src/features/tunnel/mcp.js'
+import { writeConsent } from '../src/mcp/consent.js'
 import { tempDir } from './helpers.js'
 import { writeFakeCloudflared } from './tunnel-fake.js'
 
@@ -48,6 +49,8 @@ afterEach(async () => {
 
 async function runApp(): Promise<void> {
   const token = await loadToken(data)
+  // The owner allowed outside agents (Settings, Agents): no window is open to ask here. Asking is mcp-standard-app's.
+  await writeConsent(data, { policy: 'allowed', tools: [] })
   app = createApp({ dataDir: data, token, webDir: path.resolve('dist/web') })
   await new Promise<void>((r) => app!.server.listen(0, '127.0.0.1', r))
   unpublish = await publishServer(data, { port: (app.server.address() as AddressInfo).port, pid: process.pid, desktop: false, version: '0.0.0', started: new Date().toISOString() })

@@ -1,14 +1,21 @@
 /**
  * Where an agent's library import and export may reach: the same granted folders as the documents feature's packages
- * (documents/service.ts `agentRoots`: the home folder and the temporary folder), never a FormREC data folder (this one,
+ * (`agentRoots`: the home folder and the temporary folder), never a FormREC data folder (this one,
  * the profiles' home, or any profile's folder, workspace/profiles.ts), never a
  * hidden folder or a secret-looking name, and only through the real path (a link cannot lead outside).
+ * A leaf module: it imports no feature's index, so library/mcp.ts can use it without an import cycle through
+ * documents (documents/package.ts imports the features list).
  */
 import { realpath } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { looksSecret } from '../../anchors/resolve.js'
 import { readProfiles } from '../workspace/profiles.js'
+
+/** Where an agent may read and write packages and library files: the person's home folder and the temporary folder. */
+export function agentRoots(): string[] {
+  return [os.homedir(), os.tmpdir()]
+}
 
 export class AgentPathError extends Error {}
 

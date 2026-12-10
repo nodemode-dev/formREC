@@ -21,9 +21,9 @@ import { mcpToken } from '../src/mcp/token.js'
 import { readRemote, writeRemote } from '../src/features/relay/bridge.js'
 import { grantedPath } from '../src/features/library/agent-paths.js'
 import { RELAYED_NOTE } from '../src/dock/index.js'
-import { AGENT_MARK_HEADER, WINDOW_HEADER, WindowClaims } from '../src/server/window-key.js'
+import { PAGE_HEADER, pageKeyOf, WINDOW_HEADER, WindowClaims } from '../src/server/window-key.js'
 import { Library } from '../src/store/library.js'
-import { tempDir, TEST_WINDOW } from './helpers.js'
+import { NO_WINDOW, tempDir, TEST_WINDOW } from './helpers.js'
 
 const RUN = 'r'.repeat(40)
 const WEB = path.resolve('dist/web')
@@ -45,7 +45,8 @@ beforeAll(async () => {
 afterAll(async () => { await app.close() })
 
 const send = (p: string, method: string, token: string, headers: Record<string, string> = {}, body?: unknown) =>
-  fetch(`${base}${p}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+  // Not the window's unless a test passes asWindow (NO_WINDOW, tests/setup-window.ts).
+  fetch(`${base}${p}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', [WINDOW_HEADER]: NO_WINDOW, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
 const asWindow = { [WINDOW_HEADER]: TEST_WINDOW }
 
 describe('the app asks before an agent changes things through its routes', () => {
@@ -108,11 +109,26 @@ describe('settings, credentials and the window\'s key', () => {
     expect((await send('/api/ai/settings', 'PUT', RUN, asWindow, { auto: false })).status).not.toBe(403)
   })
 
-  it('never takes a request an agent\'s window command caused as the window\'s own', async () => {
-    const marked = { ...asWindow, [AGENT_MARK_HEADER]: '1' }
-    expect((await send('/api/ai/settings', 'PUT', RUN, marked, { auto: false })).status).toBe(403)
-    expect((await send('/api/mcp/consent/policy', 'POST', RUN, marked, { policy: 'allowed' })).status).toBe(403)
-    expect((await send('/api/agents/mcp-token/rotate', 'POST', RUN, marked, {})).status).toBe(403)
+  it('denies every change by default: the run\'s token needs the page key, and the person\'s decisions the window key', async () => {
+    const asPage = { [PAGE_HEADER]: pageKeyOf(TEST_WINDOW) }
+    const folder = await send('/api/library/folders', 'POST', RUN, {}, { name: 'Plain token' })
+    expect(folder.status).toBe(403)
+    expect(((await folder.json()) as { code: string }).code).toBe('page-only')
+    expect((await send('/api/library/folders', 'POST', RUN, asPage, { name: 'From the page' })).status).toBe(200)
+    // The page key never makes the person's decisions, including routes an allow-list would have missed.
+    for (const [method, p] of [['PUT', '/api/ai/settings'], ['PUT', '/api/share/auth'], ['DELETE', '/api/share/logo'], ['POST', '/api/extension/code'], ['POST', '/api/mcp/consent/policy'], ['POST', '/api/agents/mcp-token/rotate']] as const) {
+      const r = await send(p, method, RUN, asPage, { policy: 'allowed' })
+      expect(r.status, p).toBe(403)
+      expect(((await r.json()) as { code: string }).code, p).toBe('window-only')
+    }
+  })
+
+  it('gates the path as routing reads it: doubled slashes and a trailing slash are the same route', async () => {
+    const asPage = { [PAGE_HEADER]: pageKeyOf(TEST_WINDOW) }
+    for (const p of ['/api//relay/connect', '/api/relay//connect', '/api/relay/connect/', '/api/ai/settings/', '/api/ai//settings//']) {
+      expect((await send(p, p.includes('relay') ? 'POST' : 'PUT', RUN, asPage, {})).status, p).toBe(403)
+    }
+    expect((await send('/api//tunnel/start', 'POST', agentKey)).status).toBe(403)
   })
 
   it('trades a one-use claim code for the key, once', async () => {
@@ -120,7 +136,7 @@ describe('settings, credentials and the window\'s key', () => {
     expect((await send('/api/window/claim', 'POST', RUN, {}, { code: 'x'.repeat(32) })).status).toBe(403)
     const first = await send('/api/window/claim', 'POST', RUN, {}, { code })
     expect(first.status).toBe(200)
-    expect(((await first.json()) as { key: string }).key).toBe(TEST_WINDOW)
+    expect(await first.json()).toEqual({ key: TEST_WINDOW, pageKey: pageKeyOf(TEST_WINDOW) })
     expect((await send('/api/window/claim', 'POST', RUN, {}, { code })).status).toBe(403)
     expect((await send('/api/window/claim', 'POST', agentKey, {}, { code: claims.mint() })).status).toBe(401)
   })
@@ -235,6 +251,35 @@ describe('the window\'s own commands', () => {
       await client.close()
       await page.close()
       await writeConsent(dataDir, { policy: 'ask', tools: [] })
+    }
+  }, 60_000)
+
+  it('sends the window key on a change only from the person\'s own gesture, whatever module or API sends it', async () => {
+    const page = await (await browser.newContext()).newPage()
+    await page.goto(`${base}/?token=${RUN}#claim=${claims.mint()}`)
+    await page.waitForFunction(() => sessionStorage.getItem('formrec.pageKey') !== null)
+    const put = (): Promise<{ status: number; code?: string }> => page.evaluate(async () => {
+      const r = await fetch('/api/ai/settings', { method: 'PUT', headers: { Authorization: `Bearer ${sessionStorage.getItem('formrec.token')}`, 'Content-Type': 'application/json' }, body: '{"auto":false}' })
+      return { status: r.status, code: ((await r.json()) as { code?: string }).code }
+    })
+    const xhr = (): Promise<number> => page.evaluate(() => new Promise<number>((resolve) => {
+      const x = new XMLHttpRequest()
+      x.open('PUT', '/api/ai/settings')
+      x.setRequestHeader('Authorization', `Bearer ${sessionStorage.getItem('formrec.token')}`)
+      x.setRequestHeader('X-Formrec-Window', sessionStorage.getItem('formrec.windowKey') === null ? '' : 'not-sent-by-the-page')
+      x.onload = () => resolve(x.status)
+      x.send('{"auto":false}')
+    }))
+    try {
+      // A script click (what an agent's window command does) is no gesture; the page key alone cannot save settings.
+      await page.evaluate(() => document.body.click())
+      expect(await put()).toEqual({ status: 403, code: 'window-only' })
+      expect(await xhr()).toBe(403)
+      // The person's own click: the change carries the window key.
+      await page.mouse.click(5, 5)
+      expect((await put()).status).not.toBe(403)
+    } finally {
+      await page.close()
     }
   }, 60_000)
 })

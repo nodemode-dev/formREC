@@ -19,7 +19,7 @@ import { playerLinkGate } from './server/player-link.js'
 import { version } from './version.js'
 import { createDock } from './dock/index.js'
 import { localCaller, WindowBridge, windowRoutes } from './window/bridge.js'
-import { WindowKey, type WindowClaims } from './server/window-key.js'
+import { newWindowKey, WindowKey, type WindowClaims } from './server/window-key.js'
 import { tokenMatches } from './server/token.js'
 
 export interface AppOptions {
@@ -62,7 +62,7 @@ export function createApp(opts: AppOptions): App {
   )
   let server: http.Server | undefined
   const host = opts.host
-  const windowKey = new WindowKey(opts.windowKey)
+  const windowKey = new WindowKey(opts.windowKey ?? newWindowKey())
   // The agent bridge to the open window (window/bridge.ts): its command registry, and live notices of agents' changes.
   // The window takes its events on the dock's consent stream, so the dock is given the bridge.
   const port = (): number | undefined => {

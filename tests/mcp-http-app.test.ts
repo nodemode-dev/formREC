@@ -13,7 +13,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createApp, type App } from '../src/app.js'
 import { CORE_TOOLS } from '../src/mcp/server.js'
 import { WINDOW_HEADER } from '../src/server/window-key.js'
-import { tempDir } from './helpers.js'
+import { NO_WINDOW, tempDir } from './helpers.js'
 
 const RUN = 'r'.repeat(40)
 const WINDOW = 'w'.repeat(43)
@@ -103,7 +103,7 @@ describe('/mcp inside the app', () => {
     expect((await raw(rotated.http.token)).status).toBe(200)
     expect(readFileSync(path.join(dataDir, 'mcp', 'token'), 'utf8').trim()).toBe(rotated.http.token)
     expect((await fetch(`${base}/api/agents/mcp-token/rotate`, { method: 'POST' })).status).toBe(401)
-    expect((await fetch(`${base}/api/agents/mcp-token/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${RUN}` } })).status).toBe(403)
+    expect((await fetch(`${base}/api/agents/mcp-token/rotate`, { method: 'POST', headers: { Authorization: `Bearer ${RUN}`, [WINDOW_HEADER]: NO_WINDOW } })).status).toBe(403)
   })
 
   it('Connect over HTTP writes the client\'s config, and that token then works against /mcp', async () => {

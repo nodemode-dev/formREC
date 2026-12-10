@@ -3,7 +3,7 @@
  * playlist, a tag, the filters, the search and the sort leave visible, in which order. The view draws every card
  * once and applies this result in place (hidden and CSS order), so nothing is rebuilt and nothing moves.
  */
-import { api, authHeaders, token, type Recording } from './api.js'
+import { api, authHeaders, keyHeaders, token, type Recording } from './api.js'
 
 export interface Folder { id: string; name: string; parentId?: string; spaceId?: string; createdAt: string }
 export interface Space {
@@ -239,6 +239,7 @@ export function uploadVideo(file: File, onProgress: (fraction: number) => void):
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/library/import?name=${encodeURIComponent(file.name)}`)
     xhr.setRequestHeader('Authorization', authHeaders()['Authorization']!)
+    for (const [name, value] of Object.entries(keyHeaders('POST', '/api/library/import'))) xhr.setRequestHeader(name, value)
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
     xhr.onerror = () => reject(new Error('the upload stopped'))
     xhr.onload = () => {

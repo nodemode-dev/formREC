@@ -18,7 +18,7 @@
  *   POST /api/window/focus                  { windowId } this window answers the next calls
  *   GET  /api/window/commands?query=&id=    the window's commands (id, label, args, risk), or one described in full
  *   POST /api/window/run                    { id, args?, agent? } runs one after asking the person (the run's token needs the window key)
- *   POST /api/window/claim                  { code } the page trades its address's one-use code for the window key
+ *   POST /api/window/claim                  { code } the page trades its address's one-use code for { key, pageKey }: every change made with the run's token needs the page key (`x-formrec-page`), the person's own decisions the window key (`x-formrec-window`, src/server/http.ts PERSON_ROUTES)
  *   POST /api/window/changed                { ids, tool } an agent in another process (`formrec mcp`) changed these recordings
  *
  * Approval: the app asks the person before every command an agent runs, here and not in the agent's process, whoever
@@ -228,7 +228,7 @@ export function windowRoutes(bridge: WindowBridge, consent: ConsentGate | undefi
     // The page trades the one-use code of the address it was opened at for the key (window-key.ts WindowClaims).
     if (what === 'claim' && method === 'POST') {
       const got = claims?.redeem(obj(await readJsonBody(req, 4096).catch(() => ({})))['code'])
-      sendJson(res, got ? 200 : 403, got ? { key: got } : { error: 'that claim code is not valid (each works once)', code: 'window-only' })
+      sendJson(res, got ? 200 : 403, got ?? { error: 'that claim code is not valid (each works once)', code: 'window-only' })
       return true
     }
     // The window's own end: taking calls and answering them. Anyone else here could answer in the window's name.

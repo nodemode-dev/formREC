@@ -4,7 +4,6 @@
  */
 import { spawn } from 'node:child_process'
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
@@ -61,10 +60,7 @@ function inside(file: string, root: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
 }
 
-/** Where an agent may read and write packages: the person's home folder and the temporary folder. */
-export function agentRoots(): string[] {
-  return [os.homedir(), os.tmpdir()]
-}
+export { agentRoots } from '../library/agent-paths.js'
 
 /** Check where an agent asked for a package to be written: a new .frec in an existing folder under the roots. */
 export async function checkExportPath(file: string, roots: readonly string[]): Promise<string> {

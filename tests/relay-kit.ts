@@ -10,7 +10,7 @@ import { createApp, type App } from '../src/app.js'
 import { WINDOW_HEADER } from '../src/server/window-key.js'
 import { startRelay, type Relay, type RelayOptions } from '../src/relay/server.js'
 import { runtimeFor } from '../src/features/relay/runtime.js'
-import { tempDir } from './helpers.js'
+import { tempDir, TEST_WINDOW } from './helpers.js'
 
 export const TOKEN = 'r'.repeat(40)
 export const WEB = path.resolve('dist/web')
@@ -48,8 +48,8 @@ export async function startTestRelay(extra: Partial<RelayOptions> = {}): Promise
 
 export interface TestApp { app: App; base: string; dataDir: string; owner(p: string, method?: string, body?: unknown): Promise<Reply> }
 
-/** The window key the test app's window holds. */
-export const WINDOW = 'k'.repeat(43)
+/** The window key the test app's window holds: the one tests/setup-window.ts gives every request by default. */
+export const WINDOW = TEST_WINDOW
 
 export async function startTestApp(): Promise<TestApp> {
   const dataDir = await tempDir('formrec-relay-app-')

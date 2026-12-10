@@ -25,6 +25,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 60_000,
+    // Tests act as the person at the window unless they say otherwise (tests/setup-window.ts).
+    setupFiles: ['tests/setup-window.ts'],
     coverage: {
       include: ['src/**/*.ts', 'shared/**/*.ts'],
       exclude: ['src/cli.ts'],

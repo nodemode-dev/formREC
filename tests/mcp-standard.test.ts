@@ -20,7 +20,7 @@ import { AgentPathError, grantedPath } from '../src/features/library/agent-paths
 import { WINDOW_HEADER } from '../src/server/window-key.js'
 import type { Recording } from '../src/model/recording.js'
 import { Library } from '../src/store/library.js'
-import { tempDir } from './helpers.js'
+import { NO_WINDOW, tempDir } from './helpers.js'
 
 const RUN = 'r'.repeat(40)
 const WINDOW = 'w'.repeat(43)
@@ -44,7 +44,8 @@ describe('the window key and the agents\' key', () => {
   const send = (p: string, method: string, token: string, window?: string, body?: unknown) =>
     fetch(`${base}${p}`, {
       method,
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(window ? { [WINDOW_HEADER]: window } : {}) },
+      // No window argument: a request that is not the window's (NO_WINDOW, tests/setup-window.ts).
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', [WINDOW_HEADER]: window ?? NO_WINDOW },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
 
@@ -63,7 +64,7 @@ describe('the window key and the agents\' key', () => {
   it('keeps the window\'s event stream and command results to the window', async () => {
     expect((await send('/api/window/result', 'POST', RUN, undefined, { id: 'x' })).status).toBe(403)
     expect((await send('/api/window/focus', 'POST', RUN, undefined, { windowId: 'x' })).status).toBe(403)
-    const stream = await fetch(`${base}/api/window/stream?token=${RUN}`)
+    const stream = await fetch(`${base}/api/window/stream?token=${RUN}`, { headers: { [WINDOW_HEADER]: NO_WINDOW } })
     expect(stream.status).toBe(403)
     await stream.body?.cancel()
   })
