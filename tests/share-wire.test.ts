@@ -15,7 +15,7 @@ import { createApp, type App } from '../src/app.js'
 import { runtimeFor } from '../src/features/share/index.js'
 import { finish, writeTranscript } from '../src/features/transcripts/store.js'
 import { viewerIdFor } from '../src/features/engage/store.js'
-import { tempDir } from './helpers.js'
+import { tempDir, TEST_WINDOW, WINDOW_HEADERS } from './helpers.js'
 
 const TOKEN = 'w'.repeat(40)
 const WEB = path.resolve('dist/web')
@@ -48,7 +48,7 @@ function request(url: string, method = 'GET', body?: unknown, headers: Record<st
   })
 }
 
-const owner = (p: string, method = 'GET', body?: unknown) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}` })
+const owner = (p: string, method = 'GET', body?: unknown) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}`, ...WINDOW_HEADERS })
 const viewer = (p: string, method = 'GET', body?: unknown, cookie?: string, extra: Record<string, string> = {}) => request(`${shareBase}${p}`, method, body, { ...(cookie ? { Cookie: cookie } : {}), ...extra })
 const cookieOf = (r: Reply, name: string): string => (r.headers['set-cookie'] ?? []).map((c) => c.split(';')[0]!).find((c) => c.startsWith(`${name}=`)) ?? ''
 
@@ -64,7 +64,7 @@ async function recording(id: string, title: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  app = createApp({ dataDir: await tempDir('formrec-share-wire-'), token: TOKEN, webDir: WEB })
+  app = createApp({ dataDir: await tempDir('formrec-share-wire-'), token: TOKEN, webDir: WEB, windowKey: TEST_WINDOW })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   const on = await owner('/api/share/settings', 'PUT', { listener: { enabled: true, port: 0 } })

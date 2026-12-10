@@ -275,7 +275,7 @@ export const feature: Feature = {
         title: 'Studio state',
         description: 'What the FormREC studio is doing now: idle, ready, countdown, recording, paused, rewind, stopped or saved; the layout (screen-camera, screen, camera, audio, meeting, presentation, canvas), capture target, quality, the open take id and its elapsed time. Read it before telling a person to record, or to check a take is running.',
         inputSchema: {},
-        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
       () => reply(async () => {
         const live = (await readFeatureJson(deps.dataDir, ID, 'state', LiveStateSchema)) ?? { state: 'idle' }
@@ -299,7 +299,7 @@ export const feature: Feature = {
         title: 'Unsaved takes',
         description: 'Studio takes that never became recordings (the app or tab closed before Save, a crash, a lost upload). Each has an id, title, tracks with their bytes, an estimated length, and live: true when it may still be recording. Nothing is deleted on its own; recover one with formrec_recover_take or discard it with formrec_discard_take.',
         inputSchema: {},
-        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
       () => reply(async () => ({ takes: await sessions.list() })),
     )

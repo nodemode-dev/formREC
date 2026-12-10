@@ -10,26 +10,32 @@
  * same stream carries `changed` notices, sent after an agent's tool changed something, so the window shows the change
  * at once (web/src/agent-bridge.ts).
  *
- * Routes (behind the run's token, like every /api route):
+ * Routes (behind the run's token, like every /api route; stream, result and focus also need the window key, and an
+ * outside agent's own process reaches commands, run and changed with the MCP token, src/server/http.ts AGENT_ROUTES):
  *   GET  /api/window/stream                 the window's end: events hello, call (list, describe, run) and changed
  *                                           (the app's window takes them on /api/mcp/consent/stream?window=1)
  *   POST /api/window/result                 { callId, ok, value?, error? } the window's answer to a call
  *   POST /api/window/focus                  { windowId } this window answers the next calls
  *   GET  /api/window/commands?query=&id=    the window's commands (id, label, args, risk), or one described in full
- *   POST /api/window/run                    { id, args?, agent? } runs one; destructive, external and privacy ones ask the person first
+ *   POST /api/window/run                    { id, args?, agent? } runs one after asking the person (the run's token needs the window key)
+ *   POST /api/window/claim                  { code } the page trades its address's one-use code for { key, pageKey }: every change made with the run's token needs the page key (`x-formrec-page`), the person's own decisions the window key (`x-formrec-window`, src/server/http.ts PERSON_ROUTES)
  *   POST /api/window/changed                { ids, tool } an agent in another process (`formrec mcp`) changed these recordings
  *
- * Approval: a command whose risk is destructive, external or privacy (deleting, publishing outside this computer, the
- * camera, microphone or screen) asks the person in the window every time an agent runs it, through the dock's consent
- * dialog, whoever the agent is. Outside agents are also asked once for the tool itself by the MCP consent gate.
+ * Approval: the app asks the person before every command an agent runs, here and not in the agent's process, whoever
+ * the agent is. Always for `formrec_window_command_run` covers the low-risk ones; a command whose risk is destructive,
+ * external or privacy (deleting, publishing outside this computer, the camera, microphone or screen) is asked every
+ * time (deny or once), even when outside agents are Allowed. The MCP tool itself is not asked about a second time
+ * (mcp/server.ts ASKED_BY_THE_APP). Only the window holding the window key can answer a call, so no other caller can pose as the window
+ * and describe a risky command as harmless.
  */
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readJsonBody } from '../server/files.js'
-import { readConsent, type ConsentBroker } from '../mcp/consent.js'
+import type { ConsentGate } from '../mcp/consent.js'
 import { liveServers } from '../store/server-file.js'
-import { loadToken } from '../server/token.js'
+import { mcpToken } from '../mcp/token.js'
+import type { WindowClaims, WindowKey } from '../server/window-key.js'
 
 export const CALL_MS = 15_000
 const RISKY = new Set(['destructive', 'external', 'privacy'])
@@ -133,28 +139,26 @@ export class WindowBridge {
   }
 }
 
-/** Runs a command in the window, asking the person first when its risk calls for it. */
-export async function runWithApproval(bridge: WindowBridge, consent: ConsentBroker | undefined, dataDir: string, input: { id: string; args?: Record<string, unknown>; agent: string }): Promise<unknown> {
+/**
+ * Runs a command in the window after asking the person, in the app, for every command an agent runs: Always for
+ * `formrec_window_command_run` covers the low-risk ones only; a destructive, external or privacy command is asked
+ * every time, whatever the standing choice (consent.ts `always: false`).
+ */
+export async function runWithApproval(bridge: WindowBridge, consent: ConsentGate | undefined, input: { id: string; args?: Record<string, unknown>; agent: string }): Promise<unknown> {
   const info = (await bridge.call('describe', { id: input.id, args: input.args ?? {} })) as CommandInfo
   if (info.unavailable) throw new Error(`${input.id} cannot run now: ${info.unavailable}`)
-  if (RISKY.has(info.risk)) {
-    if ((await readConsent(dataDir)).policy === 'blocked') throw new Error(`Outside agents are blocked in FormREC (Preferences, Agents), so ${input.id} did not run.`)
-    if (!consent) throw new Error(`${input.id} needs the person's approval and this server cannot ask; run it from the FormREC app's MCP.`)
-    const name = info.label.length <= 60 ? info.label : input.id
-    const verdict = await consent.ask({ agent: input.agent, tool: 'formrec_window_command_run', title: `Run ${name} (${info.risk})`, args: { command: input.id, ...(input.args ?? {}) } })
-    if (verdict !== 'allow') {
-      const why = verdict === 'deny' ? 'The person declined it' : verdict === 'timeout' ? 'The person did not answer in time' : 'No FormREC window could ask the person'
-      throw new Error(`${why}, so ${input.id} (${info.risk}) did not run. Do not retry without asking them.`)
-    }
-  }
+  if (!consent) throw new Error(`${input.id} needs the person's approval and this server cannot ask; run it from the FormREC app's MCP.`)
+  const name = info.label.length <= 60 ? info.label : input.id
+  const why = await consent({ agent: input.agent, tool: 'formrec_window_command_run', title: `Run ${name} (${info.risk})`, args: { command: input.id, ...(input.args ?? {}) }, always: !RISKY.has(info.risk) })
+  if (why) throw new Error(`${why} (${input.id}, ${info.risk})`)
   const value = await bridge.call('run', { id: input.id, args: input.args ?? {} })
   return { ok: true, id: input.id, risk: info.risk, ...(value === undefined || value === null ? {} : { value }) }
 }
 
-export function localCaller(bridge: WindowBridge, consent: ConsentBroker | undefined, dataDir: string): WindowCaller {
+export function localCaller(bridge: WindowBridge, consent: ConsentGate | undefined): WindowCaller {
   return {
     commands: (input) => bridge.call(input.id ? 'describe' : 'list', input.id ? { id: input.id } : { query: input.query, args: { limit: input.limit ?? 200 } }),
-    run: (input) => runWithApproval(bridge, consent, dataDir, input),
+    run: (input) => runWithApproval(bridge, consent, input),
     changed: (ids, tool) => bridge.changed(ids, tool),
   }
 }
@@ -179,10 +183,13 @@ function request(port: number, token: string, method: string, path: string, payl
   })
 }
 
-/** For `formrec mcp` (stdio or --http on its own port): the running app's bridge, found through its server file. */
+/**
+ * For `formrec mcp` (stdio or --http on its own port): the running app's bridge, found through its server file, reached
+ * with the MCP token, which opens the window's commands and nothing else of the app.
+ */
 export function remoteCaller(dataDir: string): WindowCaller {
   const target = async (): Promise<{ port: number; token: string }> => {
-    const token = await loadToken(dataDir).catch(() => '')
+    const token = await mcpToken(dataDir).catch(() => '')
     const server = token ? (await liveServers(dataDir, token).catch(() => []))[0] : undefined
     if (!server) throw new NoWindow()
     return { port: server.port, token }
@@ -213,11 +220,19 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
 /** The /api/window routes. */
-export function windowRoutes(bridge: WindowBridge, consent: ConsentBroker | undefined, dataDir: string) {
+export function windowRoutes(bridge: WindowBridge, consent: ConsentGate | undefined, key: WindowKey, claims?: WindowClaims) {
   return async (req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean> => {
     if (parts[1] !== 'window' || parts.length !== 3) return false
     const what = parts[2]
     const method = req.method ?? 'GET'
+    // The page trades the one-use code of the address it was opened at for the key (window-key.ts WindowClaims).
+    if (what === 'claim' && method === 'POST') {
+      const got = claims?.redeem(obj(await readJsonBody(req, 4096).catch(() => ({})))['code'])
+      sendJson(res, got ? 200 : 403, got ?? { error: 'that claim code is not valid (each works once)', code: 'window-only' })
+      return true
+    }
+    // The window's own end: taking calls and answering them. Anyone else here could answer in the window's name.
+    if ((what === 'stream' || what === 'result' || what === 'focus') && !key.require(req, res)) return true
     try {
       if (what === 'stream' && method === 'GET') { bridge.stream(req, res); return true }
       if (what === 'result' && method === 'POST') { sendJson(res, bridge.result(obj(await readJsonBody(req, 1024 * 1024))) ? 200 : 404, {}); return true }
@@ -225,14 +240,14 @@ export function windowRoutes(bridge: WindowBridge, consent: ConsentBroker | unde
       if (what === 'commands' && method === 'GET') {
         const id = url.searchParams.get('id') ?? undefined
         const limit = Number(url.searchParams.get('limit') ?? 200)
-        sendJson(res, 200, await localCaller(bridge, consent, dataDir).commands({ id, query: url.searchParams.get('query') ?? undefined, limit }))
+        sendJson(res, 200, await localCaller(bridge, consent).commands({ id, query: url.searchParams.get('query') ?? undefined, limit }))
         return true
       }
       if (what === 'run' && method === 'POST') {
         const b = obj(await readJsonBody(req, 256 * 1024))
         if (typeof b['id'] !== 'string' || !b['id']) { sendJson(res, 400, { error: 'id is required' }); return true }
         const agent = typeof b['agent'] === 'string' ? b['agent'] : ''
-        sendJson(res, 200, await runWithApproval(bridge, consent, dataDir, { id: b['id'], args: obj(b['args']), agent }))
+        sendJson(res, 200, await runWithApproval(bridge, consent, { id: b['id'], args: obj(b['args']), agent }))
         return true
       }
       if (what === 'changed' && method === 'POST') {

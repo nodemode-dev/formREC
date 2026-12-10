@@ -14,6 +14,7 @@ import { MANIFEST, PAGE_FILES } from '../src/features/phone/handler.js'
 import { OPEN_TAKES } from '../src/features/phone/takes.js'
 import { phoneTool } from '../src/features/phone/index.js'
 import { publishServer } from '../src/store/server-file.js'
+import { writeConsent } from '../src/mcp/consent.js'
 import { tempDir } from './helpers.js'
 
 const TOKEN = 'p'.repeat(40)
@@ -226,6 +227,8 @@ describe('formrec_phone', () => {
     const unpublish = await publishServer(dataDir, { port: (app.server.address() as AddressInfo).port, pid: process.pid, desktop: false, version: 'test', started: new Date().toISOString() })
     const saved = process.env['FORMREC_TOKEN']
     delete process.env['FORMREC_TOKEN']
+    // The owner allowed outside agents (Settings, Agents): no window is open to ask here. Asking is mcp-standard-app's.
+    await writeConsent(dataDir, { policy: 'allowed', tools: [] })
     try {
       await host('/api/guests', 'PUT', { enabled: false })
       const off = await phoneTool(dataDir, {})

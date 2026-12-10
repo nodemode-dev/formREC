@@ -253,7 +253,7 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'Meetings with record decisions',
     description: "The last 30 days and next 7 days of meetings from the calendars the person connected (iCalendar, Google Calendar, Microsoft Graph), each with whether it is marked to record (the auto-record rule or the person's own toggle). Read only.",
     inputSchema: {},
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, () => reply(async () => {
     const [settings, accounts] = await Promise.all([readSettings(deps.dataDir), readAccounts(deps.dataDir)])
     const list = await listMeetings(deps.dataDir)
@@ -264,7 +264,7 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'Recap of a meeting recording',
     description: "Make (or read) the AI recap of a meeting recording: summary, highlights and action items as Markdown, saved beside the recording as meeting-recap.md. The recap is made with the ai feature's provider.",
     inputSchema: { recording: z.string().describe('recording id from formrec_list') },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, (input) => reply(async () => {
     const { AiEngine } = await import('../ai/engine.js')
     const ai = new AiEngine({ library: deps.library, dataDir: deps.dataDir, now: () => new Date(), player: async (id) => { const base = await deps.playerBase(); return base ? `${base}#/f/${id}` : undefined } })

@@ -14,7 +14,11 @@
  *   POST /api/uploads            body = webm from the recorder; returns { id }
  *   PUT  /api/uploads/:id        body = PersonRecording JSON; saves the recording
  *   DELETE /api/recordings/:id
- *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or the run's token)
+ *   POST|GET|DELETE /mcp            MCP over Streamable HTTP (own bearer: the MCP token or an agent tab's token, never the run's)
+ * Outside agents (`formrec mcp` in another process) send the MCP token instead of the run's token, and it opens only the
+ * routes in AGENT_ROUTES; the app asks the person before the changes among them (ASKED_ROUTES). Deny by default: a
+ * change made with the run's token also needs the page key, and on PERSON_ROUTES (settings, credentials, who may act,
+ * what reaches outside this computer) the window key (window-key.ts); only OPEN_CHANGES need neither.
  * The studio and the guests' admin add theirs through `routes` (studio-routes.ts).
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
@@ -27,6 +31,8 @@ import { PersonRecordingSchema, markSpans, stepIdFor } from '../model/person.js'
 import { newId, type Library } from '../store/library.js'
 import { readJsonBody, receiveFile, sendFile, TYPES, UploadTooLarge } from './files.js'
 import { tokenMatches } from './token.js'
+import { PAGE_ONLY, WINDOW_ONLY, type WindowKey } from './window-key.js'
+import { refusal, type ConsentGate } from '../mcp/consent.js'
 import { version } from '../version.js'
 import { readNotices } from '../notices.js'
 import { serveVendor } from '../dock/vendor.js'
@@ -68,7 +74,73 @@ export interface ServerOptions {
   mcp?: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   /** THIRD-PARTY-NOTICES.txt for /api/notices; by default the one beside package.json (src/notices.ts). */
   noticesFile?: string
+  /** The MCP token (src/mcp/token.ts): accepted in place of the run's token on AGENT_ROUTES only. */
+  agentToken?: () => Promise<string>
+  /** The window's keys (window-key.ts): with the run's token, every change needs the page key, PERSON_ROUTES the window key. */
+  window?: WindowKey
+  /** Asks the person before an agent's change on ASKED_ROUTES (the dock's consent); without it those are refused. */
+  askAgent?: ConsentGate
 }
+
+/**
+ * Changes (any method but GET and HEAD) that are the person's own decision: with the run's token they need the window
+ * key, which the page sends only from a real gesture (web/src/api.ts), never the page key. Matched against the path as
+ * routing reads it (empty segments and a trailing slash dropped, ROUTE_PATH).
+ */
+export const PERSON_ROUTES: readonly RegExp[] = [
+  /^\/api\/[a-z-]+\/settings$/,
+  /^\/api\/window\/run$/,
+  /^\/api\/(tunnel|guests|relay|agents|sso|terminal|claude-code)(\/.*)?$/,
+  /^\/api\/mcp\/(consent|bridge)(\/.*)?$/,
+  /^\/api\/workspace\/(profiles|policy|people|invitations|requests|seats|groups|delete|account|transfer)(\/.*)?$/,
+  /^\/api\/integrations\/(services|apps|options|webhooks|sdk|formmd)(\/.*)?$/,
+  /^\/api\/(mail|zoom|meetings)\/(oauth|accounts|connect)(\/.*)?$/,
+  /^\/api\/share\/(auth|viewers|logo)(\/.*)?$/,
+  /^\/api\/extension\/(code|browsers)(\/.*)?$/,
+  /^\/api\/library\/(import-folder|transfer|export)$/,
+]
+
+/** The only changes the run's token makes with no key at all: trading a claim code, and asking the person. */
+export const OPEN_CHANGES: ReadonlySet<string> = new Set(['POST /api/window/claim', 'POST /api/mcp/consent/ask'])
+
+/** The AGENT_ROUTES changes the app asks the person about, as the tool that makes them (the window's run asks itself). */
+export const ASKED_ROUTES: Readonly<Record<string, { tool: string; title: string }>> = {
+  'POST /api/tunnel/start': { tool: 'formrec_tunnel', title: 'Start the public link tunnel' },
+  'POST /api/tunnel/stop': { tool: 'formrec_tunnel', title: 'Stop the public link tunnel' },
+  'PUT /api/guests': { tool: 'formrec_phone', title: 'Turn the network listener for phones and guests on or off' },
+  'POST /api/guests/code': { tool: 'formrec_phone', title: 'Make a new pairing code for a phone' },
+}
+
+const changes = (method: string): boolean => method !== 'GET' && method !== 'HEAD'
+/** The path as routing reads it: `/api/x//y/` and `/api/x/y` are the same route, so they are one gate. */
+const routePath = (parts: string[]): string => `/${parts.join('/')}`
+
+/** Deny by default: what a change made with the run's token still needs, by its route. */
+function runTokenRefusal(method: string, route: string, req: IncomingMessage, key: WindowKey | undefined): { error: string; code: string } | undefined {
+  if (!changes(method) || OPEN_CHANGES.has(`${method} ${route}`)) return undefined
+  if (PERSON_ROUTES.some((r) => r.test(route))) return key?.held(req) ? undefined : { error: WINDOW_ONLY, code: 'window-only' }
+  return key?.page(req) ? undefined : { error: PAGE_ONLY, code: 'page-only' }
+}
+
+/**
+ * What an outside agent's own process (`formrec mcp`) may reach with the MCP token: asking the person, the window's
+ * commands, and the tunnel and phone routes its tools call. That process asks the person before each change
+ * (mcp/consent.ts `remoteGate`); these routes do not ask again.
+ */
+export const AGENT_ROUTES: readonly string[] = [
+  'GET /api/info',
+  'POST /api/mcp/consent/ask',
+  'GET /api/window/commands',
+  'POST /api/window/run',
+  'POST /api/window/changed',
+  // formrec_tunnel and formrec_phone ask the running app (src/features/tunnel/mcp.ts, src/features/phone/index.ts).
+  'GET /api/tunnel',
+  'POST /api/tunnel/start',
+  'POST /api/tunnel/stop',
+  'GET /api/phone',
+  'PUT /api/guests',
+  'POST /api/guests/code',
+]
 
 export function defaultWebDir(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web')
@@ -96,7 +168,18 @@ async function handle(req: IncomingMessage, res: ServerResponse, opts: ServerOpt
   for (const gate of opts.gates ?? []) {
     if (await gate(req, res, parts, url)) return
   }
-  if (!authorized(req, url, opts.token)) return sendJson(res, 401, { error: 'missing or wrong token' })
+  const route = `${req.method ?? 'GET'} ${routePath(parts)}`
+  const run = authorized(req, url, opts.token)
+  if (!run && !(await agentAuthorized(req, route, opts.agentToken))) {
+    return sendJson(res, 401, { error: 'missing or wrong token' })
+  }
+  const refused = run ? runTokenRefusal(req.method ?? 'GET', routePath(parts), req, opts.window) : undefined
+  if (refused) return sendJson(res, 403, refused)
+  if (!run) {
+    const asked = ASKED_ROUTES[route]
+    const why = asked ? (opts.askAgent ? await opts.askAgent({ agent: '', tool: asked.tool, title: asked.title }) : refusal('no-window', asked.tool)) : undefined
+    if (why) return sendJson(res, 403, { error: why, code: 'declined' })
+  }
   const [, kind, id, file] = parts
   const method = req.method ?? 'GET'
   if (kind === 'info' && !id && method === 'GET') return sendJson(res, 200, { version: version(), dataDir: opts.library.dataDir, cli: CLI })
@@ -123,6 +206,13 @@ export function hostAllowed(host: string | undefined): boolean {
 function authorized(req: IncomingMessage, url: URL, token: string): boolean {
   const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
   return tokenMatches(token, bearer ?? url.searchParams.get('token'))
+}
+
+/** The MCP token as a bearer header (never the query string), on one of AGENT_ROUTES only. */
+async function agentAuthorized(req: IncomingMessage, route: string, agentToken: (() => Promise<string>) | undefined): Promise<boolean> {
+  if (!agentToken || !AGENT_ROUTES.includes(route)) return false
+  const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
+  return tokenMatches(await agentToken().catch(() => ''), bearer)
 }
 
 async function serveClient(req: IncomingMessage, res: ServerResponse, webDir: string, parts: string[]): Promise<void> {

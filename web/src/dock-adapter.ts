@@ -60,8 +60,8 @@ const program = (s: Said | undefined): DockProgramStatus | undefined => s && {
   ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}),
 }
 
-interface OutsideState { policy: StoredChoice; agents: string[] }
-interface OutsideQuestion { id: string; agent: string; what: string; notes: string[]; expires: number }
+interface OutsideState { policy: StoredChoice; tools: string[] }
+interface OutsideQuestion { id: string; agent: string; what: string; notes: string[]; offers?: ('deny' | 'once' | 'always')[]; expires: number }
 type OutsideEvent = { type: 'add'; question: OutsideQuestion } | { type: 'withdraw'; id: string } | { type: 'state'; state: OutsideState }
 /** The agent bridge's end of the shared stream: each of its events, and the stream ending (it opens again). */
 export interface WindowEvents { take(event: { type: string }): void; lost(): void }
@@ -69,22 +69,24 @@ export interface WindowEvents { take(event: { type: string }): void; lost(): voi
 export const outsideAgents = (() => {
   const adders: Array<(r: ConsentRequest) => void> = []
   const withdrawers: Array<(id: string) => void> = []
-  let state: OutsideState = { policy: 'ask', agents: [] }
+  let state: OutsideState = { policy: 'ask', tools: [] }
   let started = false
   const request = (q: OutsideQuestion): ConsentRequest => ({
-    id: q.id, agent: q.agent, what: q.what, offers: ['deny', 'once', 'always'], always: q.agent ? 'agent' : 'all', escape: 'deny', expires: q.expires, ...(q.notes.length ? { notes: q.notes } : {}),
+    // "Always" is per tool (the server keeps it by tool name, never by the agent's self-given name): the 'all' label is
+    // the adapter's consentAlwaysAll string, "Always allow this tool".
+    id: q.id, agent: q.agent, what: q.what, offers: q.offers ?? ['deny', 'once'], always: 'all', escape: 'deny', expires: q.expires, ...(q.notes.length ? { notes: q.notes } : {}),
   })
   const mark = (): void => {
     for (const b of document.querySelectorAll<HTMLElement>('[data-outside-set]')) {
       const on = String(b.dataset.outsideSet === state.policy)
       if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on)
     }
-    const names = state.agents.length ? state.agents.join(', ') : 'None'
+    const names = state.tools.length ? state.tools.join(', ') : 'None'
     for (const slot of document.querySelectorAll<HTMLElement>('[data-outside-agents]')) {
       if (slot.textContent !== names) slot.textContent = names
       if (slot.title !== names) slot.title = names
     }
-    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-outside-forget]')) if (b.disabled !== !state.agents.length) b.disabled = !state.agents.length
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-outside-forget]')) if (b.disabled !== !state.tools.length) b.disabled = !state.tools.length
   }
   // The agent bridge (agent-bridge.ts) takes its events on this stream (`?window=1`), so the window holds one long
   // request to the engine, not two: the browser opens six to one host, and the player's media and the uploads need them.
@@ -134,13 +136,13 @@ export const outsideAgents = (() => {
   }
   const set = async (value: StoredChoice): Promise<void> => {
     const next = await post('/api/mcp/consent/policy', { policy: value }).catch(() => null)
-    if (next) { state = { policy: next.policy, agents: next.agents }; mark() }
+    if (next) { state = { policy: next.policy, tools: next.tools }; mark() }
   }
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
     const pick = target.closest<HTMLElement>('[data-outside-set]')?.dataset.outsideSet
     if (pick === 'ask' || pick === 'allowed' || pick === 'blocked') { void set(pick); return }
-    if (target.closest('[data-outside-forget]')) void post('/api/mcp/consent/forget', {}).then((next) => { if (next) { state = { policy: next.policy, agents: next.agents }; mark() } }, () => undefined)
+    if (target.closest('[data-outside-forget]')) void post('/api/mcp/consent/forget', {}).then((next) => { if (next) { state = { policy: next.policy, tools: next.tools }; mark() } }, () => undefined)
   })
   return {
     start(): void {
@@ -192,6 +194,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
       lead: 'Ask your recordings in the line below. FormREC answers from every transcript, chapter, comment and document in your library, and cites the moments it used.',
     },
     strings: {
+      consentAlwaysAll: 'Always allow this tool',
       chatAbout: 'Ask your recordings',
       chatWith: 'Ask your recordings',
       chat: 'Ask',

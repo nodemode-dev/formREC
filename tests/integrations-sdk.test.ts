@@ -128,7 +128,7 @@ describe('MCP tools', () => {
     const mine = tools.filter((t) => ['formrec_integrations', 'formrec_post_message', 'formrec_create_issue', 'formrec_export_page', 'formrec_share_links', 'formrec_webhook_test', 'formrec_meetings'].includes(t.name))
     expect(mine).toHaveLength(7)
     expect(mine.find((t) => t.name === 'formrec_integrations')?.annotations?.readOnlyHint).toBe(true)
-    expect(mine.find((t) => t.name === 'formrec_post_message')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true })
+    expect(mine.find((t) => t.name === 'formrec_post_message')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true })
     for (const t of mine) expect(t.title).toBeTruthy()
   })
 

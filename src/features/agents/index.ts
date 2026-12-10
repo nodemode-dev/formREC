@@ -28,6 +28,7 @@ import { readConnection } from '../relay/state.js'
 import { readJsonBody } from '../../server/files.js'
 import { version } from '../../version.js'
 import type { ServerResponse } from 'node:http'
+import { requireWindow } from '../../server/window-key.js'
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
@@ -102,6 +103,8 @@ export const feature: Feature = {
   routes: (ctx) => async (req, res, parts) => {
     if (parts[1] !== 'agents') return false
     const method = req.method ?? 'GET'
+    // Connecting an agent, rotating its token or the player links: the window's choices (src/server/window-key.ts).
+    if (method !== 'GET' && !requireWindow(ctx.window, req, res)) return true
     if (parts.length === 2 && method === 'GET') {
       toolNames ??= listTools(ctx).catch(() => [])
       const http = await endpoint(ctx)

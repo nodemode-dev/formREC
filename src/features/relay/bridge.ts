@@ -5,7 +5,8 @@
  * owner's signed-in agent through the same buildServer the stdio and loopback HTTP servers use, so the agent gets the local tool set the owner
  * chose: everything (the default), no destructive tools, or read only tools, less a deny list (RemoteSettings scope and
  * deny, read on every call so a change reaches a live session at once; a call to a tool not offered answers with a tool
- * error that says why). Nothing listens for an inbound connection: the computer only ever calls out. The answer goes back with
+ * error that says why). Inside that choice every call that changes something is asked about in the FormREC window, as
+ * for any outside agent (mcp/consent.ts), and refused when no window is open to ask. Nothing listens for an inbound connection: the computer only ever calls out. The answer goes back with
  * POST /relay-api/bridge/reply. One MCP server per remote session (the relay mints the session id); sessions idle for 30
  * minutes are closed. Settings, Agents holds the switch and the owner's address (<data>/relay/remote.json); the relay keeps
  * its own copy of both (bridge.json there) so it can refuse anyone else.
@@ -16,6 +17,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { buildServer, toolReport } from '../../mcp/server.js'
 import { TOOL_SCOPES } from '../../mcp/scope.js'
+import { refusal, type ConsentGate } from '../../mcp/consent.js'
 import type { ToolDeps } from '../../mcp/tools.js'
 import { version } from '../../version.js'
 import type { BridgeCall } from '../../relay/bridge.js'
@@ -186,7 +188,10 @@ export class BridgeRuntime {
   }
 
   private async make(settings: RemoteSettings): Promise<Session> {
-    const server = buildServer(this.deps(), version(), { scope: settings.scope, deny: settings.deny })
+    // A remote agent is an outside agent: every call that can change something asks the person in the window first,
+    // and with no window open it is refused (mcp/consent.ts). With no gate at all (a context built without one), refuse.
+    const gate: ConsentGate = this.ctx.consent ?? (async (call) => refusal('no-window', call.tool))
+    const server = buildServer(this.deps(), version(), { scope: settings.scope, deny: settings.deny }, gate)
     const transport = new RpcTransport()
     await server.connect(transport)
     return { server, transport, seen: Date.now(), policy: policyKey(settings) }

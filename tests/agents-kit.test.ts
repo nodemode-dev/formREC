@@ -23,6 +23,7 @@ import {
   type Env,
 } from '../src/agents/index.js'
 import { createApp, type App } from '../src/app.js'
+import { WINDOW_HEADER } from '../src/server/window-key.js'
 import { tempDir } from './helpers.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -136,7 +137,7 @@ describe('/api/agents', () => {
   beforeAll(async () => {
     home = await tempDir()
     process.env.FORMREC_AGENTS_HOME = home
-    app = createApp({ dataDir: await tempDir(), token: TOKEN, guestPort: 0 })
+    app = createApp({ dataDir: await tempDir(), token: TOKEN, windowKey: 'w'.repeat(43), guestPort: 0 })
     await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   })
@@ -144,7 +145,8 @@ describe('/api/agents', () => {
     delete process.env.FORMREC_AGENTS_HOME
     await app.close()
   })
-  const call = (p: string, init: RequestInit = {}, token = TOKEN) => fetch(`${base}${p}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers } })
+  // The window's requests: Settings, Agents is window-only for changes (src/server/window-key.ts).
+  const call = (p: string, init: RequestInit = {}, token = TOKEN) => fetch(`${base}${p}`, { ...init, headers: { Authorization: `Bearer ${token}`, [WINDOW_HEADER]: 'w'.repeat(43), 'Content-Type': 'application/json', ...init.headers } })
 
   it('needs the token', async () => {
     expect((await call('/api/agents', {}, 'wrong')).status).toBe(401)

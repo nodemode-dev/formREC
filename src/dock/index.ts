@@ -9,6 +9,7 @@ import { ptyMissing } from './pty.js'
 import { AGENT_TABS, agentEnv, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
 import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
+import { WINDOW_ONLY, type WindowKey } from '../server/window-key.js'
 
 export const DOCK_CONTRACT = '2.2.1'
 
@@ -18,7 +19,17 @@ export interface DockServerOptions {
   codebase?: { root: string }
   /** The agent bridge (src/window/bridge.ts): a consent stream opened with `?window=1` carries its events too. */
   windows?: { attach(req: IncomingMessage, res: ServerResponse): void }
+  /**
+   * The window key (src/server/window-key.ts). Every dock route but `POST /api/mcp/consent/ask` needs it: the
+   * terminals, the questions waiting, the answers and the outside-agents policy are the window's alone.
+   */
+  window: WindowKey
+  /** The tools the app offers, name to title: a question another process relays must name one of them. */
+  tools?: () => ReadonlyMap<string, string>
 }
+
+/** The first line of a relayed question's notes: the arguments come from the agent's own process, unchecked. */
+export const RELAYED_NOTE = 'As the agent\'s own process reported them (FormREC did not see the call):'
 
 export interface DockServer {
   routes(req: IncomingMessage, res: ServerResponse, parts: string[], url: URL): Promise<boolean>
@@ -41,10 +52,16 @@ const ClaudeBody = z.object({ ...Size, prompt: z.string().max(100_000).optional(
 const AgentBody = z.object({ ...Size, kind: z.enum(AGENT_TABS) }).passthrough()
 const SizeBody = z.object({ cols: z.number().int(), rows: z.number().int() }).passthrough()
 const ResultBody = z.object({ id: z.unknown().optional(), result: z.unknown().optional() }).passthrough()
-const AskBody = z.object({ agent: z.string().max(200), tool: z.string().min(1).max(120), title: z.string().max(200).optional(), args: z.string().max(400).optional() })
+const AskBody = z.object({
+  agent: z.string().max(200),
+  tool: z.string().min(1).max(120),
+  title: z.string().max(200).optional(),
+  args: z.string().max(4000).optional(),
+  notes: z.array(z.string().max(1100)).max(14).optional(),
+})
 const AnswerBody = z.object({ id: z.string().min(1).max(80), choice: z.enum(CONSENT_CHOICES) })
 const PolicyBody = z.object({ policy: z.enum(OUTSIDE_POLICIES) })
-const ForgetBody = z.object({ agent: z.string().max(200).optional() })
+const ForgetBody = z.object({ tool: z.string().max(120).optional() })
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body))
@@ -98,7 +115,10 @@ export function createDock(o: DockServerOptions): DockServer {
     if (method !== 'POST') return false
     if (b === 'ask') {
       const a = await body(req, AskBody)
-      const verdict = await consent.ask({ agent: a.agent, tool: a.tool, title: a.title, args: a.args })
+      // The asker names a tool; the app words the question from its own list, so it cannot be dressed up.
+      const title = o.tools?.().get(a.tool)
+      if (title === undefined) throw new Refusal(400, 'unknown-tool', `${a.tool.slice(0, 120)} is not a FormREC tool.`)
+      const verdict = await consent.ask({ agent: a.agent, tool: a.tool, title, notes: [RELAYED_NOTE, ...(a.notes ?? []).slice(0, 13)] })
       sendJson(res, 200, { verdict })
       return true
     }
@@ -109,7 +129,7 @@ export function createDock(o: DockServerOptions): DockServer {
       return true
     }
     if (b === 'policy') { sendJson(res, 200, await consent.setPolicy((await body(req, PolicyBody)).policy)); return true }
-    if (b === 'forget') { sendJson(res, 200, await consent.forget((await body(req, ForgetBody)).agent)); return true }
+    if (b === 'forget') { sendJson(res, 200, await consent.forget((await body(req, ForgetBody)).tool)); return true }
     return false
   }
 
@@ -227,6 +247,12 @@ export function createDock(o: DockServerOptions): DockServer {
       if (area !== 'terminal' && area !== 'claude-code' && !(area === 'mcp' && (parts[2] === 'bridge' || parts[2] === 'consent'))) return false
       if (!originAllowed(req.headers.origin)) {
         refuse(res, 403, 'refused', 'Only the FormREC window may use the terminals.')
+        return true
+      }
+      // Asking is open to every holder of the run's token or the MCP token; everything else here is the window's.
+      const asking = area === 'mcp' && parts[2] === 'consent' && parts[3] === 'ask' && parts.length === 4
+      if (!asking && !o.window.held(req)) {
+        refuse(res, 403, 'window-only', WINDOW_ONLY)
         return true
       }
       try {

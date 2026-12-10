@@ -10,6 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { buildServer, refusalFor, toolReport } from '../src/mcp/server.js'
 import { Library } from '../src/store/library.js'
+import { writeConsent } from '../src/mcp/consent.js'
 import { tempDir } from './helpers.js'
 import { OWNER_EMAIL, REC_LINK, remoteWorld, tokensFor, type RemoteWorld } from './remotemcp-kit.js'
 
@@ -139,5 +140,23 @@ describe('through the bridge', () => {
     const list = await names()
     for (const n of ['formrec_delete', 'formrec_list', 'formrec_rename']) expect(list, n).toContain(n)
     expect((await client.callTool({ name: 'formrec_list', arguments: {} })).isError).not.toBe(true)
+  })
+})
+
+describe('consent on the bridge', () => {
+  it('asks the person before a remote agent changes anything: with no window open the change is refused and nothing moves', async () => {
+    expect((await put({ scope: 'all', deny: [] })).status).toBe(200)
+    await writeConsent(w.app.dataDir, { policy: 'ask', tools: [] })
+    try {
+      const before = (await w.app.app.features.library.get(REC_LINK))?.title
+      const refused = await client.callTool({ name: 'formrec_rename', arguments: { id: REC_LINK, title: 'Without asking' } })
+      expect((refused as { isError?: boolean }).isError).toBe(true)
+      expect(text(refused)).toContain('no FormREC window is open to ask')
+      expect((await w.app.app.features.library.get(REC_LINK))?.title).toBe(before)
+      const read = await client.callTool({ name: 'formrec_list', arguments: {} })
+      expect((read as { isError?: boolean }).isError).toBeFalsy()
+    } finally {
+      await writeConsent(w.app.dataDir, { policy: 'allowed', tools: [] })
+    }
   })
 })

@@ -43,9 +43,16 @@ export interface MarkInput { title: string; say: string; atMs: number; ui?: { ro
 
 const TOKEN_KEY = 'formrec.token'
 
-/** The run's token: from ?token= on first load, then kept for the tab only. */
+const WINDOW_KEY = 'formrec.windowKey'
+const PAGE_KEY = 'formrec.pageKey'
+
+/**
+ * The run's token: from ?token= on first load, then kept for the tab only. A page opened with the token alone keeps
+ * the keys it had, so a workspace switch, which moves to a new token, keeps them too.
+ */
 export function token(): string {
-  const fromUrl = new URLSearchParams(location.search).get('token')
+  const params = new URLSearchParams(location.search)
+  const fromUrl = params.get('token')
   if (fromUrl) {
     sessionStorage.setItem(TOKEN_KEY, fromUrl)
     history.replaceState(null, '', `/${location.hash}`)
@@ -54,12 +61,101 @@ export function token(): string {
   return sessionStorage.getItem(TOKEN_KEY) ?? ''
 }
 
+/**
+ * The window's keys, from the one-use code in the fragment of the address `formrec serve` or the desktop app opened
+ * (#claim=, src/server/window-key.ts): traded once with POST /api/window/claim and kept for the tab only. The code
+ * leaves the address first. Undefined when the address has no code.
+ */
+export function claimWindow(): Promise<void> | undefined {
+  const code = /(?:^#|&)claim=([A-Za-z0-9_-]{16,64})/.exec(location.hash)?.[1]
+  if (!code) return undefined
+  history.replaceState(null, '', `${location.pathname}#/`)
+  return fetch('/api/window/claim', { method: 'POST', headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+    .then(async (res) => {
+      const got = res.ok ? ((await res.json()) as { key?: unknown; pageKey?: unknown }) : {}
+      if (typeof got.key === 'string') sessionStorage.setItem(WINDOW_KEY, got.key)
+      if (typeof got.pageKey === 'string') sessionStorage.setItem(PAGE_KEY, got.pageKey)
+    }, () => undefined)
+}
+
+/** The window key, or '' for a page that was not opened by FormREC itself (it cannot answer agents). */
+export function windowKey(): string {
+  return sessionStorage.getItem(WINDOW_KEY) ?? ''
+}
+
+/**
+ * How long after a person's own click or key a change counts as theirs: long enough for a save that waits on other
+ * requests on a slow machine. An agent's command clears it when it starts and ends (asAgentCommand), so the length
+ * gives an agent nothing.
+ */
+const GESTURE_MS = 30_000
+let gestureAt = -Infinity
+
+/**
+ * A person's own gestures: only events the browser marks trusted, which a command an agent runs in the window
+ * (agent-bridge.ts: `el.click()`, dispatched events) never makes.
+ */
+export function watchGestures(): void {
+  const mark = (e: Event): void => { if (e.isTrusted) gestureAt = performance.now() }
+  for (const type of ['pointerdown', 'keydown', 'click']) window.addEventListener(type, mark, { capture: true, passive: true })
+}
+
+let agentCommands = 0
+const byPerson = (): boolean => agentCommands === 0 && performance.now() - gestureAt < GESTURE_MS
+
+/**
+ * Runs an agent's window command (agent-bridge.ts). This only narrows what keyHeaders gives: a gesture made before the
+ * command does not count for it, and no change carries the window key while one runs. A change it causes after it
+ * ends has no gesture of the person's, so it has no window key either; nothing here is needed to keep one out.
+ */
+export async function asAgentCommand<T>(run: () => T | Promise<T>): Promise<T> {
+  agentCommands++
+  gestureAt = -Infinity
+  try {
+    return await run()
+  } finally {
+    agentCommands--
+    gestureAt = -Infinity
+  }
+}
+
+/**
+ * The keys a request to this app's /api carries. Every request carries the page key, which makes ordinary changes. The
+ * window key, which the person's own decisions need (src/server/http.ts PERSON_ROUTES), goes on reads, on the window's
+ * own bridge routes, and on a change only within a moment of the person's own click or key; so a change a command
+ * an agent runs in the window causes never has it, whichever module or API sends it.
+ */
+export function keyHeaders(method: string, pathname: string): Record<string, string> {
+  const page = sessionStorage.getItem(PAGE_KEY) ?? ''
+  const key = windowKey()
+  const reads = method === 'GET' || method === 'HEAD'
+  return {
+    ...(page ? { 'X-Formrec-Page': page } : {}),
+    ...(key && (reads || pathname.startsWith('/api/window/') || byPerson()) ? { 'X-Formrec-Window': key } : {}),
+  }
+}
+
+/** Every fetch to this app's /api gets its keys (keyHeaders), whichever module sends it. */
+export function installWindowFetch(): void {
+  const plain = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+    if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return plain(input, init)
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    headers.delete('X-Formrec-Window')
+    headers.delete('X-Formrec-Page')
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+    for (const [name, value] of Object.entries(keyHeaders(method, url.pathname))) headers.set(name, value)
+    return plain(input, { ...init, headers })
+  }
+}
+
 export function authHeaders(): Record<string, string> {
   return { Authorization: `Bearer ${token()}` }
 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token()}` } })
+  const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), ...authHeaders() } })
   const body = (await res.json().catch(() => ({}))) as T & { error?: unknown }
   if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : JSON.stringify(body.error ?? res.statusText))
   return body

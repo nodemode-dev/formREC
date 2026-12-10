@@ -21,7 +21,7 @@ import { formmdMarkdown, linkAt, pageIdFrom, plain } from '../src/features/integ
 import type { Subject } from '../src/features/integrations/subject.js'
 import { formmdApp } from '../src/apps/formmd.js'
 import { fakeServices, type Fake, type Seen } from './integrations-fake.js'
-import { tempDir } from './helpers.js'
+import { tempDir, testWindow } from './helpers.js'
 
 const TOKEN = 'f'.repeat(40)
 const WS = 'hxpuuk54at2w6wju3udefbf2g4'
@@ -67,7 +67,7 @@ beforeAll(async () => {
   }))
   let port: number | undefined
   const ctx: FeatureContext = { library, dataDir, token: TOKEN, events: library.events, port: () => port, now: () => new Date('2026-11-10T09:00:00Z'), webDir: dataDir }
-  server = createServer({ library, token: TOKEN, webDir: dataDir, routes: [feature.routes!(ctx)] })
+  server = createServer({ library, token: TOKEN, webDir: dataDir, routes: [feature.routes!(ctx)], window: testWindow() })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   port = (server.address() as AddressInfo).port
   base = `http://127.0.0.1:${port}`

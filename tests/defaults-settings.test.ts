@@ -16,7 +16,7 @@ import { createApp, type App } from '../src/app.js'
 import { Library } from '../src/store/library.js'
 import { runtimeFor } from '../src/features/share/index.js'
 import { recordingDefault, recordingNoiseFilter, stitchAllowed, VIDEO_KEYS } from '../src/features/workspace/video-settings.js'
-import { tempDir } from './helpers.js'
+import { tempDir, TEST_WINDOW, WINDOW_HEADERS } from './helpers.js'
 
 const TOKEN = 'd'.repeat(40)
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -51,7 +51,7 @@ function request(url: string, method = 'GET', body?: unknown, headers: Record<st
   })
 }
 
-const owner = (p: string, method = 'GET', body?: unknown) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}` })
+const owner = (p: string, method = 'GET', body?: unknown) => request(`${base}${p}`, method, body, { Authorization: `Bearer ${TOKEN}`, ...WINDOW_HEADERS })
 const viewer = (p: string, method = 'GET', body?: unknown) => request(`${shareBase}${p}`, method, body, method === 'GET' ? {} : { Origin: shareBase })
 const setDefaults = (recordingDefaults: Record<string, unknown>) => owner('/api/workspace/policy', 'PATCH', { recordingDefaults })
 const settingsOf = async (id: string) => (await owner(`/api/workspace/recordings/${id}/settings`)).body as Record<string, any>
@@ -89,7 +89,7 @@ beforeAll(async () => {
   await save(old, 'legacy-b-2026-11-10-abc123', 'Legacy B')
   await mkdir(path.join(dataDir, 'transcripts'), { recursive: true })
   await writeFile(path.join(dataDir, 'transcripts', 'settings.json'), JSON.stringify({ hidden: ['legacy-a-2026-11-10-abc123'] }))
-  app = createApp({ dataDir, token: TOKEN, webDir: WEB })
+  app = createApp({ dataDir, token: TOKEN, webDir: WEB, windowKey: TEST_WINDOW })
   await new Promise<void>((r) => app.server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   const on = await owner('/api/share/settings', 'PUT', { listener: { enabled: true, port: 0 } })

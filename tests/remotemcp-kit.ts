@@ -9,6 +9,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Mailer, MailMessage } from '../src/features/share/viewer-auth.js'
 import { createSession, writeAuthSettings } from '../src/features/share/auth-store.js'
+import { writeConsent } from '../src/mcp/consent.js'
 import { connect, makeRecording, request, startTestApp, startTestRelay, stopTestApp, type Reply, type TestApp, type TestRelay } from './relay-kit.js'
 
 export { request }
@@ -39,6 +40,9 @@ export async function remoteWorld(): Promise<RemoteWorld> {
   const mail: Mailer = { ready: async () => true, send: async (_dir, message) => { sent.push(message); return { id: 'stub' } } }
   const relay = await startTestRelay({ viewerAuth: { mail } })
   const app = await startTestApp()
+  // The owner allowed outside agents in Settings, Agents: no window answers questions in these tests. The bridge's
+  // consent itself is tested in bridgescope-bridge.test.ts.
+  await writeConsent(app.dataDir, { policy: 'allowed', tools: [] })
   await writeAuthSettings(relay.dataDir, { email: { enabled: true }, providers: [] })
   await makeRecording(app, REC_ALICE, 'Alice only design review')
   await makeRecording(app, REC_BOB, 'Bob only budget talk')

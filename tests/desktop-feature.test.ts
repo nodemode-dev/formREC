@@ -147,7 +147,7 @@ describe('formrec_desktop_clicks', () => {
     const lib = new Library(dataDir)
     feature.mcp!(server as any, { library: lib, dataDir, playerBase: async () => undefined })
     const tool = tools.get('formrec_desktop_clicks')!
-    expect(tool.config.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
+    expect(tool.config.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false })
     const some = JSON.parse((await tool.handler({ id: 'desk-take' })).content[0].text)
     expect(some.clicks).toHaveLength(1)
     const none = JSON.parse((await tool.handler({ id: 'nothing-here' })).content[0].text)

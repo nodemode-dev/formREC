@@ -211,7 +211,7 @@ function mcp(server: McpServer, deps: FeatureMcpDeps): void {
     title: 'Get a recording\'s edit',
     description: 'The edit of one recording: kept spans (segments, ms), edited length, versions, exports already made, and whether it has a transcript. Times you pass to trim and cut are on the edited timeline shown here.',
     inputSchema: idInput,
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(async () => summary(await svc.info(input.id))))
   server.registerTool('formrec_edit_trim', {
     title: 'Trim a recording',

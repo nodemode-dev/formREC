@@ -231,7 +231,7 @@ export const feature: Feature = {
       title: 'Read a recording\'s camera bubble layout',
       description: 'The camera bubble layout of one recording (effects.json): shape, size 1-5, position (a corner or a centre spot as fractions), frame, the spans where the bubble is hidden or fills the picture, the avatar shown when there is no camera, and what the capture pipeline applied (mirror, filter, touch-up, auto lighting, background). stored=false means the defaults.',
       inputSchema: { id: z.string().describe('recording id from formrec_list') },
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async ({ id }) => {
       try { return text(await readEffects(deps.library, id)) } catch (error) { return failed(error) }
     })

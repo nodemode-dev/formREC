@@ -23,7 +23,7 @@ const CRITICAL = [
   'capture-meta', 'walkthrough', 'web-logic', 'person', 'wav', 'levels',
   'library-routes', 'library-store', 'library-model', 'library-e2e',
   'player-controls', 'player-controls-e2e', 'player-link', 'share-listener', 'share-wire', 'share-export',
-  'mcp', 'mcp-tools', 'mcp-http-server', 'mcp-http-app', 'mcp-http-agents', 'mcp-http-e2e', 'agents', 'agents-kit',
+  'mcp', 'mcp-tools', 'mcp-http-server', 'mcp-http-app', 'mcp-http-agents', 'mcp-http-e2e', 'mcp-standard', 'mcp-standard-app', 'agents', 'agents-kit',
   'agents-win-launch', 'integrations-sdk',
   'documents-routes', 'documents-package', 'edit-ops', 'transcripts-formats', 'captions-library', 'demos',
   'defaults-settings', 'apps-host-settings', 'extension-manifest', 'extension-pair', 'version-sites', 'notices',

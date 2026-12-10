@@ -111,7 +111,7 @@ export function registerShareTools(server: McpServer, deps: FeatureMcpDeps): voi
     title: 'List shared recordings',
     description: 'Every shared recording with its privacy, links, expiry, views and available qualities (`qualities`). Give query to filter by title.',
     inputSchema: { query: z.string().max(200).optional() },
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (input) => reply(() => sharesTool(t, input)))
   server.registerTool('formrec_share_export', {
     title: 'Export a static share page',

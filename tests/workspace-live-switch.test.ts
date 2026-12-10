@@ -108,7 +108,8 @@ describe('serve host: the live workspace switch', () => {
     expect(tokenB).not.toBe(tokenA)
     expect(serving.port).toBe(port)
     expect(answer.url).toBe(`http://127.0.0.1:${port}/?token=${tokenB}`)
-    expect(serving.url).toBe(answer.url)
+    // The printed address adds a one-use claim code for the window key (src/serve.ts); the switch answer does not.
+    expect(serving.url.startsWith(`${answer.url}#claim=`)).toBe(true)
     expect(serving.app).not.toBe(appA)
     expect(await titles(tokenB)).toEqual(['rec-b'])
     expect((await get(tokenA, '/api/recordings')).status).toBe(401)
@@ -136,7 +137,7 @@ describe('serve host: the live workspace switch', () => {
     await new Promise((r) => setTimeout(r, 100))
     await serving.idle()
     expect(serving.app).toBe(before)
-    expect(await serving.switchTo(dirB)).toEqual({ url: serving.url })
+    expect(await serving.switchTo(dirB)).toEqual({ url: serving.url.split('#')[0] })
     expect(serving.app).toBe(before)
     expect(await titles(tokenB)).toEqual(['rec-b'])
   })

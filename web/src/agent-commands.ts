@@ -244,10 +244,18 @@ commands.add({
  * (Outside agents) is the person's to choose and is never offered. A button that is not a pressed-or-not choice may
  * remove or send something, so pressing one asks the person.
  */
-const NEVER = /^(outside-|consent)/
+const NEVER = /^(outside-|consent|agents?-|dock-|relay-|profiles?-|privacy|polic|roles?-|people-|sso-|tunnel-|guests?-)/
+/**
+ * Preferences sections an agent can neither read nor set: who may act, credentials, and what reaches outside this
+ * computer are the person's to change, in the window (a section may also be shown inside the open page).
+ */
+const SEALED = new Set(['agents', 'relay', 'profiles', 'people', 'roles', 'policies', 'privacy-security', 'sso', 'viewer-signin', 'public-link', 'guests', 'phone', 'extension', 'integrations', 'mail'])
+const SEALED_SAYS = 'That part of Preferences decides who may act, holds credentials or reaches outside this computer; it is the person\'s to change, in the window'
+const sealed = (el: Element): boolean => SEALED.has(el.closest<HTMLElement>('[data-settings-page]')?.dataset['settingsPage'] ?? '')
 const CONTROLS = 'input, select, textarea, button'
 
 function settingsPage(section: string): HTMLElement {
+  if (SEALED.has(section)) throw new Error(SEALED_SAYS)
   const page = [...document.querySelectorAll<HTMLElement>('[data-settings-page]')].find((p) => p.dataset['settingsPage'] === section)
   if (!page) throw new Error(`no Preferences section ${section}`)
   return page
@@ -264,6 +272,7 @@ function keyOf(el: Element): string | undefined {
 function controlIn(root: HTMLElement, where: string, key: string, lister: string): HTMLElement {
   if (NEVER.test(key)) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
   const all = [...root.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => keyOf(el) === key)
+  if (all.some(sealed)) throw new Error(SEALED_SAYS)
   if (all.length !== 1) throw new Error(all.length ? `${key} names ${all.length} controls in ${where}` : `no control ${key} in ${where}; ${lister} lists them`)
   return all[0]!
 }
@@ -274,7 +283,7 @@ const control = (section: string, key: string): HTMLElement => controlIn(setting
 function listControls(root: HTMLElement): Record<string, unknown>[] {
   return [...root.querySelectorAll<HTMLElement>(CONTROLS)].flatMap((el) => {
     const key = keyOf(el)
-    if (!key || NEVER.test(key)) return []
+    if (!key || NEVER.test(key) || sealed(el)) return []
     const row = el.closest('.settings-row')?.querySelector('.settings-label strong')?.textContent ?? el.getAttribute('aria-label') ?? el.getAttribute('title') ?? (el.tagName === 'BUTTON' ? el.textContent : '') ?? ''
     const input = el as HTMLInputElement
     const kind = el.tagName === 'INPUT' ? input.type : el.tagName.toLowerCase()
@@ -310,7 +319,7 @@ function setControl(el: HTMLElement, key: string, args: Record<string, unknown>)
 const isChoice = (el: HTMLElement): boolean =>
   el.tagName !== 'BUTTON' || el.hasAttribute('aria-pressed') || el.getAttribute('role') === 'tab' || /(^|-)save(-|=|$)/.test(keyOf(el)?.split('=')[0] ?? '')
 
-const sectionIds = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-settings-page]')].map((p) => p.dataset['settingsPage'] ?? '')
+const sectionIds = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-settings-page]')].map((p) => p.dataset['settingsPage'] ?? '').filter((id) => !SEALED.has(id))
 
 commands.add({
   id: 'settings.controls',
@@ -332,6 +341,7 @@ commands.add({
   risk: (args) => {
     // Refused before anyone is asked (the bridge describes a command, with its risk, before it asks).
     if (NEVER.test(str(args['control']))) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
+    if (SEALED.has(str(args['section']))) throw new Error(SEALED_SAYS)
     try { return isChoice(control(str(args['section']), str(args['control']))) ? 'change' : 'destructive' } catch { return 'destructive' }
   },
   run: (args = {}) => {
@@ -374,6 +384,7 @@ commands.add({
   // choice or a Save may remove or send something. Both ask the person.
   risk: (args) => {
     if (NEVER.test(str(args['control']))) throw new Error('Outside agents is the person\'s own choice; ask them to change it in Preferences, Agents')
+    if ([...viewRoot().querySelectorAll<HTMLElement>(CONTROLS)].some((el) => keyOf(el) === str(args['control']) && sealed(el))) throw new Error(SEALED_SAYS)
     if (inStudio()) return 'privacy'
     try { return isChoice(controlIn(viewRoot(), 'this page', str(args['control']), 'view.controls')) ? 'change' : 'destructive' } catch { return 'destructive' }
   },

@@ -6,7 +6,7 @@
  * that app.ts answers by showing the change. Arguments are checked here against each command's params before it runs.
  * The person's approval for risky commands is asked by the engine first (the dock's consent dialog).
  */
-import { authHeaders } from './api.js'
+import { asAgentCommand, authHeaders } from './api.js'
 import { commands, type Command, type CommandParam } from './features/registry.js'
 import { riskOf } from './agent-commands.js'
 import { outsideAgents } from './dock-adapter.js'
@@ -86,7 +86,7 @@ async function answer(call: Call): Promise<unknown> {
   if (why) throw new Error(`${c.id} cannot run now: ${why}`)
   const wrong = checkArgs(c, args)
   if (wrong) throw new Error(wrong)
-  return compact(await c.run(args))
+  return compact(await asAgentCommand(() => c.run(args)))
 }
 
 async function post(path: string, body: unknown): Promise<void> {

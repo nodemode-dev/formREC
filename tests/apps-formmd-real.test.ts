@@ -27,7 +27,7 @@ import { AiEngine } from '../src/features/ai/engine.js'
 import type { FeatureContext } from '../src/features/types.js'
 import type { Recording } from '../src/model/recording.js'
 import { get, makeWorld, type World } from './apps-embeds-world.js'
-import { tempDir } from './helpers.js'
+import { tempDir, testWindow } from './helpers.js'
 
 const SRC = process.env['FORMMD_SRC'] ?? '/home/claude/nodemode-dev/form.md'
 const OUT = '/tmp/formmd-bin/form-md'
@@ -122,7 +122,7 @@ describe.skipIf(!BIN)('a FormRec recording lands in a real form.md page', () => 
     await ai.set(REC, 'tasks', { text: 'Check the plans', items: [{ text: 'Check the plans table', atMs: 6000 }], provider: 'agent' })
     let port: number | undefined
     const ctx: FeatureContext = { library: w.library, dataDir: w.dataDir, token: TOKEN, events: w.library.events, port: () => port, now: () => new Date('2026-11-10T09:00:00Z'), webDir: w.dataDir }
-    server = createServer({ library: w.library, token: TOKEN, webDir: w.dataDir, routes: [feature.routes!(ctx)] })
+    server = createServer({ library: w.library, token: TOKEN, webDir: w.dataDir, routes: [feature.routes!(ctx)], window: testWindow() })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     port = (server.address() as AddressInfo).port
     base = `http://127.0.0.1:${port}`

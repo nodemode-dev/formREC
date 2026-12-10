@@ -42,3 +42,23 @@ export function walk(overrides: Record<string, unknown> = {}): Record<string, un
     ...overrides,
   }
 }
+
+/**
+ * The window key test apps are given (tests/setup-window.ts gives it to every app, loopback fetch and page by default),
+ * the header the window sends it in, and NO_WINDOW for a request that must not be the window's.
+ */
+export { NO_WINDOW, TEST_WINDOW } from './window-fixture.js'
+import { TEST_WINDOW } from './window-fixture.js'
+import { pageKeyOf, WindowKey } from '../src/server/window-key.js'
+export const WINDOW_HEADERS: Readonly<Record<string, string>> = { 'x-formrec-window': TEST_WINDOW }
+
+/** For a test that builds the bare server (createServer): the key the window holds, as createApp gives it. */
+export const testWindow = (): WindowKey => new WindowKey(TEST_WINDOW)
+
+/** A browser context whose pages hold the window key, as the window does once it traded its address's claim code. */
+export async function holdWindowKey(context: { addInitScript(script: (keys: { key: string; page: string }) => void, arg: { key: string; page: string }): Promise<void> }): Promise<void> {
+  await context.addInitScript((keys) => {
+    sessionStorage.setItem('formrec.windowKey', keys.key)
+    sessionStorage.setItem('formrec.pageKey', keys.page)
+  }, { key: TEST_WINDOW, page: pageKeyOf(TEST_WINDOW) })
+}

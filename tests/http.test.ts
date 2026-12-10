@@ -6,7 +6,7 @@ import type http from 'node:http'
 import { createServer, hostAllowed } from '../src/server/http.js'
 import { parseRange } from '../src/server/files.js'
 import { Library } from '../src/store/library.js'
-import { fixtureRepo, tempDir } from './helpers.js'
+import { fixtureRepo, tempDir, testWindow } from './helpers.js'
 
 const TOKEN = 't'.repeat(40)
 let server: http.Server
@@ -20,7 +20,7 @@ beforeAll(async () => {
   const webDir = await tempDir('formrec-web-')
   await writeFile(path.join(webDir, 'index.html'), '<!doctype html><title>formrec</title>')
   await writeFile(path.join(webDir, 'app.js'), 'export {}')
-  server = createServer({ library, token: TOKEN, webDir, codebase: { root: repo.root, repoUrl: 'https://github.com/o/r' } })
+  server = createServer({ library, token: TOKEN, webDir, codebase: { root: repo.root, repoUrl: 'https://github.com/o/r' }, window: testWindow() })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
