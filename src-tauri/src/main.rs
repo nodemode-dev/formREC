@@ -8,6 +8,8 @@
 
 mod clicks;
 mod desktop;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod links;
 mod media;
 mod menu;
@@ -44,6 +46,39 @@ struct Server {
     child: Mutex<Option<CommandChild>>,
     stopped: Arc<AtomicBool>,
     quitting: AtomicBool,
+}
+
+#[cfg(target_os = "linux")]
+const DESKTOP_ENTRY: desktop_entry::Spec = desktop_entry::Spec {
+    id: "ai.nodemode.formrec",
+    name: "FormREC",
+    comment: "Recording for walkthroughs, podcasts and messages",
+    categories: "AudioVideo;Video;Recorder;",
+};
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_status(app: AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>) -> desktop_entry::Status {
+    desktop_entry::status(&app, &state, &DESKTOP_ENTRY)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_set(app: AppHandle, on: bool) -> Result<desktop_entry::Outcome, String> {
+    desktop_entry::set_enabled(&app, &DESKTOP_ENTRY, on)
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_status() -> serde_json::Value {
+    serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_set(on: bool) -> serde_json::Value {
+    let _ = on;
+    serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
 }
 
 /// The JavaScript side of the app, laid out by setup/build_release: app/dist, app/node_modules, app/package.json.
@@ -426,7 +461,10 @@ fn main() {
         })
         .manage(desktop::Desktop::<tauri::Wry>::default())
         .manage(phone::Phone::default())
-        .manage(menu::Rows::default())
+        .manage(menu::Rows::default());
+    #[cfg(target_os = "linux")]
+    let app = app.manage(desktop_entry::DesktopEntry::default());
+    let app = app
         .on_menu_event(menu::handle)
         .on_window_event(|window, event| {
             if matches!(
@@ -460,6 +498,8 @@ fn main() {
             menu::menu_state,
             ui_scale::ui_scale_get,
             ui_scale::ui_scale_set,
+            desktop_entry_status,
+            desktop_entry_set,
         ])
         .setup(|app| {
             // An iPhone or iPad on USB is listed as a capture device only after this opt-in (src/phone.rs).
@@ -476,6 +516,8 @@ fn main() {
                 eprintln!("formrec-desktop: no tray icon: {err}");
             }
             desktop::recover(app.handle());
+            #[cfg(target_os = "linux")]
+            desktop_entry::sync(app.handle(), &DESKTOP_ENTRY);
             deep_links(app.handle());
             start(app.handle().clone());
             Ok(())

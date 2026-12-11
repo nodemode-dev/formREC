@@ -12,6 +12,7 @@ import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
 import { bootScale, scaleChord, syncScale } from './ui-scale.js'
+import { wireDesktopEntry } from './desktop-entry.js'
 // Every feature registers its slots before the first view is drawn.
 import './features/index.js'
 import { commands, viewRoutes } from './features/registry.js'
@@ -103,6 +104,7 @@ const claimed = claimWindow()
 wireTheme()
 wireChrome()
 wirePreferences()
+wireDesktopEntry()
 commands.add({ id: 'app.home', label: 'Home', shortcut: 'mod+shift+1', run: () => { location.hash = '#/' } })
 commands.add({ id: 'app.preferences', label: 'Preferences...', run: () => openPreferences() })
 commands.add({ id: 'view.dock', label: 'Agent Dock', run: () => toggleDock() })

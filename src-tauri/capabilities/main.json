@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-ready",
-  "description": "The main window shows the page the bundled formrec server serves on 127.0.0.1, a remote origin to Tauri. It may call app_ready, which the shell's start-up script sends once the page has drawn its first content, and the desktop commands web/src/features/desktop.ts uses (take state, settings, displays, notifications, the click log, the formrec command) and web/src/features/phone-capture.ts uses (an iPhone or iPad on USB: list, start, pause, resume, stop), and the interface size web/src/ui-scale.ts reads and sets (ui_scale_get, ui_scale_set and the page zoom).",
+  "description": "The main window shows the page the bundled formrec server serves on 127.0.0.1, a remote origin to Tauri. It may call app_ready, which the shell's start-up script sends once the page has drawn its first content, and the desktop commands web/src/features/desktop.ts uses (take state, settings, displays, notifications, the click log, the formrec command) and web/src/features/phone-capture.ts uses (an iPhone or iPad on USB: list, start, pause, resume, stop), and the interface size web/src/ui-scale.ts reads and sets (ui_scale_get, ui_scale_set and the page zoom), and the AppImage's applications menu entry web/src/desktop-entry.ts reads and turns on or off (desktop_entry_status, desktop_entry_set).",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
   "permissions": [
@@ -24,6 +24,8 @@
     "allow-menu-state",
     "allow-ui-scale-get",
     "allow-ui-scale-set",
+    "allow-desktop-entry-status",
+    "allow-desktop-entry-set",
     "core:webview:allow-set-webview-zoom",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
