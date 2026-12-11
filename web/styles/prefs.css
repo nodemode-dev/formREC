@@ -67,3 +67,4 @@
 @media (prefers-reduced-motion: reduce) {
   .cv-prefs-fold .ic { transition: none; }
 }
+.settings-row .prefs-scale { flex: none; width: 96px; }

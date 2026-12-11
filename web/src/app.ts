@@ -11,7 +11,7 @@ import { attachDock, canChooseMenus, menusInWindow, openPreferences, setMenusInW
 import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
-import { bootScale, syncScale } from './ui-scale.js'
+import { bootScale, scaleChord, syncScale } from './ui-scale.js'
 // Every feature registers its slots before the first view is drawn.
 import './features/index.js'
 import { commands, viewRoutes } from './features/registry.js'
@@ -33,6 +33,7 @@ export function shortcutMatches(shortcut: string, e: KeyboardEvent): boolean {
 }
 
 function wireCommands(): void {
+  document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && scaleChord(e)) e.preventDefault() })
   document.addEventListener('keydown', (e) => {
     const target = e.target as HTMLElement | null
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return

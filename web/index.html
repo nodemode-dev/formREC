@@ -168,6 +168,14 @@
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#f472b6" title="Pink" aria-label="Pink"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#f472b6"/></svg></button>
               </div>
             </div>
+            <div class="settings-row">
+              <div class="settings-label"><strong>Interface size</strong><span>Everything in the window, text and controls together. View, Zoom In, Zoom Out and Actual Size (Cmd or Ctrl with +, - and 0) change it too.</span></div>
+              <div class="seg" role="group" aria-label="Interface size"><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="0.75">75%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="0.9">90%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1">100%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1.1">110%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1.25">125%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1.5">150%</button></div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-label"><strong>Custom size</strong><span>Any size from 50 to 200%.</span></div>
+              <input class="prefs-scale" type="number" min="50" max="200" step="5" inputmode="numeric" data-ui-scale-custom aria-label="Custom interface size in percent">
+            </div>
           </div>
           <p class="settings-note">System follows this computer's light or dark setting as it changes. The guest page always follows the guest's own system.</p>
           <div class="settings-group" data-prefs-group="window">
