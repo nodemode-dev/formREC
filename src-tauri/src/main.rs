@@ -15,6 +15,8 @@ mod packaged;
 mod phone;
 mod reveal;
 mod system;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod traffic_lights;
 mod ui_scale;
 
@@ -402,6 +404,8 @@ fn main() {
     if let Some(code) = packaged::command_line() {
         std::process::exit(code);
     }
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(second_launch))
