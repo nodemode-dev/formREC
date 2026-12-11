@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.12.0
-Last updated: 2026-12-03 · v0.12.0 finding agent programs on the login shell's PATH, the walkthrough demos and agent parity
+Current build version: v0.13.0
+Last updated: 2026-12-11 · v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 

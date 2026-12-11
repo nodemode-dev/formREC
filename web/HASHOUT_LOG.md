@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.12.0
-Last updated: 2026-12-03 · v0.12.0 the walkthrough demos, the window command bridge and rechecking agent programs on focus
+Current build version: v0.13.0
+Last updated: 2026-12-11 · v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
