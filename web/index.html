@@ -8,6 +8,7 @@
   <script src="/dock-prepaint.js"></script>
   <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-dark-32.png">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/styles/themes.css">
   <link rel="stylesheet" href="/views.css">
   <link rel="stylesheet" href="/styles/player-bar.css">
   <link rel="stylesheet" href="/styles/studio.css">
@@ -151,8 +152,13 @@
               </div>
             </div>
             <div class="settings-row">
+              <div class="settings-label"><strong>All themes</strong><span>FormREC's own three and the Form family's themes, light and dark. New windows start in FORM-DARK; a theme you chose stays.</span></div>
+              <select id="set-theme" data-theme-select aria-label="Theme"><optgroup label="FormREC"><option value="system">Match the System</option><option value="dark">Dark</option><option value="light">Light</option></optgroup><optgroup label="Dark"><option value="form-dark">FORM-DARK</option><option value="amoled">AMOLED Black</option><option value="nodemode-dark">NodeMode Dark</option><option value="github-dark">GitHub Dark</option><option value="midnight">Midnight Blue</option><option value="forest">Forest</option><option value="ember">Ember</option><option value="violet">Violet Haze</option><option value="slate">Slate</option><option value="mono">Mono Ink</option><option value="ocean">Deep Ocean</option><option value="rose">Rose Noir</option><option value="terminal">Terminal Green</option><option value="contrast">High Contrast</option><option value="graphite">Graphite</option><option value="dusk">Dusk</option><option value="fjord">Fjord</option><option value="aurora">Aurora</option></optgroup><optgroup label="Light"><option value="sand">Sand (light)</option><option value="paper">Paper (light)</option><option value="mist">Mist (light)</option><option value="sage">Sage (light)</option><option value="blossom">Blossom (light)</option></optgroup></select>
+            </div>
+            <div class="settings-row">
               <div class="settings-label"><strong>Accent</strong><span>Buttons, links, the selection and the meters' marks. Applied before the window draws.</span></div>
               <div class="seg prefs-accents" role="group" aria-label="Accent">
+                <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#b06cf0" title="FormREC Violet" aria-label="FormREC Violet"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#b06cf0"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#f97316" title="Orange" aria-label="Orange"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#f97316"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#f59e0b" title="Amber" aria-label="Amber"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#f59e0b"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#22c55e" title="Green" aria-label="Green"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#22c55e"/></svg></button>

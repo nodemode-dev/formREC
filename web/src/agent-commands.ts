@@ -18,7 +18,7 @@ import { DEMOS } from './demos.js'
 import { MENUS } from './menus.js'
 import { isCommand, isSub, type MenuItem } from './menu.js'
 import { openSettings } from './settings.js'
-import { setTheme, themeMode, type ThemeMode } from './theme.js'
+import { setTheme, THEME_IDS, themeMode, type ThemeMode } from './theme.js'
 import { defaultMode, setDefaultMode, type StudioMode } from './prefs.js'
 import { loadSettings, saveSettings, TWO_HOURS } from './studio-settings.js'
 import { canChooseMenus, menusInWindow, setMenusInWindow, showDock } from './preferences.js'
@@ -394,7 +394,7 @@ commands.add({
   },
 })
 
-const THEMES = ['system', 'dark', 'light'] as const
+const THEMES = THEME_IDS
 const MODES = ['screen', 'camera', 'audio'] as const
 const QUALITIES = ['720p', '1080p', '1440p', '2160p'] as const
 

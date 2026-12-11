@@ -1,11 +1,12 @@
 :root {
-  --accent-color: #f97316;
-  --accent-color-dim: #f9731633;
+  --accent-color: #b06cf0;
+  --accent-color-dim: #b06cf033;
+  --accent-contrast: #000000;
   --accent-color-hover: color-mix(in srgb, var(--accent-color) 82%, #ffffff);
   --accent-intensity: 1;
   --bg-primary: #111111; --bg-secondary: #17151b; --bg-tertiary: #222127; --bg-node: #191919;
   --border-color: #2a2a2a; --border-light: #34333a;
-  --text-primary: #f7f7f7; --text-secondary: #a4a4a4; --text-muted: #717072; --text-on-accent: #000; --text-on-cta: #000;
+  --text-primary: #f7f7f7; --text-secondary: #a4a4a4; --text-muted: #717072; --text-on-accent: var(--accent-contrast); --text-on-cta: #000;
   --danger: #ef4444; --warning: #d69e2e; --success: #10b981;
   --danger-soft: #f87171; --danger-text: #fca5a5; --danger-fill: #dc2626; --danger-fill-hover: #b91c1c;
   --ok-soft: #86efac; --success-fill: #059669; --success-fill-hover: #047857; --brand-orange: #f97316;
