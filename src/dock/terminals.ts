@@ -166,8 +166,9 @@ export class Terminals {
     return session
   }
 
+  /** The plain terminals, for the next one's number: an Install tab is a shell too, but not one the person opened. */
   shells(): number {
-    return [...this.sessions.values()].filter((s) => s.kind === 'shell').length
+    return [...this.sessions.values()].filter((s) => s.kind === 'shell' && !s.title.startsWith('Install ')).length
   }
 
   close(id: string): void {
