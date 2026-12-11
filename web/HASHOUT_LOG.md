@@ -439,3 +439,10 @@ In a browser tab the root's CSS `zoom` does it. ui-scale.ts's `bootScale` runs f
 - logged: v0.13.0 · 2026-12-11 (form suite)
 
 Appearance gets Interface size: the family's presets 75, 90, 100, 110, 125 and 150% as a pressed-or-not row (`data-ui-scale`, marked from the saved size, so it is also a Preferences control agents can read), and a Custom size field, 50 to 200% (`setScale` clamps; an empty or wrong entry shows the saved size again). Both rows are static in index.html, so opening Settings draws nothing new; the marks follow `formai:ui-scale` from the menu and keys. The View menu has Zoom In, Zoom Out and Actual Size with Cmd or Ctrl and =, - and 0, which no FormREC view uses (the player's and editor's keys have no modifier), so `scaleChord` takes them on every page, before the browser's own zoom, and the macOS menu bar shows the same accelerators. Checked in a browser at 75% and 150% (see the PR).
+
+## v0.13.0 · the side panel's header says by nodemode.ai {#side-brand-0130}
+
+- refers-to: index.html (`.side-brand`), app.css (`.side-brand-text small`)
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+FormREC's Home is a view beside the shell's sidebar, which already opened with the app's mark and name, so the family's home header (FormDeck's `fd-home-brand`: icon, name, "by nodemode.ai") is this header: its second line now reads "by nodemode.ai" with the version after it, filled from `/api/info` as before. The line is static text in the two lines the header already reserves, `nowrap`, so nothing moves when the version arrives. About already shows the version from the same `/api/info` (the server's `version()`, read from package.json); it is unchanged.

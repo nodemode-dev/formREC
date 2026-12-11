@@ -148,7 +148,7 @@ a { color: var(--accent); text-decoration: none; }
 /* Two lines reserved, filling the row: the browser may paint the brand before the parser reaches the second line. */
 .side-brand-text { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: calc((var(--fs-16) + var(--fs-12)) * 1.25); line-height: 1.25; }
 .side-brand-text strong { font-size: var(--fs-16); }
-.side-brand-text small { font-size: var(--fs-12); color: var(--text-muted); }
+.side-brand-text small { font-size: var(--fs-12); color: var(--text-muted); white-space: nowrap; }
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
 .side-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: var(--ctl-lg); padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-lg); background: transparent; color: var(--text-secondary); font-size: var(--fs-14); text-align: left; cursor: pointer; }
 .side-item span:not(.side-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
