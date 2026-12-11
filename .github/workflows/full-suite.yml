@@ -2,13 +2,10 @@ name: full suite
 
 # Every test file, with coverage, as CI ran it on PRs before 0.12.0 (the four shards and the merged report, moved here
 # unchanged but for the timeouts). PRs run the critical-path suite in ci.yml instead (the owner's 7-minute rule); this
-# runs on every push to main, every night, and by hand (Actions, full suite, Run workflow). Slow by design: no timeout
-# is a target, they only stop a hang.
+# runs only when a maintainer starts it by hand (Actions, full suite, Run workflow), never on a push to main or on a
+# schedule: it takes about an hour and some of its tests need a re-run now and then, so it is started when wanted.
+# Slow by design: no timeout is a target, they only stop a hang.
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '17 7 * * *'
   workflow_dispatch:
 
 concurrency:

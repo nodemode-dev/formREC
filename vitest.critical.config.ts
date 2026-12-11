@@ -14,7 +14,7 @@ import base from './vitest.config.js'
  *   desktop serve mode, version sites and notices.
  * About 200 s of tests in one worker, so the PR job is within 7 minutes even on two cores.
  *
- * Everything else runs in the full suite, `npm test`, which CI runs on pushes to main, every night and by hand
+ * Everything else runs in the full suite, `npm test`, which CI runs only when a maintainer starts it by hand
  * (.github/workflows/full-suite.yml). A new test file is in the full suite only until it is added here.
  */
 const CRITICAL = [

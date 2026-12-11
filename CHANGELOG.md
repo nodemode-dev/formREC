@@ -2,6 +2,10 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## Unreleased
+
+- CI: the full test suite (`.github/workflows/full-suite.yml`, about an hour) runs only when a maintainer starts it by hand, no longer on every push to main or every night. Pull requests still run the critical suite (`ci.yml`, unchanged).
+
 ## v0.12.0 · 2026-12-03
 
 - The Mac app finds Claude Code. Opened from the Finder or the Dock, a Mac app only sees the system's few program folders, so the agent dock and Settings, Agents said Claude Code was not installed when it was. FormREC now looks the way FormDeck and FormVis do: its own PATH, then the usual install folders (npm's prefix, Homebrew, nvm, fnm, asdf, mise, volta, bun, pnpm, `~/.local/bin`, `~/.claude/local`), then your login shell's PATH, asked once and kept. Claude Code, Codex, Cursor and Antigravity tabs start with that PATH, so an npm-installed program also runs. The dock checks again when the window comes back into focus, so installing one while FormREC is open is picked up. Windows also reads its registry Path and npm's folders.
