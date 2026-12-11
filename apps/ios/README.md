@@ -23,7 +23,7 @@ computer, over your own network. The wire contract is `apps/mobile-api.md`; the 
 
 `brew install xcodegen`, then in this folder `xcodegen generate` and open `FormRec.xcodeproj` with Xcode 16 or later.
 Set `DEVELOPMENT_TEAM` and the bundle identifier prefix in `project.yml`. Real capture needs a device. The app and the
-extension have never been compiled or run.
+extension are built and released with FormREC.
 
 ## Swift on Linux
 

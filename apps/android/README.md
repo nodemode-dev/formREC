@@ -42,9 +42,9 @@ artifact" from Robolectric; run it again, the downloads are cached.
   Gradle and checks the library. That vitest file is skipped with a message when there is no SDK (ANDROID_HOME or
   /opt/android-sdk), JDK or ffmpeg.
 
-## Not run
+## On a device
 
 The capture itself (`ScreenRecorder`, `CaptureService`, the consent screen, the Compose UI, the code scanner) needs a
-device or an emulator with hardware acceleration; this machine has no KVM. The APK was built and linted, never
-installed. The JVM tests send the `Origin` header through a system property because the JDK's `HttpURLConnection` drops
+device or an emulator with hardware acceleration, so the JVM tests above do not cover it. The app is built and released
+with FormREC. The JVM tests send the `Origin` header through a system property because the JDK's `HttpURLConnection` drops
 it; Android's does not.

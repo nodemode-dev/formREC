@@ -11,6 +11,8 @@ const SITES: [string, RegExp][] = [
   ['package-lock.json', /"packages": \{\s*"": \{\s*"name": "formrec",\s*"version": "([^"]+)"/],
   ['README.md', /alt="version v(\d+\.\d+\.\d+)"/],
   ['README.md', /badge\/version-v(\d+\.\d+\.\d+)-/],
+  ['README.md', /alt="Status: Live - v(\d+\.\d+\.\d+)"/],
+  ['README.md', /badge\/status-Live%20--%20v(\d+\.\d+\.\d+)-2ea043/],
   ['CHANGELOG.md', /^## v(\d+\.\d+\.\d+)/m],
   // The desktop app: FormCompiler reads tauri.conf.json's version; Cargo.toml's is the binary's.
   ['src-tauri/tauri.conf.json', /^ {2}"version": "([^"]+)"/m],
