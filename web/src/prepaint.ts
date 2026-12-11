@@ -26,6 +26,10 @@
       root.style.setProperty('--accent-contrast', (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? '#000000' : '#ffffff')
     }
   } catch {}
+  try {
+    const scale = Number(localStorage.getItem('formai.uiScale'))
+    if (!('__TAURI_INTERNALS__' in window) && Number.isFinite(scale) && scale >= 0.5 && scale <= 2 && scale !== 1) root.style.setProperty('zoom', String(Math.round(scale * 100) / 100))
+  } catch {}
   if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform)) root.classList.add('has-overlay-titlebar')
   try {
     if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform) && localStorage.getItem('formrec.menusInWindow') !== '1') root.classList.add('has-native-menus')

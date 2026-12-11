@@ -11,6 +11,7 @@ import { attachDock, canChooseMenus, menusInWindow, openPreferences, setMenusInW
 import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
+import { bootScale, syncScale } from './ui-scale.js'
 // Every feature registers its slots before the first view is drawn.
 import './features/index.js'
 import { commands, viewRoutes } from './features/registry.js'
@@ -92,6 +93,8 @@ export function countRecordings(): void {
 // A player link's key leaves the address first (player-link.ts), then the run's token, when the address has one.
 takePlayerKey()
 token()
+bootScale()
+void syncScale()
 installWindowFetch()
 watchGestures()
 // The window key: the address's one-use code is traded before the dock and the agent bridge open their streams.

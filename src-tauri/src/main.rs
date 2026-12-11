@@ -16,6 +16,7 @@ mod phone;
 mod reveal;
 mod system;
 mod traffic_lights;
+mod ui_scale;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -135,6 +136,9 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .hidden_title(true);
     let window = builder
         .on_page_load(|page, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                ui_scale::apply(page.as_ref());
+            }
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 traffic_lights::follow(&page.as_ref().window());
             }
@@ -450,6 +454,8 @@ fn main() {
             phone::phone_ios_stop,
             menu::menu_set,
             menu::menu_state,
+            ui_scale::ui_scale_get,
+            ui_scale::ui_scale_set,
         ])
         .setup(|app| {
             // An iPhone or iPad on USB is listed as a capture device only after this opt-in (src/phone.rs).

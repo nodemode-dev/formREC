@@ -423,3 +423,12 @@ The family's colours are CSS, not script: `styles/themes.css` (linked right afte
 Defaults for a window with nothing saved: FORM-DARK and the FormREC hue `#b06cf0` (formportal's app-hues.json, `formrec`). The accent is still stored only when it differs from the default, so a person who had kept Orange without choosing it gets the new hue; Orange stays in the list. Text on the accent (`--text-on-accent`, which every primary button, selected chip, badge and highlighted menu row uses) is now `var(--accent-contrast)`, black or white by WCAG contrast, set inline by prepaint.js for a stored accent and by `paintAccent`. The name is `--accent-contrast` because app.css already uses `--accent-ink` for accent-coloured text.
 
 Appearance keeps the System, Dark and Light buttons and adds All themes, a select of the 26 in three groups; the View menu's Theme lists all 26; agents' `prefs.set` takes any of them.
+
+## v0.13.0 · the interface size: page zoom in the desktop app, CSS zoom in a browser {#ui-scale-0130}
+
+- refers-to: src/ui-scale.ts (new, the family's file as it is), src/prepaint.ts, src/app.ts (`bootScale`, `syncScale`); ../src-tauri/src/ui_scale.rs (new), ../src-tauri/src/main.rs (`on_page_load`, `invoke_handler`), ../src-tauri/build.rs, ../src-tauri/capabilities/main.json
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+The family's interface size: 50 to 200%, saved, applied before the window first shows. In the desktop app the main window's own page zoom does it (sharp text, the monitor's scaling still applies), kept by `ui_scale.rs` in the app's config folder and set from the window's `on_page_load` at Started, so a reload or the first load is already at size while `reveal.rs` still hides the window. `ui_scale_set` zooms the main window only, not every web view as the family file does: the floating bubble, controls and overlay windows are sized to the screen and the camera, and zooming them would misplace them. The two commands are app commands in build.rs and allowed for the main window's remote origin with `core:webview:allow-set-webview-zoom`.
+
+In a browser tab the root's CSS `zoom` does it. ui-scale.ts's `bootScale` runs from app.ts, a module that can run after the first paint, so prepaint.js (a classic script before the stylesheet) applies the stored `formai.uiScale` itself, with the same clamp; `bootScale` then finds it equal and changes nothing. `syncScale` copies the desktop app's saved value into storage for the Settings control.

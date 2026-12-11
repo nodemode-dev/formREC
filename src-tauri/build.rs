@@ -17,6 +17,8 @@ const APP_COMMANDS: &[&str] = &[
     "phone_ios_stop",
     "menu_set",
     "menu_state",
+    "ui_scale_get",
+    "ui_scale_set",
 ];
 
 fn main() {
