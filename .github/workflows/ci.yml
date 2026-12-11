@@ -14,8 +14,8 @@ permissions:
 
 # The owner's rule: a PR's checks finish within 7 minutes. PRs run the critical-path suite (vitest.critical.config.ts,
 # `npm run test:critical`, coverage off) on one runner, with the type checks and notices in a parallel job. The full
-# suite, every test file with coverage (about 70 minutes of test files), runs in full-suite.yml on pushes to main,
-# every night and by hand. vitest.config.ts sets no pool or maxWorkers, so vitest runs the cores less one files at
+# suite, every test file with coverage (about 70 minutes of test files), runs in full-suite.yml only when started by
+# hand (Actions, full suite, Run workflow). vitest.config.ts sets no pool or maxWorkers, so vitest runs the cores less one files at
 # once: three on the four cores this public repository's runners have (one on a private repository's two).
 # timeout-minutes catches a hang; the 7 minutes is the target, not the timeout.
 jobs:
