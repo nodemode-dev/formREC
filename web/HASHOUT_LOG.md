@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.12.0
-Last updated: 2026-12-03 · v0.12.0 the walkthrough demos, the window command bridge and rechecking agent programs on focus
+Current build version: v0.13.0
+Last updated: 2026-12-11 · v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
@@ -398,3 +398,51 @@ Checked on the production build in Chromium at 4x CPU throttling, dark and light
   - The tabs are Chapters, Transcript and Comments.
   - A comment's time seeks (0:09 to 10.5 s after 1.5 s of play).
 - The only console errors are the existing 409 from `/api/relay/sso`, which Home and the podcast demo also give.
+
+## v0.13.0 · the dock module 2.3.0, by hand: the Grok tab, Install buttons, Claude Code first {#dock-2-3-0}
+
+- refers-to: src/dock/ (adapter.ts `install`, `DOCK_PUBLIC`; agents.ts; dock.ts `install`, `installed`, `say`, `programs`, `boot`, `ended`; icons.ts `grok`; strings.ts), styles/dock.css
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+The family's dock module 2.3.0 is written into `src/dock/` by hand, as 2.2.1 was ({#agent-dock}): the module's code with FormREC's `.js` import specifiers and `terminal.ts`'s vendored xterm loader kept. FormREC has no MANIFEST.json for the folder, so nothing records file hashes; the module's own changes are the whole of this step:
+
+- Grok is the fifth agent kind in `DOCK_AGENTS`, with its own icon (inline currentColor SVG) and name.
+- Install. The adapter may give `install(kind, { cols, rows })`, which opens a terminal tab running the program's install line and returns its record. The note under a missing Claude Code and each missing program's row in More agents get a primary Install button (`note.install`, `menu.install.<kind>`), shown only when the adapter has `install` and no install is running. When that tab's program ends, the dock asks for the programs again, says the program is installed and opens it; a failed install leaves the tab with its output.
+- Claude Code first. With no saved Chat tab, the dock opens on Claude Code when it is installed, and on a shell otherwise.
+- The install buttons are `flex: none` and hidden by the `[hidden]` rules beside the copy button, so the note and the menu row keep their height when one shows.
+
+## v0.13.0 · 26 themes, FORM-DARK first, the FormREC accent and readable text on it {#themes-0130}
+
+- refers-to: styles/themes.css (new), src/theme.ts (`OWN_THEMES`, `FAMILY_THEMES`, `THEME_IDS`, `DEFAULT_THEME`, `accentInk`, `DEFAULT_ACCENT`), src/prepaint.ts, app.css (`--accent-color`, `--accent-contrast`, `--text-on-accent`), index.html (Appearance: All themes, the accent row), src/menus.ts (View, Theme), src/agent-commands.ts (`prefs.set` theme)
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+The family offers 26 themes per app. FormREC keeps its own three (Match the System, Dark, Light: existing choices stay exactly as saved under `formrec.theme`) and takes 23 of the family set: the family's Studio Dark is FormREC's Dark already and its Light would sit beside FormREC's own Light, so both are left out, and Cocoa, the last family dark theme, makes room. That keeps FORM-DARK, AMOLED Black and six light themes (FormREC's Light, Sand, Paper, Mist, Sage, Blossom).
+
+The family's colours are CSS, not script: `styles/themes.css` (linked right after app.css) has one `:root[data-theme-mode="<id>"]` rule per theme, mapping the family's variables onto FormREC's (`--bg-*`, `--border-*`, `--text-*`; `--bg-node` from `--bg-secondary` where the family has none). prepaint.js already writes `data-theme-mode` before the first paint and now writes the tone (`data-theme`, light for the six light themes) for any theme, so app.css's light rules (shadows, call-to-action) apply under a light family theme and the first frame is right. AMOLED Black and FORM-DARK also set `--surface-raised`, `--group-head`, `--glass-bg` and `--media-bg` to black; AMOLED's `--bg-tertiary` is black too, so every surface is #000000.
+
+Defaults for a window with nothing saved: FORM-DARK and the FormREC hue `#b06cf0` (formportal's app-hues.json, `formrec`). The accent is still stored only when it differs from the default, so a person who had kept Orange without choosing it gets the new hue; Orange stays in the list. Text on the accent (`--text-on-accent`, which every primary button, selected chip, badge and highlighted menu row uses) is now `var(--accent-contrast)`, black or white by WCAG contrast, set inline by prepaint.js for a stored accent and by `paintAccent`. The name is `--accent-contrast` because app.css already uses `--accent-ink` for accent-coloured text.
+
+Appearance keeps the System, Dark and Light buttons and adds All themes, a select of the 26 in three groups; the View menu's Theme lists all 26; agents' `prefs.set` takes any of them.
+
+## v0.13.0 · the interface size: page zoom in the desktop app, CSS zoom in a browser {#ui-scale-0130}
+
+- refers-to: src/ui-scale.ts (new, the family's file as it is), src/prepaint.ts, src/app.ts (`bootScale`, `syncScale`); ../src-tauri/src/ui_scale.rs (new), ../src-tauri/src/main.rs (`on_page_load`, `invoke_handler`), ../src-tauri/build.rs, ../src-tauri/capabilities/main.json
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+The family's interface size: 50 to 200%, saved, applied before the window first shows. In the desktop app the main window's own page zoom does it (sharp text, the monitor's scaling still applies), kept by `ui_scale.rs` in the app's config folder and set from the window's `on_page_load` at Started, so a reload or the first load is already at size while `reveal.rs` still hides the window. `ui_scale_set` zooms the main window only, not every web view as the family file does: the floating bubble, controls and overlay windows are sized to the screen and the camera, and zooming them would misplace them. The two commands are app commands in build.rs and allowed for the main window's remote origin with `core:webview:allow-set-webview-zoom`.
+
+In a browser tab the root's CSS `zoom` does it. ui-scale.ts's `bootScale` runs from app.ts, a module that can run after the first paint, so prepaint.js (a classic script before the stylesheet) applies the stored `formai.uiScale` itself, with the same clamp; `bootScale` then finds it equal and changes nothing. `syncScale` copies the desktop app's saved value into storage for the Settings control.
+
+## v0.13.0 · Interface size in Settings, the View menu and the keys {#ui-scale-settings-0130}
+
+- refers-to: index.html (Appearance: Interface size, Custom size), src/preferences.ts (`wireScale`, `markScale`), src/menus.ts (View: Zoom In, Zoom Out, Actual Size), src/app.ts (`scaleChord` in `wireCommands`), styles/prefs.css (`.prefs-scale`)
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+Appearance gets Interface size: the family's presets 75, 90, 100, 110, 125 and 150% as a pressed-or-not row (`data-ui-scale`, marked from the saved size, so it is also a Preferences control agents can read), and a Custom size field, 50 to 200% (`setScale` clamps; an empty or wrong entry shows the saved size again). Both rows are static in index.html, so opening Settings draws nothing new; the marks follow `formai:ui-scale` from the menu and keys. The View menu has Zoom In, Zoom Out and Actual Size with Cmd or Ctrl and =, - and 0, which no FormREC view uses (the player's and editor's keys have no modifier), so `scaleChord` takes them on every page, before the browser's own zoom, and the macOS menu bar shows the same accelerators. Checked in a browser at 75% and 150% (see the PR).
+
+## v0.13.0 · the side panel's header says by nodemode.ai {#side-brand-0130}
+
+- refers-to: index.html (`.side-brand`), app.css (`.side-brand-text small`)
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+FormREC's Home is a view beside the shell's sidebar, which already opened with the app's mark and name, so the family's home header (FormDeck's `fd-home-brand`: icon, name, "by nodemode.ai") is this header: its second line now reads "by nodemode.ai" with the version after it, filled from `/api/info` as before. The line is static text in the two lines the header already reserves, `nowrap`, so nothing moves when the version arrives. About already shows the version from the same `/api/info` (the server's `version()`, read from package.json); it is unchanged.

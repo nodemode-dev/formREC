@@ -114,6 +114,7 @@ export interface DockAdapter<K extends string = never> {
     scrollback?: number;
   };
   agentStatus(): Promise<DockAgentStatus<K> | null>;
+  install?(kind: DockProgram | K, options: DockOpen): Promise<DockTerminal<K>>;
   chat?: DockChatEngine | DockChatPane<K>;
   consent?: {
     subscribe(add: (request: ConsentRequest) => void, withdraw: (id: string) => void): void;
@@ -130,8 +131,8 @@ export const DOCK_PUBLIC = {
   classes: ['ft-dock', 'ft-consent', 'ft-tour', 'ft-term', 'ft-chat', 'ft-dock-pane', 'ft-notranslate', 'is-hosted', 'has-own-chat', 'has-no-ask', 'has-ask-line', 'ft-dock-ask', 'ft-dock-ask-own', 'ft-dock-head', 'ft-dock-tab', 'ft-dock-stage', 'ft-icon', 'is-on', 'is-own'],
   rootAttributes: ['data-ft-dock', 'data-ft-dock-side', 'data-ft-dock-h', 'data-ft-dock-w'],
   partAttribute: 'data-dock-part',
-  parts: ['new', 'chat', 'launch.claude', 'more', 'restart', 'side', 'hide', 'menu', 'menu.settings', 'menu.guide', 'screen', 'note.copy', 'note.dismiss', 'ask', 'send', 'tab.chat', 'tab.close', 'consent', 'consent.deny', 'consent.once', 'consent.always'],
-  partsByKind: ['launch.', 'menu.launch.', 'tab.'],
+  parts: ['new', 'chat', 'launch.claude', 'more', 'restart', 'side', 'hide', 'menu', 'menu.settings', 'menu.guide', 'screen', 'note.copy', 'note.install', 'note.dismiss', 'ask', 'send', 'tab.chat', 'tab.close', 'consent', 'consent.deny', 'consent.once', 'consent.always'],
+  partsByKind: ['launch.', 'menu.launch.', 'menu.install.', 'tab.'],
   rootProperties: ['--ft-dock-size', '--ft-dock-wsize'],
   tokens: [
     '--dock-bg', '--dock-bar-bg', '--dock-raised', '--dock-hover', '--dock-input-bg', '--dock-border', '--dock-edge', '--dock-divider', '--dock-tab-border', '--dock-outline', '--dock-scrim',

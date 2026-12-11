@@ -2,12 +2,14 @@ import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockC
 import { Dock } from './dock/dock.js'
 import { askView } from './ai-ask.js'
 import { authHeaders } from './api.js'
+import { commands } from './features/registry.js'
 import { openSettings } from './settings.js'
 
-export type OwnKind = 'antigravity'
+export type OwnKind = 'antigravity' | 'grok'
 export const DOCK_KEY = 'formrec.dock'
 export const DOCK_SIZES = { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 }
-const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity']
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok']
+const INSTALLS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']] as const
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 export class DockError extends Error {
@@ -207,7 +209,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
     placement: { mode: 'own', storage: { key: DOCK_KEY }, sizes: DOCK_SIZES },
     isDockChord: (e) => e.code === 'KeyJ' && !e.shiftKey && !e.altKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey),
     chordLabel: () => (mac ? 'Cmd+J' : 'Ctrl+J'),
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
     classes: { iconButton: 'icon-button', button: 'btn btn-ghost', primaryButton: 'rec-dock-primary', input: 'rec-dock-input', select: 'rec-dock-select', note: 'muted' },
     t: (_key, english) => english,
     onTheme: () => undefined,
@@ -239,13 +241,14 @@ export function formrecDock(): DockAdapter<OwnKind> {
         return socketChannel(new WebSocket(`${proto}//${location.host}/api/terminal/${encodeURIComponent(id)}/stream?ticket=${encodeURIComponent(ticket)}`))
       },
     },
+    install: async (kind, o) => record(await call<EngineTerminal>('/api/terminal/install', 'POST', { kind, cols: o.cols, rows: o.rows })),
     agentStatus: async () => {
-      let now: Said & { agents?: Partial<Record<'codex' | 'cursor' | 'antigravity', Said>> }
+      let now: Said & { agents?: Partial<Record<'codex' | 'cursor' | OwnKind, Said>> }
       try { now = await call('/api/claude-code/status') } catch { return null }
       const out: DockAgentStatus<OwnKind> = {}
       const claude = program(now)
       if (claude) out.claude = claude
-      for (const kind of ['codex', 'cursor', 'antigravity'] as const) {
+      for (const kind of ['codex', 'cursor', 'antigravity', 'grok'] as const) {
         const st = program(now.agents?.[kind])
         if (st) out[kind] = st
       }
@@ -266,6 +269,7 @@ export function mountDock(host: HTMLElement): { toggle(): void; open(): void; cl
     const dock = new Dock<OwnKind>(adapter)
     mounted = dock
     dock.mount(host, host.querySelector(':scope > .statusbar'))
+    for (const [kind, name] of INSTALLS) commands.add({ id: `dock.install-${kind}`, label: `Install ${name}`, risk: 'external', run: () => dock.install(kind) })
     // A program installed while the window was away shows up when it comes back (FormDeck's dock does the same), and
     // a "not installed" note left from before is taken down once the engine finds Claude Code.
     window.addEventListener('focus', () => {

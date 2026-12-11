@@ -1,11 +1,12 @@
 :root {
-  --accent-color: #f97316;
-  --accent-color-dim: #f9731633;
+  --accent-color: #b06cf0;
+  --accent-color-dim: #b06cf033;
+  --accent-contrast: #000000;
   --accent-color-hover: color-mix(in srgb, var(--accent-color) 82%, #ffffff);
   --accent-intensity: 1;
   --bg-primary: #111111; --bg-secondary: #17151b; --bg-tertiary: #222127; --bg-node: #191919;
   --border-color: #2a2a2a; --border-light: #34333a;
-  --text-primary: #f7f7f7; --text-secondary: #a4a4a4; --text-muted: #717072; --text-on-accent: #000; --text-on-cta: #000;
+  --text-primary: #f7f7f7; --text-secondary: #a4a4a4; --text-muted: #717072; --text-on-accent: var(--accent-contrast); --text-on-cta: #000;
   --danger: #ef4444; --warning: #d69e2e; --success: #10b981;
   --danger-soft: #f87171; --danger-text: #fca5a5; --danger-fill: #dc2626; --danger-fill-hover: #b91c1c;
   --ok-soft: #86efac; --success-fill: #059669; --success-fill-hover: #047857; --brand-orange: #f97316;
@@ -147,7 +148,7 @@ a { color: var(--accent); text-decoration: none; }
 /* Two lines reserved, filling the row: the browser may paint the brand before the parser reaches the second line. */
 .side-brand-text { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: calc((var(--fs-16) + var(--fs-12)) * 1.25); line-height: 1.25; }
 .side-brand-text strong { font-size: var(--fs-16); }
-.side-brand-text small { font-size: var(--fs-12); color: var(--text-muted); }
+.side-brand-text small { font-size: var(--fs-12); color: var(--text-muted); white-space: nowrap; }
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
 .side-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: var(--ctl-lg); padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-lg); background: transparent; color: var(--text-secondary); font-size: var(--fs-14); text-align: left; cursor: pointer; }
 .side-item span:not(.side-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

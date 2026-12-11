@@ -1,7 +1,7 @@
 /**
- * Where an agent program (Claude Code, Codex, Cursor's agent, Antigravity) is, the Form family's way: the engine's PATH,
+ * Where an agent program (Claude Code, Codex, Cursor's agent, Antigravity, Grok) is, the Form family's way: the engine's PATH,
  * then the known install folders, then the person's own shell PATH, asked once and kept. A port of the family's
- * `agent_lookup.py` 1.1.0 (FormDeck and FormVis, `backend/app/services/agent_lookup.py`) to the engine's TypeScript.
+ * `agent_lookup.py` 1.2.0 (FormDeck and FormVis, `backend/app/services/agent_lookup.py`) to the engine's TypeScript.
  *
  * The reason: an app started from the Finder, the Dock, the Start menu or a desktop launcher gets the system's short
  * PATH (launchd's /usr/bin:/bin:/usr/sbin:/sbin on macOS), not the one a terminal has, so a bare PATH search reports
@@ -15,7 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { which } from '../agents/clients.js'
 
-export const LOOKUP_VERSION = '1.1.0'
+export const LOOKUP_VERSION = '1.2.0'
 const MARK = '__FORM_AGENT_LOOKUP__'
 /** How long the person's shell may take to say its PATH (a slow .zshrc is common; the answer is kept). */
 export const SHELL_MS = 5000

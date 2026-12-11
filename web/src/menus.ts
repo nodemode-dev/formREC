@@ -1,5 +1,6 @@
 import { openSettings } from './settings.js'
-import { setTheme, themeMode, type ThemeMode } from './theme.js'
+import { FAMILY_THEMES, OWN_THEMES, setTheme, themeMode, type ThemeMode } from './theme.js'
+import { zoomIn, zoomOut, zoomReset } from './ui-scale.js'
 import { DEMOS } from './demos.js'
 import { inDesktop } from './desktop-logic.js'
 import { commands } from './features/registry.js'
@@ -118,7 +119,11 @@ export const MENUS: MenuDef[] = [
     { id: 'view.library', label: 'Library', accel: 'Mod+L', act: go('#/library') },
     { id: 'view.studio', label: 'Studio', act: go('#/record') },
     '-',
-    { label: 'Theme', items: [theme('system', 'Match the System'), theme('dark', 'Dark'), theme('light', 'Light')] },
+    { id: 'view.zoom-in', label: 'Zoom In', keys: 'Mod+=', act: () => void zoomIn() },
+    { id: 'view.zoom-out', label: 'Zoom Out', keys: 'Mod+-', act: () => void zoomOut() },
+    { id: 'view.actual-size', label: 'Actual Size', keys: 'Mod+0', act: () => void zoomReset() },
+    '-',
+    { label: 'Theme', items: [...OWN_THEMES.map(([id, label]) => theme(id, label)), '-', ...FAMILY_THEMES.map(([id, label]) => theme(id, label))] },
     '-',
     { id: 'view.dock', label: 'Agent Dock', keys: 'Mod+J', checked: dockShown },
     { id: 'view.menus-in-window', label: 'Menus in Window', checked: menusInWindow, when: onMacDesktop },

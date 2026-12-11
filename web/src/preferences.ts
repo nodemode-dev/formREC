@@ -1,4 +1,5 @@
 import { openSettings, wireSettings, type Section } from './settings.js'
+import { readScale, setScale, syncScale, UI_SCALE_EVENT } from './ui-scale.js'
 import { menusInWindow, onMacDesktop as canChooseMenus, setMenusInWindow as storeMenusInWindow } from './native-menu.js'
 
 export { canChooseMenus, menusInWindow }
@@ -72,4 +73,29 @@ export function wirePreferences(): void {
     if (target.closest('[data-dock-toggle]')) window.dispatchEvent(new CustomEvent('formrec:command', { detail: 'view.dock' }))
   })
   markDock()
+  wireScale()
+}
+
+/** Settings, Interface size: the presets and the custom percent follow the saved size, from here, the menu or the keys. */
+function markScale(scale: number): void {
+  press('[data-ui-scale]', 'data-ui-scale', String(scale))
+  const custom = document.querySelector<HTMLInputElement>('[data-ui-scale-custom]')
+  const percent = String(Math.round(scale * 100))
+  if (custom && document.activeElement !== custom && custom.value !== percent) custom.value = percent
+}
+
+function wireScale(): void {
+  markScale(readScale())
+  void syncScale().then(markScale)
+  document.addEventListener(UI_SCALE_EVENT, (e) => markScale((e as CustomEvent<{ scale: number }>).detail.scale))
+  document.addEventListener('click', (e) => {
+    const set = (e.target as HTMLElement).closest<HTMLElement>('[data-ui-scale]')?.dataset.uiScale
+    if (set) void setScale(Number(set))
+  })
+  document.querySelector<HTMLInputElement>('[data-ui-scale-custom]')?.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement
+    const percent = Number(input.value)
+    if (Number.isFinite(percent) && input.value !== '') void setScale(percent / 100).then(markScale)
+    else markScale(readScale())
+  })
 }

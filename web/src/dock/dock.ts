@@ -1,4 +1,4 @@
-import type { DockAdapter, DockAgentStatus, DockAppTab, DockChannel, DockKind, DockOwnAsk, DockPaneHidden, DockProgramStatus, DockTerminal } from './adapter.js';
+import type { DockAdapter, DockAgentStatus, DockAppTab, DockChannel, DockKind, DockOwnAsk, DockPaneHidden, DockProgram, DockProgramStatus, DockTerminal } from './adapter.js';
 import { DOCK_AGENTS, agentKind, agentKinds, type DockAgentKind } from './agents.js';
 import { ChatPane, OwnChat, type DockChatView } from './chat.js';
 import { Consent } from './consent.js';
@@ -39,6 +39,9 @@ export class Dock<K extends string = never> {
   private readonly noteText: HTMLElement;
   private readonly noteCmd: HTMLElement;
   private readonly noteCopy: HTMLButtonElement;
+  private readonly noteInstall: HTMLButtonElement;
+  private noteKind = '';
+  private readonly installing = new Map<string, string>();
   private readonly ask: HTMLInputElement;
   private readonly restartBtn: HTMLButtonElement;
   private readonly tabs = new Map<string, Tab>();
@@ -84,7 +87,7 @@ export class Dock<K extends string = never> {
       <div class="ft-dock-menu-row ft-dock-menu-links"><button type="button" class="${c.button} ft-dock-menu-settings" data-dock-part="menu.settings" role="menuitem">${s('outsideAgents')}</button><button type="button" class="${c.button} ft-dock-menu-tour" data-dock-part="menu.guide" role="menuitem">${s('showAround')}</button></div>
     </div>
     <div class="ft-dock-stage" data-dock-part="screen"><p class="ft-dock-empty ${c.note}" hidden>${s('empty')}</p>
-      <div class="ft-dock-note" role="status" hidden><span class="ft-dock-note-text"></span><code class="ft-dock-note-cmd" hidden></code><button type="button" class="${c.button} ft-dock-note-copy" data-dock-part="note.copy" hidden>${s('copy')}</button><button type="button" class="${ib} ft-dock-note-x" data-dock-part="note.dismiss" title="${s('dismiss')}" aria-label="${s('dismiss')}">${icon('close', 12)}</button></div></div>
+      <div class="ft-dock-note" role="status" hidden><span class="ft-dock-note-text"></span><code class="ft-dock-note-cmd" hidden></code><button type="button" class="${c.button} ft-dock-note-copy" data-dock-part="note.copy" hidden>${s('copy')}</button><button type="button" class="${c.primaryButton} ft-dock-note-install" data-dock-part="note.install" hidden></button><button type="button" class="${ib} ft-dock-note-x" data-dock-part="note.dismiss" title="${s('dismiss')}" aria-label="${s('dismiss')}">${icon('close', 12)}</button></div></div>
     <form class="ft-dock-ask" autocomplete="off">
       <span class="ft-dock-ask-mark">${icon('agent', 15)}</span>
       <input class="${c.input} ft-dock-ask-input" data-dock-part="ask" type="text" spellcheck="false" placeholder="${s('askPlaceholder')}" aria-label="${s('askLabel')}">
@@ -98,6 +101,7 @@ export class Dock<K extends string = never> {
     this.noteText = q(this.root, '.ft-dock-note-text');
     this.noteCmd = q(this.root, '.ft-dock-note-cmd');
     this.noteCopy = q<HTMLButtonElement>(this.root, '.ft-dock-note-copy');
+    this.noteInstall = q<HTMLButtonElement>(this.root, '.ft-dock-note-install');
     this.ask = q<HTMLInputElement>(this.root, '.ft-dock-ask-input');
     this.restartBtn = q<HTMLButtonElement>(this.root, '.ft-dock-restart');
     this.place = placementFor(a);
@@ -116,6 +120,7 @@ export class Dock<K extends string = never> {
     q(this.root, '.ft-dock-ask').addEventListener('submit', (e) => { e.preventDefault(); void this.send(); });
     q(this.root, '.ft-dock-note-x').addEventListener('click', () => this.dismiss());
     this.noteCopy.addEventListener('click', () => { void navigator.clipboard?.writeText(this.noteCmd.textContent ?? '').catch(() => undefined); });
+    this.noteInstall.addEventListener('click', () => { if (this.noteKind) void this.install(this.noteKind); });
     contain(this.root, a);
     setClass(this.root, 'has-own-chat', !!a.chat && 'pane' in a.chat);
     const ask = a.chat && 'pane' in a.chat ? a.chat.ask : undefined;
@@ -225,12 +230,14 @@ export class Dock<K extends string = never> {
       if (this.kinds.has(kind.id)) continue;
       const name = this.label(kind);
       const button = el<HTMLButtonElement>(`<button type="button" class="${c.iconButton} ft-dock-ibtn ft-dock-${kind.id}" hidden>${icon(kind.icon, 15)}</button>`);
-      const row = el(`<div class="ft-dock-menu-row"><button type="button" class="${c.button} ft-dock-menu-go" role="menuitem">${icon(kind.icon, 13)}<span></span></button><p class="ft-dock-menu-how ${c.note}"></p><code class="ft-dock-menu-cmd"></code></div>`);
+      const row = el(`<div class="ft-dock-menu-row"><button type="button" class="${c.button} ft-dock-menu-go" role="menuitem">${icon(kind.icon, 13)}<span></span></button><p class="ft-dock-menu-how ${c.note}"></p><code class="ft-dock-menu-cmd"></code><button type="button" class="${c.primaryButton} ft-dock-menu-install" hidden></button></div>`);
       button.title = name;
       button.setAttribute('aria-label', name);
       row.dataset.kind = kind.id;
       button.dataset.dockPart = `launch.${kind.id}`;
       q(row, '.ft-dock-menu-go').dataset.dockPart = `menu.launch.${kind.id}`;
+      q(row, '.ft-dock-menu-install').dataset.dockPart = `menu.install.${kind.id}`;
+      q(row, '.ft-dock-menu-install').addEventListener('click', () => { this.menu(false); void this.install(kind.id); });
       setText(q(row, '.ft-dock-menu-go > span:last-child'), name);
       button.addEventListener('click', () => void this.program(kind.id));
       q(row, '.ft-dock-menu-go').addEventListener('click', () => { this.menu(false); void this.program(kind.id); });
@@ -254,6 +261,9 @@ export class Dock<K extends string = never> {
       setText(q(row, '.ft-dock-menu-how'), st?.note || this.s(found ? kind.ready : kind.missing, { program: name }));
       setText(q(row, '.ft-dock-menu-cmd'), found ? '' : st?.install ?? '');
       setHidden(q(row, '.ft-dock-menu-cmd'), found || !st?.install);
+      const install = q(row, '.ft-dock-menu-install');
+      setText(install, this.s('install', { program: name }));
+      setHidden(install, found || !st || !this.a.install || this.installing.size > 0);
       if (kind.name || button.title === name) continue;
       button.title = name;
       button.setAttribute('aria-label', name);
@@ -324,6 +334,33 @@ export class Dock<K extends string = never> {
       else this.warn(err);
       return false;
     }
+  }
+
+  async install(kind: string): Promise<boolean> {
+    if (!this.a.install || [...this.installing.values()].includes(kind)) return false;
+    const size = this.size();
+    const name = this.label(agentKind(kind));
+    try {
+      const info = await this.a.install(kind as DockProgram | K, { cols: size.cols, rows: size.rows });
+      this.installing.set(info.id, kind);
+      if (!this.isOpen()) this.toggle(true, 'none');
+      await this.attach(info, true);
+      this.say(this.s('installing', { program: name }));
+      return true;
+    } catch (err) {
+      this.warn(err);
+      return false;
+    }
+  }
+
+  private async installed(kind: string): Promise<void> {
+    this.asked = null;
+    const st = (await this.agents())?.[kind];
+    void this.programs();
+    if (!st?.installed) return;
+    this.say(this.s('installed', { program: this.label(agentKind(kind), st) }));
+    if (kind === 'claude') await this.claude();
+    else await this.program(kind);
   }
 
   async toggleKind(kind: DockKind | K): Promise<void> {
@@ -418,7 +455,9 @@ export class Dock<K extends string = never> {
     const shown = !!this.chatTab || [...this.tabs.values()].some((x) => x.kind !== 'agent');
     if (!shown && seed === 'shell') {
       const first = this.owned.keys().next();
+      const claude = this.offers('claude') ? (await this.agents())?.claude : null;
       if (this.offers('chat') && (this.place.savedTab() === 'chat' || !this.offers('shell'))) await this.showChat();
+      else if (claude?.installed && await this.claude()) this.keep();
       else if (this.offers('shell')) await this.open();
       else if (!first.done) this.select(`own:${first.value}`);
     }
@@ -529,11 +568,15 @@ export class Dock<K extends string = never> {
     if (!ok && !this.ask.value) this.ask.value = text;
   }
 
-  private say(text: string, cmd = ''): void {
+  private say(text: string, cmd = '', install = ''): void {
+    const can = install !== '' && !!this.a.install;
+    this.noteKind = can ? install : '';
     setText(this.noteText, text);
     setText(this.noteCmd, cmd);
     setHidden(this.noteCmd, cmd === '');
     setHidden(this.noteCopy, cmd === '');
+    if (can) setText(this.noteInstall, this.s('install', { program: this.label(agentKind(install)) }));
+    setHidden(this.noteInstall, !can);
     setHidden(this.note, false);
   }
 
@@ -552,7 +595,7 @@ export class Dock<K extends string = never> {
     if (what === 'shell' || kind === 'refused' || kind === 'unreachable') { this.warn(err); return; }
     const status = (await this.agents())?.claude;
     if (status && !status.installed) {
-      this.say(this.s('notInstalled'), status.install);
+      this.say(this.s('notInstalled'), status.install, 'claude');
       return;
     }
     if (kind === 'oldEngine') this.say(this.s('oldEngine'));
@@ -561,6 +604,11 @@ export class Dock<K extends string = never> {
 
   private ended(x: Tab, on: boolean): void {
     setClass(x.tab, 'is-ended', on);
+    const added = on ? this.installing.get(x.id) : undefined;
+    if (added !== undefined) {
+      this.installing.delete(x.id);
+      void this.installed(added);
+    }
     if (x.kind === 'agent') return;
     const tip = on ? this.s('endedTab') : x.tab.dataset.tip ?? '';
     if (x.tab.title !== tip) x.tab.title = tip;

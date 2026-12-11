@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.12.0
-Last updated: 2026-12-03 · v0.12.0 finding agent programs on the login shell's PATH, the walkthrough demos and agent parity
+Current build version: v0.13.0
+Last updated: 2026-12-11 · v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
@@ -701,3 +701,49 @@ A review of {#mcp-standard-2} found the window gate tested the raw path while ro
 - Deny by default. Every change made with the run's token needs a key. The claim now answers two: the page key (ordinary changes: recording, the library, edits) and the window key (`PERSON_ROUTES`: settings, credentials, who may act, the relay, the tunnel, guests, profiles and people, sharing's sign-in, viewers and logo, SSO, the extension's pairing, terminals, library transfer and folder import or export). Only trading a claim code and asking the person need neither (`OPEN_CHANGES`). A page opened with the run's token alone can look but not change.
 - The window key from a gesture. The page sends the window key on reads, on its own bridge routes, and on a change only within 30 seconds of a trusted click or key; a command an agent runs in the window makes no trusted event, and it clears the last gesture when it starts and when it ends, so while one runs and after it no change carries the window key until the person acts again. This fails closed: a change from any module, XMLHttpRequest included, has the page key at most unless the person just acted. The old `x-formrec-agent` mark is gone.
 - Tests. `tests/setup-window.ts` (vitest setupFiles) plays the window for every test: apps get a test key, loopback fetches send it, and every Playwright page holds both keys; tests of the window's authority send `NO_WINDOW`.
+
+## v0.13.0 HASHOUT · the full suite runs only by hand {#full-suite-manual}
+
+_../.github/workflows/full-suite.yml, ../vitest.critical.config.ts (comment), ../README.md (Develop), ../CLAUDE.md (Checks), ../CHANGELOG.md_
+
+The owner's request: the full suite (four shards, about an hour) ran on every push to main and every night (07:17 UTC), it is flaky and needed re-runs, and the owner does not want it running on its own. `full-suite.yml` keeps only `workflow_dispatch` (Actions, full suite, Run workflow); the `push` and `schedule` triggers are gone. This supersedes the triggers in {#ci-critical}; the jobs are unchanged. `ci.yml` (the pull request checks) is not touched, so its header comment still describes the old triggers of the other workflow; it changes with the next edit of ci.yml itself.
+
+## v0.13.0 HASHOUT · the finder port follows agent_lookup.py 1.2.0: Grok, the official install lines, short names {#finder-1-2-0}
+
+_dock/lookup.ts (`LOOKUP_VERSION`), dock/programs.ts (`PROGRAMS`, `installLine`, `installArgv`), dock/index.ts (the not-installed refusals), agents/win-launch.ts (`shortName`, `cmdLaunch`)_
+
+FormREC has no copy of the family's `agent_lookup.py`: `dock/lookup.ts` and `agents/win-launch.ts` are its TypeScript port, so 1.2.0's changes are made here by hand:
+
+- Grok (`grok`, from Grok Build) is a fifth program, with its folders `~/.grok/bin`, `%USERPROFILE%\.grok\bin` and `%LOCALAPPDATA%\Programs\grok`, and xAI's install lines.
+- Every program carries the maker's install line for macOS and Linux and for Windows (a PowerShell line): Claude Code's native installer replaces the npm line, Cursor's Windows line is `irm 'https://cursor.com/install?win32=true' | iex`, Antigravity now has its CLI installer, Codex stays on npm everywhere. `installLine(kind)` picks the one for this system; `installArgv(kind)` is the words an Install tab runs: `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command <line>` on Windows (an .exe, so cmd.exe never reads the line), the login shell with `-l -c <line>` elsewhere.
+- Short names. A shim that cannot be resolved runs through cmd.exe with every word quoted under `/s`. When the program's path and another word both have a space (a home folder like `C:\Users\Jane Doe`), each such word that exists is given by its 8.3 short name first, asked of cmd.exe's own `for %I in ("...") do @echo %~sI`, since Node has no GetShortPathNameW. Only words that already passed the refusal check reach it, so the `for` line holds nothing cmd.exe reads as syntax; when the volume keeps no short names the quoted word stays, which `/s` still passes. The refusal of `& | < > ^ ( ) ! % "` and control characters (the port of `cmd_safe`) is unchanged.
+
+## v0.13.0 HASHOUT · Grok is the fifth agent tab {#grok-tab}
+
+_dock/programs.ts (`AGENT_TABS`, `ENTRY_FILES`, `writeProjectEntry`, `removeTabEntry`), dock/index.ts (`openAgent`, `status`), dock/terminals.ts (`TermKind`); ../web/src/dock-adapter.ts (`OwnKind`, `KINDS`, `tabs`, `agentStatus`); ../README.md, ../web/index.html_
+
+Grok Build (`grok`) opens in a dock tab like Codex, Cursor and Antigravity, and the dock's status answers for it under `agents.grok`. Grok Build reads a project's `.mcp.json` in Claude Code's format, so its tab gets FormREC's tab entry the way Antigravity's does: its own working folder under `<data>/agent-tabs/grok`, a `.mcp.json` there with `formrec_tab` as an http server and the tab's token in its Authorization header, written 0600 through the same atomic private write, other servers in the file kept, and the entry taken out when the tab closes, only if it still holds that tab's token. The token never goes on the command line; `FORMREC_INAPP_TOKEN` is in the tab's environment as for the other agent tabs.
+
+## v0.13.0 HASHOUT · Windows: what each dock program is started with {#windows-launch-0130}
+
+_dock/index.ts (`openClaude`), dock/terminals.ts (`typeWhenReady`)_
+
+Every program start in the dock was read for the case where Windows would send it through cmd.exe (an npm `.cmd` shim that `win-launch.ts` cannot resolve to its script or .exe):
+
+- Claude Code. Its connection settings were already a private file (`claudeConfig`, 0600 under `<data>/agent-tabs/claude`, its path passed with `--mcp-config`), never inline JSON, and FormREC passes no system note. The first prompt from the ask line was an argument: a prompt holding a character cmd.exe would act on (a quote, `&`, `%`, a line break) made the start fail. Now the start is tried without the prompt when that is the only refused word, and the prompt is typed into the tab once the program's output has been still for 1.5 s, as a bracketed paste and Enter (as formpdf's `type_when_ready`). The paste's end marker is taken out of the text so it cannot end the paste early.
+- Codex, Cursor, Antigravity and Grok start with no arguments; their token is in the environment and, for Antigravity and Grok, in a 0600 file in the tab's folder.
+- The terminal tab starts `ComSpec` (or `cmd.exe`) with no arguments and its folder as the pty's working folder, so a folder with spaces is never a word cmd.exe parses.
+- Chat. FormREC's Chat tab is Ask your recordings (its own engine), which does not run Claude Code, so there is no message on a command line to move.
+- The program paths with spaces get short names (see {#finder-1-2-0}).
+
+## v0.13.0 HASHOUT · Install buttons: the maker's installer in a dock tab {#install-tab}
+
+_dock/index.ts (`POST /api/terminal/install`, `openInstall`, `DOCK_CONTRACT` 2.3.0), dock/terminals.ts (`Session.show`); ../web/src/dock-adapter.ts (`install`, the `dock.install-*` commands)_
+
+`POST /api/terminal/install { kind, cols, rows }` (window only, like every terminal route) opens a shell-kind tab titled "Install <Program>" in the home folder running `installArgv(kind)` (see {#finder-1-2-0}) with the plain child environment (no tab token: it is not an agent tab). The install line is printed at the top of the tab before the installer's output, so the person sees what runs. A second click while that tab is still running returns the same tab. Kinds are the five programs; one with no line for this system is refused (`no-install`). The adapter's `install(kind, size)` calls it and the dock module does the rest (watches the tab end, looks again, opens the program). The window's command catalogue gets "Install <Program>" for each of the five, registered with the dock and marked `external`, so an agent that runs one through the window bridge is asked about it every time. `DOCK_CONTRACT` is 2.3.0.
+
+## v0.13.0 HASHOUT · an Install tab does not take a terminal's number {#install-tab-number}
+
+_dock/terminals.ts (`Terminals.shells`)_
+
+New terminals are titled "Terminal <n>" from the count of shell tabs. An Install tab is a shell-kind tab too (it runs the install line in the plain environment), so after an install the next terminal was "Terminal 3" with only one terminal open. The count leaves out tabs titled "Install ...", which only `openInstall` makes.

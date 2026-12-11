@@ -2,6 +2,29 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.13.0 · 2026-12-11
+
+Added:
+
+- Grok is the fifth agent program. The agent dock opens Grok Build in a tab beside Claude Code, Codex, Cursor and Antigravity, says whether it is installed, and gives its tab FormREC's tools through a private `.mcp.json` in the tab's own folder, taken out when the tab closes.
+- Install buttons. A program that is not on this computer has an Install button in the dock's note and in More agents: one click runs the maker's own installer in a dock tab, with the command shown at the top, and the program opens there when the install finishes. Install Claude Code, Codex, Cursor, Antigravity and Grok are also commands in the window, and an agent that runs one is asked about first. The install lines are each maker's official ones for macOS and Linux and for Windows (Claude Code's native installer replaces the npm line).
+- The dock opens on Claude Code when it is installed.
+- 26 themes: FormREC's own System, Dark and Light, and 23 of the Form family's, among them FORM-DARK, AMOLED Black (true black everywhere) and five more light themes, in Preferences, Appearance, All themes and in View, Theme. New windows start in FORM-DARK with the FormREC accent, violet `#b06cf0`, which joins the accent list. A theme and accent you already chose stay as they are, and you can switch at any time.
+- Text on the accent colour (primary buttons, selected tabs, badges, highlighted menu rows) is black or white, whichever reads better on the accent you choose.
+- Interface size: Preferences, Appearance has presets from 75 to 150% and any size from 50 to 200%, and View has Zoom In, Zoom Out and Actual Size (Cmd or Ctrl with +, - and 0). The desktop app uses the window's own page zoom, so text stays sharp; the size is applied before the window shows.
+- The side panel's header reads FormREC by nodemode.ai, with the version.
+
+Fixed:
+
+- Windows: a first message for Claude Code that the command interpreter would refuse (quotes, `&`, `%`, a line break) is typed into the Claude Code tab once it is ready instead of failing the start; a program path and a file path that both have a space use Windows short names when the program has to go through the command interpreter.
+- Windows: installing an update or uninstalling stops FormREC's running engine (`formrec-node.exe`) first, so the installer no longer stops on a file in use.
+- A terminal opened after an install tab is numbered from the terminals you opened.
+
+Changed:
+
+- The README's status badge reads Live with the version; the phone apps' READMEs say they are built and released.
+- CI: the full test suite (`.github/workflows/full-suite.yml`, about an hour) runs only when a maintainer starts it by hand, no longer on every push to main or every night. Pull requests still run the critical suite (`ci.yml`, unchanged).
+
 ## v0.12.0 · 2026-12-03
 
 - The Mac app finds Claude Code. Opened from the Finder or the Dock, a Mac app only sees the system's few program folders, so the agent dock and Settings, Agents said Claude Code was not installed when it was. FormREC now looks the way FormDeck and FormVis do: its own PATH, then the usual install folders (npm's prefix, Homebrew, nvm, fnm, asdf, mise, volta, bun, pnpm, `~/.local/bin`, `~/.claude/local`), then your login shell's PATH, asked once and kept. Claude Code, Codex, Cursor and Antigravity tabs start with that PATH, so an npm-installed program also runs. The dock checks again when the window comes back into focus, so installing one while FormREC is open is picked up. Windows also reads its registry Path and npm's folders.

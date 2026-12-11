@@ -3,7 +3,9 @@
  * `.cmd` shim, which Node cannot start without cmd.exe, and cmd.exe reads its line again (the shim passes `%*` on), so
  * quoting does not keep an argument literal. The shim is therefore resolved to the program it wraps (a Node script or
  * an .exe) and that runs with a plain argument list. Only when a shim cannot be resolved does cmd.exe run it, and then
- * every argument must be free of the characters cmd.exe treats specially; anything else is refused.
+ * every argument must be free of the characters cmd.exe treats specially; anything else is refused. When the program's
+ * path and another word both have a space (C:\Users\Jane Doe\...), each such word that names a file or folder is given
+ * by its short (8.3) name, which has none, as the family's finder 1.2.0 does.
  */
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding, type SpawnSyncReturns } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -20,6 +22,8 @@ export interface LaunchEnv {
   read?: (file: string) => string | undefined
   /** A command on the PATH. */
   which?: (bin: string) => string | undefined
+  /** The short (8.3) name of an existing file or folder, or the path unchanged. */
+  short?: (file: string) => string
 }
 
 export interface Launch {
@@ -35,7 +39,24 @@ const CMD_SPECIAL = /[&|<>^()!%"\x00-\x1f\x7f]/
 const CMD_SPECIAL_PATH = /[&|<>^!%"\x00-\x1f\x7f]/
 const SHIM_EXT = /\.(cmd|bat)$/i
 const SCRIPT_EXT = /\.(c|m)?js$/i
+const SPACED = /[ \t]/
 const win = path.win32
+
+/**
+ * The short (8.3) name Windows keeps for an existing file or folder, asked of cmd.exe's `for` (`%~sI`); the path
+ * unchanged elsewhere, when it does not exist, when the volume keeps no short names, or when the answer still has a space.
+ * Only paths cmdLaunch already allows reach it, so they hold none of the characters cmd.exe reads as syntax.
+ */
+export function shortName(file: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (process.platform !== 'win32' || !existsSync(file) || CMD_SPECIAL.test(file)) return file
+  try {
+    const r = spawnSync(env.ComSpec ?? env.COMSPEC ?? 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${file}") do @echo %~sI"`], { encoding: 'utf8', timeout: 3000, windowsHide: true, windowsVerbatimArguments: true })
+    const out = String(r.stdout ?? '').trim().split(/\r?\n/).pop() ?? ''
+    return out && !SPACED.test(out) && win.isAbsolute(out) ? out : file
+  } catch {
+    return file
+  }
+}
 
 function readText(file: string): string | undefined {
   try {
@@ -72,7 +93,7 @@ function viaShim(bin: string, args: string[], le: LaunchEnv): Launch | undefined
 }
 
 /** The cmd.exe line for a shim that could not be resolved, refusing any argument cmd.exe would read as syntax. */
-export function cmdLaunch(bin: string, args: string[], env: NodeJS.ProcessEnv): Launch {
+export function cmdLaunch(bin: string, args: string[], env: NodeJS.ProcessEnv, short: (file: string) => string = (f) => shortName(f, env)): Launch {
   if (CMD_SPECIAL_PATH.test(bin)) throw new LaunchRefused(`${bin} cannot be started through cmd.exe: its path holds a character cmd.exe treats specially`)
   args.forEach((arg, i) => {
     if (CMD_SPECIAL.test(arg)) {
@@ -81,14 +102,15 @@ export function cmdLaunch(bin: string, args: string[], env: NodeJS.ProcessEnv): 
       )
     }
   })
-  const line = [bin, ...args].map((w) => `"${w}"`).join(' ')
+  const words = SPACED.test(bin) && args.some((a) => SPACED.test(a)) ? [bin, ...args].map((w) => (SPACED.test(w) ? short(w) : w)) : [bin, ...args]
+  const line = words.map((w) => `"${w}"`).join(' ')
   return { command: env.ComSpec ?? env.COMSPEC ?? 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], verbatim: true }
 }
 
 /** The program and argument list that start `bin` with `args` on this platform. Throws LaunchRefused. */
 export function launchArgv(bin: string, args: string[], le: LaunchEnv): Launch {
   if (le.platform !== 'win32' || !SHIM_EXT.test(bin)) return { command: bin, args, verbatim: false }
-  return viaShim(bin, args, le) ?? cmdLaunch(bin, args, le.env)
+  return viaShim(bin, args, le) ?? cmdLaunch(bin, args, le.env, le.short)
 }
 
 /** spawnSync through launchArgv. Throws LaunchRefused. */

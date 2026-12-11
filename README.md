@@ -15,13 +15,13 @@
 </p>
 
 <p align="center">
-  <img alt="version v0.12.0" src="https://img.shields.io/badge/version-v0.12.0-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.13.0" src="https://img.shields.io/badge/status-Live%20--%20v0.13.0-2ea043?style=flat-square">
+  <img alt="version v0.13.0" src="https://img.shields.io/badge/version-v0.13.0-eef0f4?style=flat-square">
   <img alt="Node 22+" src="https://img.shields.io/badge/Node-22%2B-5fa04e?style=flat-square&logo=node.js&logoColor=white">
   <img alt="TypeScript, no framework" src="https://img.shields.io/badge/TypeScript-no%20framework-3178c6?style=flat-square">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-formrec__*-8b5cf6?style=flat-square">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: early" src="https://img.shields.io/badge/status-early-d69e2e?style=flat-square">
 </p>
 
 <p align="center">
@@ -97,7 +97,7 @@ FormREC records anything on your screen and finishes it itself; FormCut and Form
 - **Menu bar (from 0.10.0).** The window has the Form family's menu bar: the FormREC, File, View and Help menus open just under the bar, never over it, and a menu longer than the room scrolls, with a small hint at its foot while there is more below. On macOS the same menus are the system menu bar, built from the same list; View, Menus in Window, or Preferences, Appearance, keeps them in the window instead, from the next start.
 - **Home (from 0.10.0).** Home has four actions: New recording, New walkthrough (connect an agent over MCP, which records the steps), Go live (the Studio's Live panel) and Open library, and under them your recent recordings and the demos. Press Cmd+Shift+1 (Ctrl+Shift+1 elsewhere) from any view.
 - **Preferences (from 0.10.0).** Every setting is in one Preferences window (Ctrl+, or Cmd+,; also FormREC, Preferences, and Home's Preferences menu), with a list of sections from Appearance, General, Guests, Library and Agents through Studio, Effects, Transcripts, Sharing, Relay, Integrations and Redaction to About. Appearance has the theme, an accent colour and Menus in Window. What each setting stores has not changed, and "Settings, X" in this README means the X section.
-- **Agent dock (from 0.10.0).** View, Agent Dock (Cmd+J, or Ctrl+J) opens a dock at the foot of the window with terminal tabs for a shell, Claude Code, Codex, Cursor and Antigravity, says whether each program is installed, and has Ask your recordings as its Chat tab. Preferences, Appearance shows or hides it. Terminals need the terminal add-on that ships with the app; where it cannot load, the dock says so and the rest of it still works.
+- **Agent dock (from 0.10.0).** View, Agent Dock (Cmd+J, or Ctrl+J) opens a dock at the foot of the window with terminal tabs for a shell, Claude Code, Codex, Cursor, Antigravity and Grok, says whether each program is installed, and has Ask your recordings as its Chat tab. Preferences, Appearance shows or hides it. Terminals need the terminal add-on that ships with the app; where it cannot load, the dock says so and the rest of it still works.
 - **Walkthroughs.** Record in the studio and press M at each step. Each mark can name the route and the code it is about (`src/app.ts:42`, `src/app.ts:10-30`, `src/app.ts#handleSave`).
 - **Made by an agent, no person.** An agent looks at any website or web app (a public site, a product someone else built, a staging or dev server), writes a walkthrough (JSON), and FormREC plays it in a headless browser with a cursor, a highlight ring and captions, recording the page as it goes. It runs over MCP.
 - **Linked to code, when there is code.** Optional: when FormREC has the codebase, every chapter carries its code anchors resolved at the checked-out commit: path, line range, a snippet, a forge link and an editor link. Anchors that no longer match say so (`missing-file`, `line-out-of-range`, `symbol-not-found`), so a walkthrough that went stale is visible.
@@ -293,7 +293,7 @@ Ports: 8770 the command line's app, 8772 the desktop app, 8775 `formrec mcp --ht
 
 ## Develop
 
-`npm run check` type-checks the server and the client; `npm test` runs the full suite (unit, server, MCP and real headless recordings, about an hour); `npm run test:critical` runs the critical-path suite, the files listed in `vitest.critical.config.ts` (56 files on the paths that must never break: the window and its shell, recording a take, the library, the player and sharing, MCP and the agents with the MCP hardening standard, documents, demos, settings, version sites and notices: about four minutes on two cores); `npm run coverage` adds coverage to the full suite. Pull requests run the critical suite (`.github/workflows/ci.yml`, within 7 minutes); the full suite runs on pushes to main, every night and by hand (`.github/workflows/full-suite.yml`); `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where FormREC is going.
+`npm run check` type-checks the server and the client; `npm test` runs the full suite (unit, server, MCP and real headless recordings, about an hour); `npm run test:critical` runs the critical-path suite, the files listed in `vitest.critical.config.ts` (56 files on the paths that must never break: the window and its shell, recording a take, the library, the player and sharing, MCP and the agents with the MCP hardening standard, documents, demos, settings, version sites and notices: about four minutes on two cores); `npm run coverage` adds coverage to the full suite. Pull requests run the critical suite (`.github/workflows/ci.yml`, within 7 minutes); the full suite runs only when a maintainer starts it by hand (Actions, full suite, Run workflow; `.github/workflows/full-suite.yml`), not on pushes to main or on a schedule; `npm run agents:check` checks the skills' tool references against the server and the skills, EVALS.json and plugin against the family's limits. The desktop shell is in `src-tauri/` (`cargo check` there). See `CLAUDE.md` for the rules and `docs/DESIGN.md` for where FormREC is going.
 
 **Contributing:** fork, keep changes to one thing, and open a pull request into `main`; packaging and releases are left to FormCompiler. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`SECURITY.md`](SECURITY.md) (security problems are reported privately, never in a public issue).
 

@@ -10,7 +10,7 @@ export const MAX_COLS = 500
 export const MAX_ROWS = 200
 export const MAX_SESSIONS = 16
 
-export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity'
+export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok'
 
 export interface TermRecord { id: string; title: string; cwd: string; alive: boolean; kind: TermKind; tip: string }
 
@@ -85,6 +85,12 @@ export class Session {
     if (this.alive) this.child?.write(data)
   }
 
+  /** Shows text in the tab as if the program had printed it (an Install tab's command line, above its output). */
+  show(text: string): void {
+    this.keep(text)
+    for (const l of this.listeners) l.data(text)
+  }
+
   resize(cols: number, rows: number): void {
     this.cols = clampCols(cols)
     this.rows = clampRows(rows)
@@ -116,6 +122,31 @@ export class Session {
   }
 }
 
+const PASTE_START = '\x1b[200~'
+const PASTE_END = '\x1b[201~'
+
+/**
+ * Types text into a tab once its program is ready for it: when its output has been still for 1.5 s, as a bracketed
+ * paste followed by Enter, so a line cmd.exe would refuse as an argument reaches the program whole. Gives up when the
+ * program ends or after limitMs.
+ */
+export function typeWhenReady(session: Session, text: string, limitMs = 45_000): void {
+  const body = text.split(PASTE_END).join('')
+  const started = Date.now()
+  let seen = ''
+  let still = 0
+  const timer = setInterval(() => {
+    if (!session.alive || Date.now() - started > limitMs) { clearInterval(timer); return }
+    const now = session.scrollback().slice(-2000)
+    still = now && now === seen ? still + 300 : 0
+    seen = now
+    if (still < 1500) return
+    clearInterval(timer)
+    session.write(`${PASTE_START}${body}${PASTE_END}\r`)
+  }, 300)
+  timer.unref()
+}
+
 export class Terminals {
   private readonly sessions = new Map<string, Session>()
 
@@ -135,8 +166,9 @@ export class Terminals {
     return session
   }
 
+  /** The plain terminals, for the next one's number: an Install tab is a shell too, but not one the person opened. */
   shells(): number {
-    return [...this.sessions.values()].filter((s) => s.kind === 'shell').length
+    return [...this.sessions.values()].filter((s) => s.kind === 'shell' && !s.title.startsWith('Install ')).length
   }
 
   close(id: string): void {

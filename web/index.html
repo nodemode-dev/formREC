@@ -8,6 +8,7 @@
   <script src="/dock-prepaint.js"></script>
   <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-dark-32.png">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/styles/themes.css">
   <link rel="stylesheet" href="/views.css">
   <link rel="stylesheet" href="/styles/player-bar.css">
   <link rel="stylesheet" href="/styles/studio.css">
@@ -90,7 +91,7 @@
     </header>
     <div class="workspace">
       <aside class="sidebar" aria-label="FormREC">
-        <a class="side-brand" href="#/" data-side="brand"><img class="mark mark-dark" src="/brand/mark-dark-64.png" width="32" height="32" alt=""><img class="mark mark-light" src="/brand/mark-light-64.png" width="32" height="32" alt=""><span class="side-brand-text"><strong>FormREC</strong><small class="mono" data-side-version>&nbsp;</small></span></a>
+        <a class="side-brand" href="#/" data-side="brand"><img class="mark mark-dark" src="/brand/mark-dark-64.png" width="32" height="32" alt=""><img class="mark mark-light" src="/brand/mark-light-64.png" width="32" height="32" alt=""><span class="side-brand-text"><strong>FormREC</strong><small><span translate="no">by nodemode.ai</span> <span class="mono" data-side-version>&nbsp;</span></small></span></a>
         <nav class="tabs side-nav" aria-label="Views">
           <a class="side-item" href="#/" data-route="home"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
           <a class="side-item" href="#/library" data-route="library"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Library</span><span class="side-count" data-count="library"></span></a>
@@ -151,8 +152,13 @@
               </div>
             </div>
             <div class="settings-row">
+              <div class="settings-label"><strong>All themes</strong><span>FormREC's own three and the Form family's themes, light and dark. New windows start in FORM-DARK; a theme you chose stays.</span></div>
+              <select id="set-theme" data-theme-select aria-label="Theme"><optgroup label="FormREC"><option value="system">Match the System</option><option value="dark">Dark</option><option value="light">Light</option></optgroup><optgroup label="Dark"><option value="form-dark">FORM-DARK</option><option value="amoled">AMOLED Black</option><option value="nodemode-dark">NodeMode Dark</option><option value="github-dark">GitHub Dark</option><option value="midnight">Midnight Blue</option><option value="forest">Forest</option><option value="ember">Ember</option><option value="violet">Violet Haze</option><option value="slate">Slate</option><option value="mono">Mono Ink</option><option value="ocean">Deep Ocean</option><option value="rose">Rose Noir</option><option value="terminal">Terminal Green</option><option value="contrast">High Contrast</option><option value="graphite">Graphite</option><option value="dusk">Dusk</option><option value="fjord">Fjord</option><option value="aurora">Aurora</option></optgroup><optgroup label="Light"><option value="sand">Sand (light)</option><option value="paper">Paper (light)</option><option value="mist">Mist (light)</option><option value="sage">Sage (light)</option><option value="blossom">Blossom (light)</option></optgroup></select>
+            </div>
+            <div class="settings-row">
               <div class="settings-label"><strong>Accent</strong><span>Buttons, links, the selection and the meters' marks. Applied before the window draws.</span></div>
               <div class="seg prefs-accents" role="group" aria-label="Accent">
+                <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#b06cf0" title="FormREC Violet" aria-label="FormREC Violet"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#b06cf0"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#f97316" title="Orange" aria-label="Orange"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#f97316"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#f59e0b" title="Amber" aria-label="Amber"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#f59e0b"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#22c55e" title="Green" aria-label="Green"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#22c55e"/></svg></button>
@@ -161,6 +167,14 @@
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#a78bfa" title="Violet" aria-label="Violet"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#a78bfa"/></svg></button>
                 <button class="seg-item prefs-accent" type="button" aria-pressed="false" data-accent-set="#f472b6" title="Pink" aria-label="Pink"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#f472b6"/></svg></button>
               </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-label"><strong>Interface size</strong><span>Everything in the window, text and controls together. View, Zoom In, Zoom Out and Actual Size (Cmd or Ctrl with +, - and 0) change it too.</span></div>
+              <div class="seg" role="group" aria-label="Interface size"><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="0.75">75%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="0.9">90%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1">100%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1.1">110%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1.25">125%</button><button class="seg-item" type="button" aria-pressed="false" data-ui-scale="1.5">150%</button></div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-label"><strong>Custom size</strong><span>Any size from 50 to 200%.</span></div>
+              <input class="prefs-scale" type="number" min="50" max="200" step="5" inputmode="numeric" data-ui-scale-custom aria-label="Custom interface size in percent">
             </div>
           </div>
           <p class="settings-note">System follows this computer's light or dark setting as it changes. The guest page always follows the guest's own system.</p>
@@ -215,7 +229,7 @@
           <h3 class="settings-sechead" id="set-agents">Agents</h3>
           <div class="settings-group" data-prefs-group="dock">
             <div class="settings-row">
-              <div class="settings-label"><strong>Show the agent dock</strong><span>Terminals for Claude Code, Codex, Cursor and Antigravity when they are installed, a shell, and Ask your recordings, at the window's edge. View, Agent Dock (Cmd+J on a Mac, Ctrl+J elsewhere) shows or hides it too.</span></div>
+              <div class="settings-label"><strong>Show the agent dock</strong><span>Terminals for Claude Code, Codex, Cursor, Antigravity and Grok when they are installed, a shell, and Ask your recordings, at the window's edge. View, Agent Dock (Cmd+J on a Mac, Ctrl+J elsewhere) shows or hides it too.</span></div>
               <div class="seg" role="group" aria-label="Show the agent dock">
                 <button class="seg-item" type="button" aria-pressed="false" data-dock-set="show"><span>Show</span></button>
                 <button class="seg-item" type="button" aria-pressed="true" data-dock-set="hide"><span>Hide</span></button>

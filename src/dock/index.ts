@@ -5,13 +5,14 @@ import type { Duplex } from 'node:stream'
 import { z } from 'zod'
 import { readJsonBody } from '../server/files.js'
 import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
+import { LaunchRefused } from '../agents/win-launch.js'
 import { ptyMissing } from './pty.js'
-import { AGENT_TABS, agentEnv, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeTabEntry, type AgentTab } from './programs.js'
+import { AGENT_TABS, agentEnv, childEnv, claudeConfig, hasEntryFile, installArgv, installLine, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeProjectEntry, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
-import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
+import { NoPty, Terminals, TooMany, typeWhenReady, type Launch, type Session } from './terminals.js'
 import { WINDOW_ONLY, type WindowKey } from '../server/window-key.js'
 
-export const DOCK_CONTRACT = '2.2.1'
+export const DOCK_CONTRACT = '2.3.0'
 
 export interface DockServerOptions {
   dataDir: string
@@ -50,6 +51,7 @@ const Size = { cols: z.number().int().optional(), rows: z.number().int().optiona
 const OpenBody = z.object({ ...Size, title: z.string().max(60).optional() }).passthrough()
 const ClaudeBody = z.object({ ...Size, prompt: z.string().max(100_000).optional(), resume: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).optional(), fresh: z.boolean().optional() }).passthrough()
 const AgentBody = z.object({ ...Size, kind: z.enum(AGENT_TABS) }).passthrough()
+const InstallBody = z.object({ ...Size, kind: z.enum(['claude', ...AGENT_TABS]) }).passthrough()
 const SizeBody = z.object({ cols: z.number().int(), rows: z.number().int() }).passthrough()
 const ResultBody = z.object({ id: z.unknown().optional(), result: z.unknown().optional() }).passthrough()
 const AskBody = z.object({
@@ -164,31 +166,55 @@ export function createDock(o: DockServerOptions): DockServer {
 
   const openClaude = async (b: z.infer<typeof ClaudeBody>): Promise<Session> => {
     const file = await locate('claude')
-    if (!file) throw new Refusal(409, 'not-installed', 'Claude Code is not installed. Install it with npm install -g @anthropic-ai/claude-code, then sign in once by running claude in a terminal.')
+    if (!file) throw new Refusal(409, 'not-installed', `Claude Code is not installed. Install it with ${installLine('claude')}, then sign in once by running claude in a terminal.`)
     const env = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     let config = ''
     return withToken((token) => open(() => {
       config = claudeConfig(path.join(tabsDir(), 'claude'), tabToken().slice(0, 12), mcpUrl(), token)
-      const args = ['--mcp-config', config, ...(b.resume ? ['--resume', b.resume] : []), ...(b.prompt ? [b.prompt] : [])]
-      return terminals.open('claude', 'Claude Code', home(), programLaunch(file, args, env), env, b.cols ?? 100, b.rows ?? 30)
+      const args = ['--mcp-config', config, ...(b.resume ? ['--resume', b.resume] : [])]
+      let launch: Launch
+      let typed: string | undefined
+      try {
+        launch = programLaunch(file, b.prompt ? [...args, b.prompt] : args, env)
+      } catch (error) {
+        if (!(error instanceof LaunchRefused) || !b.prompt) throw error
+        launch = programLaunch(file, args, env)
+        typed = b.prompt
+      }
+      const session = terminals.open('claude', 'Claude Code', home(), launch, env, b.cols ?? 100, b.rows ?? 30)
+      if (typed) typeWhenReady(session, typed)
+      return session
     }), () => { if (config) removeFile(config) })
   }
 
   const openAgent = async (kind: AgentTab, cols?: number, rows?: number): Promise<Session> => {
     const file = await locate(kind)
-    if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${PROGRAMS[kind].install ? ` Install it with ${PROGRAMS[kind].install}.` : ''}`)
-    const own = kind === 'antigravity' ? path.join(tabsDir(), kind) : undefined
+    if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${installLine(kind) ? ` Install it with ${installLine(kind)}.` : ''}`)
+    const entry = hasEntryFile(kind) ? kind : undefined
+    const own = entry ? path.join(tabsDir(), kind) : undefined
     const base = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     return withToken((token) => open(() => {
-      if (own) writeTabEntry(own, mcpUrl(), token)
+      if (own && entry === 'grok') writeProjectEntry(own, mcpUrl(), token)
+      else if (own) writeTabEntry(own, mcpUrl(), token)
       const env = { ...base, FORMREC_INAPP_TOKEN: token }
       return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, [], env), env, cols ?? 100, rows ?? 30)
-    }), (token) => { if (own) removeTabEntry(own, token) })
+    }), (token) => { if (own && entry) removeTabEntry(own, token, entry) })
+  }
+
+  const openInstall = (b: z.infer<typeof InstallBody>): Record<string, unknown> => {
+    const title = `Install ${PROGRAMS[b.kind].title}`
+    const running = terminals.list().find((t) => t.kind === 'shell' && t.alive && t.title === title)
+    if (running) return { ...running, install: installLine(b.kind) }
+    const argv = installArgv(b.kind)
+    if (!argv.length) throw new Refusal(404, 'no-install', `${PROGRAMS[b.kind].title} has no install line for this system.`)
+    const session = open(() => terminals.open('shell', title, os.homedir(), { command: argv[0]!, args: argv.slice(1) }, childEnv(), b.cols ?? 100, b.rows ?? 30))
+    session.show(`${installLine(b.kind)}\r\n`)
+    return { ...session.describe(), install: installLine(b.kind) }
   }
 
   const status = async (): Promise<Record<string, unknown>> => {
-    const [claude, codex, cursor, antigravity] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity'] as const).map(programStatus))
-    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity } }
+    const [claude, codex, cursor, antigravity, grok] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const).map(programStatus))
+    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity, grok } }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<boolean> {
@@ -213,6 +239,7 @@ export function createDock(o: DockServerOptions): DockServer {
     }
     if (parts.length === 3 && a === 'ticket' && method === 'POST') { sendJson(res, 200, { ticket: tickets.issue() }); return true }
     if (parts.length === 3 && a === 'claude' && method === 'POST') { sendJson(res, 200, (await openClaude(await body(req, ClaudeBody))).describe()); return true }
+    if (parts.length === 3 && a === 'install' && method === 'POST') { sendJson(res, 200, openInstall(await body(req, InstallBody))); return true }
     if (parts.length === 3 && a === 'agent' && method === 'POST') {
       const o2 = await body(req, AgentBody)
       sendJson(res, 200, (await openAgent(o2.kind, o2.cols, o2.rows)).describe())
