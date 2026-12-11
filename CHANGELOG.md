@@ -2,6 +2,16 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.14.0 · 2026-12-11
+
+Added:
+
+- The Linux AppImage adds FormREC to your desktop's applications menu the first time it starts, with its icon, and keeps the entry pointing at the AppImage when you move it. A notice says so once, with a Remove button, and Settings has an Applications menu switch next to Menus in Window to turn it off or on again. The deb installs its own entry, as before.
+
+Fixed:
+
+- The Linux AppImage starts on Wayland desktops whose Mesa needs a newer libwayland than the one the AppImage carries ("Could not create default EGL display: EGL_BAD_PARAMETER"). It now uses the system's Wayland libraries, as every other Form app's AppImage does. `FORMREC_BUNDLED_WAYLAND=1` keeps the AppImage's own.
+
 ## v0.13.0 · 2026-12-11
 
 Added:
