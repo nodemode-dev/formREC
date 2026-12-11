@@ -4,23 +4,44 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import path from 'node:path'
 import { which } from '../agents/clients.js'
 import { launchArgv } from '../agents/win-launch.js'
-import { agentPath, find, shellPath, type Found, type How, type Spec } from './lookup.js'
+import { agentPath, find, loginShell, shellPath, type Found, type How, type Spec } from './lookup.js'
 import type { Launch } from './terminals.js'
 
+/** Each program's official install line: `install` for macOS and Linux, `installWindows` (a PowerShell line) for Windows. */
 export const PROGRAMS = {
-  claude: { bin: 'claude', title: 'Claude Code', install: 'npm install -g @anthropic-ai/claude-code',
+  claude: { bin: 'claude', title: 'Claude Code', install: 'curl -fsSL https://claude.ai/install.sh | bash', installWindows: 'irm https://claude.ai/install.ps1 | iex',
     lookup: { names: ['claude'], home: ['.claude/local', '.claude/bin'], windows: ['home:.claude/local', 'home:.claude/bin', 'local:Programs/claude', 'roaming:Programs/claude'] } },
-  codex: { bin: 'codex', title: 'Codex', install: 'npm install -g @openai/codex',
+  codex: { bin: 'codex', title: 'Codex', install: 'npm install -g @openai/codex', installWindows: 'npm install -g @openai/codex',
     lookup: { names: ['codex'], windows: ['local:Programs/OpenAI/Codex/bin'], macFiles: ['Codex.app/Contents/Resources/codex', 'Codex.app/Contents/Resources/bin/codex'] } },
-  cursor: { bin: 'cursor-agent', title: 'Cursor', install: 'curl https://cursor.com/install -fsS | bash',
+  cursor: { bin: 'cursor-agent', title: 'Cursor', install: 'curl https://cursor.com/install -fsS | bash', installWindows: "irm 'https://cursor.com/install?win32=true' | iex",
     lookup: { names: ['cursor-agent'], home: ['.local/share/cursor-agent/versions/*'], windows: ['local:cursor-agent'] } },
-  antigravity: { bin: 'agy', title: 'Antigravity', install: '', lookup: { names: ['agy'] } },
-} as const satisfies Record<string, { bin: string; title: string; install: string; lookup: Spec }>
+  antigravity: { bin: 'agy', title: 'Antigravity', install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', installWindows: 'irm https://antigravity.google/cli/install.ps1 | iex',
+    lookup: { names: ['agy'] } },
+  grok: { bin: 'grok', title: 'Grok', install: 'curl -fsSL https://x.ai/cli/install.sh | bash', installWindows: 'irm https://x.ai/cli/install.ps1 | iex',
+    lookup: { names: ['grok'], home: ['.grok/bin'], windows: ['home:.grok/bin', 'local:Programs/grok'] } },
+} as const satisfies Record<string, { bin: string; title: string; install: string; installWindows: string; lookup: Spec }>
 
 export type ProgramKind = keyof typeof PROGRAMS
 export const AGENT_TABS = ['codex', 'cursor', 'antigravity'] as const
 export type AgentTab = (typeof AGENT_TABS)[number]
 const SPECS: Spec[] = Object.values(PROGRAMS).map((p) => p.lookup)
+
+/** The program's install line on this system, or '' when it has none. */
+export function installLine(kind: ProgramKind, platform: NodeJS.Platform = process.platform): string {
+  const p = PROGRAMS[kind]
+  return platform === 'win32' ? p.installWindows : p.install
+}
+
+/**
+ * The words that run the install line in a terminal tab: PowerShell on Windows (the line is a PowerShell line there, and
+ * powershell.exe is a program, so cmd.exe never reads it), the login shell elsewhere. Empty when there is no line.
+ */
+export function installArgv(kind: ProgramKind, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string[] {
+  const line = installLine(kind, platform)
+  if (!line) return []
+  if (platform === 'win32') return ['powershell.exe', '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', line]
+  return [loginShell(env, platform), '-l', '-c', line]
+}
 
 export interface ProgramStatus {
   installed: boolean; version: string | null; install: string; signedIn: boolean | null; title: string; said?: string; finding: 'runs' | 'missing'
@@ -103,10 +124,8 @@ export async function programStatus(kind: ProgramKind): Promise<ProgramStatus> {
   const found = await locateFound(kind)
   const file = found.file
   if (!file) {
-    const said = kind === 'antigravity'
-      ? 'Antigravity was not found on this computer. Install it from antigravity.google, then open a new tab here.'
-      : `${p.title} was not found on this computer. Install it with the command below, then sign in once in a terminal.`
-    return { installed: false, version: null, install: p.install, signedIn: null, title: p.title, said, finding: 'missing', looked: found.looked }
+    const said = `${p.title} was not found on this computer. Install it here with one click, or run the command below; it asks you to sign in the first time.`
+    return { installed: false, version: null, install: installLine(kind), signedIn: null, title: p.title, said, finding: 'missing', looked: found.looked }
   }
   return { installed: true, version: await versionOf(file, await agentEnv(file)), install: '', signedIn: null, title: p.title, finding: 'runs', path: file, how: found.how }
 }

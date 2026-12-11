@@ -707,3 +707,13 @@ A review of {#mcp-standard-2} found the window gate tested the raw path while ro
 _../.github/workflows/full-suite.yml, ../vitest.critical.config.ts (comment), ../README.md (Develop), ../CLAUDE.md (Checks), ../CHANGELOG.md_
 
 The owner's request: the full suite (four shards, about an hour) ran on every push to main and every night (07:17 UTC), it is flaky and needed re-runs, and the owner does not want it running on its own. `full-suite.yml` keeps only `workflow_dispatch` (Actions, full suite, Run workflow); the `push` and `schedule` triggers are gone. This supersedes the triggers in {#ci-critical}; the jobs are unchanged. `ci.yml` (the pull request checks) is not touched, so its header comment still describes the old triggers of the other workflow; it changes with the next edit of ci.yml itself.
+
+## v0.13.0 HASHOUT · the finder port follows agent_lookup.py 1.2.0: Grok, the official install lines, short names {#finder-1-2-0}
+
+_dock/lookup.ts (`LOOKUP_VERSION`), dock/programs.ts (`PROGRAMS`, `installLine`, `installArgv`), dock/index.ts (the not-installed refusals), agents/win-launch.ts (`shortName`, `cmdLaunch`)_
+
+FormREC has no copy of the family's `agent_lookup.py`: `dock/lookup.ts` and `agents/win-launch.ts` are its TypeScript port, so 1.2.0's changes are made here by hand:
+
+- Grok (`grok`, from Grok Build) is a fifth program, with its folders `~/.grok/bin`, `%USERPROFILE%\.grok\bin` and `%LOCALAPPDATA%\Programs\grok`, and xAI's install lines.
+- Every program carries the maker's install line for macOS and Linux and for Windows (a PowerShell line): Claude Code's native installer replaces the npm line, Cursor's Windows line is `irm 'https://cursor.com/install?win32=true' | iex`, Antigravity now has its CLI installer, Codex stays on npm everywhere. `installLine(kind)` picks the one for this system; `installArgv(kind)` is the words an Install tab runs: `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command <line>` on Windows (an .exe, so cmd.exe never reads the line), the login shell with `-l -c <line>` elsewhere.
+- Short names. A shim that cannot be resolved runs through cmd.exe with every word quoted under `/s`. When the program's path and another word both have a space (a home folder like `C:\Users\Jane Doe`), each such word that exists is given by its 8.3 short name first, asked of cmd.exe's own `for %I in ("...") do @echo %~sI`, since Node has no GetShortPathNameW. Only words that already passed the refusal check reach it, so the `for` line holds nothing cmd.exe reads as syntax; when the volume keeps no short names the quoted word stays, which `/s` still passes. The refusal of `& | < > ^ ( ) ! % "` and control characters (the port of `cmd_safe`) is unchanged.

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { readJsonBody } from '../server/files.js'
 import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
 import { ptyMissing } from './pty.js'
-import { AGENT_TABS, agentEnv, childEnv, claudeConfig, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeTabEntry, type AgentTab } from './programs.js'
+import { AGENT_TABS, agentEnv, childEnv, claudeConfig, installLine, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
 import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
 import { WINDOW_ONLY, type WindowKey } from '../server/window-key.js'
@@ -164,7 +164,7 @@ export function createDock(o: DockServerOptions): DockServer {
 
   const openClaude = async (b: z.infer<typeof ClaudeBody>): Promise<Session> => {
     const file = await locate('claude')
-    if (!file) throw new Refusal(409, 'not-installed', 'Claude Code is not installed. Install it with npm install -g @anthropic-ai/claude-code, then sign in once by running claude in a terminal.')
+    if (!file) throw new Refusal(409, 'not-installed', `Claude Code is not installed. Install it with ${installLine('claude')}, then sign in once by running claude in a terminal.`)
     const env = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     let config = ''
     return withToken((token) => open(() => {
@@ -176,7 +176,7 @@ export function createDock(o: DockServerOptions): DockServer {
 
   const openAgent = async (kind: AgentTab, cols?: number, rows?: number): Promise<Session> => {
     const file = await locate(kind)
-    if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${PROGRAMS[kind].install ? ` Install it with ${PROGRAMS[kind].install}.` : ''}`)
+    if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${installLine(kind) ? ` Install it with ${installLine(kind)}.` : ''}`)
     const own = kind === 'antigravity' ? path.join(tabsDir(), kind) : undefined
     const base = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     return withToken((token) => open(() => {
