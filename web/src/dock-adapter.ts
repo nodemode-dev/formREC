@@ -2,12 +2,14 @@ import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockC
 import { Dock } from './dock/dock.js'
 import { askView } from './ai-ask.js'
 import { authHeaders } from './api.js'
+import { commands } from './features/registry.js'
 import { openSettings } from './settings.js'
 
 export type OwnKind = 'antigravity' | 'grok'
 export const DOCK_KEY = 'formrec.dock'
 export const DOCK_SIZES = { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 }
 const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok']
+const INSTALLS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']] as const
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 export class DockError extends Error {
@@ -239,6 +241,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
         return socketChannel(new WebSocket(`${proto}//${location.host}/api/terminal/${encodeURIComponent(id)}/stream?ticket=${encodeURIComponent(ticket)}`))
       },
     },
+    install: async (kind, o) => record(await call<EngineTerminal>('/api/terminal/install', 'POST', { kind, cols: o.cols, rows: o.rows })),
     agentStatus: async () => {
       let now: Said & { agents?: Partial<Record<'codex' | 'cursor' | OwnKind, Said>> }
       try { now = await call('/api/claude-code/status') } catch { return null }
@@ -266,6 +269,7 @@ export function mountDock(host: HTMLElement): { toggle(): void; open(): void; cl
     const dock = new Dock<OwnKind>(adapter)
     mounted = dock
     dock.mount(host, host.querySelector(':scope > .statusbar'))
+    for (const [kind, name] of INSTALLS) commands.add({ id: `dock.install-${kind}`, label: `Install ${name}`, risk: 'external', run: () => dock.install(kind) })
     // A program installed while the window was away shows up when it comes back (FormDeck's dock does the same), and
     // a "not installed" note left from before is taken down once the engine finds Claude Code.
     window.addEventListener('focus', () => {

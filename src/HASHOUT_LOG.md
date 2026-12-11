@@ -735,3 +735,9 @@ Every program start in the dock was read for the case where Windows would send i
 - The terminal tab starts `ComSpec` (or `cmd.exe`) with no arguments and its folder as the pty's working folder, so a folder with spaces is never a word cmd.exe parses.
 - Chat. FormREC's Chat tab is Ask your recordings (its own engine), which does not run Claude Code, so there is no message on a command line to move.
 - The program paths with spaces get short names (see {#finder-1-2-0}).
+
+## v0.13.0 HASHOUT · Install buttons: the maker's installer in a dock tab {#install-tab}
+
+_dock/index.ts (`POST /api/terminal/install`, `openInstall`, `DOCK_CONTRACT` 2.3.0), dock/terminals.ts (`Session.show`); ../web/src/dock-adapter.ts (`install`, the `dock.install-*` commands)_
+
+`POST /api/terminal/install { kind, cols, rows }` (window only, like every terminal route) opens a shell-kind tab titled "Install <Program>" in the home folder running `installArgv(kind)` (see {#finder-1-2-0}) with the plain child environment (no tab token: it is not an agent tab). The install line is printed at the top of the tab before the installer's output, so the person sees what runs. A second click while that tab is still running returns the same tab. Kinds are the five programs; one with no line for this system is refused (`no-install`). The adapter's `install(kind, size)` calls it and the dock module does the rest (watches the tab end, looks again, opens the program). The window's command catalogue gets "Install <Program>" for each of the five, registered with the dock and marked `external`, so an agent that runs one through the window bridge is asked about it every time. `DOCK_CONTRACT` is 2.3.0.

@@ -85,6 +85,12 @@ export class Session {
     if (this.alive) this.child?.write(data)
   }
 
+  /** Shows text in the tab as if the program had printed it (an Install tab's command line, above its output). */
+  show(text: string): void {
+    this.keep(text)
+    for (const l of this.listeners) l.data(text)
+  }
+
   resize(cols: number, rows: number): void {
     this.cols = clampCols(cols)
     this.rows = clampRows(rows)
