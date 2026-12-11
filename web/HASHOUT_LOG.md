@@ -398,3 +398,15 @@ Checked on the production build in Chromium at 4x CPU throttling, dark and light
   - The tabs are Chapters, Transcript and Comments.
   - A comment's time seeks (0:09 to 10.5 s after 1.5 s of play).
 - The only console errors are the existing 409 from `/api/relay/sso`, which Home and the podcast demo also give.
+
+## v0.13.0 · the dock module 2.3.0, by hand: the Grok tab, Install buttons, Claude Code first {#dock-2-3-0}
+
+- refers-to: src/dock/ (adapter.ts `install`, `DOCK_PUBLIC`; agents.ts; dock.ts `install`, `installed`, `say`, `programs`, `boot`, `ended`; icons.ts `grok`; strings.ts), styles/dock.css
+- logged: v0.13.0 · 2026-12-11 (form suite)
+
+The family's dock module 2.3.0 is written into `src/dock/` by hand, as 2.2.1 was ({#agent-dock}): the module's code with FormREC's `.js` import specifiers and `terminal.ts`'s vendored xterm loader kept. FormREC has no MANIFEST.json for the folder, so nothing records file hashes; the module's own changes are the whole of this step:
+
+- Grok is the fifth agent kind in `DOCK_AGENTS`, with its own icon (inline currentColor SVG) and name.
+- Install. The adapter may give `install(kind, { cols, rows })`, which opens a terminal tab running the program's install line and returns its record. The note under a missing Claude Code and each missing program's row in More agents get a primary Install button (`note.install`, `menu.install.<kind>`), shown only when the adapter has `install` and no install is running. When that tab's program ends, the dock asks for the programs again, says the program is installed and opens it; a failed install leaves the tab with its output.
+- Claude Code first. With no saved Chat tab, the dock opens on Claude Code when it is installed, and on a shell otherwise.
+- The install buttons are `flex: none` and hidden by the `[hidden]` rules beside the copy button, so the note and the menu row keep their height when one shows.
