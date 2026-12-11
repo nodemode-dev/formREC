@@ -5,10 +5,11 @@ import type { Duplex } from 'node:stream'
 import { z } from 'zod'
 import { readJsonBody } from '../server/files.js'
 import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
+import { LaunchRefused } from '../agents/win-launch.js'
 import { ptyMissing } from './pty.js'
 import { AGENT_TABS, agentEnv, childEnv, claudeConfig, hasEntryFile, installLine, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeProjectEntry, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
-import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
+import { NoPty, Terminals, TooMany, typeWhenReady, type Launch, type Session } from './terminals.js'
 import { WINDOW_ONLY, type WindowKey } from '../server/window-key.js'
 
 export const DOCK_CONTRACT = '2.2.1'
@@ -169,8 +170,19 @@ export function createDock(o: DockServerOptions): DockServer {
     let config = ''
     return withToken((token) => open(() => {
       config = claudeConfig(path.join(tabsDir(), 'claude'), tabToken().slice(0, 12), mcpUrl(), token)
-      const args = ['--mcp-config', config, ...(b.resume ? ['--resume', b.resume] : []), ...(b.prompt ? [b.prompt] : [])]
-      return terminals.open('claude', 'Claude Code', home(), programLaunch(file, args, env), env, b.cols ?? 100, b.rows ?? 30)
+      const args = ['--mcp-config', config, ...(b.resume ? ['--resume', b.resume] : [])]
+      let launch: Launch
+      let typed: string | undefined
+      try {
+        launch = programLaunch(file, b.prompt ? [...args, b.prompt] : args, env)
+      } catch (error) {
+        if (!(error instanceof LaunchRefused) || !b.prompt) throw error
+        launch = programLaunch(file, args, env)
+        typed = b.prompt
+      }
+      const session = terminals.open('claude', 'Claude Code', home(), launch, env, b.cols ?? 100, b.rows ?? 30)
+      if (typed) typeWhenReady(session, typed)
+      return session
     }), () => { if (config) removeFile(config) })
   }
 

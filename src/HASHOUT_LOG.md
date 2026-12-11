@@ -723,3 +723,15 @@ FormREC has no copy of the family's `agent_lookup.py`: `dock/lookup.ts` and `age
 _dock/programs.ts (`AGENT_TABS`, `ENTRY_FILES`, `writeProjectEntry`, `removeTabEntry`), dock/index.ts (`openAgent`, `status`), dock/terminals.ts (`TermKind`); ../web/src/dock-adapter.ts (`OwnKind`, `KINDS`, `tabs`, `agentStatus`); ../README.md, ../web/index.html_
 
 Grok Build (`grok`) opens in a dock tab like Codex, Cursor and Antigravity, and the dock's status answers for it under `agents.grok`. Grok Build reads a project's `.mcp.json` in Claude Code's format, so its tab gets FormREC's tab entry the way Antigravity's does: its own working folder under `<data>/agent-tabs/grok`, a `.mcp.json` there with `formrec_tab` as an http server and the tab's token in its Authorization header, written 0600 through the same atomic private write, other servers in the file kept, and the entry taken out when the tab closes, only if it still holds that tab's token. The token never goes on the command line; `FORMREC_INAPP_TOKEN` is in the tab's environment as for the other agent tabs.
+
+## v0.13.0 HASHOUT · Windows: what each dock program is started with {#windows-launch-0130}
+
+_dock/index.ts (`openClaude`), dock/terminals.ts (`typeWhenReady`)_
+
+Every program start in the dock was read for the case where Windows would send it through cmd.exe (an npm `.cmd` shim that `win-launch.ts` cannot resolve to its script or .exe):
+
+- Claude Code. Its connection settings were already a private file (`claudeConfig`, 0600 under `<data>/agent-tabs/claude`, its path passed with `--mcp-config`), never inline JSON, and FormREC passes no system note. The first prompt from the ask line was an argument: a prompt holding a character cmd.exe would act on (a quote, `&`, `%`, a line break) made the start fail. Now the start is tried without the prompt when that is the only refused word, and the prompt is typed into the tab once the program's output has been still for 1.5 s, as a bracketed paste and Enter (as formpdf's `type_when_ready`). The paste's end marker is taken out of the text so it cannot end the paste early.
+- Codex, Cursor, Antigravity and Grok start with no arguments; their token is in the environment and, for Antigravity and Grok, in a 0600 file in the tab's folder.
+- The terminal tab starts `ComSpec` (or `cmd.exe`) with no arguments and its folder as the pty's working folder, so a folder with spaces is never a word cmd.exe parses.
+- Chat. FormREC's Chat tab is Ask your recordings (its own engine), which does not run Claude Code, so there is no message on a command line to move.
+- The program paths with spaces get short names (see {#finder-1-2-0}).

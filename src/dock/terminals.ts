@@ -116,6 +116,31 @@ export class Session {
   }
 }
 
+const PASTE_START = '\x1b[200~'
+const PASTE_END = '\x1b[201~'
+
+/**
+ * Types text into a tab once its program is ready for it: when its output has been still for 1.5 s, as a bracketed
+ * paste followed by Enter, so a line cmd.exe would refuse as an argument reaches the program whole. Gives up when the
+ * program ends or after limitMs.
+ */
+export function typeWhenReady(session: Session, text: string, limitMs = 45_000): void {
+  const body = text.split(PASTE_END).join('')
+  const started = Date.now()
+  let seen = ''
+  let still = 0
+  const timer = setInterval(() => {
+    if (!session.alive || Date.now() - started > limitMs) { clearInterval(timer); return }
+    const now = session.scrollback().slice(-2000)
+    still = now && now === seen ? still + 300 : 0
+    seen = now
+    if (still < 1500) return
+    clearInterval(timer)
+    session.write(`${PASTE_START}${body}${PASTE_END}\r`)
+  }, 300)
+  timer.unref()
+}
+
 export class Terminals {
   private readonly sessions = new Map<string, Session>()
 
