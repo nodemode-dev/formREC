@@ -22,7 +22,7 @@ export const PROGRAMS = {
 } as const satisfies Record<string, { bin: string; title: string; install: string; installWindows: string; lookup: Spec }>
 
 export type ProgramKind = keyof typeof PROGRAMS
-export const AGENT_TABS = ['codex', 'cursor', 'antigravity'] as const
+export const AGENT_TABS = ['codex', 'cursor', 'antigravity', 'grok'] as const
 export type AgentTab = (typeof AGENT_TABS)[number]
 const SPECS: Spec[] = Object.values(PROGRAMS).map((p) => p.lookup)
 
@@ -193,8 +193,21 @@ export function writeTabEntry(folder: string, url: string, token: string): void 
   writePrivate(file, `${JSON.stringify(data, null, 2)}\n`)
 }
 
-export function removeTabEntry(folder: string, token: string): void {
-  const file = path.join(folder, '.agents', 'mcp_config.json')
+/** Where a tab's program reads its MCP servers in its own working folder: Antigravity's file, or Claude Code's project format for Grok. */
+const ENTRY_FILES = { antigravity: path.join('.agents', 'mcp_config.json'), grok: '.mcp.json' } as const
+export type EntryKind = keyof typeof ENTRY_FILES
+export const hasEntryFile = (kind: string): kind is EntryKind => kind in ENTRY_FILES
+
+/** Grok Build reads a project's `.mcp.json` as Claude Code does: the tab entry is an http server with the tab's token. */
+export function writeProjectEntry(folder: string, url: string, token: string): void {
+  const file = path.join(folder, ENTRY_FILES.grok)
+  const data = servers(file)
+  data.mcpServers[TAB_ENTRY] = { type: 'http', url, headers: { Authorization: `Bearer ${token}` } }
+  writePrivate(file, `${JSON.stringify(data, null, 2)}\n`)
+}
+
+export function removeTabEntry(folder: string, token: string, kind: EntryKind = 'antigravity'): void {
+  const file = path.join(folder, ENTRY_FILES[kind])
   try {
     const data = servers(file)
     const entry = data.mcpServers[TAB_ENTRY] as { headers?: { Authorization?: string } } | undefined

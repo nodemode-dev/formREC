@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { readJsonBody } from '../server/files.js'
 import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
 import { ptyMissing } from './pty.js'
-import { AGENT_TABS, agentEnv, childEnv, claudeConfig, installLine, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeTabEntry, type AgentTab } from './programs.js'
+import { AGENT_TABS, agentEnv, childEnv, claudeConfig, hasEntryFile, installLine, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeProjectEntry, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
 import { NoPty, Terminals, TooMany, type Session } from './terminals.js'
 import { WINDOW_ONLY, type WindowKey } from '../server/window-key.js'
@@ -177,18 +177,20 @@ export function createDock(o: DockServerOptions): DockServer {
   const openAgent = async (kind: AgentTab, cols?: number, rows?: number): Promise<Session> => {
     const file = await locate(kind)
     if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${installLine(kind) ? ` Install it with ${installLine(kind)}.` : ''}`)
-    const own = kind === 'antigravity' ? path.join(tabsDir(), kind) : undefined
+    const entry = hasEntryFile(kind) ? kind : undefined
+    const own = entry ? path.join(tabsDir(), kind) : undefined
     const base = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
     return withToken((token) => open(() => {
-      if (own) writeTabEntry(own, mcpUrl(), token)
+      if (own && entry === 'grok') writeProjectEntry(own, mcpUrl(), token)
+      else if (own) writeTabEntry(own, mcpUrl(), token)
       const env = { ...base, FORMREC_INAPP_TOKEN: token }
       return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, [], env), env, cols ?? 100, rows ?? 30)
-    }), (token) => { if (own) removeTabEntry(own, token) })
+    }), (token) => { if (own && entry) removeTabEntry(own, token, entry) })
   }
 
   const status = async (): Promise<Record<string, unknown>> => {
-    const [claude, codex, cursor, antigravity] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity'] as const).map(programStatus))
-    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity } }
+    const [claude, codex, cursor, antigravity, grok] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const).map(programStatus))
+    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity, grok } }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<boolean> {

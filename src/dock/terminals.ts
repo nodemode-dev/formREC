@@ -10,7 +10,7 @@ export const MAX_COLS = 500
 export const MAX_ROWS = 200
 export const MAX_SESSIONS = 16
 
-export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity'
+export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok'
 
 export interface TermRecord { id: string; title: string; cwd: string; alive: boolean; kind: TermKind; tip: string }
 
