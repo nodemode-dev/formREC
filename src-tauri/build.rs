@@ -19,6 +19,8 @@ const APP_COMMANDS: &[&str] = &[
     "menu_state",
     "ui_scale_get",
     "ui_scale_set",
+    "desktop_entry_status",
+    "desktop_entry_set",
 ];
 
 fn main() {

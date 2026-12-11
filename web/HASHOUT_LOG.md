@@ -446,3 +446,10 @@ Appearance gets Interface size: the family's presets 75, 90, 100, 110, 125 and 1
 - logged: v0.13.0 · 2026-12-11 (form suite)
 
 FormREC's Home is a view beside the shell's sidebar, which already opened with the app's mark and name, so the family's home header (FormDeck's `fd-home-brand`: icon, name, "by nodemode.ai") is this header: its second line now reads "by nodemode.ai" with the version after it, filled from `/api/info` as before. The line is static text in the two lines the header already reserves, `nowrap`, so nothing moves when the version arrives. About already shows the version from the same `/api/info` (the server's `version()`, read from package.json); it is unchanged.
+
+## v0.14.0 · the AppImage's applications menu entry: one notice and a Settings row {#desktop-entry-0140}
+
+- refers-to: src/desktop-entry.ts (new), src/app.ts (`wireDesktopEntry` after `wirePreferences`), index.html (`[data-desktop-entry-row]` in the window group of Settings, after Menus in Window), styles/prefs.css (`.settings-row[hidden]`, `.desktop-entry-notice`)
+- logged: v0.14.0 · 2026-12-11 (form suite follow-up)
+
+In the desktop app, `wireDesktopEntry` asks the shell for `desktop_entry_status` once at start. In a browser there is no `__TAURI_INTERNALS__`, so it does nothing. The Settings row stays `hidden` unless the window runs from an AppImage, and its On and Off buttons mark the saved choice with `aria-pressed`, like Menus in Window. The row is revealed at start, before Settings can be opened. When the shell reports `added`, the first start that wrote the entry, the window shows one notice with Remove and Dismiss. The notice is a fixed card at `--z-toast` in the bottom right corner, appended once to `body`, so nothing in the page moves. Remove turns the entry off, then replaces the notice's text in place and hides its own button. FormREC has no toast of its own, which is why the notice is a card here. The 0.13.0 sprint left the menu entry out because it read FormREC as having no AppImage. Not run in a Linux desktop window here.
