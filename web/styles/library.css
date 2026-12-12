@@ -126,7 +126,7 @@
 .lib-playlist .lib-pl-n, .lib-playlist .lib-pl-len { color: var(--text-muted); font: var(--fs-11)/1 var(--mono); }
 .lib-playlist .lib-pl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-@media (max-width: 900px) {
+@container page (max-width: 900px) {
   .lib .lib-layout { grid-template-columns: minmax(0, 1fr); }
   .lib .lib-rail { position: static; }
   .lib-playlist .lib-pl-grid { grid-template-columns: minmax(0, 1fr); }

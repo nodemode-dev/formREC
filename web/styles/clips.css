@@ -38,7 +38,7 @@
 .clips-view a.rv-btn { text-decoration: none; }
 .clips-view .clips-open { width: var(--clips-open-w); }
 .clips-view .clips-del { width: var(--ctl); padding: 0; }
-@media (max-width: 760px) {
+@container page (max-width: 760px) {
   .clips-view { --clips-span-w: 0px; --clips-len-w: 0px; }
   .clips-view .clips-span, .clips-view .clips-len { display: none; }
 }

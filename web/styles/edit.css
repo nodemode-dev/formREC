@@ -91,6 +91,6 @@
 .edit-settings .edit-dl-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; font-size: var(--fs-13); }
 .edit-settings dt { color: var(--text-secondary); }
 .edit-settings dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 1100px) {
+@container page (max-width: 1100px) {
   .rv-edit .edit-grid { grid-template-columns: minmax(0, 1fr); }
 }

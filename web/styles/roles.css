@@ -16,6 +16,6 @@
 .ws .ws-item .ws-select-sm { width: var(--ws-select-sm); }
 .ws .ws-link { font-family: var(--mono); font-size: var(--fs-12); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: var(--ws-status-h); margin: 0; color: var(--text-secondary); }
 .ws .ws-danger { border-color: var(--bad); color: var(--bad); }
-@media (max-width: 720px) {
+@container page (max-width: 720px) {
   .ws .ws-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.13.0
-Last updated: 2026-12-11 · v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
+Current build version: v0.14.1
+Last updated: 2026-12-11 · v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
@@ -453,3 +453,14 @@ FormREC's Home is a view beside the shell's sidebar, which already opened with t
 - logged: v0.14.0 · 2026-12-11 (form suite follow-up)
 
 In the desktop app, `wireDesktopEntry` asks the shell for `desktop_entry_status` once at start. In a browser there is no `__TAURI_INTERNALS__`, so it does nothing. The Settings row stays `hidden` unless the window runs from an AppImage, and its On and Off buttons mark the saved choice with `aria-pressed`, like Menus in Window. The row is revealed at start, before Settings can be opened. When the shell reports `added`, the first start that wrote the entry, the window shows one notice with Remove and Dismiss. The notice is a fixed card at `--z-toast` in the bottom right corner, appended once to `body`, so nothing in the page moves. Remove turns the entry off, then replaces the notice's text in place and hides its own button. FormREC has no toast of its own, which is why the notice is a card here. The 0.13.0 sprint left the menu entry out because it read FormREC as having no AppImage. Not run in a Linux desktop window here.
+
+## v0.14.1 · width breakpoints follow the interface size {#page-container-0141}
+
+- refers-to: app.css (`html { container: page / inline-size; }`, the sidebar rail at 860, player and studio grids at 900, Home's hero at 1100 and 640, Settings rows at 760), views.css (900, 560), styles/edit.css, engage.css, interactive.css, integrations.css, library.css, meetings.css, phone.css, roles.css, share.css, studio.css, workspace.css, clips.css
+- logged: v0.14.1 · 2026-12-11
+
+In a browser tab the interface size is CSS `zoom` on the root, and a media query's width is the viewport's, which zoom does not change. At 150% in a 1280 px tab the page is 853 CSS px wide, but `(max-width: 860px)` saw 1280, so the sidebar stayed a full panel and Home's hero kept three columns with about 20 px for its text, one word per line. At 125% the hero's 1100 breakpoint missed the same way.
+
+Every width breakpoint under `web/` is now `@container page (max-width: ...)`, and `html` is that inline-size container. Chrome measures a container in the zoomed element's own CSS px, so the root container is 853 wide at 150% in a 1280 px tab and every breakpoint sees the width the layout really has. It is CSS alone, settled with the stylesheet: prepaint.js sets the zoom before the first paint, so the first frame is already the rail or the panel, with no class set from script and nothing that changes after load. Without zoom (scale 100%, the desktop app's page zoom, which shrinks the viewport itself, and every other page that loads app.css: guest, phone, share, the interactive share page and its exported demo.html) the root's width is the viewport's width, since `html` has no padding and scrollbars are hidden, so they behave as the media queries did. The container is on `html`, not `body`, because `body.iv-body` has padding. The few unnamed `@container` rules (player bar, share bar, studio toolbar) each sit inside their own nearer container, so the root does not answer them.
+
+Measured in headless Chrome at 1280 x 800, 100, 125 and 150%, with 4x CPU throttling and a slow network, sampling every frame from the first: the sidebar is 232, 290 and 60 device px from the first frame on (the 40 px rail at 150%), the hero has 3, 2 and 2 columns, layout shift 0. A 1280 window at the desktop app's page zoom (emulated as an 853 or 1024 CSS px viewport at that pixel ratio) matches the media queries' result.
