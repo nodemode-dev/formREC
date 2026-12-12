@@ -2,6 +2,12 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.14.1 · 2026-12-11
+
+Fixed:
+
+- In a browser tab at 125% or 150% interface size the window's layout now follows the size: at 150% in a 1280 px tab the sidebar becomes the icon rail, and Home's Start card puts its buttons under the text instead of squeezing the text to one word per line. The desktop app, which zooms the whole window, is unchanged.
+
 ## v0.14.0 · 2026-12-11
 
 Added:

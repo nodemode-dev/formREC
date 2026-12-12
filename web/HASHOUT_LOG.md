@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.13.0
-Last updated: 2026-12-11 · v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
+Current build version: v0.14.1
+Last updated: 2026-12-11 · v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 

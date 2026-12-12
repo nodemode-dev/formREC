@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.13.0
-Last updated: 2026-12-11 · v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
+Current build version: v0.14.1
+Last updated: 2026-12-11 · v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
