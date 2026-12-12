@@ -35,3 +35,14 @@ Removed lines, quoted:
 
 - `# What only a compiler or a debugger reads: source maps and type declarations.`
 - `find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete`
+
+## v0.14.2 | the Windows Node zip opens without unzip {#node-zip}
+
+- refers-to: stage_desktop, the `zip)` branch of the Node runtime step
+- logged: v0.14.2 · 2026-12-12
+
+FormREC 0.14.1's `windows-x64` build stopped in `stage_desktop` with "unzip: command not found" (exit 127), right after the pinned `node-v22.23.4-win-x64.zip` matched its SHA-256. The script had not changed since 0.10.0, and earlier Windows builds opened the zip with `unzip`, so the Git Bash on the Windows runner no longer has it. Git Bash's own `tar` is GNU tar, which cannot read a zip. The `zip)` branch still uses `unzip` when it is there. Otherwise it uses Windows' own `tar.exe` (bsdtar, in `%SYSTEMROOT%\System32` since Windows 10 1803), found through `cygpath -u "$SYSTEMROOT"`, with the same two members, `node.exe` and `LICENSE`. bsdtar 3.7 on Linux took exactly those two files out of `node-v22.23.4-win-x64.zip`. Not run on a Windows runner here.
+
+Changed line, quoted:
+
+- `    zip) (cd "$work" && unzip -q "$archive" "$base/node.exe" "$base/LICENSE") ; cp "$work/$base/node.exe" "$sidecar" ;;`
