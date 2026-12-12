@@ -94,7 +94,13 @@ else
   echo "$archive matches setup/node-runtime.sha256"
   base="node-v$NODE_VERSION-$NODE_DIST"
   case "$NODE_EXT" in
-    zip) (cd "$work" && unzip -q "$archive" "$base/node.exe" "$base/LICENSE") ; cp "$work/$base/node.exe" "$sidecar" ;;
+    zip)
+      if command -v unzip >/dev/null 2>&1; then
+        (cd "$work" && unzip -q "$archive" "$base/node.exe" "$base/LICENSE")
+      else
+        (cd "$work" && "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$archive" "$base/node.exe" "$base/LICENSE")
+      fi
+      cp "$work/$base/node.exe" "$sidecar" ;;
     *) tar -xf "$work/$archive" -C "$work" "$base/bin/node" "$base/LICENSE" ; cp "$work/$base/bin/node" "$sidecar" ;;
   esac
   cp "$work/$base/LICENSE" "$APP/NODE_LICENSE"
