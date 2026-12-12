@@ -2,6 +2,14 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.14.2 · 2026-12-12
+
+0.14.1 was never published: its Windows build stopped before bundling. 0.14.2 carries everything in 0.14.1.
+
+Fixed:
+
+- Windows build: the Windows build machine no longer has `unzip`, so staging the bundled Node runtime stopped. The build now opens Node's zip with Windows' own `tar.exe` when `unzip` is missing.
+
 ## v0.14.1 · 2026-12-11
 
 Fixed:
