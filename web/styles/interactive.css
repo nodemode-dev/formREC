@@ -29,13 +29,13 @@
 .iv-callout-text { margin: 0; color: var(--muted); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
 .iv-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) 5.5rem auto; align-items: center; gap: var(--space-3); }
 .iv-bar[data-iv-langs] { grid-template-columns: auto minmax(0, 1fr) 5.5rem auto minmax(6rem, 9rem); }
-@media (max-width: 480px) {
+@container page (max-width: 480px) {
   .iv-bar { grid-template-columns: auto minmax(0, 1fr) 3.5rem auto; gap: var(--space-2); }
   .iv-bar[data-iv-langs] { grid-template-columns: auto minmax(0, 1fr) 3.5rem auto 5.5rem; }
 }
 .iv-lang { width: 100%; height: var(--ctl-lg); padding: 0 var(--space-2); background: var(--bg-input); color: var(--text); border: 1px solid var(--border-light); border-radius: var(--radius-sm); font: inherit; }
 .iv-btn { min-width: 6rem; height: var(--ctl-lg); }
-@media (max-width: 480px) { .iv-btn { min-width: 4.5rem; } }
+@container page (max-width: 480px) { .iv-btn { min-width: 4.5rem; } }
 .iv-btn[disabled] { opacity: .45; cursor: default; }
 .iv-next:not([disabled]) { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
 .iv-progress { height: 6px; overflow: hidden; background: var(--bg-tertiary); border-radius: var(--radius-pill); }
@@ -81,7 +81,7 @@ body.iv-body[data-mode="embed"] .iv-head { display: none; }
 
 /* The app's editor. */
 [data-interactive-view] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: var(--space-5); align-items: start; }
-@media (max-width: 1000px) { [data-interactive-view] { grid-template-columns: minmax(0, 1fr); } }
+@container page (max-width: 1000px) { [data-interactive-view] { grid-template-columns: minmax(0, 1fr); } }
 [data-interactive-view] .iv-pane { min-width: 0; }
 .ive-steps { display: flex; flex-direction: column; gap: var(--space-2); max-height: 70vh; overflow: auto; }
 .ive-step { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); }

@@ -208,7 +208,7 @@
 .eg-requests { display: flex; flex-direction: column; gap: var(--eg-s3); }
 .eg-progress { height: 4px; border-radius: 2px; background: var(--eg-input); overflow: hidden; }
 .eg-progress-fill { --eg-p: 0; display: block; height: 100%; width: calc(var(--eg-p) * 100%); background: var(--eg-accent); }
-@media (max-width: 900px) {
+@container page (max-width: 900px) {
   .eg-cols { grid-template-columns: minmax(0, 1fr); }
   .eg-pref-row { grid-template-columns: minmax(0, 1fr); }
 }

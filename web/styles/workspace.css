@@ -86,7 +86,7 @@
 .ws .ws-preview-made.is-hidden { visibility: hidden; }
 
 .ws .ws-claims { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-13); color: var(--text-secondary); }
-@media (max-width: 720px) {
+@container page (max-width: 720px) {
   .ws .ws-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ws .ws-brand-grid, .ws .ws-two { grid-template-columns: 1fr; }
   .ws .settings-row > .ws-input, .ws .settings-row > .ws-select { width: 100%; }

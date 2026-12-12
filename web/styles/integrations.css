@@ -82,7 +82,7 @@
 .ig-settings .ig-install { margin: 0; font-size: var(--fs-12); color: var(--text-secondary); }
 .ig-settings .ig-install code { font-family: var(--mono); }
 .ig-settings .ig-field-note { display: block; min-height: var(--ig-app-line-h); font-size: var(--fs-11); line-height: 1.3; color: var(--text-muted); }
-@media (max-width: 760px) {
+@container page (max-width: 760px) {
   .ig-meetings-view .ig-meeting { flex-wrap: wrap; }
   .ig-settings .settings-row .ig-input { width: 100%; }
 }

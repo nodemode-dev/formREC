@@ -129,7 +129,7 @@ html:has(.sv-body), .sv-body { height: auto; min-height: 100%; }
 .sv-signin-note { margin: var(--space-2) 0 0; font-size: var(--fs-13); color: var(--muted); }
 .sv-link { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 
-@media (max-width: 900px) {
+@container page (max-width: 900px) {
   .sv-grid { grid-template-columns: minmax(0, 1fr); }
   .sv-side { aspect-ratio: auto; height: calc(var(--sv-side-w) * 1.2); }
   .sv-head { grid-template-columns: 1fr; }

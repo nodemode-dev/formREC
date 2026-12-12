@@ -331,12 +331,12 @@ body.guest main { max-width: none; }
 .rv button[data-joined] { opacity: .7; }
 
 /* ── narrow windows and phones ── */
-@media (max-width: 900px) {
+@container page (max-width: 900px) {
   .rv .rv-studio, .rv .rv-player-grid { grid-template-columns: minmax(0, 1fr); }
   .rv .rv-stage, .rv .rv-player-stage, .rv .rv-player-frame { width: 100%; }
   .rv .rv-chapters-panel { position: static; max-height: none; }
 }
-@media (max-width: 560px) {
+@container page (max-width: 560px) {
   .rv .rv-field-pair { grid-template-columns: minmax(0, 1fr); }
   .rv .rv-viewhead { flex-wrap: wrap; align-items: flex-start; }
   .rv .rv-timer { order: -1; margin-inline: 0 auto; }
