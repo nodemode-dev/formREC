@@ -54,7 +54,8 @@ jobs:
       - name: FFmpeg and poppler for the media tests
         run: sudo apt-get update && sudo apt-get install -y ffmpeg poppler-utils
       - run: npm run build
-      # tests/phone-android-e2e.test.ts runs on these runners (they have ANDROID_HOME and a JDK): Robolectric fetches its
+      # tests/phone-android-e2e.test.ts (apps/android, the companion ai.nodemode.formrec.companion, not FormREC for
+      # Android in android/) runs on these runners (they have ANDROID_HOME and a JDK): Robolectric fetches its
       # Android jar from Maven Central while the Kotlin tests run, and one dropped download failed them all. The jar is
       # cached, and fetched before the tests with retries into ~/.m2, where Robolectric looks first. It follows
       # apps/android's robolectric version (4.14.1: API 34 is 14-robolectric-10818077, pre-instrumented i7) and the

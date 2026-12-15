@@ -42,5 +42,5 @@ Signed with the release key when `FORMAI_ANDROID_KEYSTORE`, `FORMAI_ANDROID_KEYS
 `FORMAI_ANDROID_KEY_ALIAS` and `FORMAI_ANDROID_KEY_PASSWORD` are set, with the debug key otherwise. AGP 8.13.2,
 Kotlin 2.2.21, Gradle 8.14.3, Java 17, `compileSdk` and `targetSdk` 35, `minSdk` 34.
 
-`apps/android` is the older companion that sends a phone's screen to a FormREC on a computer; it has the same
-application id, so a device holds one or the other.
+`apps/android` is the older companion that sends a phone's screen to a FormREC on a computer; from 0.15.0 its
+application id is `ai.nodemode.formrec.companion` (label FormREC Companion), so both install side by side.

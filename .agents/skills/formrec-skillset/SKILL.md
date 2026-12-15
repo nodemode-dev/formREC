@@ -17,7 +17,7 @@ formrec/
   examples/       walkthroughs; formrec-self-tour.json tours FormREC's own UI
   src-tauri/      the Tauri 2 desktop shell (titlebar.rs: the own titlebar on Linux and Windows, macOS menu bar only)
   android/        FormREC for Android (0.15.0): the window in a WebView, a Kotlin engine, MediaProjection screen takes
-  apps/android/   the older companion that sends a phone's screen to a computer (same application id)
+  apps/android/   the older companion that sends a phone's screen to a computer (ai.nodemode.formrec.companion)
   scripts/        copy-web.mjs, make-demos.mjs, agents.mjs (the agent kit)
   tests/          vitest: unit, server, MCP, real headless recordings, the studio in Chromium with fake devices
   .claude/skills/ formrec-harness (using FormREC) and formrec-skillset (this); .agents/skills mirrors them
