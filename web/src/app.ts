@@ -7,7 +7,7 @@ import { markRoute, mountMenus, wireChrome } from './menus.js'
 import { demoView, linkView, playerView } from './player.js'
 import { playerKeyFor, takePlayerKey } from './player-link.js'
 import { defaultMode } from './prefs.js'
-import { attachDock, canChooseMenus, menusInWindow, openPreferences, setMenusInWindow, toggleDock, wirePreferences } from './preferences.js'
+import { attachDock, canChooseTitlebar, openPreferences, setDesktopTitlebar, titlebarKind, toggleDock, wirePreferences } from './preferences.js'
 import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
@@ -108,7 +108,7 @@ wireDesktopEntry()
 commands.add({ id: 'app.home', label: 'Home', shortcut: 'mod+shift+1', run: () => { location.hash = '#/' } })
 commands.add({ id: 'app.preferences', label: 'Preferences...', run: () => openPreferences() })
 commands.add({ id: 'view.dock', label: 'Agent Dock', run: () => toggleDock() })
-commands.add({ id: 'view.menus-in-window', label: 'Menus in Window', run: () => { if (canChooseMenus()) setMenusInWindow(!menusInWindow()) } })
+commands.add({ id: 'view.desktop-titlebar', label: "Use the Desktop's Titlebar", run: () => { if (canChooseTitlebar()) void setDesktopTitlebar(titlebarKind() !== 'desktop') } })
 wireCommands()
 const menubar = document.querySelector<HTMLElement>('[data-menubar]')
 if (menubar) mountMenus(menubar, (id) => void commands.all().find((c) => c.id === id)?.run())

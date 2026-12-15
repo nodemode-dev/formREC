@@ -1,8 +1,8 @@
 import { openSettings, wireSettings, type Section } from './settings.js'
 import { readScale, setScale, syncScale, UI_SCALE_EVENT } from './ui-scale.js'
-import { menusInWindow, onMacDesktop as canChooseMenus, setMenusInWindow as storeMenusInWindow } from './native-menu.js'
+import { canChooseTitlebar, setDesktopTitlebar, titlebarKind, wireTitlebar } from './titlebar.js'
 
-export { canChooseMenus, menusInWindow }
+export { canChooseTitlebar, setDesktopTitlebar, titlebarKind }
 
 export interface DockHandle { toggle(): void; open(): void; close(): void }
 
@@ -17,12 +17,6 @@ function press(selector: string, attr: string, value: string): void {
 
 function setText(node: Element | null, text: string): void {
   if (node && node.textContent !== text) node.textContent = text
-}
-
-export function setMenusInWindow(on: boolean): void {
-  storeMenusInWindow(on)
-  press('[data-menus-set]', 'data-menus-set', on ? 'window' : 'bar')
-  if (canChooseMenus()) setText(document.querySelector('[data-menus-note]'), on ? 'The menus stay in this window from the next start.' : 'The menus go to the macOS menu bar from the next start.')
 }
 
 let dock: DockHandle | null = null
@@ -59,15 +53,9 @@ export function openPreferences(section?: Section): void {
 
 export function wirePreferences(): void {
   wireSettings(TITLES)
-  press('[data-menus-set]', 'data-menus-set', menusInWindow() ? 'window' : 'bar')
-  if (!canChooseMenus()) {
-    for (const control of document.querySelectorAll<HTMLButtonElement>('[data-menus-set]')) control.disabled = true
-    setText(document.querySelector('[data-menus-note]'), 'Only the macOS desktop app has a system menu bar; here the menus are always in the window.')
-  }
+  wireTitlebar()
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement
-    const menus = target.closest<HTMLElement>('[data-menus-set]')?.dataset.menusSet
-    if (menus && canChooseMenus()) setMenusInWindow(menus === 'window')
     const shown = target.closest<HTMLElement>('[data-dock-set]')?.dataset.dockSet
     if (shown) showDock(shown === 'show')
     if (target.closest('[data-dock-toggle]')) window.dispatchEvent(new CustomEvent('formrec:command', { detail: 'view.dock' }))

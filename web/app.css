@@ -23,7 +23,7 @@
   --z-chrome: 100; --z-menu: 200; --z-temp: 500; --z-companion: 800; --z-dock: 810; --z-dock-flyout: 821; --z-taskbar: 900;
   --z-modal: 1000; --z-settings: 1500; --z-context: 2000; --z-toast: 3000; --z-portal: 4000;
   --z-home: 10000; --z-home-modal: 10010; --z-home-preview: 10100; --z-account-panel: 10500;
-  --z-overlay: 50000; --z-overlay-modal: 60000; --z-debug: 100000;
+  --z-overlay: 50000; --z-overlay-modal: 60000; --z-window-edge: 90000; --z-debug: 100000;
   /* The family scales (formvis tokens): spacing, type, controls, shadows, surfaces. */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px; --space-10: 40px;
   --fs-9: 9px; --fs-10: 10px; --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-16: 16px; --fs-18: 18px; --fs-20: 20px; --fs-28: 28px;

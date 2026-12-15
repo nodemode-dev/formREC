@@ -3,7 +3,9 @@
  * (Settings > Appearance: system, dark, light or one of the family's themes, FORM-DARK when none was chosen) and sets
  * html[data-theme] (the tone) and html[data-theme-mode] (the theme) so the first frame is already the right one, and
  * the readable ink for text on the stored accent. No imports or exports, so tsc emits a plain script; theme.ts owns
- * the same keys afterwards.
+ * the same keys afterwards. It also decides the titlebar before the first paint, from what the desktop shell set
+ * (src-tauri/src/titlebar.rs): macOS has the menus in the system menu bar only, Linux and Windows the page's own
+ * titlebar (or, on Linux by choice, the desktop's with the menu row under it); and the Android shell's form factor.
  */
 ;(() => {
   const root = document.documentElement
@@ -30,8 +32,13 @@
     const scale = Number(localStorage.getItem('formai.uiScale'))
     if (!('__TAURI_INTERNALS__' in window) && Number.isFinite(scale) && scale >= 0.5 && scale <= 2 && scale !== 1) root.style.setProperty('zoom', String(Math.round(scale * 100) / 100))
   } catch {}
-  if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform)) root.classList.add('has-overlay-titlebar')
-  try {
-    if ('__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform) && localStorage.getItem('formrec.menusInWindow') !== '1') root.classList.add('has-native-menus')
-  } catch {}
+  const bar = (window as { __FORMREC_TITLEBAR__?: string }).__FORMREC_TITLEBAR__
+  const mac = '__TAURI_INTERNALS__' in window && (bar === 'mac' || (bar === undefined && /Mac/.test(navigator.platform)))
+  if (mac) root.classList.add('has-overlay-titlebar', 'has-native-menus')
+  else if ('__TAURI_INTERNALS__' in window) root.classList.add(bar === 'desktop' ? 'has-desktop-titlebar' : 'has-own-titlebar')
+  const platform = (window as { __FORM_PLATFORM__?: { os?: string; form?: string } }).__FORM_PLATFORM__
+  if (platform?.os === 'android') {
+    root.classList.add('is-android')
+    root.setAttribute('data-form', platform.form === 'desktop' || platform.form === 'tablet' ? platform.form : 'phone')
+  }
 })()
