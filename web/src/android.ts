@@ -8,6 +8,7 @@ import { api, token } from './api.js'
 import { h } from './dom.js'
 import { button, field, length, panel, toggle } from './view-kit.js'
 import { viewRoutes } from './features/registry.js'
+import { processCamera } from './features/effects.js'
 
 interface Bridge {
   record(mic: boolean, title: string, screen: boolean, camera: string): void
@@ -61,6 +62,47 @@ export async function saveOpenRecording(): Promise<string> {
   return file ? saveRecordingFile(id, file, `${rec.title}.${file.split('.').pop() ?? 'mp4'}`) : ''
 }
 
+function publish(s: TakeState): void {
+  take = s
+  for (const watch of watchers) watch(take)
+}
+
+let windowStop: (() => void) | null = null
+
+/**
+ * A camera take with the desktop studio's effects (mirror, touch-up, auto light, background blur or picture, colour
+ * filter, the avatar): the camera through getUserMedia, the WebGL2 pipeline in features/effects.ts (the camera as it
+ * is when WebGL2 cannot start), recorded with MediaRecorder in the window and handed to the engine as a WebM track.
+ */
+async function recordInWindow(title: string, facing: string, mic: boolean): Promise<void> {
+  const life = new AbortController()
+  const raw = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing === 'back' ? 'environment' : 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: mic })
+  const video = await processCamera(new MediaStream(raw.getVideoTracks()), life.signal)
+  const stream = new MediaStream([...video.getVideoTracks(), ...raw.getAudioTracks()])
+  const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t))
+  const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {})
+  const chunks: Blob[] = []
+  const started = Date.now()
+  recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data) }
+  recorder.onstop = () => {
+    windowStop = null
+    life.abort()
+    raw.getTracks().forEach((t) => t.stop())
+    publish({ state: 'saving' })
+    const q = new URLSearchParams({ title, durationMs: String(Date.now() - started), kind: 'camera' })
+    void fetch(`/api/android/upload?${q.toString()}`, { method: 'POST', headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'video/webm' }, body: new Blob(chunks, { type: 'video/webm' }) })
+      .then(async (res) => {
+        const got = (await res.json().catch(() => ({}))) as { id?: string; error?: string }
+        if (!res.ok || !got.id) throw new Error(got.error ?? 'The take could not be saved.')
+        publish({ state: 'saved', id: got.id })
+      })
+      .catch((error: Error) => publish({ state: 'failed', error: error.message }))
+  }
+  recorder.start(1000)
+  windowStop = () => { if (recorder.state !== 'inactive') recorder.stop() }
+  publish({ state: 'recording', title, mic, screen: false, camera: facing, startedAt: started })
+}
+
 function said(text: string, slot: HTMLElement): void {
   if (slot.textContent !== text) slot.textContent = text
 }
@@ -72,7 +114,7 @@ function choice(name: string, options: [string, string][], value: string): HTMLS
 }
 
 function recorderView(mode: string): HTMLElement {
-  const sources = choice('sources', [['screen', 'The screen'], ['camera', 'The camera'], ['both', 'The screen with the camera in a bubble']], mode === 'camera' ? 'camera' : 'screen')
+  const sources = choice('sources', [['screen', 'The screen'], ['camera', 'The camera'], ['both', 'The screen with the camera in a bubble'], ['effects', 'The camera with your effects (View, Camera and effects)']], mode === 'camera' ? 'camera' : 'screen')
   const facing = choice('facing', [['front', 'Front camera'], ['back', 'Back camera']], 'front')
   const title = h('input', { type: 'text', class: 'rv-input', value: mode === 'camera' ? 'Camera recording' : 'Screen recording', maxlength: '120', 'data-android-title': '' }) as HTMLInputElement
   const facingField = field('Camera', facing)
@@ -110,10 +152,14 @@ function recorderView(mode: string): HTMLElement {
   start.addEventListener('click', () => {
     const b = bridge()
     if (!b) { said('This window is not inside the FormREC app, so it cannot record here.', status); return }
-    const screen = sources.value !== 'camera'
+    if (sources.value === 'effects') {
+      void recordInWindow(title.value.trim() || 'Camera recording', facing.value, mic.checked).catch((error: Error) => publish({ state: 'failed', error: `The camera did not start: ${error.message}` }))
+      return
+    }
+    const screen = sources.value === 'screen' || sources.value === 'both'
     b.record(mic.checked, title.value.trim() || (screen ? 'Screen recording' : 'Camera recording'), screen, sources.value === 'screen' ? '' : facing.value)
   })
-  stop.addEventListener('click', () => bridge()?.stopRecording())
+  stop.addEventListener('click', () => { if (windowStop) windowStop(); else bridge()?.stopRecording() })
   paint(take)
   return h('div', { class: 'rv rv-android-record', 'data-android-recorder': '' },
     panel('New recording', 'record', [

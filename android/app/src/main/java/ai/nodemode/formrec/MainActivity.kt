@@ -16,6 +16,7 @@ import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -91,6 +92,18 @@ class MainActivity : AppCompatActivity() {
         }
         if (ask.mic && !mic) RecordService.set(JSONObject().put("state", "idle").put("note", "FormREC may not use the microphone, so the take records without sound. Android settings, Apps, FormREC, Permissions can allow it."))
         go(ask.copy(mic = mic))
+    }
+
+    private var media: PermissionRequest? = null
+
+    private val mediaPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val request = media ?: return@registerForActivityResult
+        media = null
+        val allowed = request.resources.filter {
+            (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ||
+                (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        }
+        if (allowed.isEmpty()) request.deny() else request.grant(allowed.toTypedArray())
     }
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -265,6 +278,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
         view.webChromeClient = object : WebChromeClient() {
+            /** The window's own camera and microphone (the effects check and a camera take with effects): Android's runtime permissions first. */
+            override fun onPermissionRequest(request: PermissionRequest) {
+                if (!ours(request.origin)) { request.deny(); return }
+                val wanted = request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+                if (wanted.isEmpty()) { request.deny(); return }
+                val needs = wanted.map { if (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE) Manifest.permission.CAMERA else Manifest.permission.RECORD_AUDIO }
+                    .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                if (needs.isEmpty()) { request.grant(wanted.toTypedArray()); return }
+                media?.deny()
+                media = request
+                mediaPermissions.launch(needs.toTypedArray())
+            }
+
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 choosing?.onReceiveValue(null)
                 choosing = callback

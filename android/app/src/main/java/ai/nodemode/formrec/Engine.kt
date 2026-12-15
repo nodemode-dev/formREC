@@ -198,6 +198,8 @@ class Engine(private val context: Context) {
             m == "GET" && parts == listOf("android", "agents") -> json(200, agents())
             m == "POST" && parts == listOf("android", "agents", "start") -> json(200, JSONObject().put("started", Termux.start(context, body(req).optString("id"))))
             m == "POST" && parts == listOf("android", "stage") -> stage(req)
+            m == "POST" && parts == listOf("android", "upload") -> upload(req)
+            parts.size in 2..3 && parts[0] == "effects" && parts[1] != "-" -> effects(req, parts)
             m == "GET" && parts == listOf("ai", "settings") -> json(200, providers.settings())
             m == "PUT" && parts == listOf("ai", "settings") -> json(200, providers.put(body(req)))
             m == "GET" && parts == listOf("ai", "models") -> json(200, providers.models(req.query["id"]))
@@ -217,7 +219,11 @@ class Engine(private val context: Context) {
 
     private fun static(req: Request): Reply {
         if (req.method != "GET" && req.method != "HEAD") return error(405, "Not here.")
-        val path = if (req.path == "/") "/index.html" else req.path
+        val path = when (req.path) {
+            "/" -> "/index.html"
+            "/rnnoise.wasm" -> "/vendor/rnnoise/rnnoise.wasm"
+            else -> req.path
+        }
         if (!SAFE_PATH.matches(path)) return error(404, "not found")
         val name = "web$path"
         val found = runCatching { context.assets.open(name).close(); true }.getOrDefault(false)
@@ -241,6 +247,62 @@ class Engine(private val context: Context) {
         }.getOrDefault(false)
         val termux = state?.let { JSONObject(it.json()) } ?: JSONObject().put("installed", false).put("permitted", false).put("answered", false).put("agents", JSONArray()).put("steps", JSONArray(Termux.STEPS)).put("note", "Termux did not answer.")
         return JSONObject().put("termux", termux).put("ollama", JSONObject().put("base", base).put("answers", answers))
+    }
+
+    /** A camera take the window recorded with the effects (web/src/android.ts `recordInWindow`): a WebM track, saved as a recording. */
+    private fun upload(req: Request): Reply {
+        if (req.length <= 0 || req.length > STAGE_LIMIT) return error(413, "The take is empty or too large to save.")
+        val title = (req.query["title"] ?: "Camera recording").trim().take(120).ifEmpty { "Camera recording" }
+        val (id, dir) = library.reserve(title)
+        val file = File(dir, "track-camera.webm")
+        file.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            var left = req.length
+            while (left > 0) {
+                val n = req.input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n < 0) break
+                out.write(buf, 0, n)
+                left -= n
+            }
+        }
+        val ms = req.query["durationMs"]?.toLongOrNull()?.coerceIn(0, 24L * 3600 * 1000) ?: 0
+        return json(200, library.save(id, title, listOf(Library.Take(file, "camera", ms)), 0, 0, "Recorded on Android with the camera effects."))
+    }
+
+    /**
+     * The player's effects on Android: the camera bubble's layout over a screen take (effects.json beside the recording,
+     * the player's default bubble until one is saved) and the Noise filter's per-recording setting (noise-filter.json);
+     * the filter itself runs in the window (RNNoise WebAssembly), as on the desktop.
+     */
+    private fun effects(req: Request, parts: List<String>): Reply {
+        val dir = library.folder(parts[1])?.takeIf { it.isDirectory } ?: return error(404, "There is no recording ${parts[1]}.")
+        if (parts.size == 3 && parts[2] == "noise-filter") {
+            val file = File(dir, "noise-filter.json")
+            val setting = runCatching { JSONObject(file.readText()).opt("enabled") as? Boolean }.getOrNull()
+            if (req.method == "PUT") {
+                val next = body(req).opt("enabled") as? Boolean
+                if (next == null) file.delete() else Library.write(file, JSONObject().put("enabled", next).toString().toByteArray())
+                return json(200, JSONObject().put("recordingId", parts[1]).put("enabled", next ?: false).put("setting", next ?: JSONObject.NULL).put("default", false))
+            }
+            return json(200, JSONObject().put("recordingId", parts[1]).put("enabled", setting ?: false).put("setting", setting ?: JSONObject.NULL).put("default", false))
+        }
+        if (parts.size != 2) return error(404, "This is not on Android: FormREC's desktop app has it.")
+        val file = File(dir, "effects.json")
+        val stored = runCatching { JSONObject(file.readText()) }.getOrNull()
+        return when (req.method) {
+            "GET" -> stored?.let { json(200, JSONObject().put("recordingId", parts[1]).put("stored", true).put("effects", it)) } ?: error(404, "No layout is stored for this recording.")
+            "PUT" -> {
+                val next = stored ?: JSONObject()
+                    .put("bubble", JSONObject().put("shape", "circle").put("size", 3).put("position", JSONObject().put("corner", "bottom-right")).put("frame", JSONObject().put("style", "ring").put("color", "#ffffff")))
+                    .put("spans", JSONArray())
+                val patch = body(req)
+                for (key in patch.keys()) next.put(key, patch.get(key))
+                Library.write(file, next.toString().toByteArray())
+                json(200, JSONObject().put("recordingId", parts[1]).put("stored", true).put("effects", next))
+            }
+            "DELETE" -> { file.delete(); json(200, JSONObject().put("ok", true)) }
+            else -> error(405, "Not here.")
+        }
     }
 
     /** A file the window made (a blob it would download) is kept in the app's cache for the save sheet, never downloaded. */
