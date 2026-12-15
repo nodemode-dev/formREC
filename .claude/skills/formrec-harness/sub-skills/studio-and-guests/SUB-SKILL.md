@@ -24,7 +24,7 @@ A studio take uses the person's camera, screen and microphone, so it starts in t
 3. The guest joins the call and records their own camera and microphone at full quality, sending each as it records. The call is for talking only: each guest hears everyone but themselves.
 4. Nothing leaves the network: no tunnel, no outside server. A paired device is remembered until the host forgets it.
 
-Guest tracks are named `track-g<device>-camera` and `-mic` in the recording, each at its own offset.
+Guest tracks are named `track-g[device]-camera` and `-mic` in the recording, each at its own offset.
 
 ## Edit it
 

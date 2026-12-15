@@ -13,9 +13,11 @@ FormREC is a local Loom alternative for any app, website or desktop. A person re
 formrec/
   src/            the server and CLI (dist/src/cli.js): model, anchors, runner, store, studio, guests, handoff, server, mcp
   web/            the client, compiled by tsc to dist/web, copied by scripts/copy-web.mjs; index.html holds the static shell
-  demos/<id>/     the shipped demos (finished recordings), copied to dist/web/demos; remade by scripts/make-demos.mjs
+  demos/[id]/     the shipped demos (finished recordings), copied to dist/web/demos; remade by scripts/make-demos.mjs
   examples/       walkthroughs; formrec-self-tour.json tours FormREC's own UI
-  src-tauri/      the Tauri 2 desktop shell (in progress for 0.3.0)
+  src-tauri/      the Tauri 2 desktop shell (titlebar.rs: the own titlebar on Linux and Windows, macOS menu bar only)
+  android/        FormREC for Android (0.15.0): the window in a WebView, a Kotlin engine, MediaProjection screen takes
+  apps/android/   the older companion that sends a phone's screen to a computer (same application id)
   scripts/        copy-web.mjs, make-demos.mjs, agents.mjs (the agent kit)
   tests/          vitest: unit, server, MCP, real headless recordings, the studio in Chromium with fake devices
   .claude/skills/ formrec-harness (using FormREC) and formrec-skillset (this); .agents/skills mirrors them
@@ -37,7 +39,10 @@ formrec/
 | MCP | `src/mcp/tools.ts` (handlers), `server.ts` (registration, `CORE_TOOLS`), `reply.ts` (the shared reply shape and annotation presets), `schemas.ts` (output schemas), `guide.ts`, `demos.ts` | mcp.test.ts, mcp-tools.test.ts |
 | Agent kit | `src/agents/clients.ts` (launcher, per-client snippets, status, install writers), `sync.ts` (references, mirror, skill and plugin gates), `src/features/agents` (`/api/agents`) | agents.test.ts, agents-kit.test.ts |
 | Client | `web/index.html`, `web/app.css`, `web/src/*.ts` | web-logic.test.ts, e2e-studio.test.ts |
-| Desktop | `src-tauri/` | its HASHOUT_LOG when it lands |
+| Desktop | `src-tauri/` (`titlebar.rs`, `menu.rs`), `web/src/titlebar.ts`, `web/src/menus.ts` (the one menu list), `web/src/prepaint.ts` (titlebar decided before the first paint) | src-tauri/HASHOUT_LOG.md |
+| Providers | `src/features/ai/providers.ts` (the nine presets and your own, CONTRACTS C2), `src/store/form-secrets.ts` (keychain first, else the sealed file), `web/src/ai-settings.ts` | ai-engine.test.ts |
+| Agent dock | `src/dock/programs.ts` (Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode, Ollama), `web/src/dock-adapter.ts` (Android: Ask, Ollama by address, Termux agents) | `src/dock/index.ts` (the dock's routes) |
+| Android | `android/app/src/main/java/ai/nodemode/formrec/` (`Engine.kt` the routes the window uses there, `RecordService.kt` and `ScreenEncoder.kt` the screen take, `FormSecrets.kt` and `SecretKey.kt` the keys, `Termux.kt` and `EngineProvider.kt` shared, copied unchanged), `web/src/android.ts`, `setup/build_android` | android/README.md, android/HASHOUT_LOG.md; compile with `cd android && ./gradlew --no-daemon :app:compileReleaseKotlin` |
 
 ## Routing
 

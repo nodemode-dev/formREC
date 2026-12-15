@@ -91,13 +91,13 @@ A target is `{ "role": "button", "name": "New Project" }` (best: survives restyl
 
 ## Recordings and their files
 
-`~/formrec/recordings/<id>/` (or `FORMREC_DATA`), folders 0700, files 0600:
+`~/formrec/recordings/[id]/` (or `FORMREC_DATA`), folders 0700, files 0600:
 
 - `recording.json`: id, title, source (`agent` or `person`), mode (`walkthrough`, `screen`, `camera`, `audio`), duration, chapters (step id, title, say, start and end, UI anchor, resolved code, error), tracks with offsets for studio takes.
-- `video.webm` for walkthroughs, `track-<id>.webm` per source for studio takes.
+- `video.webm` for walkthroughs, `track-[id].webm` per source for studio takes.
 - `captions.vtt`, `chapters.vtt`; `walkthrough.json` for agent-made recordings.
 
-The player opens a recording at `<player base>#/f/<id>` and a demo at `<player base>#/demo/<id>`. A link a tool returns for a recording is `<origin>/?player=<key>#/f/<id>`: the key opens that recording's player and nothing else, and Settings, Agents, Player links, Rotate (or `formrec url --rotate-player-links`) stops every link given so far. `formrec url` prints the app's own address with the run's token, for the person at the computer.
+The player opens a recording at `[player base]#/f/[id]` and a demo at `[player base]#/demo/[id]`. A link a tool returns for a recording is `[origin]/?player=[key]#/f/[id]`: the key opens that recording's player and nothing else, and Settings, Agents, Player links, Rotate (or `formrec url --rotate-player-links`) stops every link given so far. `formrec url` prints the app's own address with the run's token, for the person at the computer.
 
 ## Variables
 
@@ -105,7 +105,7 @@ The player opens a recording at `<player base>#/f/<id>` and a demo at `<player b
 | --- | --- | --- |
 | `FORMREC_DATA` | `~/formrec` | library and token |
 | `FORMREC_PORT` | `8770` | the loopback server (and the player links) |
-| `FORMREC_TOKEN` | made once in `<data>/token` | the API's token |
+| `FORMREC_TOKEN` | made once in `[data]/token` | the API's token |
 | `FORMREC_CODEBASES` | `--codebase`, else the folder the server started in (none for the home folder or `/`) | roots code anchors and walkthrough files may be read from (path list) |
 | `FORMREC_FFMPEG` | `ffmpeg` on the PATH | gives tracks a seek index when present |
 | `FORMCUT_ENGINE` | FormCut's engine.json | the FormCut a recording is handed to |
