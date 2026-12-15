@@ -2,8 +2,9 @@
  * The Form family's shared key store (CONTRACTS.md C5, rules a to f), in TypeScript: the same behaviour as
  * /home/claude/sprint/shared/form_secrets.py, function for function. Order: the OS keychain (@napi-rs/keyring; on
  * Linux the Secret Service only, never the kernel's session keyring); only when no keychain answers, an AES-256-GCM
- * sealed file in the data folder whose key file lives in the user config folder. On Android the shell's Kotlin engine
- * keeps the same file format with a Keystore-wrapped key (android/app/src/main/java/ai/nodemode/formrec/Secrets.kt).
+ * sealed file in the data folder whose key file lives in the user config folder. On Android, where this engine does not
+ * run, the shell's Kotlin engine keeps the same file format sealed with the data key SecretKey.kt unwraps from the
+ * Android Keystore (android/app/src/main/java/ai/nodemode/formrec/FormSecrets.kt), and no key file is written.
  * Values are never logged, never put in an environment and never returned in an error.
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
@@ -310,3 +311,10 @@ export function store(): Store {
   if (!current.store) throw new SecretsError('form-secrets configure() was not called')
   return current.store
 }
+
+export const get = (name: string): string | undefined => store().get(name)
+export const set = (name: string, value: string): void => store().set(name, value)
+export const remove = (name: string): void => store().delete(name)
+export const names = (): string[] => store().names()
+export const migratePlain = (name: string, value: unknown): string | undefined => store().migratePlain(name, value)
+export const where = (): { store: 'system' | 'file'; backend: string } => store().where()
