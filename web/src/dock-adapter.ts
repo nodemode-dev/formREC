@@ -62,6 +62,52 @@ const program = (s: Said | undefined): DockProgramStatus | undefined => s && {
   ...(s.installed !== true && text(s.said) ? { note: text(s.said) } : {}),
 }
 
+/**
+ * Android (CONTRACTS.md C3): no terminals in the app. The dock offers Ask (the providers), Ollama when a server answers
+ * at the Ollama provider's address, and the agents Termux found on its PATH, started through Termux's command intent
+ * (android/.../Termux.kt); with no Termux, no permission or allow-external-apps unset, it explains the two steps.
+ */
+const onAndroid = (): boolean => document.documentElement.classList.contains('is-android')
+const TERMUX: Record<string, 'claude' | 'codex' | 'opencode' | 'grok'> = { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode', 'grok-build': 'grok' }
+interface AndroidAgents {
+  termux: { installed: boolean; permitted: boolean; answered: boolean; agents: { id: string; label: string }[]; steps: string[]; note: string }
+  ollama: { base: string; answers: boolean }
+}
+let androidSeen: AndroidAgents | null = null
+
+function termuxSays(now: AndroidAgents): string {
+  const t = now.termux
+  if (!t.installed) return 'Claude Code, Codex, OpenCode and Grok Build run on Android inside Termux. Install Termux, install the agent there, then: ' + t.steps.map((s, i) => `${i + 1}. ${s}`).join(' ')
+  if (!t.permitted || !t.answered) return `${t.note ? `${t.note} ` : ''}Two steps let FormREC start agents in Termux: ${t.steps.map((s, i) => `${i + 1}. ${s}`).join(' ')}`
+  return 'Termux answered, but none of claude, codex, opencode or grok is on its PATH. Install the agent in Termux, then open the dock again.'
+}
+
+async function androidStatus(): Promise<DockAgentStatus<OwnKind>> {
+  const now = await call<AndroidAgents>('/api/android/agents')
+  androidSeen = now
+  const found = new Set(now.termux.agents.map((a) => TERMUX[a.id]).filter((k) => k !== undefined))
+  const yes: DockProgramStatus = { installed: true, version: null, install: '', signedIn: null }
+  const out: DockAgentStatus<OwnKind> = { claude: found.has('claude') ? yes : { installed: false, version: null, install: '', signedIn: null, note: termuxSays(now) } }
+  for (const kind of ['codex', 'opencode', 'grok'] as const) if (found.has(kind)) out[kind] = yes
+  if (now.ollama.answers) out.ollama = yes
+  return out
+}
+
+async function androidOpen(kind: string): Promise<never> {
+  const now = androidSeen ?? (await call<AndroidAgents>('/api/android/agents'))
+  if (kind === 'ollama') {
+    openSettings('ai')
+    throw new DockError(`Ollama answers at ${now.ollama.base}. It is the Ollama provider in Settings, AI; choose it there and Ask uses it.`, 400, 'android')
+  }
+  const id = Object.entries(TERMUX).find(([, k]) => k === kind)?.[0]
+  const agent = now.termux.agents.find((a) => a.id === id)
+  if (!id || !agent) throw new DockError(termuxSays(now), 400, 'android')
+  const { started } = await call<{ started: boolean }>('/api/android/agents/start', 'POST', { id })
+  throw new DockError(started ? `${agent.label} started in Termux. Switch to Termux to work with it.` : `Termux did not start ${agent.label}. ${termuxSays(now)}`, 400, 'android')
+}
+
+const installVia: NonNullable<DockAdapter<OwnKind>['install']> = async (kind, o) => record(await call<EngineTerminal>('/api/terminal/install', 'POST', { kind, cols: o.cols, rows: o.rows }))
+
 interface OutsideState { policy: StoredChoice; tools: string[] }
 interface OutsideQuestion { id: string; agent: string; what: string; notes: string[]; offers?: ('deny' | 'once' | 'always')[]; expires: number }
 type OutsideEvent = { type: 'add'; question: OutsideQuestion } | { type: 'withdraw'; id: string } | { type: 'state'; state: OutsideState }
@@ -209,7 +255,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
     placement: { mode: 'own', storage: { key: DOCK_KEY }, sizes: DOCK_SIZES },
     isDockChord: (e) => e.code === 'KeyJ' && !e.shiftKey && !e.altKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey),
     chordLabel: () => (mac ? 'Cmd+J' : 'Ctrl+J'),
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] }),
+    tabs: () => ({ builtin: onAndroid() ? ['chat', 'claude', 'codex', 'opencode', 'grok', 'ollama'] : ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] }),
     classes: { iconButton: 'icon-button', button: 'btn btn-ghost', primaryButton: 'rec-dock-primary', input: 'rec-dock-input', select: 'rec-dock-select', note: 'muted' },
     t: (_key, english) => english,
     onTheme: () => undefined,
@@ -226,8 +272,9 @@ export function formrecDock(): DockAdapter<OwnKind> {
       },
     },
     terminal: {
-      list: async () => (await call<{ terminals: EngineTerminal[] }>('/api/terminal')).terminals.map(record),
+      list: async () => (onAndroid() ? [] : (await call<{ terminals: EngineTerminal[] }>('/api/terminal')).terminals.map(record)),
       open: async (kind, o) => {
+        if (onAndroid()) return androidOpen(kind)
         const size = { cols: o.cols, rows: o.rows }
         if (kind === 'shell') return record(await call<EngineTerminal>('/api/terminal', 'POST', size))
         if (kind === 'claude') return record(await call<EngineTerminal>('/api/terminal/claude', 'POST', { ...size, ...(o.prompt ? { prompt: o.prompt } : {}), ...(o.resume ? { resume: o.resume } : {}) }))
@@ -241,8 +288,9 @@ export function formrecDock(): DockAdapter<OwnKind> {
         return socketChannel(new WebSocket(`${proto}//${location.host}/api/terminal/${encodeURIComponent(id)}/stream?ticket=${encodeURIComponent(ticket)}`))
       },
     },
-    install: async (kind, o) => record(await call<EngineTerminal>('/api/terminal/install', 'POST', { kind, cols: o.cols, rows: o.rows })),
+    ...(onAndroid() ? {} : { install: installVia }),
     agentStatus: async () => {
+      if (onAndroid()) return androidStatus().catch(() => null)
       let now: Said & { agents?: Partial<Record<'codex' | 'cursor' | OwnKind, Said>> }
       try { now = await call('/api/claude-code/status') } catch { return null }
       const out: DockAgentStatus<OwnKind> = {}
@@ -255,8 +303,10 @@ export function formrecDock(): DockAdapter<OwnKind> {
       return out
     },
     chat: { pane: askPane, ask: 'line' },
-    consent: { subscribe: (add, withdraw) => outsideAgents.subscribe(add, withdraw), answer: (id, choice) => outsideAgents.answer(id, choice) },
-    storedChoice: { get: () => outsideAgents.get(), set: (value) => outsideAgents.set(value) },
+    ...(onAndroid() ? {} : {
+      consent: { subscribe: (add: Parameters<NonNullable<DockAdapter<OwnKind>['consent']>['subscribe']>[0], withdraw: Parameters<NonNullable<DockAdapter<OwnKind>['consent']>['subscribe']>[1]) => outsideAgents.subscribe(add, withdraw), answer: (id: string, choice: ConsentChoice) => outsideAgents.answer(id, choice) },
+      storedChoice: { get: () => outsideAgents.get(), set: (value: StoredChoice) => outsideAgents.set(value) },
+    }),
     openSettings: () => openSettings('agents'),
   }
 }
@@ -269,7 +319,7 @@ export function mountDock(host: HTMLElement): { toggle(): void; open(): void; cl
     const dock = new Dock<OwnKind>(adapter)
     mounted = dock
     dock.mount(host, host.querySelector(':scope > .statusbar'))
-    for (const [kind, name] of INSTALLS) commands.add({ id: `dock.install-${kind}`, label: `Install ${name}`, risk: 'external', run: () => dock.install(kind) })
+    if (!onAndroid()) for (const [kind, name] of INSTALLS) commands.add({ id: `dock.install-${kind}`, label: `Install ${name}`, risk: 'external', run: () => dock.install(kind) })
     // A program installed while the window was away shows up when it comes back (FormDeck's dock does the same), and
     // a "not installed" note left from before is taken down once the engine finds Claude Code.
     window.addEventListener('focus', () => {

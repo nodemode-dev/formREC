@@ -19,6 +19,7 @@ import { commands, viewRoutes } from './features/registry.js'
 // After the features: every page, menu row, recording action and preference as a command agents can run.
 import { holdPlayerTime } from './agent-commands.js'
 import { AGENT_CHANGE, startAgentBridge } from './agent-bridge.js'
+import { wireAndroid } from './android.js'
 
 /** 'mod+shift+l' and the like: mod is Cmd on a Mac and Ctrl elsewhere. */
 export function shortcutMatches(shortcut: string, e: KeyboardEvent): boolean {
@@ -105,6 +106,7 @@ wireTheme()
 wireChrome()
 wirePreferences()
 wireDesktopEntry()
+wireAndroid()
 commands.add({ id: 'app.home', label: 'Home', shortcut: 'mod+shift+1', run: () => { location.hash = '#/' } })
 commands.add({ id: 'app.preferences', label: 'Preferences...', run: () => openPreferences() })
 commands.add({ id: 'view.dock', label: 'Agent Dock', run: () => toggleDock() })
@@ -114,7 +116,7 @@ const menubar = document.querySelector<HTMLElement>('[data-menubar]')
 if (menubar) mountMenus(menubar, (id) => void commands.all().find((c) => c.id === id)?.run())
 // The agent bridge rides on the dock's consent stream: asked for before the dock opens that stream, so it opens once.
 const openStreams = (): void => {
-  if (token() && document.getElementById('view')) startAgentBridge()
+  if (token() && document.getElementById('view') && !document.documentElement.classList.contains('is-android')) startAgentBridge()
   const shell = document.querySelector<HTMLElement>('.shell')
   if (shell) attachDock(mountDock(shell))
 }

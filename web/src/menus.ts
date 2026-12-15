@@ -7,6 +7,7 @@ import { commands } from './features/registry.js'
 import { MenuBar, menuCap, setBarHost, type MenuDef, type MenuHost, type MenuItem } from './menu.js'
 import { NativeMenus, wantsNativeMenus } from './native-menu.js'
 import { closeWindow, fullScreen, minimizeWindow, ownTitlebar, toggleMaximize } from './titlebar.js'
+import { onAndroid, saveOpenRecording } from './android.js'
 
 /**
  * Every .menu left in the page (the workspace switcher in the title bar, the settings menu Home draws) opens, closes
@@ -116,7 +117,8 @@ export const MENUS: MenuDef[] = [
     { slot: 'documents-recent', label: 'Open Recent' },
     { id: 'file.library', label: 'Open the Library', act: go('#/library') },
     '-',
-    { id: 'file.export-package', label: 'Export as FormREC Package...', data: { 'documents-cmd': 'documents-export-package', 'documents-needs-recording': '' }, act: command('documents-export-package'), enabled: () => /^#\/f\/[a-z0-9][a-z0-9-]{0,80}$/.test(location.hash) },
+    { id: 'file.export-package', label: 'Export as FormREC Package...', data: { 'documents-cmd': 'documents-export-package', 'documents-needs-recording': '' }, act: command('documents-export-package'), enabled: () => /^#\/f\/[a-z0-9][a-z0-9-]{0,80}$/.test(location.hash), when: () => !onAndroid() },
+    { id: 'file.save-device', label: 'Save to This Device...', act: () => void saveOpenRecording(), enabled: () => /^#\/f\/[a-z0-9][a-z0-9-]{0,80}$/.test(location.hash), when: onAndroid },
     '-',
     { id: 'app.preferences', label: 'Preferences...' },
   ] },
