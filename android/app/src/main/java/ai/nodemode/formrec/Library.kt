@@ -21,7 +21,12 @@ class Library(context: Context) {
 
     companion object {
         val ID = Regex("^[a-z0-9][a-z0-9-]{0,80}$")
-        val MEDIA = Regex("^(video\\.webm|captions\\.vtt|chapters\\.vtt|track-[a-z0-9][a-z0-9-]{0,40}\\.(webm|mp4))$")
+        val MEDIA = Regex("^(video\\.webm|captions\\.vtt|chapters\\.vtt|transcript\\.(txt|srt|vtt)|track-[a-z0-9][a-z0-9-]{0,40}\\.(webm|mp4))$")
+
+        private fun stamp(ms: Long, comma: Boolean): String {
+            val text = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+            return if (comma) text.replace('.', ',') else text
+        }
         private val random = SecureRandom()
 
         fun iso(now: Date = Date()): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
@@ -94,6 +99,59 @@ class Library(context: Context) {
         if (width > 0 && height > 0) rec.put("viewport", JSONObject().put("width", width).put("height", height))
         write(File(main.file.parentFile, "recording.json"), (rec.toString(2) + "\n").toByteArray())
         return rec
+    }
+
+    /** The recording's transcript in the desktop's shape (src/features/transcripts/schema.ts), or null. */
+    fun transcript(id: String): JSONObject? = runCatching { JSONObject(File(folder(id) ?: return null, "transcript.json").readText()) }.getOrNull()
+
+    /**
+     * Keeps a transcript: one the window made on this device (it names its engine) or the person's correction of the
+     * words (marked edited, the language and engine kept). Segments are rebuilt from the words when none are given.
+     */
+    fun saveTranscript(id: String, body: JSONObject): JSONObject? {
+        val dir = folder(id)?.takeIf { it.isDirectory } ?: return null
+        val words = body.optJSONArray("words") ?: throw IllegalArgumentException("A transcript needs its words.")
+        val kept = transcript(id)
+        val made = body.has("engine")
+        val segments = body.optJSONArray("segments") ?: JSONArray().also { out ->
+            var run = mutableListOf<JSONObject>()
+            fun flush() {
+                if (run.isEmpty()) return
+                out.put(JSONObject().put("startMs", run.first().optLong("startMs")).put("endMs", run.last().optLong("endMs")).put("text", run.joinToString(" ") { it.optString("text") }))
+                run = mutableListOf()
+            }
+            for (i in 0 until words.length()) {
+                val w = words.optJSONObject(i) ?: continue
+                run.add(w)
+                if (Regex("[.!?]$").containsMatchIn(w.optString("text")) || run.size >= 14) flush()
+            }
+            flush()
+        }
+        val t = JSONObject()
+            .put("language", body.optString("language").ifEmpty { kept?.optString("language").orEmpty().ifEmpty { "en" } })
+            .put("engine", if (made) body.getString("engine").take(80) else kept?.optString("engine").orEmpty().ifEmpty { "corrected by hand" })
+            .put("words", words).put("segments", segments).put("edited", !made)
+        write(File(dir, "transcript.json"), t.toString().toByteArray())
+        val segs = (0 until segments.length()).mapNotNull { segments.optJSONObject(it) }
+        write(File(dir, "transcript.txt"), (segs.joinToString("\n") { it.optString("text") } + "\n").toByteArray())
+        write(File(dir, "transcript.vtt"), ("WEBVTT\n\n" + segs.joinToString("\n") { "${stamp(it.optLong("startMs"), false)} --> ${stamp(it.optLong("endMs"), false)}\n${it.optString("text")}\n" }).toByteArray())
+        write(File(dir, "transcript.srt"), segs.withIndex().joinToString("\n") { (i, s) -> "${i + 1}\n${stamp(s.optLong("startMs"), true)} --> ${stamp(s.optLong("endMs"), true)}\n${s.optString("text")}\n" }.toByteArray())
+        return t
+    }
+
+    fun removeTranscript(id: String) {
+        folder(id)?.let { dir -> listOf("json", "txt", "vtt", "srt").forEach { File(dir, "transcript.$it").delete() } }
+    }
+
+    /** The transcript's text, for Ask, cut to `max` characters. */
+    fun transcriptText(id: String, max: Int): String {
+        val words = transcript(id)?.optJSONArray("words") ?: return ""
+        val out = StringBuilder()
+        for (i in 0 until words.length()) {
+            if (out.length >= max) break
+            out.append(words.optJSONObject(i)?.optString("text").orEmpty()).append(' ')
+        }
+        return out.toString().trim().take(max)
     }
 
     /** A video another app handed over (VIEW or SEND, content: only) becomes a recording of its own. */

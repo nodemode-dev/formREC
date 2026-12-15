@@ -45,6 +45,7 @@ class Engine(private val context: Context) {
 
     companion object {
         private const val JSON_LIMIT = 256 * 1024
+        private const val TRANSCRIPT_LIMIT = 24 * 1024 * 1024
         private const val STAGE_LIMIT = 4L * 1024 * 1024 * 1024
         private val SAFE_PATH = Regex("^/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$")
         private val TYPES = mapOf(
@@ -156,8 +157,8 @@ class Engine(private val context: Context) {
         return Request(parts[0].uppercase(), path, query, headers, input)
     }
 
-    private fun body(req: Request): JSONObject {
-        if (req.length > JSON_LIMIT) throw IllegalArgumentException("The request is too large.")
+    private fun body(req: Request, limit: Int = JSON_LIMIT): JSONObject {
+        if (req.length > limit) throw IllegalArgumentException("The request is too large.")
         val bytes = ByteArray(req.length.toInt())
         var got = 0
         while (got < bytes.size) {
@@ -201,6 +202,13 @@ class Engine(private val context: Context) {
             m == "PUT" && parts == listOf("ai", "settings") -> json(200, providers.put(body(req)))
             m == "GET" && parts == listOf("ai", "models") -> json(200, providers.models(req.query["id"]))
             m == "POST" && parts == listOf("ai", "ask") -> json(200, providers.ask(body(req).optString("question")))
+            parts.size == 2 && parts[0] == "transcripts" && parts[1] != "status" && parts[1] != "search" -> when (m) {
+                "GET" -> json(200, JSONObject().put("transcript", library.transcript(parts[1]) ?: JSONObject.NULL).put("job", JSONObject.NULL).put("hidden", false))
+                "PUT" -> library.saveTranscript(parts[1], body(req, TRANSCRIPT_LIMIT))?.let { json(200, it) } ?: error(404, "There is no recording ${parts[1]}.")
+                "DELETE" -> { library.removeTranscript(parts[1]); json(200, JSONObject().put("ok", true)) }
+                else -> error(405, "Not here.")
+            }
+            m == "GET" && parts.size == 3 && parts[0] == "transcripts" && parts[2] == "job" -> json(200, JSONObject.NULL)
             else -> error(404, "This is not on Android: FormREC's desktop app has it.")
         }
     }

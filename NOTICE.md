@@ -40,11 +40,14 @@ Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT),
 |---|---|---|
 | androidx.appcompat:appcompat 1.7.1, androidx.activity:activity-ktx 1.10.1, androidx.webkit:webkit 1.14.0, with what they pull in | Apache-2.0 | the Android shell (`android/`): the activity, the save sheet and permission results, the WebView's document-start script |
 | Kotlin standard library 2.2.21 | Apache-2.0 | the Android shell and its engine |
+| transformers.js 4.3.2 (`@huggingface/transformers`, its web build with @huggingface/jinja and @huggingface/tokenizers inside) | Apache-2.0 | transcripts on Android, in the window (`web/src/android-whisper.ts`); fetched at build time by `setup/build_android`, checked against `setup/android-web-vendor.sha256`, staged at `/vendor/transformers/` in the APK only |
+| onnxruntime-web 1.31.0-dev.20260914-8d85527a0 (`ort-wasm-simd-threaded.jsep.wasm`) | MIT (Microsoft) | runs the speech model with WebGPU or WebAssembly; staged as above |
+| Whisper base speech model (`onnx-community/whisper-base`, not shipped) | Apache-2.0 (OpenAI's Whisper; ONNX conversion by onnx-community) | downloaded from huggingface.co on the first transcript on Android, after the person agrees, and kept in the window's cache |
 | FormREC's web client (`dist/web`) and `web/vendor/rnnoise/rnnoise.wasm` | Apache-2.0; RNNoise BSD-3-Clause (below) | the window, staged as the APK's assets by `setup/build_android`, with its own `THIRD-PARTY-NOTICES.txt` |
 | `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/*` | Apache-2.0 (Gradle) | the Gradle 8.14.3 wrapper; not shipped |
 | `android/app/src/main/java/ai/nodemode/formrec/Termux.kt`, `EngineProvider.kt`, `SecretKey.kt` | written for the Form family, copied unchanged except the package line | Apache-2.0 |
 
-The Android app ships no Node runtime, no npm package, no FFmpeg and no FormSlot: screen takes are encoded with Android's own MediaCodec.
+The Android app ships no Node runtime, no FFmpeg and no FormSlot: screen and camera takes are encoded with Android's own MediaCodec. The only npm code in it is the two transcript libraries above, which the desktop app does not carry.
 
 ## Demos and art
 

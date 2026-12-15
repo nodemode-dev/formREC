@@ -32,14 +32,32 @@ say "2 of 3: the window and its notices, staged as the APK's assets"
 rm -rf "$STAGE/assets"
 mkdir -p "$STAGE/assets/web"
 tar -C dist/web --exclude='*.map' --exclude='*.d.ts' -cf - . | tar -C "$STAGE/assets/web" -xf -
+# Transcripts on Android run in the window: transformers.js (Apache-2.0) and onnxruntime-web's WebAssembly (MIT), from
+# the npm registry at the versions and SHA-256 in setup/android-web-vendor.sha256, checked before use.
+VENDOR="$STAGE/assets/web/vendor/transformers"
+mkdir -p "$VENDOR" "$STAGE/download"
+while read -r sum url; do
+  [ -n "$url" ] || continue
+  file="$STAGE/download/$(basename "$url")"
+  [ -f "$file" ] && echo "$sum  $file" | sha256sum -c --quiet - 2>/dev/null || curl -fsSL --retry 3 -o "$file" "$url"
+  echo "$sum  $file" | sha256sum -c --quiet - || fail "$(basename "$url") does not match its SHA-256 in setup/android-web-vendor.sha256"
+done < setup/android-web-vendor.sha256
+tar -xzf "$STAGE/download/transformers-4.3.2.tgz" -C "$VENDOR" --strip-components=2 package/dist/transformers.min.js package/dist/ort-wasm-simd-threaded.jsep.mjs
+tar -xzf "$STAGE/download/transformers-4.3.2.tgz" -C "$VENDOR" --strip-components=1 package/LICENSE
+mv "$VENDOR/LICENSE" "$VENDOR/LICENSE-transformers.txt"
+tar -xzf "$STAGE/download/onnxruntime-web-1.31.0-dev.20260914-8d85527a0.tgz" -C "$VENDOR" --strip-components=2 package/dist/ort-wasm-simd-threaded.jsep.wasm
 {
   printf 'FormREC %s for Android: third-party notices\n\n' "$VERSION"
   printf 'The Android app carries FormREC'"'"'s own web client (Apache-2.0, see NOTICE.md below), the RNNoise WebAssembly\n'
   printf 'module it loads for noise suppression, and the AndroidX libraries appcompat, activity and webkit with the Kotlin\n'
-  printf 'standard library (Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0). It runs no Node runtime and no npm\n'
-  printf 'package, and ships no FFmpeg: takes are encoded with Android'"'"'s own MediaCodec.\n\n'
+  printf 'standard library (Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0). For transcripts in the window it\n'
+  printf 'carries transformers.js 4.3.2 (Apache-2.0, Hugging Face; it bundles @huggingface/jinja and @huggingface/tokenizers)\n'
+  printf 'and the onnxruntime-web 1.31.0-dev.20260914-8d85527a0 WebAssembly build (MIT, Copyright (c) Microsoft Corporation).\n'
+  printf 'The Whisper base model (Apache-2.0, OpenAI; ONNX conversion by onnx-community) is downloaded on first use, not shipped.\n'
+  printf 'It runs no Node runtime and ships no FFmpeg: takes are encoded with Android'"'"'s own MediaCodec.\n\n'
   cat NOTICE.md
-  for f in web/vendor/rnnoise/COPYING-rnnoise.txt web/vendor/rnnoise/LICENSE-rnnoise-wasm.txt; do printf '\n\n== %s\n\n' "$(basename "$f")"; cat "$f"; done
+  for f in web/vendor/rnnoise/COPYING-rnnoise.txt web/vendor/rnnoise/LICENSE-rnnoise-wasm.txt "$VENDOR/LICENSE-transformers.txt"; do printf '\n\n== %s\n\n' "$(basename "$f")"; cat "$f"; done
+  printf '\n\n== onnxruntime-web (MIT)\n\nCopyright (c) Microsoft Corporation\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n'
 } > "$STAGE/assets/THIRD-PARTY-NOTICES.txt"
 
 say "3 of 3: the APK"

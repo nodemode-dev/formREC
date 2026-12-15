@@ -237,16 +237,19 @@ class Providers(private val dataDir: File, private val secrets: FormSecrets, pri
         return text to model
     }
 
-    /** Ask your recordings, on Android: the answer rests on each recording's title, summary, date and length. */
+    /** Ask your recordings, on Android: the answer rests on each recording's title, summary, date, length and transcript. */
     fun ask(question: String): JSONObject {
         val all = library.list()
+        var budget = 60_000
         val lines = (0 until minOf(all.length(), 200)).mapNotNull { all.optJSONObject(it) }.joinToString("\n") { r ->
-            "- ${r.optString("title")} (${r.optString("createdAt").take(10)}, ${r.optLong("durationMs") / 1000} s, id ${r.optString("id")}): ${r.optString("summary")}"
+            val said = library.transcriptText(r.optString("id"), minOf(4_000, maxOf(0, budget))).also { budget -= it.length }
+            "- ${r.optString("title")} (${r.optString("createdAt").take(10)}, ${r.optLong("durationMs") / 1000} s, id ${r.optString("id")}): ${r.optString("summary")}" +
+                if (said.isNotEmpty()) "\n  Transcript: $said" else ""
         }
         val system = "You answer questions about the person's FormREC recordings. Use only the list below; say so when it does not hold the answer.\n\nRecordings:\n${lines.ifEmpty { "(none yet)" }}"
         val (answer, model) = complete(system, question.take(4000))
         return JSONObject().put("answer", answer).put("markdown", answer).put("citations", JSONArray())
             .put("provider", "anthropic").put("model", model).put("mode", "keyword")
-            .put("warning", "On Android, Ask answers from your recordings' titles, summaries and dates; transcripts are made by the desktop app.")
+            .put("warning", "On Android, Ask answers from your recordings' titles, summaries, dates and transcripts (Transcribe in a recording's Transcript panel makes one on this device), without citing moments.")
     }
 }
