@@ -7,7 +7,7 @@ import { readJsonBody } from '../server/files.js'
 import { CONSENT_CHOICES, ConsentBroker, OUTSIDE_POLICIES, type ConsentEvent } from '../mcp/consent.js'
 import { LaunchRefused } from '../agents/win-launch.js'
 import { ptyMissing } from './pty.js'
-import { AGENT_TABS, agentEnv, childEnv, claudeConfig, hasEntryFile, installArgv, installLine, locate, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeProjectEntry, writeTabEntry, type AgentTab } from './programs.js'
+import { AGENT_TABS, agentEnv, childEnv, claudeConfig, hasEntryFile, installArgv, installLine, locate, ollamaAnswers, ollamaSetting, programLaunch, programStatus, PROGRAMS, removeFile, removeTabEntry, shellLaunch, tabToken, warmLookup, writeProjectEntry, writeTabEntry, type AgentTab } from './programs.js'
 import { originAllowed, TerminalSockets, Tickets } from './socket.js'
 import { NoPty, Terminals, TooMany, typeWhenReady, type Launch, type Session } from './terminals.js'
 import { WINDOW_ONLY, type WindowKey } from '../server/window-key.js'
@@ -189,7 +189,11 @@ export function createDock(o: DockServerOptions): DockServer {
 
   const openAgent = async (kind: AgentTab, cols?: number, rows?: number): Promise<Session> => {
     const file = await locate(kind)
+    const ollama = kind === 'ollama' ? ollamaSetting(o.dataDir) : undefined
+    if (!file && ollama && (await ollamaAnswers(ollama.base))) throw new Refusal(409, 'not-installed', `Ollama answers at ${ollama.base}, but its program is not on this computer, so it cannot open in a tab. Use it as the Ollama provider in Settings, AI.`)
     if (!file) throw new Refusal(409, 'not-installed', `${PROGRAMS[kind].title} is not installed.${installLine(kind) ? ` Install it with ${installLine(kind)}.` : ''}`)
+    if (ollama && !ollama.model) throw new Refusal(409, 'no-model', 'Choose the Ollama model in Settings, AI (Language model: Ollama, then Model), then open Ollama again.')
+    const args = ollama ? ['run', ollama.model] : []
     const entry = hasEntryFile(kind) ? kind : undefined
     const own = entry ? path.join(tabsDir(), kind) : undefined
     const base = await agentEnv(file, { FORMREC_MCP_URL: mcpUrl() })
@@ -197,7 +201,7 @@ export function createDock(o: DockServerOptions): DockServer {
       if (own && entry === 'grok') writeProjectEntry(own, mcpUrl(), token)
       else if (own) writeTabEntry(own, mcpUrl(), token)
       const env = { ...base, FORMREC_INAPP_TOKEN: token }
-      return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, [], env), env, cols ?? 100, rows ?? 30)
+      return terminals.open(kind, PROGRAMS[kind].title, own ?? home(), programLaunch(file, args, env), env, cols ?? 100, rows ?? 30)
     }), (token) => { if (own && entry) removeTabEntry(own, token, entry) })
   }
 
@@ -213,8 +217,10 @@ export function createDock(o: DockServerOptions): DockServer {
   }
 
   const status = async (): Promise<Record<string, unknown>> => {
-    const [claude, codex, cursor, antigravity, grok] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const).map(programStatus))
-    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity, grok } }
+    const [claude, codex, cursor, antigravity, grok, opencode, found] = await Promise.all((['claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] as const).map(programStatus))
+    const { base } = ollamaSetting(o.dataDir)
+    const ollama = !found!.installed && (await ollamaAnswers(base)) ? { ...found!, said: `Ollama answers at ${base}; it is the Ollama provider in Settings, AI. Its program is not on this computer, so it has no tab here.` } : found
+    return { ...claude!, running: false, state: 'idle', session: null, contract: DOCK_CONTRACT, terminals: ptyMissing() === undefined, agents: { codex, cursor, antigravity, grok, opencode, ollama } }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, parts: string[]): Promise<boolean> {

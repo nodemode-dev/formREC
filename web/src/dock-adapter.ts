@@ -5,11 +5,11 @@ import { authHeaders } from './api.js'
 import { commands } from './features/registry.js'
 import { openSettings } from './settings.js'
 
-export type OwnKind = 'antigravity' | 'grok'
+export type OwnKind = 'antigravity' | 'grok' | 'opencode' | 'ollama'
 export const DOCK_KEY = 'formrec.dock'
 export const DOCK_SIZES = { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 }
-const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok']
-const INSTALLS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok']] as const
+const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama']
+const INSTALLS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok Build'], ['opencode', 'OpenCode'], ['ollama', 'Ollama']] as const
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
 export class DockError extends Error {
@@ -209,7 +209,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
     placement: { mode: 'own', storage: { key: DOCK_KEY }, sizes: DOCK_SIZES },
     isDockChord: (e) => e.code === 'KeyJ' && !e.shiftKey && !e.altKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey),
     chordLabel: () => (mac ? 'Cmd+J' : 'Ctrl+J'),
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] }),
     classes: { iconButton: 'icon-button', button: 'btn btn-ghost', primaryButton: 'rec-dock-primary', input: 'rec-dock-input', select: 'rec-dock-select', note: 'muted' },
     t: (_key, english) => english,
     onTheme: () => undefined,
@@ -248,7 +248,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
       const out: DockAgentStatus<OwnKind> = {}
       const claude = program(now)
       if (claude) out.claude = claude
-      for (const kind of ['codex', 'cursor', 'antigravity', 'grok'] as const) {
+      for (const kind of ['codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] as const) {
         const st = program(now.agents?.[kind])
         if (st) out[kind] = st
       }

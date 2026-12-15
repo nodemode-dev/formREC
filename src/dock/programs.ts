@@ -17,12 +17,37 @@ export const PROGRAMS = {
     lookup: { names: ['cursor-agent'], home: ['.local/share/cursor-agent/versions/*'], windows: ['local:cursor-agent'] } },
   antigravity: { bin: 'agy', title: 'Antigravity', install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', installWindows: 'irm https://antigravity.google/cli/install.ps1 | iex',
     lookup: { names: ['agy'] } },
-  grok: { bin: 'grok', title: 'Grok', install: 'curl -fsSL https://x.ai/cli/install.sh | bash', installWindows: 'irm https://x.ai/cli/install.ps1 | iex',
+  grok: { bin: 'grok', title: 'Grok Build', install: 'curl -fsSL https://x.ai/cli/install.sh | bash', installWindows: 'irm https://x.ai/cli/install.ps1 | iex',
     lookup: { names: ['grok'], home: ['.grok/bin'], windows: ['home:.grok/bin', 'local:Programs/grok'] } },
+  opencode: { bin: 'opencode', title: 'OpenCode', install: 'curl -fsSL https://opencode.ai/install | bash', installWindows: 'npm install -g opencode-ai',
+    lookup: { names: ['opencode'], home: ['.opencode/bin'], windows: ['home:.opencode/bin'] } },
+  ollama: { bin: 'ollama', title: 'Ollama', install: 'curl -fsSL https://ollama.com/install.sh | sh', installWindows: 'irm https://ollama.com/install.ps1 | iex',
+    lookup: { names: ['ollama'], windows: ['local:Programs/Ollama'], macFiles: ['Ollama.app/Contents/Resources/ollama'] } },
 } as const satisfies Record<string, { bin: string; title: string; install: string; installWindows: string; lookup: Spec }>
 
 export type ProgramKind = keyof typeof PROGRAMS
-export const AGENT_TABS = ['codex', 'cursor', 'antigravity', 'grok'] as const
+export const AGENT_TABS = ['codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] as const
+
+/** The Ollama provider's address and model from Settings, AI (CONTRACTS.md C2), for the dock's Ollama entry. */
+export function ollamaSetting(dataDir: string): { base: string; model: string } {
+  try {
+    const s = JSON.parse(readFileSync(path.join(dataDir, 'ai', 'settings.json'), 'utf8')) as { providers?: { list?: { id?: unknown; base_url?: unknown; model?: unknown }[] } }
+    const entry = s.providers?.list?.find((e) => e.id === 'ollama')
+    const base = typeof entry?.base_url === 'string' && /^https?:\/\//.test(entry.base_url) ? entry.base_url : 'http://127.0.0.1:11434/v1'
+    return { base: base.replace(/\/+$/, '').replace(/\/v1$/, ''), model: typeof entry?.model === 'string' ? entry.model : '' }
+  } catch {
+    return { base: 'http://127.0.0.1:11434', model: '' }
+  }
+}
+
+/** Whether an Ollama server answers at the address (GET /api/tags), within a short wait. */
+export async function ollamaAnswers(base: string): Promise<boolean> {
+  try {
+    return (await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(1500), redirect: 'error' })).ok
+  } catch {
+    return false
+  }
+}
 export type AgentTab = (typeof AGENT_TABS)[number]
 const SPECS: Spec[] = Object.values(PROGRAMS).map((p) => p.lookup)
 

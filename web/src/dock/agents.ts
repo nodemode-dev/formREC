@@ -7,7 +7,9 @@ export const DOCK_AGENTS: readonly DockAgentKind[] = [
   { id: 'codex', label: 'Codex', name: 'codex', icon: 'codex', ready: 'programReady', missing: 'programMissing' },
   { id: 'cursor', label: 'Cursor', name: 'cursor', icon: 'cursor', ready: 'programReady', missing: 'programMissing' },
   { id: 'antigravity', label: 'Antigravity', name: 'antigravity', icon: 'antigravity', ready: 'programReady', missing: 'programMissing' },
-  { id: 'grok', label: 'Grok', name: 'grok', icon: 'grok', ready: 'programReady', missing: 'programMissing' },
+  { id: 'grok', label: 'Grok Build', name: 'grok', icon: 'grok', ready: 'programReady', missing: 'programMissing' },
+  { id: 'opencode', label: 'OpenCode', name: 'opencode', icon: 'opencode', ready: 'programReady', missing: 'programMissing' },
+  { id: 'ollama', label: 'Ollama', name: 'ollama', icon: 'ollama', ready: 'programReady', missing: 'programMissing' },
 ];
 
 export const DOCK_PLAIN: readonly string[] = ['shell', 'chat', 'agent'];
