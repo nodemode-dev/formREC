@@ -60,7 +60,7 @@ Long work: `formrec_job_start` with `tool` and `args` runs any tool in the backg
 
 - Settings, AI chooses the language model: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or the person's own OpenAI-compatible provider, with its key kept in the system keychain (or a sealed file where there is none). Keys are the person's: never ask for one in chat, never put one in a file.
 - The agent dock (View, Agent Dock) opens Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama in terminal tabs on a computer.
-- FormREC for Android records the device's screen and microphone from the Studio (Android asks every take), keeps the library, plays and saves recordings through the system's save sheet, and answers Ask with the chosen provider. It has no MCP server: FormREC's MCP server is part of the desktop engine. Its dock lists Ask, Ollama by address and the agents Termux has.
+- FormREC for Android records the device's screen, its front or back camera (alone, as the bubble over the screen, or with the camera effects) and the microphone from the Studio (Android asks every screen take), keeps the library, transcribes on the device with Whisper, plays and saves recordings through the system's save sheet, and answers Ask with the chosen provider. Guests and Live stay on the desktop. It has no MCP server: FormREC's MCP server is part of the desktop engine. Its dock lists Ask, Ollama by address and the agents Termux has.
 
 ## Routing
 

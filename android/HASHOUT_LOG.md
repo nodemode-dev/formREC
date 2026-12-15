@@ -46,3 +46,40 @@ start and its message is shown as it is.
 
 Ollama and LM Studio are reached by any address on Android (C2), usually `http://` on another computer on the same
 network, so cleartext is allowed. A provider key is still sent only over https or to this device; Ollama needs none.
+
+## v0.15.0 | camera takes with Camera2 {#camera}
+
+- refers-to: CameraSource.kt, ScreenEncoder.kt (`attach`, `fixed`, `orientation`), RecordService.kt `begin` `finish`, Library.kt `save`
+- logged: v0.15.0 | 2026-12-15 18:45 EST
+
+Camera2 rather than CameraX: a service has no LifecycleOwner, and Camera2 needs no new dependency. The camera draws into
+the same H.264 encoder's input surface; the sensor's orientation goes into the MP4 as its rotation hint. With the
+screen and the camera together the take has two files (`track-screen.mp4` with the microphone, `track-camera.mp4`
+without), both at offset 0, and the camera is the host's camera track, which the player already draws as the bubble
+over a screen picture. The foreground types are exactly the sources in use. A camera that fails mid-take ends the take
+and keeps what was recorded.
+
+## v0.15.0 | effects and transcripts in the window {#window-features}
+
+- refers-to: MainActivity.kt `onPermissionRequest`, Engine.kt `upload` `effects` and the transcripts routes, Library.kt `saveTranscript`, ../web/src/android.ts `recordInWindow`, ../web/src/android-whisper.ts, ../setup/android-web-vendor.sha256
+- logged: v0.15.0 | 2026-12-15 18:45 EST
+
+The camera effects are WebGL2 work on a getUserMedia stream (web/src/effects-pipeline.ts), so on Android they run in
+the WebView, and a take with them is recorded there with MediaRecorder (WebM) and handed to the engine; the native
+camera take stays for a plain camera, where MediaCodec is lighter. Transcripts use Whisper base through transformers.js
+on onnxruntime-web, WebGPU when an adapter answers, else single-threaded WebAssembly (the page is not cross-origin
+isolated, so no threads). The two libraries come from the npm registry at build time, pinned by SHA-256; the model
+comes from huggingface.co once, after the person agrees, and stays in the window's cache. The engine keeps the
+transcript in the desktop's shape, writes the TXT, VTT and SRT files the panel offers, and feeds Ask up to 4,000
+characters a recording and 60,000 in all.
+
+## v0.15.0 | what stays on the desktop {#desktop-only}
+
+- refers-to: ../README.md (Android)
+- logged: v0.15.0 | 2026-12-15 18:45 EST
+
+Guests join through the desktop engine's HTTPS guest listener on the local network (its certificate, pairing codes,
+device cookies and the take's track uploads), which this Kotlin engine does not have; Live publishes to RTMP through
+FFmpeg and a loopback key forwarder, and no FFmpeg ships here; editing and exports render with FFmpeg; agent
+walkthroughs drive a headless Chromium through Playwright; the MCP server is part of the Node engine. Each says so in
+the window when it is reached.

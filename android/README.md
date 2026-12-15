@@ -30,8 +30,20 @@ Android WebView, with an engine in the app and Android's own screen recording.
   signed with the same key, while the engine runs. FormREC's MCP server is part of the desktop engine, so the `mcp`
   column is empty here.
 
-What stays on the desktop, in the app's own words: the camera, guests, effects, Live, transcripts and walkthroughs an
-agent records in a headless browser.
+- **Camera takes.** `CameraSource.kt` opens the front or back camera with Camera2 and draws into the same encoder
+  (`ScreenEncoder.kt` with `attach`), alone or beside a screen take as `track-camera.mp4`, the host's camera track the
+  player shows as the bubble. The service adds the `camera` foreground type and `CAMERA` is asked when needed.
+- **Effects.** The window's camera effects (WebGL2) run in the WebView: `onPermissionRequest` grants the page's
+  camera and microphone after Android's permissions, and "The camera with your effects" records through the studio's
+  pipeline with MediaRecorder, uploaded to `POST /api/android/upload`. The bubble layout and the Noise filter setting
+  are kept per recording (`/api/effects/...`); RNNoise runs in the window.
+- **Transcripts.** `web/src/android-whisper.ts` runs Whisper base with transformers.js on onnxruntime-web (WebGPU, else
+  WebAssembly), staged at `/vendor/transformers/` by `setup/build_android`; the model downloads once after the person
+  agrees. The engine keeps `transcript.json`, `.txt`, `.vtt` and `.srt` beside the recording, and Ask reads them.
+
+What stays on the desktop, in the app's own words: guests (the HTTPS guest listener and its pairing run in the Node
+engine), Live (RTMP through FFmpeg), editing and exports (FFmpeg), walkthroughs an agent records in a headless
+Chromium, and the MCP server.
 
 ## Build
 
