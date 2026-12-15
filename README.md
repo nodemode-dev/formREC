@@ -161,6 +161,19 @@ Walkthroughs an agent records headless need Playwright's Chromium, which is not 
 
 To build it yourself: `setup/build_release --target <triple>` (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc` or `x86_64-unknown-linux-gnu`) writes `release-dist/formrec-<version>-<platform>.zip`, and on Windows the `-setup.exe` too. With `APPLE_SIGNING_IDENTITY` set it signs with the hardened runtime, notarizes and staples; without it the app is signed ad hoc.
 
+## Android
+
+FormREC for Android (from 0.15.0) runs on Android 14 or newer, on 64-bit ARM tablets, phones and desktop-mode devices (DeX, Chromebook-class): `formrec-<version>-android-arm64.apk`, built by FormCompiler with `setup/build_android`. It is the same window as on the desktop, in an Android WebView: the desktop layout on a wide window with a keyboard and mouse, a touch-sized one on a tablet, and the full menu row on every screen, scrolling sideways on a narrow phone.
+
+- **Record the screen.** Studio (or File, New Recording) has one panel: a title, the microphone switch, Record and Stop. Android asks before every take which screen to record and, the first time, for the microphone. While it records, a notification says so and has a Stop button. The take is encoded on the device (H.264 video, AAC sound, MP4) and lands in the library.
+- **Library and player.** Every take plays in FormREC's own player. A video another app shares or opens with FormREC (MP4 or WebM) becomes a recording.
+- **Save.** File, Save to This Device, and every download or export in the window, open Android's save sheet, so you choose the folder and the name.
+- **Ask and providers.** Settings, AI has the same providers as the desktop (OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama at any address, LM Studio, or your own), with keys sealed on the device by a key in the Android Keystore. Ask answers from your recordings' titles, summaries and dates.
+- **Agents.** The agent dock lists Ask, Ollama when a server answers at its address, and Claude Code, Codex, OpenCode and Grok Build when they are installed in Termux; it starts them in Termux. Termux needs two things once: FormREC allowed to run commands in Termux (Android settings, Apps, FormREC, Permissions), and `allow-external-apps=true` in `~/.termux/termux.properties`. Until then the dock explains these two steps.
+- **On the desktop only.** The camera, guests, effects, Live, transcripts, editing and walkthroughs an agent records in a headless browser need the desktop app; FormREC's MCP server is part of the desktop engine.
+
+How it is built: `android/README.md`.
+
 ## Demos
 
 Five demos ship inside FormREC, each a finished recording. Open them from Home (Demos), the sidebar (Learn) or Help > Demo. A demo opens in the player under a Demo bar with a way back to Home; it is never added to your library and cannot be deleted or sent to FormCut from there.

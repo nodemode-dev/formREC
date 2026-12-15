@@ -34,6 +34,18 @@ Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT),
 | the crates in `src-tauri/Cargo.lock` | MIT or Apache-2.0 (each crate's own) | linked into the desktop shell |
 | the production npm dependencies above | as listed | staged into the app's resources without install scripts or browsers |
 
+## Android app (from 0.15.0)
+
+| Component | Licence | Use |
+|---|---|---|
+| androidx.appcompat:appcompat 1.7.1, androidx.activity:activity-ktx 1.10.1, androidx.webkit:webkit 1.14.0, with what they pull in | Apache-2.0 | the Android shell (`android/`): the activity, the save sheet and permission results, the WebView's document-start script |
+| Kotlin standard library 2.2.21 | Apache-2.0 | the Android shell and its engine |
+| FormREC's web client (`dist/web`) and `web/vendor/rnnoise/rnnoise.wasm` | Apache-2.0; RNNoise BSD-3-Clause (below) | the window, staged as the APK's assets by `setup/build_android`, with its own `THIRD-PARTY-NOTICES.txt` |
+| `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/*` | Apache-2.0 (Gradle) | the Gradle 8.14.3 wrapper; not shipped |
+| `android/app/src/main/java/ai/nodemode/formrec/Termux.kt`, `EngineProvider.kt`, `SecretKey.kt` | written for the Form family, copied unchanged except the package line | Apache-2.0 |
+
+The Android app ships no Node runtime, no npm package, no FFmpeg and no FormSlot: screen takes are encoded with Android's own MediaCodec.
+
 ## Demos and art
 
 | File | Source | Licence |
