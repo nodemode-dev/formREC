@@ -66,26 +66,33 @@ class Library(context: Context) {
         return dir.isDirectory && dir.deleteRecursively()
     }
 
-    /** A folder for a new take: the encoder writes its track there, then [save] adds recording.json. */
+    /** A folder for a new take: the encoders write their tracks there (track-screen.mp4, track-camera.mp4), then [save] adds recording.json. */
     fun reserve(title: String): Pair<String, File> {
         val id = newId(title)
-        val dir = File(root, id).apply { mkdirs() }
-        return id to File(dir, "track-screen.mp4")
+        return id to File(root, id).apply { mkdirs() }
     }
 
-    fun save(id: String, title: String, track: File, durationMs: Long, width: Int, height: Int, mic: Boolean): JSONObject {
-        val trackJson = JSONObject()
-            .put("id", "screen").put("kind", "screen").put("person", "You").put("host", true)
-            .put("file", track.name).put("offsetMs", 0).put("durationMs", durationMs)
-            .put("bytes", track.length()).put("complete", true)
+    /** One recorded file of a take: `kind` is screen or camera, as in the desktop's tracks. */
+    data class Take(val file: File, val kind: String, val durationMs: Long)
+
+    /**
+     * recording.json for a take. The first track is the main picture; with a screen and the camera, the camera is the
+     * host's camera track, which the player shows as the bubble over the screen, as it does for a desktop take.
+     */
+    fun save(id: String, title: String, takes: List<Take>, width: Int, height: Int, summary: String): JSONObject {
+        val tracks = JSONArray()
+        for (t in takes) tracks.put(JSONObject()
+            .put("id", t.kind).put("kind", t.kind).put("person", "You").put("host", true)
+            .put("file", t.file.name).put("offsetMs", 0).put("durationMs", t.durationMs)
+            .put("bytes", t.file.length()).put("complete", true))
+        val main = takes.first()
         val rec = JSONObject()
-            .put("formrec", 1).put("id", id).put("title", title)
-            .put("summary", if (mic) "Recorded on Android: the screen and the microphone." else "Recorded on Android: the screen.")
-            .put("source", "person").put("createdAt", iso()).put("mode", "screen").put("video", track.name)
-            .put("tracks", JSONArray().put(trackJson)).put("pauses", JSONArray()).put("durationMs", durationMs)
+            .put("formrec", 1).put("id", id).put("title", title).put("summary", summary)
+            .put("source", "person").put("createdAt", iso()).put("mode", if (main.kind == "camera") "camera" else "screen").put("video", main.file.name)
+            .put("tracks", tracks).put("pauses", JSONArray()).put("durationMs", takes.maxOf { it.durationMs })
             .put("chapters", JSONArray())
         if (width > 0 && height > 0) rec.put("viewport", JSONObject().put("width", width).put("height", height))
-        write(File(track.parentFile, "recording.json"), (rec.toString(2) + "\n").toByteArray())
+        write(File(main.file.parentFile, "recording.json"), (rec.toString(2) + "\n").toByteArray())
         return rec
     }
 
@@ -99,9 +106,6 @@ class Library(context: Context) {
             file.copyTo(track, overwrite = true)
             file.delete()
         }
-        return save(id, title, track, 0, 0, 0, false).also { rec ->
-            rec.put("summary", "Opened on Android.")
-            write(File(dir, "recording.json"), (rec.toString(2) + "\n").toByteArray())
-        }
+        return save(id, title, listOf(Take(track, "screen", 0)), 0, 0, "Opened on Android.")
     }
 }

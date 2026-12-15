@@ -11,4 +11,8 @@
     <string name="recording_mic">The screen and the microphone are recorded. Tap Stop to save the take.</string>
     <string name="recording_plain">The screen is recorded. Tap Stop to save the take.</string>
     <string name="stop">Stop</string>
+    <string name="recording_title_camera">FormREC is recording the camera</string>
+    <string name="recording_screen_camera">The screen, the camera and, when it is on, the microphone are recorded. Tap Stop to save the take.</string>
+    <string name="recording_camera_mic">The camera and the microphone are recorded. Tap Stop to save the take.</string>
+    <string name="recording_camera_plain">The camera is recorded. Tap Stop to save the take.</string>
 </resources>

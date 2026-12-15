@@ -45,7 +45,8 @@ class MainActivity : AppCompatActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var choosing: ValueCallback<Array<Uri>>? = null
     private var saving: Pair<String, File>? = null
-    private var asking: Pair<Boolean, String>? = null
+    private data class Ask(val mic: Boolean, val title: String, val screen: Boolean, val camera: String)
+    private var asking: Ask? = null
     private val app get() = application as FormrecApp
     private val onRecord: (JSONObject) -> Unit = { state -> web?.evaluateJavascript("window.__formrecRecord && window.__formrecRecord(${JSONObject.quote(state.toString())})", null) }
 
@@ -79,29 +80,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val (_, title) = asking ?: return@registerForActivityResult
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val ask = asking ?: return@registerForActivityResult
         asking = null
-        if (!granted) RecordService.set(JSONObject().put("state", "idle").put("note", "FormREC may not use the microphone, so the take records the screen only. Android settings, Apps, FormREC, Permissions can allow it."))
-        consent(granted, title)
+        val mic = ask.mic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val cameraOk = ask.camera.isEmpty() || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (!cameraOk) {
+            RecordService.set(JSONObject().put("state", "idle").put("note", "FormREC may not use the camera, so the take did not start. Android settings, Apps, FormREC, Permissions can allow it."))
+            return@registerForActivityResult
+        }
+        if (ask.mic && !mic) RecordService.set(JSONObject().put("state", "idle").put("note", "FormREC may not use the microphone, so the take records without sound. Android settings, Apps, FormREC, Permissions can allow it."))
+        go(ask.copy(mic = mic))
     }
 
-    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val (mic, title) = asking ?: return@registerForActivityResult
+        val ask = asking ?: return@registerForActivityResult
         asking = null
         val data = result.data
         if (result.resultCode != RESULT_OK || data == null) {
             RecordService.set(JSONObject().put("state", "idle").put("note", "The screen recording was not started: Android asks each time, and it was not allowed."))
             return@registerForActivityResult
         }
+        startTake(ask, result.resultCode, data)
+    }
+
+    private fun startTake(ask: Ask, code: Int, data: Intent?) {
         val start = Intent(this, RecordService::class.java).setAction(RecordService.START)
-            .putExtra(RecordService.EXTRA_CODE, result.resultCode)
-            .putExtra(RecordService.EXTRA_DATA, data)
-            .putExtra(RecordService.EXTRA_MIC, mic)
-            .putExtra(RecordService.EXTRA_TITLE, title)
+            .putExtra(RecordService.EXTRA_CODE, code)
+            .putExtra(RecordService.EXTRA_MIC, ask.mic)
+            .putExtra(RecordService.EXTRA_TITLE, ask.title)
+            .putExtra(RecordService.EXTRA_SCREEN, ask.screen)
+            .putExtra(RecordService.EXTRA_CAMERA, ask.camera)
+        if (data != null) start.putExtra(RecordService.EXTRA_DATA, data)
         startForegroundService(start)
+    }
+
+    /** After the permissions: the screen needs Android's consent for this take; a camera-only take starts at once. */
+    private fun go(ask: Ask) {
+        if (ask.screen) consent(ask) else startTake(ask, 0, null)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -298,8 +314,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun consent(mic: Boolean, title: String) {
-        asking = mic to title
+    private fun consent(ask: Ask) {
+        asking = ask
         val manager = getSystemService(MediaProjectionManager::class.java)
         try {
             projection.launch(manager.createScreenCaptureIntent())
@@ -311,15 +327,20 @@ class MainActivity : AppCompatActivity() {
 
     inner class Bridge {
         @JavascriptInterface
-        fun record(mic: Boolean, title: String) = runOnUiThread {
+        fun record(mic: Boolean, title: String, screen: Boolean, camera: String) = runOnUiThread {
             if (web?.url?.let { ours(Uri.parse(it)) } != true) return@runOnUiThread
             if (RecordService.state().optString("state") == "recording") return@runOnUiThread
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            if (mic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                asking = true to title
-                microphone.launch(Manifest.permission.RECORD_AUDIO)
+            val ask = Ask(mic, title, screen, camera.takeIf { it == "front" || it == "back" }.orEmpty())
+            val wanted = listOfNotNull(
+                Manifest.permission.POST_NOTIFICATIONS,
+                if (ask.mic) Manifest.permission.RECORD_AUDIO else null,
+                if (ask.camera.isNotEmpty()) Manifest.permission.CAMERA else null,
+            ).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (wanted.isEmpty()) {
+                go(ask)
             } else {
-                consent(mic, title)
+                asking = ask
+                permissions.launch(wanted.toTypedArray())
             }
         }
 

@@ -10,13 +10,13 @@ import { button, field, length, panel, toggle } from './view-kit.js'
 import { viewRoutes } from './features/registry.js'
 
 interface Bridge {
-  record(mic: boolean, title: string): void
+  record(mic: boolean, title: string, screen: boolean, camera: string): void
   stopRecording(): void
   save(token: string, path: string, name: string, mime: string): void
   saveRecording(token: string, id: string, file: string, name: string): void
 }
 
-interface TakeState { state: 'idle' | 'recording' | 'saving' | 'saved' | 'failed'; id?: string; title?: string; mic?: boolean; startedAt?: number; error?: string; note?: string }
+interface TakeState { state: 'idle' | 'recording' | 'saving' | 'saved' | 'failed'; id?: string; title?: string; mic?: boolean; screen?: boolean; camera?: string; startedAt?: number; error?: string; note?: string }
 
 export const onAndroid = (): boolean => document.documentElement.classList.contains('is-android')
 
@@ -65,13 +65,25 @@ function said(text: string, slot: HTMLElement): void {
   if (slot.textContent !== text) slot.textContent = text
 }
 
-function recorderView(): HTMLElement {
-  const title = h('input', { type: 'text', class: 'rv-input', value: 'Screen recording', maxlength: '120', 'data-android-title': '' }) as HTMLInputElement
+function choice(name: string, options: [string, string][], value: string): HTMLSelectElement {
+  const select = h('select', { class: 'rv-input', [`data-android-${name}`]: '' }, ...options.map(([v, label]) => h('option', { value: v }, label))) as HTMLSelectElement
+  select.value = value
+  return select
+}
+
+function recorderView(mode: string): HTMLElement {
+  const sources = choice('sources', [['screen', 'The screen'], ['camera', 'The camera'], ['both', 'The screen with the camera in a bubble']], mode === 'camera' ? 'camera' : 'screen')
+  const facing = choice('facing', [['front', 'Front camera'], ['back', 'Back camera']], 'front')
+  const title = h('input', { type: 'text', class: 'rv-input', value: mode === 'camera' ? 'Camera recording' : 'Screen recording', maxlength: '120', 'data-android-title': '' }) as HTMLInputElement
+  const facingField = field('Camera', facing)
+  const showFacing = (): void => { const hide = sources.value === 'screen'; if (facingField.hidden !== hide) facingField.hidden = hide }
+  sources.addEventListener('change', showFacing)
+  showFacing()
   const mic = h('input', { 'data-android-mic': '' }) as HTMLInputElement
   mic.checked = true
-  const status = h('p', { class: 'rv-hint', role: 'status', 'aria-live': 'polite', 'data-android-status': '' }, 'Android asks before every take which screen to record. FormREC keeps the take in the library.')
+  const status = h('p', { class: 'rv-hint', role: 'status', 'aria-live': 'polite', 'data-android-status': '' }, 'Android asks before every screen take which screen to record, and once for the camera and the microphone. FormREC keeps the take in the library.')
   const timer = h('span', { class: 'mono', 'data-android-timer': '' }, '0:00')
-  const start = button('Record the screen', 'record', { class: 'btn btn-primary', 'data-android-record': '' })
+  const start = button('Record', 'record', { class: 'btn btn-primary', 'data-android-record': '' })
   const stop = button('Stop and save', 'stop', { class: 'btn', 'data-android-stop': '', hidden: true })
   let tick = 0
   const paint = (s: TakeState): void => {
@@ -80,9 +92,12 @@ function recorderView(): HTMLElement {
     if (stop.hidden !== (s.state !== 'recording')) stop.hidden = s.state !== 'recording'
     title.disabled = busy
     mic.disabled = busy
+    sources.disabled = busy
+    facing.disabled = busy
     window.clearInterval(tick)
     if (s.state === 'recording') {
-      said(s.mic ? 'Recording the screen and the microphone. Stop here or in the notification.' : 'Recording the screen. Stop here or in the notification.', status)
+      const what = [s.screen !== false ? 'the screen' : '', s.camera ? `the ${s.camera} camera` : '', s.mic ? 'the microphone' : ''].filter(Boolean).join(', ')
+      said(s.note ?? `Recording ${what}. Stop here or in the notification.`, status)
       const from = s.startedAt ?? Date.now()
       tick = window.setInterval(() => said(length(Date.now() - from), timer), 500)
     } else if (s.state === 'saving') said('Saving the take...', status)
@@ -94,19 +109,22 @@ function recorderView(): HTMLElement {
   window.addEventListener('formrec:leave', () => { watchers.delete(paint); window.clearInterval(tick) }, { once: true })
   start.addEventListener('click', () => {
     const b = bridge()
-    if (!b) { said('This window is not inside the FormREC app, so it cannot record the screen here.', status); return }
-    b.record(mic.checked, title.value.trim() || 'Screen recording')
+    if (!b) { said('This window is not inside the FormREC app, so it cannot record here.', status); return }
+    const screen = sources.value !== 'camera'
+    b.record(mic.checked, title.value.trim() || (screen ? 'Screen recording' : 'Camera recording'), screen, sources.value === 'screen' ? '' : facing.value)
   })
   stop.addEventListener('click', () => bridge()?.stopRecording())
   paint(take)
   return h('div', { class: 'rv rv-android-record', 'data-android-recorder': '' },
-    panel('Screen recording', 'screen', [
+    panel('New recording', 'record', [
+      field('Record', sources),
+      facingField,
       field('Title', title),
-      field('Microphone', toggle(mic), 'Record your voice with the screen. Android asks once for the microphone.'),
+      field('Microphone', toggle(mic), 'Record your voice with the take. Android asks once for the microphone and the camera.'),
       h('div', { class: 'rv-actions' }, start, stop, timer),
       status,
     ]),
-    h('p', { class: 'rv-hint' }, 'The camera, guests, the effects and Live record in FormREC\'s desktop app; this device records its screen and microphone, and plays, saves and asks about every recording here.'),
+    h('p', { class: 'rv-hint' }, 'With the screen and the camera, the camera plays as a bubble over the screen, as in a desktop take. Guests and Live need FormREC\'s desktop app; everything else about a recording works here.'),
   )
 }
 
@@ -141,5 +159,5 @@ export function wireAndroid(): void {
   }
   document.addEventListener('click', intercept, { capture: true })
   void fetch('/api/android/record', { headers: { Authorization: `Bearer ${token()}` } }).then((r) => r.json()).then((s: TakeState) => { take = s }, () => undefined)
-  viewRoutes.add({ id: 'android-record', pattern: /^\/record(?:\?mode=[a-z]+)?$/, title: 'Studio', view: () => recorderView() })
+  viewRoutes.add({ id: 'android-record', pattern: /^\/record(?:\?mode=([a-z]+))?$/, title: 'Studio', view: (m) => recorderView(m[1] ?? 'screen') })
 }

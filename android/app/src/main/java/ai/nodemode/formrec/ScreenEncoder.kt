@@ -13,21 +13,26 @@ import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Bundle
+import android.view.Surface
 import android.view.WindowManager
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Encodes one screen take to an MP4 file: the projection draws into the input surface of an H.264 MediaCodec, the
- * microphone (when asked) is read with AudioRecord and encoded to AAC by a second MediaCodec, and MediaMuxer writes
- * both tracks. Each codec drains on its own thread; the muxer starts once every expected track has its format, and
- * the video encoder is asked for a key frame then, so the file starts on one.
+ * Encodes one track of a take to an MP4 file: the projection (a screen track) or the camera (`attach`, a camera track)
+ * draws into the input surface of an H.264 MediaCodec, the microphone (when asked) is read with AudioRecord and
+ * encoded to AAC by a second MediaCodec, and MediaMuxer writes both. Each codec drains on its own thread; the muxer
+ * starts once every expected track has its format, and the video encoder is asked for a key frame then, so the file
+ * starts on one. A camera's sensor orientation goes into the file as its rotation.
  */
 class ScreenEncoder(
     private val context: Context,
-    private val projection: MediaProjection,
+    private val projection: MediaProjection?,
     private val microphone: Boolean,
     private val output: File,
+    fixed: Size? = null,
+    orientation: Int = 0,
+    private val attach: ((Surface) -> Unit)? = null,
 ) {
     data class Size(val width: Int, val height: Int)
 
@@ -50,9 +55,9 @@ class ScreenEncoder(
         }
     }
 
-    val size: Size = encoded(screen(context))
+    val size: Size = fixed ?: encoded(screen(context))
     private val lock = Object()
-    private val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    private val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply { setOrientationHint(orientation) }
     private var videoTrack = -1
     private var audioTrack = -1
     private var started = false
@@ -82,10 +87,11 @@ class ScreenEncoder(
         val surface = codec.createInputSurface()
         codec.start()
         video = codec
-        display = projection.createVirtualDisplay(
+        display = projection?.createVirtualDisplay(
             "FormREC", size.width, size.height, context.resources.configuration.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
         )
+        attach?.invoke(surface)
         if (microphone) {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val mic = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 8192) * 2)
