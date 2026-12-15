@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="formrec_background">#000000</color>
+
+    <style name="Theme.Formrec" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/formrec_background</item>
+        <item name="android:statusBarColor">@color/formrec_background</item>
+        <item name="android:navigationBarColor">@color/formrec_background</item>
+        <item name="colorPrimary">@color/formrec_background</item>
+        <item name="colorAccent">#E5484D</item>
+    </style>
+</resources>

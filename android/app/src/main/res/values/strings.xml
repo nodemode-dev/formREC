@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FormREC</string>
+    <string name="engine_failed">FormREC could not start its engine: %1$s</string>
+    <string name="webview_old">FormREC needs a newer Android System WebView. Update it from the Play Store, then open FormREC again.</string>
+    <string name="open_failed">FormREC could not read that file.</string>
+    <string name="share_title">Share</string>
+    <string name="channel_name">Screen recording</string>
+    <string name="channel_about">Shown while FormREC records the screen.</string>
+    <string name="recording_title">FormREC is recording the screen</string>
+    <string name="recording_mic">The screen and the microphone are recorded. Tap Stop to save the take.</string>
+    <string name="recording_plain">The screen is recorded. Tap Stop to save the take.</string>
+    <string name="stop">Stop</string>
+</resources>

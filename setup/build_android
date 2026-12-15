@@ -1,0 +1,52 @@
+#!/bin/bash
+# Builds FormREC for Android, from the repository root:
+#
+#   setup/build_android [VERSION]    ->  release-dist/formrec-VERSION-android-arm64.apk
+#
+# The window is the desktop's own web client (npm run build, dist/web), staged into the APK's assets; the engine is
+# the app's Kotlin server (android/app/src/main/java/ai/nodemode/formrec/Engine.kt), because Node does not run inside
+# an Android app. Screen takes use MediaProjection and MediaCodec, so the APK carries no program of its own in jniLibs.
+# VERSION defaults to the one in src-tauri/tauri.conf.json.
+#
+# The caller provides: Java 17, the Android SDK (ANDROID_SDK_ROOT or ANDROID_HOME) and Node 22 with npm. The APK is
+# signed with the release key when FORMAI_ANDROID_KEYSTORE, FORMAI_ANDROID_KEYSTORE_PASSWORD, FORMAI_ANDROID_KEY_ALIAS
+# and FORMAI_ANDROID_KEY_PASSWORD are set, and with Android's debug key otherwise.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+VERSION="${1:-$(node -p 'require("./src-tauri/tauri.conf.json").version')}"
+STAGE="$ROOT/android/staged"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+
+say() { printf '== %s\n' "$*"; }
+fail() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+
+[ -n "$SDK" ] && [ -d "$SDK" ] || fail "set ANDROID_SDK_ROOT (or ANDROID_HOME) to the Android SDK"
+command -v npm >/dev/null || fail "npm is not on PATH"
+
+say "1 of 3: the window (npm run build)"
+{ [ -d node_modules ] || npm ci --no-audit --no-fund --ignore-scripts; } && npm run build
+
+say "2 of 3: the window and its notices, staged as the APK's assets"
+rm -rf "$STAGE/assets"
+mkdir -p "$STAGE/assets/web"
+tar -C dist/web --exclude='*.map' --exclude='*.d.ts' -cf - . | tar -C "$STAGE/assets/web" -xf -
+{
+  printf 'FormREC %s for Android: third-party notices\n\n' "$VERSION"
+  printf 'The Android app carries FormREC'"'"'s own web client (Apache-2.0, see NOTICE.md below), the RNNoise WebAssembly\n'
+  printf 'module it loads for noise suppression, and the AndroidX libraries appcompat, activity and webkit with the Kotlin\n'
+  printf 'standard library (Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0). It runs no Node runtime and no npm\n'
+  printf 'package, and ships no FFmpeg: takes are encoded with Android'"'"'s own MediaCodec.\n\n'
+  cat NOTICE.md
+  for f in web/vendor/rnnoise/COPYING-rnnoise.txt web/vendor/rnnoise/LICENSE-rnnoise-wasm.txt; do printf '\n\n== %s\n\n' "$(basename "$f")"; cat "$f"; done
+} > "$STAGE/assets/THIRD-PARTY-NOTICES.txt"
+
+say "3 of 3: the APK"
+export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+( cd android && ./gradlew --no-daemon -q -PformrecVersion="$VERSION" assembleRelease )
+apk="android/app/build/outputs/apk/release/app-release.apk"
+[ -f "$apk" ] || fail "no APK was built"
+mkdir -p release-dist
+cp "$apk" "release-dist/formrec-$VERSION-android-arm64.apk"
+say "release-dist/formrec-$VERSION-android-arm64.apk"
