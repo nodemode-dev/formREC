@@ -1,7 +1,7 @@
 /**
  * The ai feature: titles, summaries, chapters, tasks, calls to action, documents, bug reports, messages, meeting notes,
  * speaker notes, suggested cuts, overlays and the prompt for agents, made from a recording by the provider chosen in
- * Settings (the Anthropic API with the person's key, the person's own agent over MCP, or local templates), plus search
+ * Settings (a language model from the providers in providers.ts with the person's key, the person's own agent over MCP, or local templates), plus search
  * and chat over the library with citations to timestamps.
  *
  * Routes (behind the token):
@@ -264,7 +264,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }))
   server.registerTool('formrec_ai_generate', {
     title: 'Make AI outputs with the configured provider',
-    description: 'Make outputs for a recording with the provider chosen in FormREC Settings: local templates (no network) or the Anthropic API with the saved key (sends the transcript to Anthropic). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
+    description: 'Make outputs for a recording with the provider chosen in FormREC Settings: local templates (no network) or the language model chosen in Settings, AI (OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or one the person added, with its saved key; sends the transcript to that provider). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
     inputSchema: { id: rid, kinds: z.array(KindSchema).min(1).max(KINDS.length), tone: ToneSchema.optional(), target: TargetSchema.optional(), provider: z.enum(['local', 'anthropic']).optional().describe('override the provider in Settings') },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }, (input) => reply(async () => {
@@ -294,7 +294,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }))
   server.registerTool('formrec_ask', {
     title: 'Ask your recordings',
-    description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id, time in ms and m:ss, a link that opens the player at that time), and `markdown` with each [n] written as [Title, m:ss](link). Retrieval is the hybrid search of formrec_search. Uses the Anthropic API when it is the provider in Settings, otherwise quotes the best moments. Same filters as formrec_search.',
+    description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id, time in ms and m:ss, a link that opens the player at that time), and `markdown` with each [n] written as [Title, m:ss](link). Retrieval is the hybrid search of formrec_search. Uses the language model chosen in Settings, AI when a language model is the provider, otherwise quotes the best moments. Same filters as formrec_search.',
     inputSchema: { question: z.string().min(1).max(2000), ...FilterShape },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, (input) => reply(() => {

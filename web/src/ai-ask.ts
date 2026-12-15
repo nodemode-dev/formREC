@@ -73,7 +73,7 @@ export function askView(): HTMLElement {
   })
   return h('section', { class: 'rv ai-ask', 'data-view': 'ask' },
     h('header', { class: 'rv-viewhead' }, h('div', {}, h('h1', {}, 'Ask your recordings'),
-      h('p', { class: 'rv-sub' }, 'Search and chat over every transcript, title, chapter, comment and document in your library, by words and by meaning. Nothing leaves this computer unless the Anthropic API is the provider in Settings.'))),
+      h('p', { class: 'rv-sub' }, 'Search and chat over every transcript, title, chapter, comment and document in your library, by words and by meaning. Nothing leaves this computer unless a language model is the provider in Settings, AI and Assistant is on.'))),
     form,
     filterRow,
     h('div', { class: 'ai-editor-head' }, h('strong', { class: 'ai-editor-title' }, 'Answer'), by, h('span', { class: 'ai-editor-tools' }, copyButton(() => answer.textContent ?? '', { 'data-ai-answer-copy': '' }))),

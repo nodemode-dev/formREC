@@ -13,7 +13,13 @@ export interface AiFile { ai: 1; outputs: Partial<Record<string, Output>>; frame
 export interface SceneSuggestions { suggestions: { atMs: number; endMs: number; title: string; source: string; titleFrom: string }[]; text: string; note?: string }
 export type EmbeddingProviderId = 'builtin' | 'ollama' | 'openai'
 export interface EmbeddingSettings { provider: EmbeddingProviderId; model?: string; url?: string }
-export interface AiSettings { provider: ProviderId; model: string; auto: string[]; embeddings: EmbeddingSettings; hasKey: boolean }
+/** One language model provider (CONTRACTS.md C2): a preset or the person's own; keys are never sent back. */
+export interface ProviderEntry { id: string; kind: 'preset' | 'custom'; name: string; base_url: string; model: string; key_ref: string }
+export interface Providers { active: string; list: ProviderEntry[] }
+export interface AiSettings {
+  provider: ProviderId; model: string; auto: string[]; embeddings: EmbeddingSettings; hasKey: boolean
+  providers: Providers; assistant: { enabled: boolean }; keys: Record<string, boolean>; keyStore: string
+}
 /** A moment an answer rests on: `label` is "Title, m:ss"; `link` is the formrec:// deep link to the same moment. */
 export interface Citation { n: number; recordingId: string; title: string; atMs: number; endMs: number; text: string; kind: string; speaker?: string; time: string; label: string; link: string }
 export interface Answer { answer: string; markdown: string; citations: Citation[]; provider: ProviderId; model?: string; mode: 'hybrid' | 'keyword'; warning?: string }
@@ -33,7 +39,8 @@ const rec = (id: string): string => `/api/ai/recordings/${encodeURIComponent(id)
 
 export const ai = {
   settings: () => api.json<AiSettings>('/api/ai/settings', 'GET'),
-  setSettings: (patch: Partial<Omit<AiSettings, 'hasKey'>> & { key?: string | null }) => api.json<AiSettings>('/api/ai/settings', 'PUT', patch),
+  setSettings: (patch: Partial<Omit<AiSettings, 'hasKey' | 'keys' | 'keyStore'>> & { key?: string | null; providerKey?: { id: string; key: string | null } }) => api.json<AiSettings>('/api/ai/settings', 'PUT', patch),
+  models: (id?: string) => api.json<{ models: { id: string; messages: boolean }[] }>(`/api/ai/models${id ? `?id=${encodeURIComponent(id)}` : ''}`, 'GET'),
   read: (id: string) => api.json<AiFile>(rec(id), 'GET'),
   generate: (id: string, kinds: string[], opts: { tone?: Tone; target?: Target; provider?: ProviderId } = {}) => api.json<AiFile>(`${rec(id)}/generate`, 'POST', { kinds, ...opts }),
   set: (id: string, kind: string, text: string) => api.json<AiFile>(`${rec(id)}/outputs/${kind}`, 'PUT', { text }),
@@ -49,7 +56,7 @@ export const ai = {
 }
 
 export const PROVIDER_LABEL: Record<Output['provider'], string> = {
-  anthropic: 'Anthropic API', agent: 'your agent', local: 'local templates', person: 'you',
+  anthropic: 'a language model', agent: 'your agent', local: 'local templates', person: 'you',
 }
 
 export const LABELS: Record<string, string> = {
