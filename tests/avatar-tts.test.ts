@@ -151,7 +151,8 @@ describe('the engine with a TTS service', () => {
     expect(settings.tts).toMatchObject({ engine: 'openai', url: base, voice: 'sage' })
     expect(settings.hasTtsKey).toBe(true)
     expect(JSON.stringify(settings)).not.toContain('sk-private-key-1')
-    expect((await stat(path.join(dir, 'ai', 'tts-key.json'))).mode & 0o777).toBe(0o600)
+    await expect(stat(path.join(dir, 'ai', 'tts-key.json'))).rejects.toThrow()
+    if (settings.keyStore.startsWith('encrypted file')) expect((await stat(path.join(dir, 'secrets.sealed'))).mode & 0o777).toBe(0o600)
 
     const spoken = await engine.voice('take', 'Hello there, this is the AI voice.')
     expect(seen[0]!.headers['authorization']).toBe('Bearer sk-private-key-1')

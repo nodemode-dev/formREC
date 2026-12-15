@@ -6,6 +6,7 @@
  * 0600, never sent back to the client).
  */
 import { z } from 'zod'
+import { ProvidersSchema } from './providers.js'
 
 /** Every output the feature makes. Documents start with doc-, issues with issue-, messages with msg-. */
 export const KINDS = [
@@ -109,7 +110,11 @@ export const LandmarksSchema = z.object({ eyeL: Point, eyeR: Point, mouth: Point
 export const SettingsSchema = z.object({
   provider: ProviderIdSchema.default('local'),
   embeddings: EmbeddingSettingsSchema.prefault({}),
-  model: z.string().min(1).max(120).regex(/^[a-zA-Z0-9._:-]+$/).default('claude-sonnet-5-5'),
+  model: z.string().min(1).max(160).regex(/^[a-zA-Z0-9._:/@-]+$/).default('claude-sonnet-5-5'),
+  /** The language model providers (providers.ts, CONTRACTS.md C2); absent in settings written before 0.15.0. */
+  providers: ProvidersSchema.optional(),
+  /** The Ask tab answers with the chosen language model only when this is on; off by default. */
+  assistant: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
   /** Made automatically after a recording is saved (with the local provider or the Anthropic API; never the agent). */
   auto: z.array(KindSchema).max(KINDS.length).default(['title', 'summary', 'chapters', 'tasks', 'ctas']),
   /**

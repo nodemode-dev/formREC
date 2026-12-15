@@ -21,6 +21,8 @@ import { SemanticIndex, momentLink, type IndexStatus, type Moment, type SearchFi
 import { embedderFor } from './embed.js'
 import { words } from './text.js'
 import { AgentPending, ProviderError, SYSTEM, agentProvider, anthropicProvider, instruction, localProvider, type Fetch, type Provider } from './provider.js'
+import { addressAllowed, keyRef, listModels, modelProvider, needsKey, normalised, type ModelInfo, type Providers } from './providers.js'
+import { Store } from '../../store/form-secrets.js'
 import { extractFrames, sceneChanges, synthesise } from './media.js'
 import { sceneChapters, type SceneChapters } from './scenes.js'
 import { readBugReport } from '../extension/bugreport.js'
@@ -50,7 +52,12 @@ export interface EngineDeps {
   roots?(): readonly string[]
 }
 
-export interface PublicSettings extends Settings { hasKey: boolean; hasTtsKey: boolean }
+export interface PublicSettings extends Settings {
+  hasKey: boolean; hasTtsKey: boolean
+  providers: Providers; assistant: { enabled: boolean }
+  /** Which providers have a key kept (never the key), and where keys are kept. */
+  keys: Record<string, boolean>; keyStore: string
+}
 
 export interface GenerateOptions { tone?: Tone; target?: Target; provider?: ProviderId }
 
@@ -70,6 +77,8 @@ export interface Answer {
 
 export class AiEngine {
   private index: SemanticIndex | undefined
+  private store: Store | undefined
+  private sealed: Promise<void> | undefined
 
   constructor(private readonly deps: EngineDeps) {}
 
@@ -86,27 +95,95 @@ export class AiEngine {
     return (this.deps.now?.() ?? new Date()).toISOString()
   }
 
+  /** The key store for this data folder (src/store/form-secrets.ts): the keychain first, else the sealed file. */
+  private secrets(): Store {
+    this.store ??= new Store('formrec', this.deps.dataDir)
+    return this.store
+  }
+
+  /** The plain key files kept before 0.15.0 are sealed once and removed only after sealing succeeded. */
+  private legacy(): Promise<void> {
+    this.sealed ??= (async () => {
+      for (const [file, name] of [['key', keyRef('anthropic')], ['tts-key', 'tts']] as const) {
+        try {
+          const old = await readFeatureJson(this.deps.dataDir, FEATURE_ID, file, KeyFileSchema)
+          if (!old?.key) continue
+          this.secrets().migratePlain(name, old.key)
+        } catch (error) {
+          this.sealed = undefined
+          throw new AiError((error as Error).message, 500)
+        }
+        await rm(path.join(await featureDir(this.deps.dataDir, FEATURE_ID), `${file}.json`), { force: true })
+      }
+    })()
+    return this.sealed
+  }
+
+  private async secret(name: string): Promise<string | undefined> {
+    await this.legacy()
+    try {
+      return this.secrets().get(name)
+    } catch (error) {
+      throw new AiError((error as Error).message, 500)
+    }
+  }
+
+  private async storeSecret(name: string, value: string | null | undefined): Promise<void> {
+    if (value === undefined) return
+    await this.legacy()
+    try {
+      if (value === null) this.secrets().delete(name)
+      else this.secrets().set(name, value.trim())
+    } catch (error) {
+      throw new AiError((error as Error).message, 500)
+    }
+  }
+
   async settings(): Promise<PublicSettings> {
     const s = (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema)) ?? SettingsSchema.parse({})
-    return { ...s, hasKey: (await this.key()) !== undefined, hasTtsKey: (await this.ttsKey()) !== undefined }
+    const providers = normalised(s.providers, s.model)
+    const active = providers.list.find((e) => e.id === providers.active)!
+    const keys: Record<string, boolean> = {}
+    for (const e of providers.list) keys[e.id] = (await this.secret(keyRef(e.id))) !== undefined
+    const assistant = s.providers ? s.assistant : { enabled: s.provider === 'anthropic' && keys['anthropic'] === true }
+    return {
+      ...s, model: active.model || s.model, providers, assistant, keys, keyStore: this.secrets().where().backend,
+      hasKey: keys[active.id] === true || !needsKey(active), hasTtsKey: (await this.ttsKey()) !== undefined,
+    }
   }
 
   private async key(): Promise<string | undefined> {
-    return (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'key', KeyFileSchema))?.key
+    const s = await this.settings()
+    return this.secret(keyRef(s.providers.active))
   }
 
   private async ttsKey(): Promise<string | undefined> {
-    return (await readFeatureJson(this.deps.dataDir, FEATURE_ID, 'tts-key', KeyFileSchema))?.key
+    return this.secret('tts')
   }
 
-  /** key, ttsKey: a new key, null to forget it, undefined to keep it. Keys are never returned. */
-  async setSettings(patch: Partial<Settings> & { key?: string | null; ttsKey?: string | null }): Promise<PublicSettings> {
-    const { key, ttsKey, ...rest } = patch
+  /** The active provider's models, from its GET /models (CONTRACTS.md C2). */
+  async models(id?: string): Promise<ModelInfo[]> {
+    const s = await this.settings()
+    const entry = s.providers.list.find((e) => e.id === (id ?? s.providers.active))
+    if (!entry) throw new AiError(`There is no provider ${id ?? ''}.`, 404)
+    return listModels(entry, await this.secret(keyRef(entry.id)), this.deps.fetcher)
+  }
+
+  /**
+   * key, ttsKey: a new key, null to forget it, undefined to keep it; key belongs to the active provider, or to
+   * providerKey's id. Keys are never returned.
+   */
+  async setSettings(patch: Partial<Settings> & { key?: string | null; ttsKey?: string | null; providerKey?: { id: string; key: string | null } }): Promise<PublicSettings> {
+    const { key, ttsKey, providerKey, ...rest } = patch
     const current = await this.settings()
     const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
     // A look change keeps the photo that was kept; a voice change keeps nothing but what it names.
     const avatar = given['avatar'] ? { ...current.avatar, ...(given['avatar'] as Settings['avatar']) } : current.avatar
-    const next = SettingsSchema.parse({ provider: current.provider, model: current.model, auto: current.auto, embeddings: current.embeddings, tts: current.tts, ...given, avatar })
+    let providers = normalised((given['providers'] as Settings['providers']) ?? current.providers)
+    if (given['model'] !== undefined && given['providers'] === undefined) providers = { ...providers, list: providers.list.map((e) => (e.id === providers.active ? { ...e, model: given['model'] as string } : e)) }
+    if (providers.list.some((e) => e.base_url && !addressAllowed(e))) throw new AiError('A preset keeps its own address; only Ollama, LM Studio and your own providers take another.', 400)
+    const model = providers.list.find((e) => e.id === providers.active)?.model || (given['model'] as string | undefined) || current.model
+    const next = SettingsSchema.parse({ provider: current.provider, auto: current.auto, embeddings: current.embeddings, tts: current.tts, assistant: current.assistant, ...given, model, providers, avatar })
     try {
       embedderFor(next.embeddings)
     } catch (error) {
@@ -114,12 +191,10 @@ export class AiEngine {
     }
     if (next.avatar.look === 'photo' && !next.avatar.photo) throw new AiError('Add your photo first (Settings, AI, Avatar), then choose the photo look.', 409)
     await writeFeatureJson(this.deps.dataDir, FEATURE_ID, 'settings', SettingsSchema, next)
-    const keyFile = async (name: string, value: string | null | undefined): Promise<void> => {
-      if (value === null) await rm(path.join(await featureDir(this.deps.dataDir, FEATURE_ID), `${name}.json`), { force: true })
-      else if (value !== undefined) await writeFeatureJson(this.deps.dataDir, FEATURE_ID, name, KeyFileSchema, { key: value.trim() })
-    }
-    await keyFile('key', key)
-    await keyFile('tts-key', ttsKey)
+    await this.storeSecret(keyRef(providers.active), key)
+    if (providerKey && providers.list.some((e) => e.id === providerKey.id)) await this.storeSecret(keyRef(providerKey.id), providerKey.key)
+    await this.storeSecret('tts', ttsKey)
+    for (const gone of current.providers.list.filter((e) => !providers.list.some((n) => n.id === e.id))) await this.storeSecret(keyRef(gone.id), null)
     return this.settings()
   }
 
@@ -161,9 +236,17 @@ export class AiEngine {
     const which = id ?? s.provider
     if (which === 'agent') return agentProvider()
     if (which === 'local') return localProvider()
+    const entry = s.providers.list.find((e) => e.id === s.providers.active)!
     const key = await this.key()
-    if (!key) throw new AiError('The Anthropic provider needs a key: add one in Settings, AI.', 400)
-    return anthropicProvider(key, s.model, this.deps.fetcher)
+    if (entry.id === 'anthropic') {
+      if (!key) throw new AiError('The Anthropic provider needs a key: add one in Settings, AI.', 400)
+      return anthropicProvider(key, s.model, this.deps.fetcher)
+    }
+    try {
+      return modelProvider(entry, key, this.deps.fetcher)
+    } catch (error) {
+      throw new AiError((error as Error).message, 400)
+    }
   }
 
   private async recording(id: string): Promise<Recording> {
@@ -463,14 +546,15 @@ export class AiEngine {
   }
 
   /** Ask your recordings: an answer with numbered citations to moments. Local: the best moments, quoted. */
-  async ask(question: string, only?: string, filters: SearchFilters = {}): Promise<Answer> {
+  /** window: asked from the window's Ask tab, which uses the language model only with Settings, AI, Assistant on. */
+  async ask(question: string, only?: string, filters: SearchFilters = {}, window = false): Promise<Answer> {
     const found = await this.searchMoments(question, 8, { ...filters, ...(only ? { id: only } : {}) })
     const citations: Citation[] = found.hits.map((h, i) => ({
       n: i + 1, recordingId: h.recordingId, title: h.title, atMs: h.atMs, endMs: h.endMs, text: h.text, kind: h.kind,
       ...(h.speaker ? { speaker: h.speaker } : {}), time: h.time, label: `${h.title}, ${h.time}`, link: momentLink(h.recordingId, h.atMs),
     }))
     const s = await this.settings()
-    const which: ProviderId = s.provider === 'anthropic' && s.hasKey ? 'anthropic' : 'local'
+    const which: ProviderId = s.provider === 'anthropic' && s.hasKey && (!window || s.assistant.enabled) ? 'anthropic' : 'local'
     const extra = { mode: found.mode, ...(found.warning ? { warning: found.warning } : {}) }
     if (citations.length === 0) {
       const none = 'Nothing in your recordings matches that question.'

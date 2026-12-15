@@ -6,7 +6,8 @@
  *
  * Routes (behind the token):
  *   GET  /api/ai/settings                         provider, model, auto outputs, hasKey (never the key)
- *   PUT  /api/ai/settings                         { provider?, model?, auto?, key?: string | null, tts?, ttsKey?: string | null, avatar?: { look } }
+ *   PUT  /api/ai/settings                         { provider?, model?, auto?, key?: string | null, tts?, ttsKey?: string | null, avatar?: { look }, providers?, providerKey?: { id, key | null }, assistant?: { enabled } }
+ *   GET  /api/ai/models[?id=]                     { models: [{ id, messages }] } from the provider's GET /models (providers.ts)
  *   PUT  /api/ai/avatar/photo[?landmarks=json]    body = a PNG, JPEG or WebP (at most 8 MB): the photo avatar's picture (avatar-photo.ts)
  *   GET  /api/ai/avatar/photo                     the kept photo
  *   PUT  /api/ai/avatar/landmarks                 { eyeL, eyeR, mouth } where the photo's eyes and mouth are, 0 to 1
@@ -41,6 +42,7 @@ import { readJsonBody, sendFile } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { BadId } from '../../store/library.js'
 import { allowedRoots } from '../../anchors/codebase.js'
+import { ProvidersSchema } from './providers.js'
 import { AI_FILES, EmbeddingSettingsSchema, ItemSchema, KINDS, KindSchema, LABELS, LandmarksSchema, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
 import { PHOTO_LIMIT } from './avatar-photo.js'
 import { AiEngine, AiError } from './engine.js'
@@ -69,6 +71,9 @@ const SettingsBody = z.object({
   ttsKey: z.string().min(8).max(400).nullable().optional(),
   tts: SettingsSchema.shape.tts.optional(),
   avatar: z.object({ look: z.enum(['classic', 'minimal', 'robot', 'photo']) }).optional(),
+  providers: ProvidersSchema.optional(),
+  providerKey: z.object({ id: z.string().max(42), key: z.string().min(8).max(400).nullable() }).optional(),
+  assistant: z.object({ enabled: z.boolean() }).optional(),
 })
 const SetBody = z.object({ text: z.string().max(200_000), items: z.array(ItemSchema).max(500).optional(), tone: ToneSchema.optional(), target: TargetSchema.optional() })
 const ApplyBody = z.object({ kind: z.enum(['title', 'summary', 'overlays', 'jira-updates']), which: z.array(z.number().int().min(0).max(49)).max(50).optional() })
@@ -124,6 +129,7 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
         if (method === 'GET') return done(res, await engine.settings())
         if (method === 'PUT') return done(res, await engine.setSettings(await body(req, SettingsBody)))
       }
+      if (what === 'models' && parts.length === 3 && method === 'GET') return done(res, { models: await engine.models(url.searchParams.get('id') ?? undefined) })
       if (what === 'avatar' && id === 'photo' && parts.length === 4) {
         if (method === 'PUT') {
           const bytes = await readBytes(req, PHOTO_LIMIT)
@@ -156,7 +162,7 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
       }
       if (what === 'ask' && parts.length === 3 && method === 'POST') {
         const { question, ...filters } = await body(req, AskBody)
-        return done(res, await engine.ask(question, undefined, filters))
+        return done(res, await engine.ask(question, undefined, filters, true))
       }
       if (what === 'material' && id && parts.length === 4 && method === 'GET') {
         const kind = KindSchema.parse(url.searchParams.get('kind') ?? 'summary')

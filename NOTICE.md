@@ -11,6 +11,7 @@ This file is the human list: what each component is and why it is there. The ful
 | @modelcontextprotocol/sdk | MIT | the MCP server (`formrec mcp`) |
 | playwright | Apache-2.0 | the headless recorder for agent-made walkthroughs; Chromium is downloaded by `npx playwright install chromium`, not shipped |
 | selfsigned | MIT | the certificate the guest listener makes for this computer |
+| @napi-rs/keyring 2.1.3, with its prebuilt platform packages (one installed per platform) | MIT (Brooooooklyn/keyring-node over the keyring crate) | the key store (`src/store/form-secrets.ts`): provider and voice keys in the macOS Keychain, the Windows Credential Manager or the Secret Service |
 | zod | MIT | parsing walkthroughs and recordings |
 | @lydell/node-pty 1.2.0-beta.18, with @lydell/node-pty-darwin-arm64, -darwin-x64, -linux-arm64, -linux-x64, -win32-arm64 and -win32-x64 (one installed per platform) | MIT (microsoft/node-pty, built per platform; the Windows package carries Microsoft's ConPTY `conpty.dll` and `OpenConsole.exe`, MIT) | the agent dock's terminals; the prebuilt addon is inside each platform's package, so it works with the desktop build's `--ignore-scripts` |
 | @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | MIT | the agent dock's terminal emulator in the window, served at `/vendor/` from the installed packages |
