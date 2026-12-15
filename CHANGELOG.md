@@ -2,6 +2,35 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.15.0 · 2026-12-15
+
+FormREC comes to Android, gains a choice of language model providers, and draws its own titlebar on Linux and Windows.
+
+### New
+- Android: FormREC for Android 14 or newer records the screen, the front or back camera, or the screen with the camera as a bubble, with the microphone, from the Studio; keeps the library, plays every recording in FormREC's player, and answers Ask. Android asks before every screen take, and a notification with a Stop button shows while it records.
+- Android: the camera effects (mirror, touch-up, auto light, background blur or picture, colour filters, the avatar) work in View, Camera and effects, and a camera take can be recorded through them. The bubble layout and the Noise filter work in the player.
+- Android: Transcribe makes a transcript on the device with Whisper, on the GPU when the device has WebGPU. The speech model (about 80 MB) is downloaded once, after you agree. Captions, transcript downloads and Ask use it.
+- Android: the editor trims the start and end of a take, cuts ranges out of it, splits, moves and removes spans and keeps versions, then exports the edited take as MP4 through Android's save sheet. Cuts land on the exact frame.
+- Android: File, Save to This Device and every download in the window open Android's save sheet, and a video another app shares with FormREC becomes a recording.
+- Android: the agent dock starts Claude Code, Codex, OpenCode and Grok Build in Termux when they are installed there, lists Ollama when a server answers at its address, and explains the two Termux steps until they are done.
+- Settings, AI offers OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or your own OpenAI-compatible provider, each with its address, key and model, and lists the provider's models to pick from.
+- The agent dock adds OpenCode and Ollama. Ollama opens with the model chosen in Settings, AI, or is shown as the provider when only its server is reachable.
+- Linux and Windows: FormREC draws its own titlebar with the menus, the title, minimise, maximise and close, and the window resizes from every edge. On Linux, Preferences, Appearance, Titlebar can use the desktop's titlebar instead.
+- The menu bar gains Edit and Window menus.
+
+### Improved
+- Provider keys are kept in the system keychain, or in an encrypted file readable only by you where there is none; keys saved by earlier versions in plain files are sealed and the plain copies removed.
+- When FormCut is not running, Open in FormCut says where FormPortal installed it, reading FormPortal's apps folder even when you moved that folder, or that FormPortal has no FormCut install.
+
+### Changed
+- macOS: the menus are always in the menu bar at the top of the screen; the Menus in Window choice is gone.
+- Settings, AI has an Assistant switch: on, Ask answers with the language model; off, the default for new installs, it answers from your recordings on this computer. A computer that already had an Anthropic key keeps answering with it.
+- Grok is called Grok Build everywhere.
+- The phone companion app (the one that sends a phone's screen to FormREC on a computer) is now FormREC Companion, `ai.nodemode.formrec.companion`, so it installs beside FormREC for Android.
+
+### Known issues
+- Android: guests, Live, agent walkthroughs, the MCP server and the editor's tools beyond trim and cuts (clips, music, frame, noise reduction, replaced speech, burnt-in captions, the camera bubble in an export, WebM, GIF and sound-only exports) need FormREC's desktop app.
+
 ## v0.14.2 · 2026-12-12
 
 0.14.1 was never published: its Windows build stopped before bundling. 0.14.2 carries everything in 0.14.1.

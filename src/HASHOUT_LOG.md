@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.14.1
-Last updated: 2026-12-11 · v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
+Current build version: v0.15.0
+Last updated: 2026-12-15 · v0.15.0 OpenCode and Ollama in the dock, the providers and the key store after form_secrets.py, FormPortal's apps folder, placeholders as [name] in the skill references; v0.14.2 no server change; v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
