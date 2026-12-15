@@ -73,6 +73,19 @@ comes from huggingface.co once, after the person agrees, and stays in the window
 transcript in the desktop's shape, writes the TXT, VTT and SRT files the panel offers, and feeds Ask up to 4,000
 characters a recording and 60,000 in all.
 
+## v0.15.0 | trim, cuts and MP4 export without FFmpeg {#editor}
+
+- refers-to: Editor.kt, Engine.kt `edit`, Library.kt `MEDIA`
+- logged: v0.15.0 | 2026-12-15 18:55 EST
+
+The window's editor already speaks `/api/edit`, so Editor.kt answers those shapes with the operations of
+src/features/edit/ops.ts for the recording's own timeline, and refuses the rest in one sentence. Export copies samples
+when every span begins on a key frame (a cut there loses nothing); otherwise it encodes again: the decoder renders each
+kept frame into the H.264 encoder's input surface with its new time, which also scales to the chosen height, and the
+sound is decoded to PCM, cut to the sample and encoded to AAC. The two encoded files are then muxed into one MP4 and
+the temporary files removed. It exports the main picture; composing the camera bubble into the file stays with FFmpeg
+on the desktop.
+
 ## v0.15.0 | what stays on the desktop {#desktop-only}
 
 - refers-to: ../README.md (Android)
@@ -80,6 +93,7 @@ characters a recording and 60,000 in all.
 
 Guests join through the desktop engine's HTTPS guest listener on the local network (its certificate, pairing codes,
 device cookies and the take's track uploads), which this Kotlin engine does not have; Live publishes to RTMP through
-FFmpeg and a loopback key forwarder, and no FFmpeg ships here; editing and exports render with FFmpeg; agent
+FFmpeg and a loopback key forwarder, and no FFmpeg ships here; the editor's tools beyond trim and cuts (clips, music,
+frame, noise, replaced speech, burnt-in captions, the composed bubble, WebM, GIF and sound exports) render with FFmpeg; agent
 walkthroughs drive a headless Chromium through Playwright; the MCP server is part of the Node engine. Each says so in
 the window when it is reached.

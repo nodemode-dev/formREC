@@ -41,8 +41,15 @@ Android WebView, with an engine in the app and Android's own screen recording.
   WebAssembly), staged at `/vendor/transformers/` by `setup/build_android`; the model downloads once after the person
   agrees. The engine keeps `transcript.json`, `.txt`, `.vtt` and `.srt` beside the recording, and Ask reads them.
 
+- **Edit and export.** `Editor.kt` answers the window's editor in the desktop's `/api/edit` shapes: trim, delete,
+  split, cut-source, move, remove and revert, as versions in `edit.json`. Export writes `edit-v[n]-[height]p.mp4`:
+  samples copied with MediaExtractor and MediaMuxer when every span starts on a key frame, otherwise H.264 decoded
+  straight into the encoder's surface (frames outside the spans dropped) and the sound cut to the sample and encoded
+  to AAC. The file goes out through the save sheet.
+
 What stays on the desktop, in the app's own words: guests (the HTTPS guest listener and its pairing run in the Node
-engine), Live (RTMP through FFmpeg), editing and exports (FFmpeg), walkthroughs an agent records in a headless
+engine), Live (RTMP through FFmpeg), the editor's other tools (clips, music, frame, noise, replaced speech, burnt-in
+captions, the composed bubble, WebM, GIF and sound exports: FFmpeg), walkthroughs an agent records in a headless
 Chromium, and the MCP server.
 
 ## Build

@@ -21,7 +21,7 @@ class Library(context: Context) {
 
     companion object {
         val ID = Regex("^[a-z0-9][a-z0-9-]{0,80}$")
-        val MEDIA = Regex("^(video\\.webm|captions\\.vtt|chapters\\.vtt|transcript\\.(txt|srt|vtt)|track-[a-z0-9][a-z0-9-]{0,40}\\.(webm|mp4))$")
+        val MEDIA = Regex("^(video\\.webm|captions\\.vtt|chapters\\.vtt|transcript\\.(txt|srt|vtt)|edit-v\\d{1,4}-\\d{2,4}p\\.mp4|track-[a-z0-9][a-z0-9-]{0,40}\\.(webm|mp4))$")
 
         private fun stamp(ms: Long, comma: Boolean): String {
             val text = "%02d:%02d:%02d.%03d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)

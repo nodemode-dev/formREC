@@ -41,6 +41,7 @@ class Engine(private val context: Context) {
     private lateinit var token: String
     private var port = 0
     private lateinit var providers: Providers
+    private val editor by lazy { Editor(library) }
     private val library get() = (context.applicationContext as FormrecApp).library
 
     companion object {
@@ -120,7 +121,7 @@ class Engine(private val context: Context) {
                 s.soTimeout = 30_000
                 val input = BufferedInputStream(s.getInputStream())
                 val req = read(input) ?: return
-                val reply = try { route(req) } catch (e: SecretsError) { error(500, e.message ?: "The key store cannot be used.") } catch (e: ProviderError) { error(e.status, e.message ?: "The provider failed.") } catch (e: Exception) { error(500, e.message ?: e.javaClass.simpleName) }
+                val reply = try { route(req) } catch (e: SecretsError) { error(500, e.message ?: "The key store cannot be used.") } catch (e: ProviderError) { error(e.status, e.message ?: "The provider failed.") } catch (e: EditRefused) { error(e.status, e.message ?: "The edit was refused.") } catch (e: Exception) { error(500, e.message ?: e.javaClass.simpleName) }
                 write(s.getOutputStream(), req, reply)
             }
         }
@@ -200,6 +201,7 @@ class Engine(private val context: Context) {
             m == "POST" && parts == listOf("android", "stage") -> stage(req)
             m == "POST" && parts == listOf("android", "upload") -> upload(req)
             parts.size in 2..3 && parts[0] == "effects" && parts[1] != "-" -> effects(req, parts)
+            parts.size >= 2 && parts[0] == "edit" -> edit(req, m, parts)
             m == "GET" && parts == listOf("ai", "settings") -> json(200, providers.settings())
             m == "PUT" && parts == listOf("ai", "settings") -> json(200, providers.put(body(req)))
             m == "GET" && parts == listOf("ai", "models") -> json(200, providers.models(req.query["id"]))
@@ -247,6 +249,24 @@ class Engine(private val context: Context) {
         }.getOrDefault(false)
         val termux = state?.let { JSONObject(it.json()) } ?: JSONObject().put("installed", false).put("permitted", false).put("answered", false).put("agents", JSONArray()).put("steps", JSONArray(Termux.STEPS)).put("note", "Termux did not answer.")
         return JSONObject().put("termux", termux).put("ollama", JSONObject().put("base", base).put("answers", answers))
+    }
+
+    /** The editor's routes (Editor.kt), in the desktop's /api/edit shapes. */
+    private fun edit(req: Request, m: String, parts: List<String>): Reply {
+        val id = parts[1]
+        val sub = parts.getOrNull(2)
+        return when {
+            id == "-" && sub == "status" -> json(200, JSONObject()
+                .put("ffmpeg", JSONObject().put("found", true).put("path", "Android MediaCodec").put("version", "").put("subtitles", false))
+                .put("tts", JSONObject.NULL))
+            id == "-" && sub == "jobs" && parts.size == 4 -> editor.job(parts[3])?.let { json(200, it) } ?: error(404, "There is no such export.")
+            m == "GET" && sub == null -> json(200, editor.info(id))
+            m == "POST" && sub == "ops" -> json(200, editor.apply(id, body(req)))
+            m == "POST" && sub == "revert" -> json(200, editor.revert(id, body(req).let { if (it.has("version")) it.getInt("version") else null }))
+            m == "POST" && sub == "export" -> json(200, editor.export(id, body(req)))
+            m == "POST" -> error(400, Editor.UNSUPPORTED)
+            else -> error(404, "This is not on Android: FormREC's desktop app has it.")
+        }
     }
 
     /** A camera take the window recorded with the effects (web/src/android.ts `recordInWindow`): a WebM track, saved as a recording. */
