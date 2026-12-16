@@ -10,6 +10,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import type { Recording } from '../model/recording.js'
 import type { Library } from '../store/library.js'
+import { installed, portal_root } from '../formportal_paths.js'
 
 export const RPC_TIMEOUT_MS = 120_000
 
@@ -26,7 +27,10 @@ export function formcutDataDir(env: NodeJS.ProcessEnv = process.env, platform = 
 export async function findEngine(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const configured = env.FORMCUT_ENGINE?.trim()
   const raw = configured || (await readEngineRecord(formcutDataDir(env)))
-  if (!raw) throw new HandoffError('FormCut is not running: open FormCut, then try again')
+  if (!raw) {
+    const where = installed('formcut', portal_root(env))
+    throw new HandoffError(where ? `FormCut is not running: open FormCut (installed through FormPortal at ${where}), then try again` : 'FormCut is not running and FormPortal has no FormCut install: install FormCut with FormPortal or open it, then try again')
+  }
   const url = new URL(raw)
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
     throw new HandoffError(`FormCut's address ${url.host} is not on this computer`)

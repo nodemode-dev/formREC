@@ -5,6 +5,31 @@
 .has-native-menus .menu-bar-item { display: none; }
 :root.has-overlay-titlebar { --traffic-w: 78px; }
 :root.has-overlay-titlebar:not(.is-fullscreen) .shell > .titlebar { padding-left: var(--traffic-w); }
+.window-controls, .resize-edges { display: none; }
+:root.has-own-titlebar .shell > .titlebar { padding-right: 0; }
+:root.has-own-titlebar .window-controls { display: flex; flex: none; align-self: stretch; margin-left: var(--space-2); }
+.window-button { display: inline-flex; align-items: center; justify-content: center; inline-size: 46px; block-size: 100%; padding: 0; border: 0; background: transparent; color: var(--text-secondary); }
+.window-button:hover, .window-button:focus-visible { background: var(--bg-tertiary); color: var(--text); }
+.window-close:hover, .window-close:focus-visible { background: var(--danger-fill-hover); color: var(--text); }
+.window-button .ic-restore, :root.is-maximized .window-button .ic-max { display: none; }
+:root.is-maximized .window-button .ic-restore { display: inline; }
+:root.has-own-titlebar:not(.is-maximized) .resize-edges { display: block; }
+.resize-edges > i { position: fixed; z-index: var(--z-window-edge); }
+.resize-edges > [data-resize="North"], .resize-edges > [data-resize="South"] { left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.resize-edges > [data-resize="West"], .resize-edges > [data-resize="East"] { top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; }
+.resize-edges > [data-resize="North"] { top: 0; }
+.resize-edges > [data-resize="South"] { bottom: 0; }
+.resize-edges > [data-resize="West"] { left: 0; }
+.resize-edges > [data-resize="East"] { right: 0; }
+.resize-edges > [data-resize^="North"][data-resize$="West"], .resize-edges > [data-resize^="North"][data-resize$="East"], .resize-edges > [data-resize^="South"][data-resize$="West"], .resize-edges > [data-resize^="South"][data-resize$="East"] { width: 8px; height: 8px; }
+.resize-edges > [data-resize="NorthWest"] { top: 0; left: 0; cursor: nwse-resize; }
+.resize-edges > [data-resize="NorthEast"] { top: 0; right: 0; cursor: nesw-resize; }
+.resize-edges > [data-resize="SouthWest"] { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize-edges > [data-resize="SouthEast"] { bottom: 0; right: 0; cursor: nwse-resize; }
+:root.is-android .menubar { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; flex: 0 1 auto; min-width: 0; }
+:root.is-android .menubar .menu-button { min-block-size: 40px; padding-inline: 12px; }
+:root.is-android[data-form="desktop"] .menubar .menu-button { min-block-size: 32px; padding-inline: 8px; }
+:root.is-android .titlebar-title { display: none; }
 .menu > .menu-list { overflow-y: auto; overscroll-behavior: contain; }
 .menu-list.menu-pop { position: fixed; top: 0; left: 0; right: auto; z-index: var(--z-menu); }
 .menu-list.menu-pop:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }

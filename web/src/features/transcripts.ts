@@ -479,6 +479,15 @@ function transcriptPanel(ctx: PlayerContext): HTMLElement {
   })
   const start = async (replace: boolean): Promise<void> => {
     if (replace && state.t?.edited && !confirm('This transcript was corrected by hand. Transcribe again and replace it?')) return
+    if (document.documentElement.classList.contains('is-android')) {
+      try {
+        const { transcribeHere } = await import('../android-whisper.js')
+        state.set(await call<Transcript>(base(id), 'PUT', await transcribeHere(ctx.rec, say)))
+      } catch (error) {
+        say((error as Error).message)
+      }
+      return
+    }
     say('Waiting to transcribe')
     try {
       await call(`${base(id)}/transcribe`, 'POST', replace ? { replace: true } : {})

@@ -68,7 +68,9 @@
       <nav class="menubar" aria-label="Menus" data-menubar>
         <div class="menu-bar-item" data-menu="app"><button class="menu-button menu-app" type="button" aria-haspopup="menu" aria-expanded="false"><img class="mark mark-dark" src="/brand/mark-dark-40.png" width="20" height="20" alt=""><img class="mark mark-light" src="/brand/mark-light-40.png" width="20" height="20" alt=""><span class="menu-bar-label">FormREC</span></button></div>
         <div class="menu-bar-item" data-menu="file"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">File</span></button></div>
+        <div class="menu-bar-item" data-menu="edit"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">Edit</span></button></div>
         <div class="menu-bar-item" data-menu="view"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">View</span></button></div>
+        <div class="menu-bar-item" data-menu="window"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">Window</span></button></div>
         <div class="menu-bar-item" data-menu="help"><button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span class="menu-bar-label">Help</span></button></div>
       </nav>
         <div class="menu menu-workspace menu-titlebar-end" data-menu="workspace" data-ws-switcher>
@@ -88,7 +90,13 @@
         <button class="icon-btn" type="button" data-dock-toggle data-tool="agent" aria-label="Agent dock" title="Agent dock" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="10" rx="3"/><path d="M12 5v3M9.5 13h.01M14.5 13h.01"/></svg></button>
         <button class="icon-btn" type="button" data-prefs-open data-settings-open="appearance" data-tool="settings" aria-label="Preferences" title="Preferences" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button>
       </div>
+      <div class="window-controls" data-window-controls>
+        <button class="window-button" type="button" data-window="minimize" aria-label="Minimise" title="Minimise"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+        <button class="window-button" type="button" data-window="maximize" aria-label="Maximise" title="Maximise"><svg class="ic ic-max" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg><svg class="ic ic-restore" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="9" width="9" height="9" rx="1"/><path d="M9 9V6.5a.5.5 0 0 1 .5-.5H17.5a.5.5 0 0 1 .5.5V14.5a.5.5 0 0 1-.5.5H15"/></svg></button>
+        <button class="window-button window-close" type="button" data-window="close" aria-label="Close" title="Close"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+      </div>
     </header>
+    <div class="resize-edges" aria-hidden="true"><i data-resize="North"></i><i data-resize="South"></i><i data-resize="West"></i><i data-resize="East"></i><i data-resize="NorthWest"></i><i data-resize="NorthEast"></i><i data-resize="SouthWest"></i><i data-resize="SouthEast"></i></div>
     <div class="workspace">
       <aside class="sidebar" aria-label="FormREC">
         <a class="side-brand" href="#/" data-side="brand"><img class="mark mark-dark" src="/brand/mark-dark-64.png" width="32" height="32" alt=""><img class="mark mark-light" src="/brand/mark-light-64.png" width="32" height="32" alt=""><span class="side-brand-text"><strong>FormREC</strong><small><span translate="no">by nodemode.ai</span> <span class="mono" data-side-version>&nbsp;</span></small></span></a>
@@ -180,10 +188,10 @@
           <p class="settings-note">System follows this computer's light or dark setting as it changes. The guest page always follows the guest's own system.</p>
           <div class="settings-group" data-prefs-group="window">
             <div class="settings-row">
-              <div class="settings-label"><strong>Menus in Window</strong><span data-menus-note>On macOS the desktop app puts the menus in the menu bar. Keep them in this window instead; applies at the next start.</span></div>
-              <div class="seg" role="group" aria-label="Menus in Window">
-                <button class="seg-item" type="button" aria-pressed="true" data-menus-set="bar"><span>Menu bar</span></button>
-                <button class="seg-item" type="button" aria-pressed="false" data-menus-set="window"><span>In the window</span></button>
+              <div class="settings-label"><strong>Titlebar</strong><span data-titlebar-note>On Linux, FormREC can use the desktop's own titlebar, with the menus in a row of their own under it.</span></div>
+              <div class="seg" role="group" aria-label="Titlebar">
+                <button class="seg-item" type="button" aria-pressed="true" data-titlebar-set="own"><span>FormREC's titlebar</span></button>
+                <button class="seg-item" type="button" aria-pressed="false" data-titlebar-set="desktop"><span>The desktop's titlebar</span></button>
               </div>
             </div>
             <div class="settings-row" data-desktop-entry-row hidden>

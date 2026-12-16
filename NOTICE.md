@@ -11,6 +11,7 @@ This file is the human list: what each component is and why it is there. The ful
 | @modelcontextprotocol/sdk | MIT | the MCP server (`formrec mcp`) |
 | playwright | Apache-2.0 | the headless recorder for agent-made walkthroughs; Chromium is downloaded by `npx playwright install chromium`, not shipped |
 | selfsigned | MIT | the certificate the guest listener makes for this computer |
+| @napi-rs/keyring 2.1.3, with its prebuilt platform packages (one installed per platform) | MIT (Brooooooklyn/keyring-node over the keyring crate) | the key store (`src/store/form-secrets.ts`): provider and voice keys in the macOS Keychain, the Windows Credential Manager or the Secret Service |
 | zod | MIT | parsing walkthroughs and recordings |
 | @lydell/node-pty 1.2.0-beta.18, with @lydell/node-pty-darwin-arm64, -darwin-x64, -linux-arm64, -linux-x64, -win32-arm64 and -win32-x64 (one installed per platform) | MIT (microsoft/node-pty, built per platform; the Windows package carries Microsoft's ConPTY `conpty.dll` and `OpenConsole.exe`, MIT) | the agent dock's terminals; the prebuilt addon is inside each platform's package, so it works with the desktop build's `--ignore-scripts` |
 | @xterm/xterm 6.0.0, @xterm/addon-fit 0.11.0 | MIT | the agent dock's terminal emulator in the window, served at `/vendor/` from the installed packages |
@@ -32,6 +33,21 @@ Development only: typescript (Apache-2.0), vitest and @vitest/coverage-v8 (MIT),
 | objc2-foundation, block2 (macOS only; already in the lock through tauri and wry) | MIT or Apache-2.0 (or Zlib) | recording an iPhone or iPad on USB through AVFoundation and CoreMediaIO, system frameworks (`src-tauri/src/phone.rs`) |
 | the crates in `src-tauri/Cargo.lock` | MIT or Apache-2.0 (each crate's own) | linked into the desktop shell |
 | the production npm dependencies above | as listed | staged into the app's resources without install scripts or browsers |
+
+## Android app (from 0.15.0)
+
+| Component | Licence | Use |
+|---|---|---|
+| androidx.appcompat:appcompat 1.7.1, androidx.activity:activity-ktx 1.10.1, androidx.webkit:webkit 1.14.0, with what they pull in | Apache-2.0 | the Android shell (`android/`): the activity, the save sheet and permission results, the WebView's document-start script |
+| Kotlin standard library 2.2.21 | Apache-2.0 | the Android shell and its engine |
+| transformers.js 4.3.2 (`@huggingface/transformers`, its web build with @huggingface/jinja and @huggingface/tokenizers inside) | Apache-2.0 | transcripts on Android, in the window (`web/src/android-whisper.ts`); fetched at build time by `setup/build_android`, checked against `setup/android-web-vendor.sha256`, staged at `/vendor/transformers/` in the APK only |
+| onnxruntime-web 1.31.0-dev.20260914-8d85527a0 (`ort-wasm-simd-threaded.jsep.wasm`) | MIT (Microsoft) | runs the speech model with WebGPU or WebAssembly; staged as above |
+| Whisper base speech model (`onnx-community/whisper-base`, not shipped) | Apache-2.0 (OpenAI's Whisper; ONNX conversion by onnx-community) | downloaded from huggingface.co on the first transcript on Android, after the person agrees, and kept in the window's cache |
+| FormREC's web client (`dist/web`) and `web/vendor/rnnoise/rnnoise.wasm` | Apache-2.0; RNNoise BSD-3-Clause (below) | the window, staged as the APK's assets by `setup/build_android`, with its own `THIRD-PARTY-NOTICES.txt` |
+| `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/*` | Apache-2.0 (Gradle) | the Gradle 8.14.3 wrapper; not shipped |
+| `android/app/src/main/java/ai/nodemode/formrec/Termux.kt`, `EngineProvider.kt`, `SecretKey.kt` | written for the Form family, copied unchanged except the package line | Apache-2.0 |
+
+The Android app ships no Node runtime, no FFmpeg and no FormSlot: screen and camera takes are encoded with Android's own MediaCodec. The only npm code in it is the two transcript libraries above, which the desktop app does not carry.
 
 ## Demos and art
 

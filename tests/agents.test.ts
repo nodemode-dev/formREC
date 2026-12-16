@@ -46,7 +46,7 @@ describe('the tool reference', () => {
 
   it('escapes table cells', () => {
     const md = toolsMarkdown([{ name: 'x', title: 'X', description: 'a | b, see #/demo/<id>\nnext', annotations: { readOnlyHint: true }, inputSchema: { properties: { k: { type: 'string', enum: ['a', 'b'] } }, required: ['k'] } }], [])
-    expect(md).toContain('| `x` | X | no | a \\| b, see `#/demo/<id>` next |')
+    expect(md).toContain('| `x` | X | no | a \\| b, see `#/demo/[id]` next |')
     expect(md).toContain('- `k`: a|b.')
   })
 })

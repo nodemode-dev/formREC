@@ -1,22 +1,11 @@
 import { invoke } from './desktop-logic.js'
 import { isCommand, isHeading, isSlot, isSub, visible, type MenuCommand, type MenuDef, type MenuHost, type MenuItem } from './menu.js'
 
-/** The person's choice to keep the menus in the window on macOS (View > Menus in Window); it applies at the next start. */
-export const MENUS_IN_WINDOW_KEY = 'formrec.menusInWindow'
+/** The FormREC desktop app on macOS, where the menus are in the system menu bar only (prepaint.ts decided it). */
+export const onMacDesktop = (): boolean => document.documentElement.classList.contains('has-native-menus')
 
-export function menusInWindow(): boolean {
-  try { return localStorage.getItem(MENUS_IN_WINDOW_KEY) === '1' } catch { return false }
-}
-
-export function setMenusInWindow(on: boolean): void {
-  try { if (on) localStorage.setItem(MENUS_IN_WINDOW_KEY, '1'); else localStorage.removeItem(MENUS_IN_WINDOW_KEY) } catch { return }
-}
-
-/** The FormREC desktop app on macOS, where the system menu bar can hold the menus. */
-export const onMacDesktop = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform)
-
-/** The menus go to the macOS menu bar, unless the person keeps them in the window; on Linux and Windows they stay in it. */
-export const wantsNativeMenus = (): boolean => onMacDesktop() && !menusInWindow()
+/** The menus go to the macOS menu bar, always; no menu bar is drawn in a window on macOS. Elsewhere they are in the window. */
+export const wantsNativeMenus = (): boolean => onMacDesktop()
 
 /** 'Mod+Shift+N' as a Tauri accelerator ('CmdOrCtrl+Shift+N'); null for what Tauri has no name for. */
 export function accelerator(combo: string | undefined): string | null {

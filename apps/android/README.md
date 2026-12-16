@@ -1,4 +1,8 @@
-# FormREC for Android
+# FormREC Companion for Android
+
+The companion, `ai.nodemode.formrec.companion` (label FormREC Companion, from 0.15.0; it was `ai.nodemode.formrec`
+before). FormREC for Android itself, the full app with the library and player, is `../../android`
+(`ai.nodemode.formrec`); the two install side by side. The Kotlin package stays `ai.nodemode.formrec`.
 
 A Kotlin app that records the phone's screen with MediaProjection (a foreground service of type `mediaProjection`,
 `MediaRecorder` to MP4, a three-second countdown, pause and stop in the notification) and sends it to the paired FormREC

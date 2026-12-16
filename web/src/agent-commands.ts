@@ -21,7 +21,7 @@ import { openSettings } from './settings.js'
 import { setTheme, THEME_IDS, themeMode, type ThemeMode } from './theme.js'
 import { defaultMode, setDefaultMode, type StudioMode } from './prefs.js'
 import { loadSettings, saveSettings, TWO_HOURS } from './studio-settings.js'
-import { canChooseMenus, menusInWindow, setMenusInWindow, showDock } from './preferences.js'
+import { canChooseTitlebar, setDesktopTitlebar, showDock, titlebarKind } from './preferences.js'
 import { commands, playerLayers, recordingActions, settingsSections, type Command, type CommandRisk, type PlayerContext } from './features/registry.js'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/
@@ -403,7 +403,7 @@ function prefs(): Record<string, unknown> {
   return {
     theme: themeMode(), defaultMode: defaultMode(), countdownS: s.countdownS, limitMin: s.limitMin, checkIn: s.checkInMs > 0,
     hideControls: s.hideControls, quality: s.quality, dock: document.documentElement.getAttribute('data-ft-dock') === 'open',
-    ...(canChooseMenus() ? { menusInWindow: menusInWindow() } : {}),
+    ...(canChooseTitlebar() ? { desktopTitlebar: titlebarKind() === 'desktop' } : {}),
   }
 }
 
@@ -420,7 +420,7 @@ commands.add({
     hideControls: { type: 'boolean', optional: true, description: 'hide the record bar while recording' },
     quality: { type: 'string', optional: true, enum: QUALITIES },
     dock: { type: 'boolean', optional: true, description: 'show the agent dock' },
-    menusInWindow: { type: 'boolean', optional: true, description: 'macOS app only: menus in the window instead of the menu bar' },
+    desktopTitlebar: { type: 'boolean', optional: true, description: "Linux app only: the desktop's titlebar, with the menus in a row under it" },
   },
   run: (args = {}) => {
     if (args['theme'] !== undefined) setTheme(str(args['theme']) as ThemeMode)
@@ -433,7 +433,7 @@ commands.add({
     if (args['quality'] !== undefined) studio.quality = str(args['quality']) as (typeof QUALITIES)[number]
     if (Object.keys(studio).length) saveSettings(studio)
     if (args['dock'] !== undefined) showDock(args['dock'] === true)
-    if (args['menusInWindow'] !== undefined && canChooseMenus()) setMenusInWindow(args['menusInWindow'] === true)
+    if (args['desktopTitlebar'] !== undefined && canChooseTitlebar()) void setDesktopTitlebar(args['desktopTitlebar'] === true)
     return prefs()
   },
 })

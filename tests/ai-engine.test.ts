@@ -182,14 +182,16 @@ describe('ai routes', () => {
 
   it('keeps the key private and never sends it back', async () => {
     const saved = await call('PUT', '/api/ai/settings', { provider: 'anthropic', key: 'sk-ant-private-42', model: 'claude-test' })
-    expect(saved.json).toEqual({
+    expect(saved.json).toMatchObject({
       provider: 'anthropic', model: 'claude-test', auto: [], embeddings: { provider: 'builtin' }, hasKey: true,
       // The avatar and voice settings arrive with defaults and never carry a key.
       hasTtsKey: false, tts: { engine: 'local' }, avatar: { look: 'classic' },
+      assistant: { enabled: false }, keys: { anthropic: true, openai: false }, providers: { active: 'anthropic' },
     })
     expect(JSON.stringify((await call('GET', '/api/ai/settings')).json)).not.toContain('sk-ant')
-    const mode = (await stat(path.join(app.features.dataDir, 'ai', 'key.json'))).mode & 0o777
-    expect(mode).toBe(0o600)
+    // The key is in the key store (src/store/form-secrets.ts), never in a plain key.json.
+    await expect(stat(path.join(app.features.dataDir, 'ai', 'key.json'))).rejects.toThrow()
+    if (saved.json.keyStore.startsWith('encrypted file')) expect((await stat(path.join(app.features.dataDir, 'secrets.sealed'))).mode & 0o777).toBe(0o600)
     expect((await stat(path.join(app.features.dataDir, 'ai'))).mode & 0o777).toBe(0o700)
     expect((await call('PUT', '/api/ai/settings', { key: null, provider: 'local' })).json.hasKey).toBe(false)
     expect((await call('PUT', '/api/ai/settings', { model: 'bad model!' })).status).toBe(400)

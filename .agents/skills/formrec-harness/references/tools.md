@@ -14,7 +14,7 @@ Generated from the FormREC MCP server by `formrec agents sync` (`npm run agents:
 | Tool | Title | Changes anything | What it does |
 | --- | --- | --- | --- |
 | `formrec_delete` | Delete a recording | yes, removes or overwrites | Delete a recording and every file in its folder (video, tracks, captions, feature files). It cannot be undone: ask the person first, and pass confirm with the id again. |
-| `formrec_demos` | List the demos | no | The demos that ship with FormREC: id, title, what each shows, its chapters, and the player link (`#/demo/<id>` on the running server) to point a person at. |
+| `formrec_demos` | List the demos | no | The demos that ship with FormREC: id, title, what each shows, its chapters, and the player link (`#/demo/[id]` on the running server) to point a person at. |
 | `formrec_get` | Read a recording | no | One recording: chapters with timestamps and captions, tracks, UI anchors and resolved code anchors (path, line, snippet, commit, link) when it has any, its files on disk and the player link. |
 | `formrec_guide` | How to record with FormREC | no | How to write a walkthrough that records any website or web app (yours or anyone's), and what the other tools do. Read this first. |
 | `formrec_list` | List recordings | no | The saved recordings, newest first: id, title, who made it (person or agent), mode, length, chapters and tracks. Filter with query (words in the title or summary) and source; cut with limit. |
@@ -90,7 +90,7 @@ Returns structured content: `valid`, `title`, `steps`, `commit`, `problems`, `de
 
 ## Demos
 
-Open one at `<player base>#/demo/<id>` while FormREC runs (`formrec_demos` returns the full link; demos need no token).
+Open one at `[player base]#/demo/[id]` while FormREC runs (`formrec_demos` returns the full link; demos need no token).
 
 | Id | Title | Kind | Chapters | Point a person at it for |
 | --- | --- | --- | --- | --- |

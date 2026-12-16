@@ -14,7 +14,7 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 - A **walkthrough** is the script an agent writes: JSON with `"formrec": 1`, a title, a `baseUrl` (any website), an optional `codebase`, and steps. Each step says something (the caption), may do one thing in the page (goto, click, hover, fill, press, scroll, wait), may ring an element (`highlight`), and may point at the UI (`ui.route`, `ui.label`) and, with a codebase, at the code (`code: [{path, line?, endLine?, symbol?}]`).
 - A **code anchor** (optional) resolves to a status: `ok`, `missing-file`, `line-out-of-range`, `symbol-not-found`, `outside-root`, `refused`, `no-codebase`. Only `ok` carries a snippet, the commit and a forge link.
 - A **recording** is what is saved: an id, a source (`agent` or `person`), a mode (`walkthrough`, `screen`, `camera`, `audio`), the video or one track per source, captions, and chapters with their resolved anchors.
-- A **demo** is a finished recording that ships with FormREC, opened at `#/demo/<id>`, never in the library.
+- A **demo** is a finished recording that ships with FormREC, opened at `#/demo/[id]`, never in the library.
 
 `references/concepts.md` has the format in full, the statuses and what fixes each, the files, the variables and the errors. `references/tools.md` lists the core tools with their parameters and results, and the demos; `references/feature-tools.md` lists the tools FormREC's feature modules add (editing, transcripts, sharing, comments, the library's folders, documents, integrations and more). Both are generated from the live server, so they match the build you run.
 
@@ -45,16 +45,22 @@ Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formr
 When a FormREC window is open, its whole command registry is yours: `formrec_window_commands` lists every command (id, label, `args` as `name?: type`, risk; `query` filters, `id` describes one in full with allowed values and whether it can run now), and `formrec_window_command_run` runs one with `args`, exactly as if the person chose it, and the window shows it at once.
 
 - Pages: `nav.go` with `page` (home, library and its tabs, studio, screen, camera, audio, the studio layouts, shared, notifications, insights, recently-watched, meetings, ask, tour, demo, recording, edit, annotate, clips, interactive, playlist; the last ones take `id`). `window.state` says what is open.
-- Menus: every File, View and Help row by its menu id (`file.new-audio`, `view.library`, `help.demo-self-tour`...).
+- Menus: every File, Edit, View, Window and Help row by its menu id (`file.new-audio`, `view.library`, `window.fullscreen`, `help.demo-self-tour`...). On macOS the same rows are in the system menu bar; on Linux and Windows they are in FormREC's own titlebar; on Android in the window's menu row.
 - The studio: `studio.configure` (layout, target, quality), `studio.start`, `studio.pause`, `studio.resume`, `studio.stop`, `studio.restart`, `studio.cancel`, `studio.rewind`, `studio.camera`, `studio.screenshot`, `studio.notes`; drawing with `annotate.*`; the camera bubble with `effects.*`.
 - The player: `player.play`, `player.pause`, `player.seek` (`ms`, `play?`), `player.panel` (chapters, transcripts, engage-comments, engage-tasks, voiceover, keycast, autozoom...).
 - A recording's menus: `recording.action` with `id` and `action` (share, edit, duplicate, documents-rename, documents-export, interactive, clips, library-trash...).
-- Preferences: `settings.open` (section), `prefs.get`, `prefs.set` (theme, defaultMode, countdownS, limitMin, checkIn, hideControls, quality, dock, menusInWindow), and every section's form: `settings.controls` (section) lists its controls with their values, `settings.set` (section, control, value or checked) sets one or presses a button (a Save is a change; other buttons ask the person). Outside agents is the person's choice and is never offered.
+- Preferences: `settings.open` (section), `prefs.get`, `prefs.set` (theme, defaultMode, countdownS, limitMin, checkIn, hideControls, quality, dock, desktopTitlebar on Linux), and every section's form: `settings.controls` (section) lists its controls with their values, `settings.set` (section, control, value or checked) sets one or presses a button (a Save is a change; other buttons ask the person). Outside agents is the person's choice and is never offered.
 - Anything else on the open page (the studio's devices, Live, guests, script and sound panels, the library's search and filters, the editors' fields): `view.controls` (query) lists its controls, `view.set` sets or presses one. Use a named command when there is one. Every `view.set` in the studio asks the person.
 
 Commands whose risk is `destructive`, `external` or `privacy` (moving to the Trash, sharing, starting a take, the camera or a screenshot) ask the person in the window every time, and fail when they decline: do not retry. Prefer the engine tools for data, since they work with no window; changes they make also show in an open window at once.
 
 Long work: `formrec_job_start` with `tool` and `args` runs any tool in the background (formrec_record, formrec_export, formrec_edit_export, formrec_transcribe, formrec_make_clips, formrec_voiceover) and answers with a `jobId`; poll `formrec_job_status` every few seconds until `state` is done, failed or cancelled; `formrec_job_cancel` stops one.
+
+## Language models, the dock and Android
+
+- Settings, AI chooses the language model: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or the person's own OpenAI-compatible provider, with its key kept in the system keychain (or a sealed file where there is none). Keys are the person's: never ask for one in chat, never put one in a file.
+- The agent dock (View, Agent Dock) opens Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama in terminal tabs on a computer.
+- FormREC for Android records the device's screen, its front or back camera (alone, as the bubble over the screen, or with the camera effects) and the microphone from the Studio (Android asks every screen take), keeps the library, trims and cuts takes and exports them as MP4, transcribes on the device with Whisper, plays and saves recordings through the system's save sheet, and answers Ask with the chosen provider. Guests and Live stay on the desktop. It has no MCP server: FormREC's MCP server is part of the desktop engine. Its dock lists Ask, Ollama by address and the agents Termux has.
 
 ## Routing
 

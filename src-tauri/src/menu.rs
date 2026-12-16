@@ -1,7 +1,8 @@
 //! The macOS system menu, drawn from the window's own menu list (web/src/menus.ts, sent by web/src/native-menu.ts with
 //! `menu_set`), so the system menu and the in-window bar never differ. Only on macOS: Linux and Windows keep the
-//! in-window bar and get no native bar. Until the window sends its list (or when the person keeps the menus in the
-//! window), the bar holds the application, Edit and Window menus a Mac app needs.
+//! in-window bar (inside the page's own titlebar, src/titlebar.rs) and get no native bar. On macOS no menu bar is ever
+//! drawn in the window; until the window sends its list, the bar holds the application, Edit and Window menus a Mac
+//! app needs.
 
 use std::collections::HashMap;
 use std::sync::Mutex;

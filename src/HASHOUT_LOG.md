@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.14.1
-Last updated: 2026-12-11 · v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
+Current build version: v0.15.0
+Last updated: 2026-12-15 · v0.15.0 OpenCode and Ollama in the dock, the providers and the key store after form_secrets.py, FormPortal's apps folder, placeholders as [name] in the skill references; v0.14.2 no server change; v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
@@ -747,3 +747,15 @@ _dock/index.ts (`POST /api/terminal/install`, `openInstall`, `DOCK_CONTRACT` 2.3
 _dock/terminals.ts (`Terminals.shells`)_
 
 New terminals are titled "Terminal <n>" from the count of shell tabs. An Install tab is a shell-kind tab too (it runs the install line in the plain environment), so after an install the next terminal was "Terminal 3" with only one terminal open. The count leaves out tabs titled "Install ...", which only `openInstall` makes.
+
+## v0.15.0 HASHOUT · OpenCode and Ollama in the dock {#dock-opencode-ollama}
+
+_dock/programs.ts (`PROGRAMS.opencode`, `PROGRAMS.ollama`, `ollamaSetting`, `ollamaAnswers`), dock/index.ts (`openAgent`, `status`); ../web/src/dock-adapter.ts, ../web/src/dock/agents.ts_
+
+CONTRACTS.md C3 lists seven agents with these labels: Claude Code, Codex, OpenCode, Grok Build, Cursor, Antigravity, Ollama. OpenCode and Ollama join with each maker's own install lines. Ollama is two things: a program (`ollama` on PATH, or the app's own folders) and a server. The status answers installed when the program is found; when it is not but a server answers `GET /api/tags` at the Ollama provider's address in Settings, AI (1.5 s, no redirects), the row says so and points at Settings, AI, because a server elsewhere cannot open in a terminal tab. A tab runs `ollama run <model>` with the model chosen there, and asks for one when none is. Grok is labelled Grok Build everywhere; the two tour sentences name the seven.
+
+## v0.15.0 HASHOUT · the key store follows form_secrets.py {#form-secrets}
+
+_store/form-secrets.ts; features/ai/engine.ts (`secrets`, `legacy`); ../android/app/src/main/java/ai/nodemode/formrec/FormSecrets.kt_
+
+The family's shared key store is `form_secrets.py`; FormREC's engine is TypeScript, so `form-secrets.ts` is the same store function for function: the keychain through `@napi-rs/keyring` first (on Linux the Secret Service only, never the kernel keyring, which forgets at log-out), probed once with the `.names` entry; only when it does not answer, `secrets.sealed` (FSS1, AES-256-GCM from `node:crypto`, additional data `form-secrets:formrec`) in the data folder with its key in the user config folder, never the same folder (`configure` refuses). A file that does not open is an error, never "no key", and nothing is written over it. A value found in the sealed file after a keychain appears moves into the keychain on first read. `deletePassword` answers false for a missing entry, as keyring's `PasswordDeleteError` is ignored in Python. The plain key files kept before 0.15.0 (`ai/key.json`, `ai/tts-key.json`) are sealed once and removed only after sealing returned. The module functions (`get`, `set`, `remove`, `names`, `migratePlain`, `where`) mirror Python's; `delete` is a reserved word, hence `remove`. The engine keeps one `Store` per workspace's data folder instead of the module's single one, because a workspace switch moves the data folder. On Android the engine is Kotlin and `FormSecrets.kt` is the Android branch of the same store (../android/HASHOUT_LOG.md).

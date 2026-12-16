@@ -19,6 +19,7 @@ mod reveal;
 mod system;
 #[cfg(target_os = "linux")]
 mod system_wayland;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 
@@ -171,6 +172,8 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(titlebar::decorated(handle));
     let window = builder
         .on_page_load(|page, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
@@ -186,6 +189,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .center()
         .visible(reveal::BUILD_VISIBLE)
         .background_color(reveal::background(handle))
+        .initialization_script(titlebar::script(handle))
         .initialization_script(reveal::READY_SCRIPT)
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
@@ -498,6 +502,8 @@ fn main() {
             menu::menu_state,
             ui_scale::ui_scale_get,
             ui_scale::ui_scale_set,
+            titlebar::titlebar_get,
+            titlebar::titlebar_set,
             desktop_entry_status,
             desktop_entry_set,
         ])

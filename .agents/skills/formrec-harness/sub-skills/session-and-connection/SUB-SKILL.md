@@ -19,7 +19,7 @@ Transport: stdio. It needs no running FormREC to validate, record, list or get; 
 
 ## A checkout is already connected
 
-Opened in a FormREC checkout, Claude Code reads `.mcp.json`, Codex `.codex/config.toml` and Cursor `.cursor/mcp.json` (with the rule in `.cursor/rules/formrec.mdc`); all three run `node dist/src/cli.js mcp --codebase` on the checkout. Build first (`npm run build`). The checkout is also a Claude Code plugin (`.claude-plugin/plugin.json`, with both skills and the server): `/plugin marketplace add <checkout or repository>` then `/plugin install formrec@formrec`.
+Opened in a FormREC checkout, Claude Code reads `.mcp.json`, Codex `.codex/config.toml` and Cursor `.cursor/mcp.json` (with the rule in `.cursor/rules/formrec.mdc`); all three run `node dist/src/cli.js mcp --codebase` on the checkout. Build first (`npm run build`). The checkout is also a Claude Code plugin (`.claude-plugin/plugin.json`, with both skills and the server): `/plugin marketplace add [checkout or repository]` then `/plugin install formrec@formrec`.
 
 ## Set the clients up for the user account
 

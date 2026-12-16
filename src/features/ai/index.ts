@@ -1,12 +1,13 @@
 /**
  * The ai feature: titles, summaries, chapters, tasks, calls to action, documents, bug reports, messages, meeting notes,
  * speaker notes, suggested cuts, overlays and the prompt for agents, made from a recording by the provider chosen in
- * Settings (the Anthropic API with the person's key, the person's own agent over MCP, or local templates), plus search
+ * Settings (a language model from the providers in providers.ts with the person's key, the person's own agent over MCP, or local templates), plus search
  * and chat over the library with citations to timestamps.
  *
  * Routes (behind the token):
  *   GET  /api/ai/settings                         provider, model, auto outputs, hasKey (never the key)
- *   PUT  /api/ai/settings                         { provider?, model?, auto?, key?: string | null, tts?, ttsKey?: string | null, avatar?: { look } }
+ *   PUT  /api/ai/settings                         { provider?, model?, auto?, key?: string | null, tts?, ttsKey?: string | null, avatar?: { look }, providers?, providerKey?: { id, key | null }, assistant?: { enabled } }
+ *   GET  /api/ai/models[?id=]                     { models: [{ id, messages }] } from the provider's GET /models (providers.ts)
  *   PUT  /api/ai/avatar/photo[?landmarks=json]    body = a PNG, JPEG or WebP (at most 8 MB): the photo avatar's picture (avatar-photo.ts)
  *   GET  /api/ai/avatar/photo                     the kept photo
  *   PUT  /api/ai/avatar/landmarks                 { eyeL, eyeR, mouth } where the photo's eyes and mouth are, 0 to 1
@@ -41,6 +42,7 @@ import { readJsonBody, sendFile } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import { BadId } from '../../store/library.js'
 import { allowedRoots } from '../../anchors/codebase.js'
+import { ProvidersSchema } from './providers.js'
 import { AI_FILES, EmbeddingSettingsSchema, ItemSchema, KINDS, KindSchema, LABELS, LandmarksSchema, ProviderIdSchema, SettingsSchema, TargetSchema, ToneSchema, type Kind } from './schema.js'
 import { PHOTO_LIMIT } from './avatar-photo.js'
 import { AiEngine, AiError } from './engine.js'
@@ -69,6 +71,9 @@ const SettingsBody = z.object({
   ttsKey: z.string().min(8).max(400).nullable().optional(),
   tts: SettingsSchema.shape.tts.optional(),
   avatar: z.object({ look: z.enum(['classic', 'minimal', 'robot', 'photo']) }).optional(),
+  providers: ProvidersSchema.optional(),
+  providerKey: z.object({ id: z.string().max(42), key: z.string().min(8).max(400).nullable() }).optional(),
+  assistant: z.object({ enabled: z.boolean() }).optional(),
 })
 const SetBody = z.object({ text: z.string().max(200_000), items: z.array(ItemSchema).max(500).optional(), tone: ToneSchema.optional(), target: TargetSchema.optional() })
 const ApplyBody = z.object({ kind: z.enum(['title', 'summary', 'overlays', 'jira-updates']), which: z.array(z.number().int().min(0).max(49)).max(50).optional() })
@@ -124,6 +129,7 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
         if (method === 'GET') return done(res, await engine.settings())
         if (method === 'PUT') return done(res, await engine.setSettings(await body(req, SettingsBody)))
       }
+      if (what === 'models' && parts.length === 3 && method === 'GET') return done(res, { models: await engine.models(url.searchParams.get('id') ?? undefined) })
       if (what === 'avatar' && id === 'photo' && parts.length === 4) {
         if (method === 'PUT') {
           const bytes = await readBytes(req, PHOTO_LIMIT)
@@ -156,7 +162,7 @@ export function aiRoutes(ctx: FeatureContext, engine: AiEngine) {
       }
       if (what === 'ask' && parts.length === 3 && method === 'POST') {
         const { question, ...filters } = await body(req, AskBody)
-        return done(res, await engine.ask(question, undefined, filters))
+        return done(res, await engine.ask(question, undefined, filters, true))
       }
       if (what === 'material' && id && parts.length === 4 && method === 'GET') {
         const kind = KindSchema.parse(url.searchParams.get('kind') ?? 'summary')
@@ -258,7 +264,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }))
   server.registerTool('formrec_ai_generate', {
     title: 'Make AI outputs with the configured provider',
-    description: 'Make outputs for a recording with the provider chosen in FormREC Settings: local templates (no network) or the Anthropic API with the saved key (sends the transcript to Anthropic). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
+    description: 'Make outputs for a recording with the provider chosen in FormREC Settings: local templates (no network) or the language model chosen in Settings, AI (OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or one the person added, with its saved key; sends the transcript to that provider). With the agent provider this answers with what to do instead: use formrec_ai_material and formrec_ai_set.',
     inputSchema: { id: rid, kinds: z.array(KindSchema).min(1).max(KINDS.length), tone: ToneSchema.optional(), target: TargetSchema.optional(), provider: z.enum(['local', 'anthropic']).optional().describe('override the provider in Settings') },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }, (input) => reply(async () => {
@@ -288,7 +294,7 @@ export function aiTools(server: McpServer, deps: FeatureMcpDeps, make: (deps: Fe
   }))
   server.registerTool('formrec_ask', {
     title: 'Ask your recordings',
-    description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id, time in ms and m:ss, a link that opens the player at that time), and `markdown` with each [n] written as [Title, m:ss](link). Retrieval is the hybrid search of formrec_search. Uses the Anthropic API when it is the provider in Settings, otherwise quotes the best moments. Same filters as formrec_search.',
+    description: 'Ask a question across the library (or one recording): an answer with numbered citations to moments (recording id, time in ms and m:ss, a link that opens the player at that time), and `markdown` with each [n] written as [Title, m:ss](link). Retrieval is the hybrid search of formrec_search. Uses the language model chosen in Settings, AI when a language model is the provider, otherwise quotes the best moments. Same filters as formrec_search.',
     inputSchema: { question: z.string().min(1).max(2000), ...FilterShape },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, (input) => reply(() => {

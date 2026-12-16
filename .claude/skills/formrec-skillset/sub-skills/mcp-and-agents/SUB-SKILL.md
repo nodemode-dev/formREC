@@ -12,7 +12,7 @@ description: Changes to FormREC's MCP server and its agent kit. Use for src/mcp 
 - `reply.ts`: `reply(work, { structured })`, `result`, `failure` and the presets `READ_ONLY`, `WRITES`, `UPDATES`, `DESTRUCTIVE`, `OPEN_WORLD`. Core and feature tools use it so every reply has one shape.
 - `schemas.ts`: the output schemas; objects are not strict, so a field added later never fails an older client.
 - `guide.ts`: `formrec_guide`'s text, what an agent reads first (any website first, code anchors optional); it embeds `demosGuide()` from `demos.ts`.
-- `demos.ts`: the demos as an agent sees them and `formrec_demos`, with the player link `<playerBase>#/demo/<id>`.
+- `demos.ts`: the demos as an agent sees them and `formrec_demos`, with the player link `[playerBase]#/demo/[id]`.
 
 Core tools: `formrec_guide`, `formrec_validate`, `formrec_record`, `formrec_list`, `formrec_get`, `formrec_rename`, `formrec_delete` (destructive, `confirm` repeats the id), `formrec_open_in_formcut`, `formrec_demos`. Feature tools come from `src/features/[id]/index.ts` (`sub-skills/features/SUB-SKILL.md`). Walkthrough files go through `loadWalkthrough`: inside the allowed roots, regular files, 1 MB at most, no secret names, never echoing a parser message (it quotes the file).
 

@@ -5,7 +5,9 @@ import { DEMOS } from './demos.js'
 import { inDesktop } from './desktop-logic.js'
 import { commands } from './features/registry.js'
 import { MenuBar, menuCap, setBarHost, type MenuDef, type MenuHost, type MenuItem } from './menu.js'
-import { menusInWindow, NativeMenus, onMacDesktop, wantsNativeMenus } from './native-menu.js'
+import { NativeMenus, wantsNativeMenus } from './native-menu.js'
+import { closeWindow, fullScreen, minimizeWindow, ownTitlebar, toggleMaximize } from './titlebar.js'
+import { onAndroid, saveOpenRecording } from './android.js'
 
 /**
  * Every .menu left in the page (the workspace switcher in the title bar, the settings menu Home draws) opens, closes
@@ -88,6 +90,11 @@ const go = (hash: string) => (): void => { location.hash = hash }
 const dockShown = (): boolean => document.documentElement.getAttribute('data-ft-dock') === 'open'
 const command = (id: string) => (): void => { void commands.all().find((c) => c.id === id)?.run() }
 const settings = (section: string) => ({ data: { 'settings-open': section }, act: () => openSettings(section) })
+/** Edit rows act on the field the menu gave focus back to, once the menu has closed. */
+const edit = (what: string) => (): void => { setTimeout(() => document.execCommand(what), 0) }
+const paste = (): void => {
+  setTimeout(() => { void navigator.clipboard?.readText().then((text) => { if (text) document.execCommand('insertText', false, text) }, () => undefined) }, 0)
+}
 const theme = (mode: ThemeMode, label: string): MenuItem => ({ id: `view.theme-${mode}`, label, radio: true, data: { 'theme-set': mode }, act: () => setTheme(mode), checked: () => themeMode() === mode })
 const DEMO_LABELS: Record<string, string> = { 'self-tour': 'Demo: A Tour of FormREC', 'studio-guest': 'Demo: A Studio Take with a Guest', 'podcast-episode': 'Demo: A Podcast Episode with Two Speakers', 'formvis-walkthrough': 'Demo: A FormVis Walkthrough', 'formportal-walkthrough': 'Demo: A FormPortal Walkthrough' }
 
@@ -110,9 +117,19 @@ export const MENUS: MenuDef[] = [
     { slot: 'documents-recent', label: 'Open Recent' },
     { id: 'file.library', label: 'Open the Library', act: go('#/library') },
     '-',
-    { id: 'file.export-package', label: 'Export as FormREC Package...', data: { 'documents-cmd': 'documents-export-package', 'documents-needs-recording': '' }, act: command('documents-export-package'), enabled: () => /^#\/f\/[a-z0-9][a-z0-9-]{0,80}$/.test(location.hash) },
+    { id: 'file.export-package', label: 'Export as FormREC Package...', data: { 'documents-cmd': 'documents-export-package', 'documents-needs-recording': '' }, act: command('documents-export-package'), enabled: () => /^#\/f\/[a-z0-9][a-z0-9-]{0,80}$/.test(location.hash), when: () => !onAndroid() },
+    { id: 'file.save-device', label: 'Save to This Device...', act: () => void saveOpenRecording(), enabled: () => /^#\/f\/[a-z0-9][a-z0-9-]{0,80}$/.test(location.hash), when: onAndroid },
     '-',
     { id: 'app.preferences', label: 'Preferences...' },
+  ] },
+  { key: 'edit', label: 'Edit', items: [
+    { id: 'edit.undo', label: 'Undo', keys: 'Mod+Z', act: edit('undo') },
+    { id: 'edit.redo', label: 'Redo', keys: 'Mod+Shift+Z', act: edit('redo') },
+    '-',
+    { id: 'edit.cut', label: 'Cut', keys: 'Mod+X', act: edit('cut') },
+    { id: 'edit.copy', label: 'Copy', keys: 'Mod+C', act: edit('copy') },
+    { id: 'edit.paste', label: 'Paste', keys: 'Mod+V', act: paste },
+    { id: 'edit.select-all', label: 'Select All', keys: 'Mod+A', act: edit('selectAll') },
   ] },
   { key: 'view', label: 'View', items: [
     { id: 'app.home', label: 'Home', keys: 'Mod+Shift+1' },
@@ -126,8 +143,16 @@ export const MENUS: MenuDef[] = [
     { label: 'Theme', items: [...OWN_THEMES.map(([id, label]) => theme(id, label)), '-', ...FAMILY_THEMES.map(([id, label]) => theme(id, label))] },
     '-',
     { id: 'view.dock', label: 'Agent Dock', keys: 'Mod+J', checked: dockShown },
-    { id: 'view.menus-in-window', label: 'Menus in Window', checked: menusInWindow, when: onMacDesktop },
     { id: 'view.reload', label: 'Reload', accel: 'Mod+R', act: () => location.reload(), when: inDesktop },
+  ] },
+  { key: 'window', label: 'Window', items: [
+    { id: 'window.minimize', label: 'Minimise', act: minimizeWindow, when: ownTitlebar },
+    { id: 'window.maximize', label: 'Maximise or Restore', act: toggleMaximize, when: ownTitlebar },
+    { id: 'window.fullscreen', label: 'Full Screen', keys: 'F11', act: fullScreen },
+    '-',
+    { id: 'window.dock', label: 'Agent Dock', keys: 'Mod+J', checked: dockShown, act: command('view.dock') },
+    { id: 'window.home', label: 'Home', act: go('#/') },
+    { id: 'window.close', label: 'Close Window', act: closeWindow, when: ownTitlebar },
   ] },
   { key: 'help', label: 'Help', items: [
     { heading: 'Demos' },
@@ -143,7 +168,7 @@ export const MENUS: MenuDef[] = [
 
 /**
  * Mounts the menu bar in `host` (the title bar's nav), or hands the same list to the macOS system menu when the desktop
- * app runs there and the person has not kept the menus in the window. A row with `data` was already acted on by the
+ * app runs there (which adds its own Edit and Window menus), never both. A row with `data` was already acted on by the
  * page's own delegation when it was clicked in the window; from the system menu its `act` runs instead. A row with no
  * `act` goes to `run`.
  */
@@ -157,10 +182,8 @@ export function mountMenus(host: HTMLElement, run: (id: string) => void, isEnabl
     enabled: (item) => (item.enabled?.() ?? true) && (isEnabled?.(item.id) ?? true),
   }
   setBarHost(host)
-  if (onMacDesktop()) host.closest('.titlebar')?.setAttribute('data-tauri-drag-region', 'deep')
   if (wantsNativeMenus()) {
-    if (!document.documentElement.classList.contains('has-native-menus')) document.documentElement.classList.add('has-native-menus')
-    void new NativeMenus(menuHost, () => MENUS).build()
+    void new NativeMenus(menuHost, () => MENUS.filter((m) => m.key !== 'edit' && m.key !== 'window')).build()
     return
   }
   new MenuBar(host, menuHost, MENUS)

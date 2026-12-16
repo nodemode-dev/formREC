@@ -9,7 +9,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ai.nodemode.formrec"
+        // The companion keeps its Kotlin package but has its own id: FormREC for Android (../../android) is ai.nodemode.formrec.
+        applicationId = "ai.nodemode.formrec.companion"
         // Android 10: the foreground service rules for MediaProjection (a service of type mediaProjection) start here.
         minSdk = 29
         targetSdk = 35

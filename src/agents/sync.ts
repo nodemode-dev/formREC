@@ -57,12 +57,13 @@ export async function readServer(root: string): Promise<{ tools: ToolInfo[]; dem
   }
 }
 
-/** One table-safe line: no newlines, pipes escaped, and placeholders in angle brackets set as code. */
+/** One table-safe line: no newlines, pipes escaped, and placeholders written [name] (never tag-shaped) and set as code. */
 export const oneLine = (s: unknown): string =>
   String(s ?? '')
     .replace(/\s+/g, ' ')
     .replace(/\|/g, '\\|')
-    .replace(/(^|[^`])([^\s()`]*<[a-z]+>[^\s()`]*)/g, (_, pre: string, word: string) => `${pre}\`${word}\``)
+    .replace(/<([A-Za-z][A-Za-z0-9 _-]*)>/g, '[$1]')
+    .replace(/(^|[^`])([^\s()`]*\[[A-Za-z]+\][^\s()`]*)/g, (_, pre: string, word: string) => `${pre}\`${word}\``)
     .trim()
 
 function kindOf(schema: { type?: unknown; enum?: unknown[]; properties?: unknown } | undefined): string {
@@ -106,7 +107,7 @@ export function toolsMarkdown(tools: ToolInfo[], demos: DemoInfo[]): string {
   const out = ['# FormREC MCP tools', '', HEAD, '', '## Contents', '', '- The core tools, below (the feature tools are in feature-tools.md)', '- Parameters and results, one heading per tool', '- The demos, as formrec_demos returns them', '- Command line equivalents', '']
   out.push('## Tools', '')
   toolSections(core, out)
-  out.push('## Demos', '', 'Open one at `<player base>#/demo/<id>` while FormREC runs (`formrec_demos` returns the full link; demos need no token).', '')
+  out.push('## Demos', '', 'Open one at `[player base]#/demo/[id]` while FormREC runs (`formrec_demos` returns the full link; demos need no token).', '')
   out.push('| Id | Title | Kind | Chapters | Point a person at it for |', '| --- | --- | --- | --- | --- |')
   for (const d of demos) {
     const chapters = (d.chapters ?? []).map((c) => c.title).join(', ') || 'none'

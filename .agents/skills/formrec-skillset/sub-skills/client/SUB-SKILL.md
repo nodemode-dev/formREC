@@ -7,7 +7,7 @@ description: Changes to FormREC's web client. Use for web/index.html (the static
 
 ## Shape
 
-Vanilla TypeScript compiled by `tsc -p web/tsconfig.json` to `dist/web`, no framework, no bundler; `scripts/copy-web.mjs` copies `index.html`, `guest.html`, `app.css` and the demos. `app.ts` routes on the hash: `#/` Home, `#/library`, `#/record`, `#/f/<id>` the player, `#/demo/<id>` a demo.
+Vanilla TypeScript compiled by `tsc -p web/tsconfig.json` to `dist/web`, no framework, no bundler; `scripts/copy-web.mjs` copies `index.html`, `guest.html`, `app.css` and the demos. `app.ts` routes on the hash: `#/` Home, `#/library`, `#/record`, `#/f/[id]` the player, `#/demo/[id]` a demo.
 
 | File | Owns |
 | --- | --- |
@@ -32,4 +32,4 @@ Vanilla TypeScript compiled by `tsc -p web/tsconfig.json` to `dist/web`, no fram
 
 ## A new demo
 
-Add it to `web/src/demos.ts`, `DEMO_IDS`, the Help menu in `index.html`, and `src/mcp/demos.ts` (what it shows, who to point at it); make its folder under `demos/<id>/` (recording.json, media, poster.png, README.md, CREDITS.md) with `scripts/make-demos.mjs`; then `node scripts/agents.mjs sync`. tests/demos.test.ts and tests/mcp.test.ts hold the lists together.
+Add it to `web/src/demos.ts`, `DEMO_IDS`, the Help menu in `index.html`, and `src/mcp/demos.ts` (what it shows, who to point at it); make its folder under `demos/[id]/` (recording.json, media, poster.png, README.md, CREDITS.md) with `scripts/make-demos.mjs`; then `node scripts/agents.mjs sync`. tests/demos.test.ts and tests/mcp.test.ts hold the lists together.

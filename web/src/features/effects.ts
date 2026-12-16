@@ -116,8 +116,11 @@ function stopAll(): void {
   stopPreview()
 }
 
-/** The camera stream the studio records: the pipeline's, the avatar's, or (if processing cannot start) the camera's own. */
-async function processCamera(stream: MediaStream, signal: AbortSignal): Promise<MediaStream> {
+/**
+ * The camera stream the studio records: the pipeline's, the avatar's, or (if processing cannot start) the camera's own.
+ * Android's window records a camera take with effects through it too (web/src/android.ts).
+ */
+export async function processCamera(stream: MediaStream, signal: AbortSignal): Promise<MediaStream> {
   stopPreview()
   live.pipeline?.stop()
   live.avatar?.stop()
