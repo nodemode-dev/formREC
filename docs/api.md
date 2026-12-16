@@ -108,7 +108,8 @@ From `src/features/ai/index.ts`:
 | method | path | what it does |
 |---|---|---|
 | GET | `/api/ai/settings` | provider, model, auto outputs, hasKey (never the key) |
-| PUT | `/api/ai/settings` | { provider?, model?, auto?, key?: string \| null, tts?, ttsKey?: string \| null, avatar?: { look } } |
+| PUT | `/api/ai/settings` | { provider?, model?, auto?, key?: string \| null, tts?, ttsKey?: string \| null, avatar?: { look }, providers?, providerKey?: { id, key \| null }, assistant?: { enabled } } |
+| GET | `/api/ai/models[?id=]` | { models: [{ id, messages }] } from the provider's GET /models (providers.ts) |
 | PUT | `/api/ai/avatar/photo[?landmarks=json]` | body = a PNG, JPEG or WebP (at most 8 MB): the photo avatar's picture (avatar-photo.ts) |
 | GET | `/api/ai/avatar/photo` | the kept photo |
 | PUT | `/api/ai/avatar/landmarks` | { eyeL, eyeR, mouth } where the photo's eyes and mouth are, 0 to 1 |
