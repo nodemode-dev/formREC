@@ -2,6 +2,14 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.15.1 · 2026-12-16
+
+0.15.0's Linux build stopped while bundling. 0.15.1 carries everything in 0.15.0.
+
+Fixed:
+
+- Linux build: the AppImage step stopped on the key store's musl library, a copy built for other Linux systems that a standard Linux system cannot check. The Linux bundle now leaves it out and keeps the standard one, which is the one FormREC loads.
+
 ## v0.15.0 · 2026-12-15
 
 FormREC comes to Android, gains a choice of language model providers, and draws its own titlebar on Linux and Windows.
