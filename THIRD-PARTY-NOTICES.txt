@@ -4736,9 +4736,9 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 [[ end file LICENSE ]]
 
 ==============================================================================
-npm: cross-spawn 7.0.6
+npm: cross-spawn 7.1.2
 Licence: MIT
-Source: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz
+Source: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz
 [[ begin file LICENSE ]]
 The MIT License (MIT)
 
