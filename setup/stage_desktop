@@ -70,6 +70,9 @@ cp package.json package-lock.json LICENSE NOTICE.md THIRD-PARTY-NOTICES.txt "$AP
 # What only a compiler or a debugger reads: source maps, type declarations and debug symbols.
 find "$APP" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.pdb' \) -delete
 rm -f "$APP/package-lock.json" "$APP/node_modules/.package-lock.json"
+case "$TARGET" in
+  *-linux-gnu) find "$APP/node_modules" -mindepth 1 -maxdepth 2 -type d -name '*musl*' -prune -exec rm -rf {} + ;;
+esac
 
 say "the Node runtime"
 mkdir -p src-tauri/binaries

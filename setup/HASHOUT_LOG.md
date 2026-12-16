@@ -46,3 +46,14 @@ FormREC 0.14.1's `windows-x64` build stopped in `stage_desktop` with "unzip: com
 Changed line, quoted:
 
 - `    zip) (cd "$work" && unzip -q "$archive" "$base/node.exe" "$base/LICENSE") ; cp "$work/$base/node.exe" "$sidecar" ;;`
+
+## v0.15.1 | a Linux bundle carries no musl-only native packages {#linux-no-musl}
+
+- refers-to: stage_desktop, the `case "$TARGET"` after the staged install's `find ... -delete`
+- logged: v0.15.1 · 2026-12-16 16:12 EST
+
+FormREC 0.15.0's `linux-x64` build stopped in `build_release` with "failed to run linuxdeploy". 0.15.0 is the first release with `@napi-rs/keyring` (the key store, ../src/HASHOUT_LOG.md), whose platform packages include `@napi-rs/keyring-linux-x64-gnu` and `@napi-rs/keyring-linux-x64-musl`. npm installs both on a glibc machine (npm 10.9.9 installed both into the staged `src-tauri/app` even with `--libc=glibc`). The musl `keyring.linux-x64-musl.node` names `libc.so` as a needed library, and on a glibc system `/lib/x86_64-linux-gnu/libc.so` is a linker script, so `ldd` on that file fails with "invalid ELF header". linuxdeploy runs `ldd` on every ELF file it copies into the AppDir and stops when one fails, which is the step that failed. 0.14.2, without keyring, built.
+
+For a `*-linux-gnu` target the staged `node_modules` loses every package folder whose name holds `musl`, one or two levels down, so scoped packages are covered and `-prune` keeps `find` from walking into what it removes. FormREC ships only glibc Linux builds, so nothing in the bundle loads a musl package: keyring's loader picks `-gnu` on glibc. macOS and Windows targets are untouched; their installs have no Linux packages to carry.
+
+Checked: on the staged install made by `npm ci --omit=dev --ignore-scripts` at 0.15.0 with npm 10.9.9, the lines removed only `@napi-rs/keyring-linux-x64-musl` (the only musl package in it), `ldd` then passed on every `.node` left (keyring's gnu build and node-pty's), and `require("@napi-rs/keyring")` still loaded. With `TARGET=aarch64-apple-darwin` nothing was removed. linuxdeploy itself was not run here, and the fix is not yet confirmed on a runner.
