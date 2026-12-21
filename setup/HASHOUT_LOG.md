@@ -57,3 +57,10 @@ FormREC 0.15.0's `linux-x64` build stopped in `build_release` with "failed to ru
 For a `*-linux-gnu` target the staged `node_modules` loses every package folder whose name holds `musl`, one or two levels down, so scoped packages are covered and `-prune` keeps `find` from walking into what it removes. FormREC ships only glibc Linux builds, so nothing in the bundle loads a musl package: keyring's loader picks `-gnu` on glibc. macOS and Windows targets are untouched; their installs have no Linux packages to carry.
 
 Checked: on the staged install made by `npm ci --omit=dev --ignore-scripts` at 0.15.0 with npm 10.9.9, the lines removed only `@napi-rs/keyring-linux-x64-musl` (the only musl package in it), `ldd` then passed on every `.node` left (keyring's gnu build and node-pty's), and `require("@napi-rs/keyring")` still loaded. With `TARGET=aarch64-apple-darwin` nothing was removed. linuxdeploy itself was not run here, and the fix is not yet confirmed on a runner.
+
+## v0.16.0 | Linux packages come through the family's action {#linux-packages}
+
+- refers-to: ../.github/workflows/ci.yml (both jobs), ../.github/workflows/full-suite.yml
+- logged: v0.16.0 · 2026-12-21
+
+The steps that only swapped the apt mirror when Azure's was down are gone. `nodemode-dev/formcompiler/actions/linux-packages` measures the mirrors, takes the fastest and keeps the packages between runs. The test job uses it with no package list: it only chooses the mirror, and the job's own FFmpeg install goes on running beside `npm ci` and the build, which is what saves the time there. The desktop job and the full suite pass their lists, and the full suite passes the pinned Playwright version for its browsers' libraries. The Rust cache is saved by runs on main only, so a pull request reads it and does not push the others out.
