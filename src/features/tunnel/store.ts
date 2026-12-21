@@ -8,6 +8,7 @@ import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
 import { rmSync } from 'node:fs'
 import path from 'node:path'
 import { atomicWrite } from '../../store/library.js'
+import { readText } from '../../store/sealed.js'
 import { readFeatureJson, writeFeatureJson } from '../store.js'
 import { SettingsSchema, StateSchema, TOKEN, type Settings, type State } from './model.js'
 
@@ -45,7 +46,7 @@ export async function clearToken(dataDir: string): Promise<void> {
 /** For the supervisor only: the token goes to cloudflared's environment and nowhere else. */
 export async function readToken(dataDir: string): Promise<string | undefined> {
   try {
-    const t = (await readFile(tokenFile(dataDir), 'utf8')).trim()
+    const t = (await readText(tokenFile(dataDir))).trim()
     return TOKEN.test(t) ? t : undefined
   } catch {
     return undefined

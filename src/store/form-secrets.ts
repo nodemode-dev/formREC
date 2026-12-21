@@ -19,7 +19,9 @@ const TAG = 16
 const KEY_BYTES = 32
 export const FILE_NAME = 'secrets.sealed'
 export const KEY_NAME = 'secrets.key'
+export const KNOWN_NAME = 'keys.json'
 const INDEX = '.names'
+type Known = Record<string, { last4: string }>
 
 export class SecretsError extends Error {}
 
@@ -63,7 +65,7 @@ function keychain(): Keychain | undefined {
   }
 }
 
-function writePrivate(file: string, data: Buffer, exclusive = false): void {
+export function writePrivate(file: string, data: Buffer, exclusive = false): void {
   mkdirSync(path.dirname(file), { recursive: true })
   try { chmodSync(path.dirname(file), 0o700) } catch { /* a folder the person owns elsewhere keeps its mode */ }
   if (exclusive) {
@@ -83,6 +85,8 @@ function writePrivate(file: string, data: Buffer, exclusive = false): void {
   try { chmodSync(file, 0o600) } catch { /* Windows has no POSIX modes */ }
 }
 
+const ends = (value: string): string => (value.length >= 8 ? value.slice(-4) : '')
+
 const resolved = (p: string): string => { try { return realpathSync(p) } catch { return path.resolve(p) } }
 
 export class Store {
@@ -92,6 +96,7 @@ export class Store {
   private chosen: 'keychain' | 'file' | 'android' | undefined
   private kr: Keychain | undefined
   private readonly android: Buffer | undefined
+  private readonly held = new Map<string, string>()
 
   constructor(readonly appId: string, readonly dataDir: string, opts: { androidKey?: Uint8Array; keyDir?: string } = {}) {
     if (typeof appId !== 'string' || !appId || /[/\\:]/.test(appId)) throw new SecretsError('the app id must be a plain non-empty name')
@@ -124,7 +129,8 @@ export class Store {
   }
 
   where(): { store: 'system' | 'file'; backend: string } {
-    const mode = this.mode()
+    const asksPerKey = process.platform === 'darwin' || process.platform === 'win32'
+    const mode = this.chosen ?? (asksPerKey && keychain() ? 'keychain' : this.mode())
     if (mode === 'keychain') return { store: 'system', backend: process.platform === 'darwin' ? 'macOS Keychain' : process.platform === 'win32' ? 'Windows Credential Manager' : 'Secret Service' }
     if (mode === 'android') return { store: 'file', backend: 'encrypted file, its key in the Android Keystore' }
     return { store: 'file', backend: 'encrypted file readable only by you, its key in the user config folder' }
@@ -223,8 +229,62 @@ export class Store {
     this.kr!.set(this.appId, INDEX, JSON.stringify([...new Set(names)].sort()))
   }
 
+  private knownRead(): Known | undefined {
+    try {
+      const found: unknown = JSON.parse(readFileSync(path.join(this.dataDir, KNOWN_NAME), 'utf8'))
+      return found && typeof found === 'object' && !Array.isArray(found) ? found as Known : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private knownWrite(found: Known): void {
+    writePrivate(path.join(this.dataDir, KNOWN_NAME), Buffer.from(JSON.stringify(found)))
+  }
+
+  private adopt(): Known {
+    return this.knownRead() ?? Object.fromEntries(this.names().map((n) => [n, { last4: '' }]))
+  }
+
+  private note(name: string, value: string): void {
+    this.held.set(name, value)
+    const last4 = ends(value)
+    const found = this.knownRead()
+    if (found?.[name]?.last4 === last4) return
+    this.knownWrite({ ...(found ?? this.adopt()), [name]: { last4 } })
+  }
+
+  private forget(name: string): void {
+    this.held.delete(name)
+    const found = this.knownRead()
+    if (!found || !(name in found)) return
+    delete found[name]
+    this.knownWrite(found)
+  }
+
+  /** Whether a key is saved, with its last four characters. Answers from keys.json, so the keychain is never asked. */
+  known(name: string): { saved: boolean; last4: string } {
+    checkName(name)
+    let found = this.knownRead()
+    if (!found) {
+      found = this.adopt()
+      this.knownWrite(found)
+    }
+    const entry = found[name]
+    return { saved: entry !== undefined, last4: typeof entry?.last4 === 'string' ? entry.last4 : '' }
+  }
+
   get(name: string): string | undefined {
     checkName(name)
+    const had = this.held.get(name)
+    if (had !== undefined && this.knownRead()?.[name]?.last4 === ends(had)) return had
+    const value = this.read(name)
+    if (value === undefined) this.forget(name)
+    else this.note(name, value)
+    return value
+  }
+
+  private read(name: string): string | undefined {
     if (this.mode() !== 'keychain') return this.readMap()[name]
     let value: string | null
     try {
@@ -263,10 +323,16 @@ export class Store {
     } else {
       this.fileChange(name, value)
     }
+    this.note(name, value)
   }
 
   delete(name: string): void {
     checkName(name)
+    this.drop(name)
+    this.forget(name)
+  }
+
+  private drop(name: string): void {
     if (this.mode() === 'keychain') {
       try {
         this.kr!.remove(this.appId, name)
@@ -295,7 +361,7 @@ export class Store {
     const kept = this.get(name)
     if (kept !== undefined) return kept
     this.set(name, value)
-    if (this.get(name) !== value) throw new SecretsError(`'${name}' could not be sealed; keep the plain copy`)
+    if (this.read(name) !== value) throw new SecretsError(`'${name}' could not be sealed; keep the plain copy`)
     return value
   }
 }

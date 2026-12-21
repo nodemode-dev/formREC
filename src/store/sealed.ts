@@ -34,14 +34,21 @@ export function setJsonSealer(root: string, key: Buffer | undefined): void {
   else roots.delete(resolved)
 }
 
-/** The seal key of the folder a file sits in, when that folder is sealed. */
-export function sealKeyFor(file: string): Buffer | undefined {
+let secretKey: ((file: string, create: boolean) => Buffer | undefined) | undefined
+
+/** Register what gives the key of a file that holds secrets, outside a sealed folder (store/secret-files.ts). */
+export function setSecretKey(fn: typeof secretKey): void {
+  secretKey = fn
+}
+
+/** The seal key of the folder a file sits in, when that folder is sealed; else the key of a file that holds secrets. */
+export function sealKeyFor(file: string, create = false): Buffer | undefined {
   const target = path.resolve(file)
   let best: string | undefined
   for (const root of roots.keys()) {
     if ((target === root || target.startsWith(root + path.sep)) && (best === undefined || root.length > best.length)) best = root
   }
-  return best === undefined ? undefined : roots.get(best)
+  return best === undefined ? secretKey?.(target, create) : roots.get(best)
 }
 
 export function isSmallSealed(head: Uint8Array): boolean {
@@ -106,7 +113,7 @@ export async function readText(file: string): Promise<string> {
 
 /** Write a file atomically and privately; sealed when its folder is. */
 export async function writeAtomic(file: string, data: string | Uint8Array, randomTail: string = randomBytes(4).toString('hex')): Promise<void> {
-  const key = sealKeyFor(file)
+  const key = sealKeyFor(file, true)
   const tmp = `${file}.${randomTail}.tmp`
   const bytes = typeof data === 'string' ? Buffer.from(data) : data
   await writeFile(tmp, key ? sealBytes(key, bytes) : bytes, { mode: 0o600 })

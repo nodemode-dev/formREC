@@ -15,6 +15,7 @@ import path from 'node:path'
 import { createApp, type App, type AppOptions } from './app.js'
 import { loadToken } from './server/token.js'
 import { CLAIM_PARAM, newWindowKey, WindowClaims } from './server/window-key.js'
+import { sealSecretFiles } from './store/secret-files.js'
 import { publishServer } from './store/server-file.js'
 import { version } from './version.js'
 
@@ -84,6 +85,7 @@ export async function startServe(options: ServeOptions): Promise<Serving> {
 
   const open = async (dataDir: string, first: boolean): Promise<Open> => {
     const token = await loadToken(dataDir)
+    await sealSecretFiles(dataDir)
     const app = createApp({ ...options.app, dataDir, token, windowKey, claims, host: { switchTo: (dir) => serving.switchTo(dir) } })
     try {
       if (first) {

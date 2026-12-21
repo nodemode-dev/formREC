@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { ownWords, parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
+import { useSecretFiles } from './store/secret-files.js'
 import { linkPort } from './store/server-file.js'
 import { Library } from './store/library.js'
 import { loadToken } from './server/token.js'
@@ -204,6 +205,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const file = args.positional[0]
   const codebase = stringFlag(args, 'codebase')
   const roots = allowedRoots(codebase ? [codebase] : [])
+  if (args.command !== 'relay') useSecretFiles()
   switch (args.command) {
     case 'serve':
       return serve(args)

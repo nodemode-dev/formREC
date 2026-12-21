@@ -55,8 +55,8 @@ export interface EngineDeps {
 export interface PublicSettings extends Settings {
   hasKey: boolean; hasTtsKey: boolean
   providers: Providers; assistant: { enabled: boolean }
-  /** Which providers have a key kept (never the key), and where keys are kept. */
-  keys: Record<string, boolean>; keyStore: string
+  /** Which providers have a key kept (its last four characters at most, never the key), and where keys are kept. */
+  keys: Record<string, boolean>; keyEnds: Record<string, string>; ttsKeyEnd: string; keyStore: string
 }
 
 export interface GenerateOptions { tone?: Tone; target?: Target; provider?: ProviderId }
@@ -144,11 +144,26 @@ export class AiEngine {
     const providers = normalised(s.providers, s.model)
     const active = providers.list.find((e) => e.id === providers.active)!
     const keys: Record<string, boolean> = {}
-    for (const e of providers.list) keys[e.id] = (await this.secret(keyRef(e.id))) !== undefined
+    const keyEnds: Record<string, string> = {}
+    for (const e of providers.list) {
+      const { saved, last4 } = await this.known(keyRef(e.id))
+      keys[e.id] = saved
+      if (last4) keyEnds[e.id] = last4
+    }
+    const tts = await this.known('tts')
     const assistant = s.providers ? s.assistant : { enabled: s.provider === 'anthropic' && keys['anthropic'] === true }
     return {
-      ...s, model: active.model || s.model, providers, assistant, keys, keyStore: this.secrets().where().backend,
-      hasKey: keys[active.id] === true || !needsKey(active), hasTtsKey: (await this.ttsKey()) !== undefined,
+      ...s, model: active.model || s.model, providers, assistant, keys, keyEnds, keyStore: this.secrets().where().backend,
+      hasKey: keys[active.id] === true || !needsKey(active), hasTtsKey: tts.saved, ttsKeyEnd: tts.last4,
+    }
+  }
+
+  private async known(name: string): Promise<{ saved: boolean; last4: string }> {
+    await this.legacy()
+    try {
+      return this.secrets().known(name)
+    } catch (error) {
+      throw new AiError((error as Error).message, 500)
     }
   }
 
