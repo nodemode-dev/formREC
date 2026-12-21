@@ -1,4 +1,4 @@
-import { openSettings } from './settings.js'
+import { openSettings, toggleSettings } from './settings.js'
 import { FAMILY_THEMES, OWN_THEMES, setTheme, themeMode, type ThemeMode } from './theme.js'
 import { zoomIn, zoomOut, zoomReset } from './ui-scale.js'
 import { DEMOS } from './demos.js'
@@ -51,7 +51,7 @@ export function wireChrome(): void {
   document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.menu')) close() })
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') close()
-    if (e.key === ',' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); close(); openSettings() }
+    if (e.key === ',' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); close(); toggleSettings() }
   })
   window.addEventListener(LEAVE_EVENT, () => close())
   document.querySelector('[data-tool="theme"]')?.addEventListener('click', () => {

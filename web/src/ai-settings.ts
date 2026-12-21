@@ -68,7 +68,8 @@ export function aiSettings(): HTMLElement {
     ownRemove.hidden = entry?.kind !== 'custom'
     assistant.checked = s.assistant.enabled
     keyStore.textContent = s.keyStore
-    keyState.textContent = s.keys[s.providers.active] ? 'A key is saved' : entry && (entry.id === 'ollama' || entry.id === 'lmstudio') ? 'No key needed' : 'No key'
+    const end = s.keyEnds?.[s.providers.active]
+    keyState.textContent = s.keys[s.providers.active] ? (end ? `A key is saved, ends ${end}` : 'A key is saved') : entry && (entry.id === 'ollama' || entry.id === 'lmstudio') ? 'No key needed' : 'No key'
     embProvider.value = s.embeddings.provider
     if (document.activeElement !== embModel) embModel.value = s.embeddings.model ?? ''
     if (document.activeElement !== embUrl) embUrl.value = s.embeddings.url ?? ''

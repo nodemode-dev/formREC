@@ -233,7 +233,7 @@ That example tours FormREC's own UI with anchors into this repo (run `serve` fir
 
 ## Built for agents
 
-Connect an agent in one of three ways, or over HTTP:
+Connect an agent in one of four ways, or over HTTP:
 
 - **In the app:** Settings, Agents. Claude Code, Codex, Cursor, Claude Desktop and VS Code each have the exact text to paste, a Copy button, Connect (writes it for you, with a backup) and whether it is connected.
 - **From a terminal:** `formrec agents install` (from a checkout, `npm run agents -- install`) connects Claude Code, Codex and Cursor for your account; name `desktop` or `vscode` to add those, `--dry-run` to see what it would change. `formrec agents status` says what is connected. It registers the installed app's `formrec-desktop mcp` when the app is on this computer (it brings its own Node), else this Node by its absolute path.

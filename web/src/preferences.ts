@@ -1,10 +1,11 @@
-import { openSettings, wireSettings, type Section } from './settings.js'
+import { setDockTourSeen } from './dock-tour.js'
+import { closeSettings, toggleSettings, wireSettings } from './settings.js'
 import { readScale, setScale, syncScale, UI_SCALE_EVENT } from './ui-scale.js'
 import { canChooseTitlebar, setDesktopTitlebar, titlebarKind, wireTitlebar } from './titlebar.js'
 
 export { canChooseTitlebar, setDesktopTitlebar, titlebarKind }
 
-export interface DockHandle { toggle(): void; open(): void; close(): void }
+export interface DockHandle { toggle(): void; open(): void; close(): void; tour(): void }
 
 const TITLES: Record<string, string> = { studio: 'Studio', ai: 'AI', 'ai-avatar': 'Avatar' }
 
@@ -47,8 +48,17 @@ export function attachDock(handle: DockHandle): void {
   new MutationObserver(markDock).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ft-dock'] })
 }
 
-export function openPreferences(section?: Section): void {
-  openSettings(section)
+export const togglePreferences = toggleSettings
+
+function tourAgain(): void {
+  setDockTourSeen(false)
+  if (!dock || !dockOpen()) {
+    setText(document.querySelector('[data-dock-tour-note]'), 'The tour starts the next time you open the agent dock.')
+    return
+  }
+  closeSettings()
+  setDockTourSeen(true)
+  dock.tour()
 }
 
 export function wirePreferences(): void {
@@ -58,6 +68,7 @@ export function wirePreferences(): void {
     const target = e.target as HTMLElement
     const shown = target.closest<HTMLElement>('[data-dock-set]')?.dataset.dockSet
     if (shown) showDock(shown === 'show')
+    if (target.closest('[data-dock-tour]')) tourAgain()
     if (target.closest('[data-dock-toggle]')) window.dispatchEvent(new CustomEvent('formrec:command', { detail: 'view.dock' }))
   })
   markDock()
