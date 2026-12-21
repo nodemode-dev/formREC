@@ -237,6 +237,7 @@ Connect an agent in one of three ways, or over HTTP:
 
 - **In the app:** Settings, Agents. Claude Code, Codex, Cursor, Claude Desktop and VS Code each have the exact text to paste, a Copy button, Connect (writes it for you, with a backup) and whether it is connected.
 - **From a terminal:** `formrec agents install` (from a checkout, `npm run agents -- install`) connects Claude Code, Codex and Cursor for your account; name `desktop` or `vscode` to add those, `--dry-run` to see what it would change. `formrec agents status` says what is connected. It registers the installed app's `formrec-desktop mcp` when the app is on this computer (it brings its own Node), else this Node by its absolute path.
+- **By hand:** `formrec run mcp` starts the MCP server on stdio, as in every Form app (`formrec-desktop run mcp` with the installed app); `formrec run mcp --check` prints its version and how many tools it has.
 - **As a Claude Code plugin:** `.claude-plugin/` carries the server and both skills (`/plugin marketplace add nodemode-dev/formREC`, then `/plugin install formrec@formrec`; it runs the checkout's build).
 - **Over HTTP:** the app serves the same tools at `/mcp` (Streamable HTTP, with a bearer token), and `formrec mcp --http` runs them on port 8775. An agent somewhere else connects to your relay with OAuth 2.1: its `/mcp` works over what is published there, as the person who approved the agent, and when you turn the bridge on, `/mcp/bridge` passes every call to this computer while it is online.
 

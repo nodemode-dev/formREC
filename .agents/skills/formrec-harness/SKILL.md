@@ -7,7 +7,7 @@ description: Makes and finds recordings with FormREC, a local recorder for any a
 
 FormREC records any app, website or desktop, like Loom, and keeps everything on this computer. A person records in its studio (any screen, window or app, camera and microphone, each its own track, guests on the same network who record themselves); an agent writes a walkthrough of any http(s) website or web app and FormREC records it headless with no person, one chapter per step. When the agent also has the site's code, chapters can link to it; for a website with no code they simply do not. A finished recording is exported, shared or edited with the feature tools, and can also be handed to FormCut.
 
-Its MCP server, named `formrec`, is `formrec mcp` (or the installed app's `formrec-desktop mcp`; `node dist/src/cli.js mcp` from a checkout), with `--codebase DIR` only when code anchors should read that folder. It reads and writes the same library as the FormREC window (`~/formrec/recordings`, or `FORMREC_DATA`), so what an agent records the person sees in the Library, and the reverse.
+Its MCP server, named `formrec`, is `formrec run mcp` (or the installed app's `formrec-desktop run mcp`; `node dist/src/cli.js run mcp` from a checkout; plain `mcp` means the same), with `--codebase DIR` only when code anchors should read that folder. It reads and writes the same library as the FormREC window (`~/formrec/recordings`, or `FORMREC_DATA`), so what an agent records the person sees in the Library, and the reverse.
 
 ## The model
 

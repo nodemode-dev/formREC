@@ -31,10 +31,12 @@ if /i "%CMD%"=="test" (
   exit /b %errorlevel%
 )
 
-if not exist dist\src\cli.js call npm run build || exit /b 1
-if not exist dist\web\index.html call npm run build || exit /b 1
+if not exist dist\src\cli.js call npm run build 1>&2 || exit /b 1
+if not exist dist\web\index.html call npm run build 1>&2 || exit /b 1
 if /i "%CMD%"=="serve" (node dist\src\cli.js serve %2 %3 %4 %5 %6 & exit /b %errorlevel%)
-if /i "%CMD%"=="mcp" (node dist\src\cli.js mcp %2 %3 %4 %5 %6 & exit /b %errorlevel%)
+if /i "%CMD% %~2"=="run mcp" (node dist\src\cli.js mcp %3 %4 %5 %6 %7 & exit /b !errorlevel!)
+if /i "%CMD%"=="--mcp" (node dist\src\cli.js mcp %2 %3 %4 %5 %6 & exit /b !errorlevel!)
+if /i "%CMD%"=="mcp" (node dist\src\cli.js mcp %2 %3 %4 %5 %6 & exit /b !errorlevel!)
 if /i "%CMD%"=="agents" (node scripts\agents.mjs %2 %3 %4 %5 %6 & exit /b %errorlevel%)
 if /i "%CMD%"=="relay" (node dist\src\cli.js relay %2 %3 %4 %5 %6 & exit /b %errorlevel%)
 for %%c in (record validate check rerecord login list url version) do (

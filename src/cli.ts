@@ -4,13 +4,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { parseArgs, type Args } from './args.js'
+import { ownWords, parseArgs, type Args } from './args.js'
 import { loadConfig } from './store/config.js'
 import { linkPort } from './store/server-file.js'
 import { Library } from './store/library.js'
 import { loadToken } from './server/token.js'
 import { startServe, type Serving } from './serve.js'
-import { serveMcp } from './mcp/server.js'
+import { checkLine, serveMcp } from './mcp/server.js'
 import { DEFAULT_MCP_PORT, serveMcpHttp } from './mcp/http.js'
 import { rotateMcpToken } from './mcp/token.js'
 import { keyLinks } from './mcp/player-links.js'
@@ -50,7 +50,9 @@ or have an agent record a walkthrough of any website over MCP.
                                                            server's, the desktop app's first; else FORMREC_PORT)
   formrec url --rotate-player-links                          make every player link given so far stop working (links
                                                            in tool answers open one recording's player only)
-  formrec mcp [--codebase DIR]                             MCP server on stdio, for Claude Code, Codex, Cursor...
+  formrec run mcp [--codebase DIR]                         MCP server on stdio, for Claude Code, Codex, Cursor...
+                                                           (formrec mcp and --mcp are the same)
+  formrec run mcp --check                                  its name, version and tool count, as one JSON line
   formrec mcp --http [--port 8775] [--host 127.0.0.1] [--json-response]
                                                            the same tools over Streamable HTTP at /mcp, with a bearer
                                                            token (<data>/mcp/token); --rotate-token makes a new one
@@ -262,6 +264,7 @@ async function main(argv: readonly string[]): Promise<void> {
       }
       return print(await appUrl())
     case 'mcp':
+      if (args.flags.check === true) return print(await checkLine({ library: library(), playerBase, allowedRoots: roots }, version()))
       if (args.flags['rotate-token'] === true) return print(await rotateMcpToken(loadConfig().dataDir))
       if (args.flags.http === true) return serveHttp(args, roots)
       // Asked on every call: the desktop app or `formrec serve` may start or stop while the MCP server runs.
@@ -282,7 +285,7 @@ async function main(argv: readonly string[]): Promise<void> {
   }
 }
 
-main(process.argv.slice(2)).catch((error: unknown) => {
+main(ownWords(process.argv.slice(2))).catch((error: unknown) => {
   process.stderr.write(`formrec: ${(error as Error).message}\n`)
   process.exitCode = 1
 })

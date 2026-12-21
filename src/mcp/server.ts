@@ -333,8 +333,25 @@ export function buildServer(deps: ToolDeps, version: string, tools: ToolSet = {}
   return server
 }
 
-export async function serveMcp(deps: ToolDeps, version: string): Promise<void> {
+function stdioServer(deps: ToolDeps, version: string): McpServer {
   // Window commands reach the running app's window over its loopback API (window/bridge.ts remoteCaller).
   const withWindow: ToolDeps = { ...deps, window: deps.window ?? remoteCaller(deps.library.dataDir) }
-  await buildServer(withWindow, version, {}, remoteGate(deps.library.dataDir)).connect(new StdioServerTransport())
+  return buildServer(withWindow, version, {}, remoteGate(deps.library.dataDir))
+}
+
+export async function serveMcp(deps: ToolDeps, version: string): Promise<void> {
+  await stdioServer(deps, version).connect(new StdioServerTransport())
+}
+
+/** `formrec run mcp --check`: the stdio server's name, version and tool count, asked of the server itself. */
+export async function checkLine(deps: ToolDeps, version: string): Promise<string> {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+  const [near, far] = InMemoryTransport.createLinkedPair()
+  const client = new Client({ name: 'formrec-check', version: '1' })
+  await Promise.all([stdioServer(deps, version).connect(far), client.connect(near)])
+  const { tools } = await client.listTools()
+  const said = client.getServerVersion()
+  await client.close()
+  return JSON.stringify({ app: said?.name, version: said?.version, tools: tools.length, transports: ['stdio', 'http'] })
 }

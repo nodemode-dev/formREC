@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { CORE_TOOLS } from '../mcp/server.js'
 import { NAME, SKILLS, cliPath, sameTree } from './clients.js'
+import { MANIFEST, manifestText } from './manifest.js'
 
 export const REFERENCE = path.join('.claude', 'skills', 'formrec-harness', 'references', 'tools.md')
 export const FEATURE_REFERENCE = path.join('.claude', 'skills', 'formrec-harness', 'references', 'feature-tools.md')
@@ -297,7 +298,7 @@ export async function sync(root: string, check: boolean, log: (line: string) => 
     return 1
   }
   const { tools, demos } = await readServer(root)
-  const drift = syncFiles(root, references(tools, demos), check)
+  const drift = syncFiles(root, { ...references(tools, demos), [MANIFEST]: manifestText(root, tools) }, check)
   const problems = skillProblems(root)
   for (const p of problems) log(`agents: ${p}`)
   if (check) {

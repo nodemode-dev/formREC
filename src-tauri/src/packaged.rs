@@ -40,13 +40,14 @@ pub fn app_folder(exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf>
         .find(|c| exists(&c.join("dist").join("src").join("cli.js")))
 }
 
-/// The plan for `formrec-desktop <first> <rest...>`, or None when the first argument is not `mcp` or `cli` (then the
-/// window starts as usual). `cli` with no further argument runs `cli.js --help`.
+/// The plan for `formrec-desktop <first> <rest...>`, or None when the first words are not `run mcp`, `mcp`, `--mcp` or
+/// `cli` (then the window starts as usual). `cli` with no further argument runs `cli.js --help`.
 pub fn plan(args: &[OsString], exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<Result<Plan, String>> {
     let first = args.first()?.to_str()?;
+    let run_mcp = first == "run" && args.get(1).is_some_and(|a| a == "mcp");
     let rest: Vec<OsString> = match first {
-        "mcp" => std::iter::once(OsString::from("mcp"))
-            .chain(args[1..].iter().cloned())
+        "mcp" | "--mcp" | "run" if first != "run" || run_mcp => std::iter::once(OsString::from("mcp"))
+            .chain(args[if run_mcp { 2 } else { 1 }..].iter().cloned())
             .collect(),
         "cli" if args.len() > 1 => args[1..].to_vec(),
         "cli" => vec![OsString::from("--help")],
