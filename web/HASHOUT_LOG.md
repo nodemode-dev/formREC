@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.15.1
-Last updated: 2026-12-16 · v0.15.1 no client change; v0.15.0 the titlebar decided before the first paint, Edit and Window menus, the providers in Settings, AI, the window on Android; v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
+Current build version: v0.16.0
+Last updated: 2026-12-21 · v0.16.0 the side panel's seam and arrow, choice lists, 26 family themes, the tour once; v0.15.1 no client change; v0.15.0 the titlebar decided before the first paint, Edit and Window menus, the providers in Settings, AI, the window on Android; v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
@@ -478,3 +478,18 @@ CONTRACTS.md C4. `prepaint.ts` reads what the desktop shell set (`__FORMREC_TITL
 - logged: v0.15.0 · 2026-12-15 18:20 EST
 
 The Android shell sets `window.__FORM_PLATFORM__` before the first script; `prepaint.ts` marks `html.is-android` and `data-form` (desktop, tablet, phone). The menu row shows every top-level menu on every form factor, touch-sized below desktop, and scrolls sideways when it does not fit. `#/record` is replaced by one panel (title, microphone, Record, Stop) that asks the shell to record the screen; the shell answers through `window.__formrecRecord` and the panel opens the saved recording. Every save goes through the shell's save sheet: a click on any `a[download]` is taken before the WebView sees it, a library file goes by id, anything else (a blob the window made) is staged with `POST /api/android/stage` first. The dock on Android: `tabs()` offers Ask, Claude Code, Codex, OpenCode, Grok Build and Ollama, and `agentStatus` gives a status only for what Termux found and for Ollama when it answers, so nothing not found is listed; Claude Code's row carries the two Termux steps when Termux is not ready. An agent starts in Termux and the dock says so. No terminal, Install button, consent stream or agent bridge stream opens on Android, since the Android engine has no terminals or MCP server.
+
+## v0.16.0 · the family's window parts {#family-window-0160}
+
+- refers-to: src/sidebar.ts, src/select-menu.ts, src/dock-tour.ts (new); src/settings.ts `move` `wireMove` `toggleSettings` `openSettings`; src/preferences.ts `tourAgain`; src/dock-adapter.ts `firstRun` `tourClose`; src/theme.ts, src/prepaint.ts, styles/themes.css; src/home.ts `GEAR`; index.html (the seam, the arrow tab, the tour row, the gear in the sidebar); app.css, styles/menu.css, styles/prefs.css; ../src-tauri/splash/index.html
+- logged: v0.16.0 · 2026-12-21
+
+The sidebar is on every page, so it is FormREC's side panel: it got FormDeck's seam (180 to 420 px, double-click for the 232 px it had, dragging under 120 px hides it) and the arrow tab at half height, instead of a second panel on Home. Both are in `index.html` and `prepaint.ts` sets the width and the hidden state before the first paint, so nothing moves. Under 860 px the icon rail stays as it was, and the hidden state does not apply there, because its arrow would be the only way back.
+
+A `<select>` opened the system's own list, which ignores the theme and has no search. `select-menu.ts` takes the mouse and keys of every one-line `<select>` and draws its options in the menu look; the `<select>` stays, with its value and events, so nothing that reads one changed. It goes inside an open dialog, since a modal dialog is above the page. `data-native` leaves a select alone, and Android keeps the system's list.
+
+Preferences still shows one section at a time (see {#prefs-topbar-0110}: the owner objected to one long page of 36 cards), so the family's scroll spy does not apply. It gained what the others have: it moves by its head and remembers where, Home and End on the rail, one tab stop, focus on the active tab, Ctrl or Cmd and comma closes it again, and an icon rail under 900 px.
+
+The dock's tour marked itself seen only when it was finished or skipped, so closing the dock brought it back. `firstRun` now marks it as it starts, and Preferences, Agents, has Show agent dock tour again. The dock module itself is unchanged.
+
+Themes: Studio Dark, Cocoa and the family's Light were missing. FormREC already has its own theme under the id `light`, and a saved id must keep its look, so the family's is `family-light`. The gear is the same solid one in the title bar, the sidebar, Home and Preferences. The splash card has the family's ground, #0a0a0a; its time (2.6 s) is unchanged.

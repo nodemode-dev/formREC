@@ -19,7 +19,7 @@ import { PhotoFace, SvgFace, type Face } from './avatar-render.js'
 
 type LookChoice = (typeof LOOKS)[number] | 'photo'
 interface Tts { engine: 'local' | 'openai' | 'elevenlabs'; url?: string; model?: string; voice?: string; speed?: number }
-interface Settings { tts: Tts; hasTtsKey: boolean; avatar: { look: LookChoice; photo?: { file: string; landmarks: Landmarks } } }
+interface Settings { tts: Tts; hasTtsKey: boolean; ttsKeyEnd?: string; avatar: { look: LookChoice; photo?: { file: string; landmarks: Landmarks } } }
 
 const engines = { local: 'Built-in voice (Kokoro, this computer)', openai: 'OpenAI-compatible service', elevenlabs: 'ElevenLabs' } as const
 const hints: Record<Tts['engine'], string> = {
@@ -159,7 +159,7 @@ export function avatarSettings(): HTMLElement {
     model.placeholder = t.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : 'gpt-4o-mini-tts'
     voice.placeholder = t.engine === 'elevenlabs' ? 'voice id' : 'alloy'
     hint.textContent = hints[t.engine]
-    keyState.textContent = settings!.hasTtsKey ? 'A key is saved' : 'No key'
+    keyState.textContent = settings!.hasTtsKey ? (settings!.ttsKeyEnd ? `A key is saved, ends ${settings!.ttsKeyEnd}` : 'A key is saved') : 'No key'
   }
   const saveTts = (): void => {
     const t: Tts = { engine: engine.value as Tts['engine'], ...(url.value.trim() ? { url: url.value.trim() } : {}), ...(model.value.trim() ? { model: model.value.trim() } : {}), ...(voice.value.trim() ? { voice: voice.value.trim() } : {}) }

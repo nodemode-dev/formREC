@@ -6,10 +6,10 @@
  * a scheduled run and a click never lose each other's change.
  */
 import { randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../../store/library.js'
+import { readText } from '../../store/sealed.js'
 import { featureDir } from '../store.js'
 
 export const FEATURE_ID = 'analytics'
@@ -95,7 +95,7 @@ export class AnalyticsStore {
 
   private async load<T>(name: string, schema: z.ZodType<T>, empty: T): Promise<T> {
     try {
-      return schema.parse(JSON.parse(await readFile(await this.file(name), 'utf8')))
+      return schema.parse(JSON.parse(await readText(await this.file(name))))
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return empty
       throw new Error(`analytics/${name} is unreadable: ${(error as Error).message}`)

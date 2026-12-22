@@ -167,7 +167,7 @@ describe('ai in the browser', () => {
     await page.waitForFunction(() => document.querySelector('[data-ai-key-state]')?.textContent === 'No key')
     await page.fill('[data-ai-set="key"]', 'sk-ant-e2e-secret-1')
     await page.click('[data-ai-set="save-key"]')
-    await page.waitForFunction(() => document.querySelector('[data-ai-key-state]')?.textContent === 'A key is saved')
+    await page.waitForFunction(() => document.querySelector('[data-ai-key-state]')?.textContent === 'A key is saved, ends et-1')
     expect(await page.inputValue('[data-ai-set="key"]')).toBe('')
     await page.click('[data-ai-auto="notes"]')
     await page.waitForFunction(() => document.querySelector('[data-ai-set-state]')?.textContent === 'Saved.')

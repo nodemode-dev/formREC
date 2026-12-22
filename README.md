@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: Live - v0.15.1" src="https://img.shields.io/badge/status-Live%20--%20v0.15.1-2ea043?style=flat-square">
-  <img alt="version v0.15.1" src="https://img.shields.io/badge/version-v0.15.1-eef0f4?style=flat-square">
+  <img alt="Status: Live - v0.16.0" src="https://img.shields.io/badge/status-Live%20--%20v0.16.0-2ea043?style=flat-square">
+  <img alt="version v0.16.0" src="https://img.shields.io/badge/version-v0.16.0-eef0f4?style=flat-square">
   <img alt="Node 22+" src="https://img.shields.io/badge/Node-22%2B-5fa04e?style=flat-square&logo=node.js&logoColor=white">
   <img alt="TypeScript, no framework" src="https://img.shields.io/badge/TypeScript-no%20framework-3178c6?style=flat-square">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-formrec__*-8b5cf6?style=flat-square">
@@ -233,10 +233,11 @@ That example tours FormREC's own UI with anchors into this repo (run `serve` fir
 
 ## Built for agents
 
-Connect an agent in one of three ways, or over HTTP:
+Connect an agent in one of four ways, or over HTTP:
 
 - **In the app:** Settings, Agents. Claude Code, Codex, Cursor, Claude Desktop and VS Code each have the exact text to paste, a Copy button, Connect (writes it for you, with a backup) and whether it is connected.
 - **From a terminal:** `formrec agents install` (from a checkout, `npm run agents -- install`) connects Claude Code, Codex and Cursor for your account; name `desktop` or `vscode` to add those, `--dry-run` to see what it would change. `formrec agents status` says what is connected. It registers the installed app's `formrec-desktop mcp` when the app is on this computer (it brings its own Node), else this Node by its absolute path.
+- **By hand:** `formrec run mcp` starts the MCP server on stdio, as in every Form app (`formrec-desktop run mcp` with the installed app); `formrec run mcp --check` prints its version and how many tools it has.
 - **As a Claude Code plugin:** `.claude-plugin/` carries the server and both skills (`/plugin marketplace add nodemode-dev/formREC`, then `/plugin install formrec@formrec`; it runs the checkout's build).
 - **Over HTTP:** the app serves the same tools at `/mcp` (Streamable HTTP, with a bearer token), and `formrec mcp --http` runs them on port 8775. An agent somewhere else connects to your relay with OAuth 2.1: its `/mcp` works over what is published there, as the person who approved the agent, and when you turn the bridge on, `/mcp/bridge` passes every call to this computer while it is online.
 

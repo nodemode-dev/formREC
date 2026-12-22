@@ -28,16 +28,14 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - name: Apt mirror fallback
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
-            grep -q mirrors.edge.kernel.org /etc/apt/apt-mirrors.txt || printf 'http://mirrors.edge.kernel.org/ubuntu/\tpriority:1\n' | sudo tee -a /etc/apt/apt-mirrors.txt >/dev/null
-            grep -q '//archive.ubuntu.com' /etc/apt/apt-mirrors.txt || printf 'http://archive.ubuntu.com/ubuntu/\tpriority:2\n' | sudo tee -a /etc/apt/apt-mirrors.txt >/dev/null
-          fi
-          printf 'Acquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
+      # The media tests make and read their files with FFmpeg and FFprobe; the picture guide's PDF test reads the
+      # PDF with pdftotext and pdfimages (poppler-utils). Tesseract, Xvfb and the phone tools skip when absent.
+      - name: Linux packages
+        timeout-minutes: 15
+        uses: nodemode-dev/formcompiler/actions/linux-packages@main
+        with:
+          packages: ffmpeg poppler-utils
+          playwright: "1.65.0"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -49,10 +47,6 @@ jobs:
       # THIRD-PARTY-NOTICES.txt lists exactly the npm packages, crates, runtime and downloads that ship.
       - run: npm run notices:check
       - run: npx playwright install --with-deps chromium
-      # The media tests make and read their files with FFmpeg and FFprobe; the picture guide's PDF test reads the
-      # PDF with pdftotext and pdfimages (poppler-utils). Tesseract, Xvfb and the phone tools skip when absent.
-      - name: FFmpeg and poppler for the media tests
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg poppler-utils
       - run: npm run build
       # tests/phone-android-e2e.test.ts (apps/android, the companion ai.nodemode.formrec.companion, not FormREC for
       # Android in android/) runs on these runners (they have ANDROID_HOME and a JDK): Robolectric fetches its

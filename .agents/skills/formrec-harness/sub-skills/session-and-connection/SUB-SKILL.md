@@ -13,6 +13,8 @@ One of, in this order of preference:
 - **The command line:** `formrec mcp` where the package is installed.
 - **A checkout:** `node dist/src/cli.js mcp` after `npm ci && npm run build`.
 
+`run mcp` means the same as `mcp` in all three, as in every Form app; `run mcp --check` prints one line with the version and the number of tools, and stops.
+
 Transport: stdio. It needs no running FormREC to validate, record, list or get; player links open only while `formrec serve` or the desktop app runs, and are worked out on every call, so reopening the app breaks no link.
 
 `--codebase DIR` is optional: it names the root code anchors and walkthrough files may be read from. Recording a website needs none. Without it, `FORMREC_CODEBASES` (a path list, for several), else the folder the server started in (none when that is the home folder or `/`).

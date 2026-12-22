@@ -4,6 +4,12 @@ export interface Args {
   flags: Record<string, string | true>
 }
 
+/** The family's words for the MCP server, `run mcp` and `--mcp`, said as FormREC's own `mcp`. */
+export function ownWords(argv: readonly string[]): readonly string[] {
+  if (argv[0] === 'run' && argv[1] === 'mcp') return argv.slice(1)
+  return argv[0] === '--mcp' ? ['mcp', ...argv.slice(1)] : argv
+}
+
 /** Minimal argv parsing: a command, positionals, --flag and --flag value. */
 export function parseArgs(argv: readonly string[]): Args {
   const [command = 'help', ...rest] = argv

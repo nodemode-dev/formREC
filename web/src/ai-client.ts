@@ -18,7 +18,7 @@ export interface ProviderEntry { id: string; kind: 'preset' | 'custom'; name: st
 export interface Providers { active: string; list: ProviderEntry[] }
 export interface AiSettings {
   provider: ProviderId; model: string; auto: string[]; embeddings: EmbeddingSettings; hasKey: boolean
-  providers: Providers; assistant: { enabled: boolean }; keys: Record<string, boolean>; keyStore: string
+  providers: Providers; assistant: { enabled: boolean }; keys: Record<string, boolean>; keyEnds?: Record<string, string>; keyStore: string
 }
 /** A moment an answer rests on: `label` is "Title, m:ss"; `link` is the formrec:// deep link to the same moment. */
 export interface Citation { n: number; recordingId: string; title: string; atMs: number; endMs: number; text: string; kind: string; speaker?: string; time: string; label: string; link: string }
@@ -39,7 +39,7 @@ const rec = (id: string): string => `/api/ai/recordings/${encodeURIComponent(id)
 
 export const ai = {
   settings: () => api.json<AiSettings>('/api/ai/settings', 'GET'),
-  setSettings: (patch: Partial<Omit<AiSettings, 'hasKey' | 'keys' | 'keyStore'>> & { key?: string | null; providerKey?: { id: string; key: string | null } }) => api.json<AiSettings>('/api/ai/settings', 'PUT', patch),
+  setSettings: (patch: Partial<Omit<AiSettings, 'hasKey' | 'keys' | 'keyEnds' | 'keyStore'>> & { key?: string | null; providerKey?: { id: string; key: string | null } }) => api.json<AiSettings>('/api/ai/settings', 'PUT', patch),
   models: (id?: string) => api.json<{ models: { id: string; messages: boolean }[] }>(`/api/ai/models${id ? `?id=${encodeURIComponent(id)}` : ''}`, 'GET'),
   read: (id: string) => api.json<AiFile>(rec(id), 'GET'),
   generate: (id: string, kinds: string[], opts: { tone?: Tone; target?: Target; provider?: ProviderId } = {}) => api.json<AiFile>(`${rec(id)}/generate`, 'POST', { kinds, ...opts }),

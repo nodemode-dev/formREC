@@ -32,7 +32,8 @@ tunnel serve the marks at `/brand/` that the Linear app's attachments point at.
 
 The apps' Settings status is also in the `formrec_integrations` tool (below).
 
-Tokens and webhook links are kept in `<data>/integrations/connections.json` (file 0600, folder 0700). They are never
+Tokens and webhook links are kept in `<data>/integrations/connections.json` (sealed with AES-256-GCM, its key in
+your config folder; file 0600, folder 0700). They are never
 sent back to the client or to an agent in full: Settings shows `saved ...abcd`, and an empty secret field keeps the
 saved value when you save other fields.
 

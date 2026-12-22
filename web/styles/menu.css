@@ -46,3 +46,12 @@
 .menu-sub-chevron { width: 8px; height: 12px; }
 .menu-sub.is-open { background: var(--accent); color: var(--text-on-accent); }
 .menu-sub.is-open .menu-key { color: inherit; }
+.menu-list.fr-dd-pop { position: fixed; top: 0; left: 0; right: auto; z-index: var(--z-context); display: flex; flex-direction: column; min-width: 0; max-width: calc(100vw - 8px); max-height: 60vh; outline: none; }
+.menu-list.fr-dd-pop[hidden], .fr-dd-search[hidden] { display: none; }
+.fr-dd-search { flex: none; height: var(--ctl); margin-bottom: var(--space-1); padding: 0 var(--space-2); }
+.fr-dd-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.fr-dd-item { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); width: 100%; min-height: var(--ctl-md); padding: 0 var(--space-3) 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: var(--fs-13); text-align: left; }
+.fr-dd-item.is-picked { background: var(--accent); color: var(--text-on-accent); }
+.fr-dd-tick { width: 9px; height: 5px; margin-left: 2px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; visibility: hidden; transform: translateY(-1px) rotate(-45deg); }
+.fr-dd-item.is-chosen .fr-dd-tick { visibility: visible; }
+.fr-dd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

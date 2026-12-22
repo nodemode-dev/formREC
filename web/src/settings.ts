@@ -18,6 +18,7 @@ const RAIL_GROUP: Record<string, string> = {
 }
 
 const RAIL_KEY = 'formrec.prefsRailCollapsed'
+const SPOT_KEY = 'formrec.prefsSpot'
 
 function addFeatureSections(dialog: HTMLDialogElement, titles: Record<string, string>): void {
   const nav = dialog.querySelector<HTMLElement>('[data-prefs-nav]')
@@ -63,6 +64,7 @@ function mark(name: Section): void {
     const on = tab.dataset.settingsTab === name
     if (tab.classList.contains('is-active') !== on) tab.classList.toggle('is-active', on)
     if (tab.getAttribute('aria-selected') !== String(on)) tab.setAttribute('aria-selected', String(on))
+    tab.tabIndex = on ? 0 : -1
   }
   for (const page of dialog.querySelectorAll<HTMLElement>('[data-settings-page]')) {
     const on = page.dataset.settingsPage === name
@@ -163,19 +165,76 @@ function wireRail(root: HTMLDialogElement): void {
     queueWire()
   })
   nav.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return
     const tabs = [...nav.querySelectorAll<HTMLElement>('[data-settings-tab]')]
     const at = tabs.findIndex((t) => t === document.activeElement)
     if (at < 0) return
     e.preventDefault()
-    const next = tabs[(at + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)) % tabs.length]
-    next?.focus()
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : at + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)
+    const next = tabs[to % tabs.length]
+    next?.focus({ preventScroll: true })
     if (next?.dataset.settingsTab) go(next.dataset.settingsTab)
   })
   nav.addEventListener('scroll', queueWire, { passive: true })
   new ResizeObserver(queueWire).observe(root)
   window.addEventListener('resize', queueWire)
   root.addEventListener('close', pressOpeners)
+}
+
+let offset = { x: 0, y: 0 }
+let kept = { x: 0, y: 0 }
+
+function move(x: number, y: number): void {
+  const box = dialog?.getBoundingClientRect()
+  if (!dialog || !box?.width) return
+  const left = box.left - offset.x
+  const top = box.top - offset.y
+  offset = {
+    x: Math.min(Math.max(x, 48 - box.width - left), window.innerWidth - 48 - left),
+    y: Math.min(Math.max(y, -top), window.innerHeight - 44 - top),
+  }
+  dialog.style.translate = offset.x || offset.y ? `${offset.x}px ${offset.y}px` : ''
+}
+
+function wireMove(root: HTMLDialogElement): void {
+  const head = root.querySelector<HTMLElement>('.cv-prefs-head')
+  if (!head) return
+  try {
+    const was = JSON.parse(localStorage.getItem(SPOT_KEY) ?? '{}') as { x?: unknown; y?: unknown }
+    if (typeof was.x === 'number' && typeof was.y === 'number') kept = { x: was.x, y: was.y }
+  } catch {
+    kept = { x: 0, y: 0 }
+  }
+  head.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || (e.target as Element).closest('button')) return
+    const at = { ...offset }
+    const drag = (ev: PointerEvent): void => move(at.x + ev.clientX - e.clientX, at.y + ev.clientY - e.clientY)
+    const drop = (): void => {
+      head.removeEventListener('pointermove', drag)
+      head.removeEventListener('pointerup', drop)
+      head.removeEventListener('pointercancel', drop)
+      kept = { ...offset }
+      try {
+        localStorage.setItem(SPOT_KEY, JSON.stringify(kept))
+      } catch {
+        return
+      }
+    }
+    head.setPointerCapture(e.pointerId)
+    head.addEventListener('pointermove', drag)
+    head.addEventListener('pointerup', drop)
+    head.addEventListener('pointercancel', drop)
+  })
+  window.addEventListener('resize', () => move(offset.x, offset.y))
+}
+
+export function toggleSettings(): void {
+  if (dialog?.open) dialog.close()
+  else openSettings()
+}
+
+export function closeSettings(): void {
+  dialog?.close()
 }
 
 async function refreshGuests(): Promise<void> {
@@ -191,9 +250,13 @@ async function refreshGuests(): Promise<void> {
 
 export function openSettings(section: Section = 'appearance'): void {
   if (!dialog) return
-  if (!dialog.open) dialog.showModal()
+  if (!dialog.open) {
+    dialog.showModal()
+    move(kept.x, kept.y)
+  }
   pressOpeners()
   go(SECTIONS.includes(section) ? section : 'appearance')
+  dialog.querySelector<HTMLElement>('.cv-prefs-railtab.is-active')?.focus({ preventScroll: true })
   void refreshGuests()
   void refreshAgents()
 }
@@ -215,6 +278,7 @@ export function wireSettings(titles: Record<string, string> = {}): void {
   addFeatureSections(dialog, titles)
   mark('appearance')
   wireRail(dialog)
+  wireMove(dialog)
   document.addEventListener('click', (e) => {
     const opener = (e.target as HTMLElement).closest<HTMLElement>('[data-settings-open]')
     if (!opener) return

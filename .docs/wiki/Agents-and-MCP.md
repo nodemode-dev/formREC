@@ -18,6 +18,7 @@ FormREC is built for agents. Its MCP server offers the core `formrec_*` tools, e
 | `src/window/bridge.ts`, `src/window/tools.ts` | the `/api/window/*` routes and the event stream the window keeps open; `formrec_window_commands` and `formrec_window_command_run` |
 | `web/src/agent-bridge.ts`, `web/src/agent-commands.ts` | the window's end: every page, menu row, recording action, player control and preference as a command with typed params and a risk |
 | `src/agents/` | `formrec agents install`, `status`, `sync`: per-client text and state, the install writers |
+| `agents/manifest.json` | what the app offers agents: its MCP tools and how they start (written by `agents sync`) |
 | `scripts/agents.mjs` | the agent kit from a checkout (`npm run agents`) |
 | `src/dock/` | the agent dock's server side: terminals (the @lydell/node-pty package), the program finder, the socket |
 | `.claude/skills/formrec-harness/`, `.claude/skills/formrec-skillset/` | the two skills (mirrored in `.agents/skills/`, each with `EVALS.json`) |
@@ -44,7 +45,7 @@ Feature tools (editing, transcripts, sharing, comments, folders and more) are li
 
 | Transport | How |
 | --- | --- |
-| stdio | `formrec mcp` (`./formrec mcp`, `npm run mcp`), or the installed app's `formrec-desktop mcp` |
+| stdio | `formrec run mcp` (`./formrec run mcp` in a checkout), or the installed app's `formrec-desktop run mcp`; `mcp` and `--mcp` mean the same. `run mcp --check` prints one line with the version and the number of tools |
 | HTTP in the app | `/mcp` with the MCP token as a bearer (Preferences, Agents, Over HTTP) |
 | HTTP on its own | `formrec mcp --http` on 127.0.0.1:8775 |
 | Through the relay | the relay's `/mcp` with OAuth 2.1 and PKCE; `/mcp/bridge` to this computer when the owner turns it on |

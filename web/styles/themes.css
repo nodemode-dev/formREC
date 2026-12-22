@@ -1,7 +1,10 @@
-/* The Form family's themes (26 with FormREC's own System, Dark and Light): set by html[data-theme-mode], which
+/* The Form family's 26 themes, beside FormREC's own System, Dark and Light: set by html[data-theme-mode], which
    prepaint.js writes before the first paint, over app.css's dark or light values (html[data-theme] is the theme's
    tone). The family's colours mapped onto FormREC's own variables; AMOLED Black and FORM-DARK are true black. */
 :root[data-theme-mode="form-dark"] { --bg-primary: #000000; --bg-secondary: #000000; --bg-tertiary: #141414; --bg-node: #000000; --border-color: #262626; --border-light: #3a3a3a; --text-primary: #ededed; --text-secondary: #a6a6a6; --text-muted: #858585; --surface-raised: #000000; --group-head: #000000; --glass-bg: #000000; --media-bg: #000000; }
+:root[data-theme-mode="studio"] { --bg-primary: #111111; --bg-secondary: #17151b; --bg-tertiary: #222127; --bg-node: #191919; --border-color: #2a2a2a; --border-light: #34333a; --text-primary: #f7f7f7; --text-secondary: #a4a4a4; --text-muted: #717072; }
+:root[data-theme-mode="family-light"] { --bg-primary: #ecebe6; --bg-secondary: #f7f6f1; --bg-tertiary: #e2e0d8; --bg-node: #f4f3ed; --border-color: #d1cdc1; --border-light: #beb9aa; --text-primary: #26241d; --text-secondary: #4c4a40; --text-muted: #8b887a; }
+:root[data-theme-mode="cocoa"] { --bg-primary: #1a1411; --bg-secondary: #221a16; --bg-tertiary: #2e241f; --bg-node: #281f1b; --border-color: #3d3029; --border-light: #4d3d34; --text-primary: #f4ece7; --text-secondary: #b9a89e; --text-muted: #87766c; }
 :root[data-theme-mode="nodemode-dark"] { --bg-primary: #0a0a0a; --bg-secondary: #121218; --bg-tertiary: #1a1a24; --bg-node: #121218; --border-color: #2a2a35; --border-light: #3a3a48; --text-primary: #e8e8ee; --text-secondary: #a8a8b8; --text-muted: #6a6a7a; }
 :root[data-theme-mode="github-dark"] { --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-tertiary: #21262d; --bg-node: #161b22; --border-color: #30363d; --border-light: #3d444d; --text-primary: #e6edf3; --text-secondary: #9198a1; --text-muted: #656c76; }
 :root[data-theme-mode="midnight"] { --bg-primary: #0b1020; --bg-secondary: #101830; --bg-tertiary: #182242; --bg-node: #101830; --border-color: #25325c; --border-light: #324274; --text-primary: #e4e9f7; --text-secondary: #9fabd0; --text-muted: #63709a; }

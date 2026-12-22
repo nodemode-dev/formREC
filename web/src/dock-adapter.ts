@@ -2,11 +2,11 @@ import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockC
 import { Dock } from './dock/dock.js'
 import { askView } from './ai-ask.js'
 import { authHeaders } from './api.js'
+import { DOCK_KEY, setDockTourSeen } from './dock-tour.js'
 import { commands } from './features/registry.js'
 import { openSettings } from './settings.js'
 
 export type OwnKind = 'antigravity' | 'grok' | 'opencode' | 'ollama'
-export const DOCK_KEY = 'formrec.dock'
 export const DOCK_SIZES = { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 }
 const KINDS: Array<PtyKind | OwnKind> = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama']
 const INSTALLS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['antigravity', 'Antigravity'], ['grok', 'Grok Build'], ['opencode', 'OpenCode'], ['ollama', 'Ollama']] as const
@@ -251,6 +251,12 @@ export function formrecDock(): DockAdapter<OwnKind> {
       empty: 'No terminal is open. Start a shell with the plus button, Claude Code with the agent button, or ask your recordings with the speech bubble.',
       tourPanelBody: 'This panel holds terminals, Claude Code and the other agent programs on this computer, and Ask, which answers questions from your {noun}. It stays out of the way until you open it.',
       tourChatBody: 'Type a question in this line, for example "{example}", and press Enter. {app} answers from your {noun} and links each moment it used.',
+      tourClose: 'Skip',
+    },
+    firstRun: () => {
+      if (document.querySelector('dialog[open]')) return false
+      setDockTourSeen(true)
+      return true
     },
     placement: { mode: 'own', storage: { key: DOCK_KEY }, sizes: DOCK_SIZES },
     isDockChord: (e) => e.code === 'KeyJ' && !e.shiftKey && !e.altKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey),
@@ -313,7 +319,7 @@ export function formrecDock(): DockAdapter<OwnKind> {
 
 let mounted: Dock<OwnKind> | null = null
 
-export function mountDock(host: HTMLElement): { toggle(): void; open(): void; close(): void } {
+export function mountDock(host: HTMLElement): { toggle(): void; open(): void; close(): void; tour(): void } {
   if (!mounted) {
     const adapter = formrecDock()
     const dock = new Dock<OwnKind>(adapter)
@@ -332,5 +338,5 @@ export function mountDock(host: HTMLElement): { toggle(): void; open(): void; cl
     })
   }
   const dock = mounted
-  return { toggle: () => dock.toggle(), open: () => dock.toggle(true), close: () => dock.toggle(false) }
+  return { toggle: () => dock.toggle(), open: () => dock.toggle(true), close: () => dock.toggle(false), tour: () => void dock.guide() }
 }

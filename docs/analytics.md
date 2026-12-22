@@ -40,7 +40,7 @@ tell them apart). Timestamps are ISO 8601 UTC. No columnar format is offered, si
 
 ## Destinations
 
-Credentials are stored in `secrets.json` with mode 0600 and are write-only: no endpoint returns them.
+Credentials are stored in `secrets.json`, sealed with AES-256-GCM (its key is in your config folder), with mode 0600, and are write-only: no endpoint returns them.
 
 - PostgreSQL: protocol 3.0 over TCP, `SSLRequest` then TLS (`tls: verify` by default; `encrypt` encrypts without checking the certificate;
   `off` is plaintext and only allowed to this computer), SCRAM-SHA-256 (no channel binding). Each table loads in one transaction: a `COPY ... FROM

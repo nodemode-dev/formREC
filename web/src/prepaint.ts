@@ -14,7 +14,7 @@
     const stored = localStorage.getItem('formrec.theme')
     if (stored && /^[a-z][a-z-]{0,23}$/.test(stored)) mode = stored
   } catch {}
-  const lightThemes = ['light', 'sand', 'paper', 'mist', 'sage', 'blossom']
+  const lightThemes = ['light', 'family-light', 'sand', 'paper', 'mist', 'sage', 'blossom']
   const light = lightThemes.includes(mode) || (mode === 'system' && matchMedia('(prefers-color-scheme: light)').matches)
   root.setAttribute('data-theme', light ? 'light' : 'dark')
   root.setAttribute('data-theme-mode', mode)
@@ -31,6 +31,11 @@
   try {
     const scale = Number(localStorage.getItem('formai.uiScale'))
     if (!('__TAURI_INTERNALS__' in window) && Number.isFinite(scale) && scale >= 0.5 && scale <= 2 && scale !== 1) root.style.setProperty('zoom', String(Math.round(scale * 100) / 100))
+  } catch {}
+  try {
+    const side = Number.parseFloat(localStorage.getItem('formrec.sidebar') ?? '')
+    if (side >= 180 && side <= 420) root.style.setProperty('--sidebar-w', `${side}px`)
+    if (localStorage.getItem('formrec.sidebarHidden') === '1') root.setAttribute('data-sidebar', 'hidden')
   } catch {}
   const bar = (window as { __FORMREC_TITLEBAR__?: string }).__FORMREC_TITLEBAR__
   const mac = '__TAURI_INTERNALS__' in window && (bar === 'mac' || (bar === undefined && /Mac/.test(navigator.platform)))

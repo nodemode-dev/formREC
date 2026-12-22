@@ -9,11 +9,11 @@ const media = matchMedia('(prefers-color-scheme: light)')
 /** FormREC's own three, then the Form family's themes (their colours in styles/themes.css): id, name, light. */
 export const OWN_THEMES: ReadonlyArray<readonly [OwnMode, string]> = [['system', 'Match the System'], ['dark', 'Dark'], ['light', 'Light']]
 export const FAMILY_THEMES: ReadonlyArray<readonly [string, string, boolean]> = [
-  ['form-dark', 'FORM-DARK', false], ['amoled', 'AMOLED Black', false], ['nodemode-dark', 'NodeMode Dark', false], ['github-dark', 'GitHub Dark', false],
+  ['form-dark', 'FORM-DARK', false], ['studio', 'Studio Dark', false], ['amoled', 'AMOLED Black', false], ['nodemode-dark', 'NodeMode Dark', false], ['github-dark', 'GitHub Dark', false],
   ['midnight', 'Midnight Blue', false], ['forest', 'Forest', false], ['ember', 'Ember', false], ['violet', 'Violet Haze', false], ['slate', 'Slate', false],
   ['mono', 'Mono Ink', false], ['ocean', 'Deep Ocean', false], ['rose', 'Rose Noir', false], ['terminal', 'Terminal Green', false],
   ['contrast', 'High Contrast', false], ['graphite', 'Graphite', false], ['dusk', 'Dusk', false], ['fjord', 'Fjord', false], ['aurora', 'Aurora', false],
-  ['sand', 'Sand (light)', true], ['paper', 'Paper (light)', true], ['mist', 'Mist (light)', true], ['sage', 'Sage (light)', true], ['blossom', 'Blossom (light)', true],
+  ['cocoa', 'Cocoa', false], ['family-light', 'Light (family)', true], ['sand', 'Sand (light)', true], ['paper', 'Paper (light)', true], ['mist', 'Mist (light)', true], ['sage', 'Sage (light)', true], ['blossom', 'Blossom (light)', true],
 ]
 export const THEME_IDS: readonly string[] = [...OWN_THEMES.map(([id]) => id), ...FAMILY_THEMES.map(([id]) => id)]
 /** What a window with no saved theme starts with; a saved choice is never changed. */
