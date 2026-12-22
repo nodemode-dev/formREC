@@ -2,6 +2,26 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.16.0 · 2026-12-21
+
+FormREC starts its MCP server with the same words as every other Form app, keeps more of what is secret encrypted, and its window gains the family's side panel, lists and themes.
+
+### New
+- `formrec run mcp` starts the MCP server, as in every Form app (`formrec-desktop run mcp` with the installed app). `formrec mcp` keeps working, so nothing you connected needs changing. `formrec run mcp --check` prints the version and the number of tools.
+- The side panel can be made wider or narrower by dragging its edge, and hidden or shown with the arrow on it. FormREC remembers both.
+- Three more themes: Studio Dark, Cocoa and Light (family). All 26 of the Form family's themes are now there, beside FormREC's own.
+- Preferences, Agents: Show agent dock tour again.
+- Settings, AI shows the last four characters of a saved key.
+
+### Improved
+- Every choice list opens in the theme's own colours, and long ones have a search line. On Android the system's lists stay.
+- Preferences can be moved by its title and remembers where you put it. Ctrl or Cmd and comma closes it again.
+- The agent dock's tour shows once, the first time you open the dock, and does not come back when you close the dock during it.
+- Opening Settings, AI no longer asks the system keychain, so macOS does not ask for your password there.
+
+### Changed
+- Passwords and tokens for email, Zoom, integrations, live destinations, analytics, meeting accounts, viewer sign-in, the relay and the tunnel are now kept in encrypted files. What you saved before is encrypted at the next start. If you go back to an earlier version, enter them again.
+
 ## v0.15.1 · 2026-12-16
 
 0.15.0's Linux build stopped while bundling. 0.15.1 carries everything in 0.15.0.
