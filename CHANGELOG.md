@@ -2,6 +2,15 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.16.1 · 2026-12-23
+
+A small fix release: right-click in the window, and keys and buttons that could end a recording.
+
+### Fixed
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print), the floating camera and controls and the team player included. Text fields and the terminal keep Cut, Copy and Paste.
+- Ctrl+R, Ctrl+Shift+R, F5, Alt+Left (Cmd+R, Cmd+Shift+R and Cmd+[ on a Mac) and a mouse's Back button do nothing while a recording is running or not saved yet. Before, Alt+Left ended the take at once, and a reply being recorded to a comment was lost on Refresh.
+- Desktop app: closing the window, or choosing Quit in the tray or the macOS menu, asks first while a recording is running or not saved yet, and says where the take waits. Before, the window closed at once.
+
 ## v0.16.0 · 2026-12-21
 
 FormREC starts its MCP server with the same words as every other Form app, keeps more of what is secret encrypted, and its window gains the family's side panel, lists and themes.
