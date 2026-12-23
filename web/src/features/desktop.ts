@@ -21,6 +21,8 @@ import { glyph } from '../desktop-icons.js'
 import { CONTROL_ACTIONS, inDesktop, invoke, isControl, normalizeShortcut, readResolved, TakeClock, type ControlAction, type TakeState } from '../desktop-logic.js'
 import { commands, settingsSections, studioPlugins } from './registry.js'
 import { nativeRecorder, nativeWanted } from '../desktop-native.js'
+import { libraryDialog } from '../library-dialog.js'
+import { unsavedRecording } from '../studio-control.js'
 import { displayOptionsHook, displayPanel, distractionPanel, loadServerCapabilities, redrawPanels, screenHook, serverTidy, setActive, setCapabilities, setHost } from '../desktop-panels.js'
 
 interface Settings {
@@ -119,6 +121,24 @@ async function report(state: TakeState, savedId?: string): Promise<void> {
   }
 }
 
+/** The shell holds every close and quit (src-tauri/src/close_guard.rs) until this page answers close or stay. */
+function guardClose(): void {
+  let asking = false
+  const dialog = libraryDialog()
+  window.addEventListener('formrec:close-requested', () => {
+    if (asking) return
+    const unsaved = unsavedRecording()
+    if (!unsaved) { void invoke('close_guard', { action: 'close' }); return }
+    asking = true
+    void invoke('close_guard', { action: 'ask' })
+    if (!dialog.el.isConnected) document.body.append(dialog.el)
+    void dialog.ask({ title: unsaved.title, intro: unsaved.intro, ok: 'Close', cancel: unsaved.stay, danger: true })
+      .then((close) => invoke('close_guard', { action: close ? 'close' : 'stay' }))
+      .finally(() => { asking = false })
+  })
+  void invoke('close_guard', { action: 'ready' })
+}
+
 function wireShell(): void {
   ;(window as unknown as { formrecDesktop: unknown }).formrecDesktop = {
     control: (action: unknown) => { if (isControl(action)) control(action) },
@@ -134,6 +154,7 @@ function wireShell(): void {
     else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body })
   })
   if (!inDesktop()) return
+  guardClose()
   void (async () => {
     const ready = await invoke<Ready>('desktop_ready')
     settings = await api<Settings>('GET', '/api/desktop/settings')

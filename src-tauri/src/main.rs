@@ -7,6 +7,7 @@
 //! when guests are turned on, as it does under the CLI.
 
 mod clicks;
+mod close_guard;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
@@ -465,12 +466,14 @@ fn main() {
         })
         .manage(desktop::Desktop::<tauri::Wry>::default())
         .manage(phone::Phone::default())
-        .manage(menu::Rows::default());
+        .manage(menu::Rows::default())
+        .manage(close_guard::CloseGuard::default());
     #[cfg(target_os = "linux")]
     let app = app.manage(desktop_entry::DesktopEntry::default());
     let app = app
         .on_menu_event(menu::handle)
         .on_window_event(|window, event| {
+            close_guard::on_event(window, event);
             if matches!(
                 event,
                 tauri::WindowEvent::Resized(_)
@@ -504,6 +507,7 @@ fn main() {
             ui_scale::ui_scale_set,
             titlebar::titlebar_get,
             titlebar::titlebar_set,
+            close_guard::close_guard,
             desktop_entry_status,
             desktop_entry_set,
         ])

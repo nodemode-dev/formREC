@@ -14,7 +14,7 @@ Every shortcut FormREC has, from the menu list (`web/src/menus.ts`), the Studio'
 | Ctrl+Shift+1 | Home |
 | Ctrl+J | Agent Dock |
 | Ctrl+=, Ctrl+-, Ctrl+0 | Zoom In, Zoom Out, Actual Size (interface size) |
-| Ctrl+R | Reload (desktop app) |
+| Ctrl+R | Reload (desktop app); does nothing while a recording is not saved |
 | F11 | Full Screen |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, Redo in a text field |
 | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | Cut, Copy, Paste, Select All in a text field |

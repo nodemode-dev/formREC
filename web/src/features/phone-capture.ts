@@ -22,6 +22,7 @@ import { uploadVideo } from '../library-model.js'
 import { clockText, missingNotes, sourceOptions, stillOffered, touchNote, type ServerSources, type ShellView, type SourceOption } from '../phone-capture-logic.js'
 import { recordingActions, studioPlugins, type NativeScreenRecorder } from './registry.js'
 import { debounce, DEBOUNCE_MS } from '../studio-devices.js'
+import { watchUnsaved } from '../studio-control.js'
 
 interface ShellReply<T> { ok: boolean; error?: string; value?: T }
 interface FileChoice { id: string; name: string; durationMs?: number }
@@ -108,6 +109,8 @@ function sourceBody(o: SourceOption): Record<string, unknown> {
   return o.source
 }
 
+const PHONE_UNSAVED = { title: 'Close before the phone is saved?', intro: 'The phone\'s picture is saved once the take has stopped, so closing now loses it. The microphone and the camera so far wait in the Studio, under Takes, Unsaved takes.', stay: 'Go back' }
+
 /** The take's phone recorder: the studio starts, pauses, resumes and stops it with the take. */
 export function phoneRecorder(sessionId: string, onError: (message: string) => void): NativeScreenRecorder | undefined {
   const o = current()
@@ -120,9 +123,11 @@ export function phoneRecorder(sessionId: string, onError: (message: string) => v
     return next
   }
   const video = stageVideo
+  let release: (() => void) | undefined
   return {
     start: () => void step(async () => {
       const started = await call<{ captureId: string }>('POST', '/api/phone/feed/start', { sessionId, source: sourceBody(o) })
+      if (o.kind !== 'file') release = watchUnsaved(() => PHONE_UNSAVED)
       if (o.kind === 'ios-usb') {
         await shellCall('phone_ios_start', { device: o.key.slice(4), capture: started.captureId })
         await call('POST', '/api/phone/feed/begin', body)
@@ -146,7 +151,7 @@ export function phoneRecorder(sessionId: string, onError: (message: string) => v
       const done = await call<{ durationMs: number; notes: string[] }>('POST', '/api/phone/feed/stop', { ...body, ...(played !== undefined ? { durationMs: played } : {}) })
       if (done.notes.length) onError(done.notes.join(' '))
       return done.durationMs
-    }),
+    }).finally(() => release?.()),
   }
 }
 

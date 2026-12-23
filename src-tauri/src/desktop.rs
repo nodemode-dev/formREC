@@ -329,7 +329,7 @@ fn open_windows<R: Runtime>(app: &AppHandle<R>, config: &Config, mode: &str, tak
     }
 }
 
-fn close_windows<R: Runtime>(app: &AppHandle<R>) {
+pub fn close_windows<R: Runtime>(app: &AppHandle<R>) {
     for page in PAGES {
         if let Some(w) = app.get_webview_window(page) {
             let _ = w.close();
@@ -798,7 +798,7 @@ fn tray_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     } else if id == "tray:open" {
         crate::focus_main(app);
     } else if id == "tray:quit" {
-        app.exit(0);
+        crate::close_guard::quit(app);
     }
 }
 

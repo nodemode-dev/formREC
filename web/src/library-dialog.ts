@@ -20,6 +20,7 @@ export interface Ask {
   intro?: string
   fields?: AskField[]
   ok: string
+  cancel?: string
   danger?: boolean
 }
 
@@ -73,7 +74,7 @@ export function libraryDialog(): { el: HTMLDialogElement; ask(spec: Ask): Promis
         ...fields.map((f) => h('div', { class: f.type === 'checkbox' ? 'lib-dialog-check' : 'lib-dialog-field' },
           h('label', { for: `lib-field-${f.name}` }, f.label), control(f), f.hint ? h('p', { class: 'lib-dialog-hint' }, f.hint) : '')),
       ].filter((n): n is HTMLElement => typeof n !== 'string'), [
-        h('button', { type: 'submit', value: 'cancel', class: 'rv-btn', 'data-library-dialog-cancel': '' }, 'Cancel'),
+        h('button', { type: 'submit', value: 'cancel', class: 'rv-btn', 'data-library-dialog-cancel': '' }, spec.cancel ?? 'Cancel'),
         h('button', { type: 'submit', value: 'ok', class: `rv-btn ${spec.danger ? 'lib-btn-danger' : 'rv-btn-primary'}`, 'data-library-dialog-ok': '' }, spec.ok),
       ])
       el.returnValue = ''

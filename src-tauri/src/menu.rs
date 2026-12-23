@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 
 /// Menu id `cmd:<id>`: the window's command id, sent back to the window as a `formrec:menu` event.
 const CMD: &str = "cmd:";
+const QUIT: &str = "app:quit";
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -81,6 +82,13 @@ fn window_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     #[cfg(target_os = "macos")]
     window.set_as_windows_menu_for_nsapp()?;
     Ok(window)
+}
+
+/// The system's own Quit ends the app without asking the window, so this one goes through close_guard.
+fn quit_item<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuItem<R>> {
+    MenuItemBuilder::with_id(QUIT, "Quit FormREC")
+        .accelerator("CmdOrCtrl+Q")
+        .build(app)
 }
 
 /// A shortcut Tauri cannot read is left off its item rather than failing the menu.
@@ -178,7 +186,7 @@ fn assemble(app: &AppHandle, menus: &[Top], rows: &mut HashMap<String, Vec<Row>>
             sub.append(&PredefinedMenuItem::hide_others(app, None)?)?;
             sub.append(&PredefinedMenuItem::show_all(app, None)?)?;
             sub.append(&PredefinedMenuItem::separator(app)?)?;
-            sub.append(&PredefinedMenuItem::quit(app, None)?)?;
+            sub.append(&quit_item(app)?)?;
         } else if i == last {
             sub.append(&PredefinedMenuItem::separator(app)?)?;
             let version = format!("FormREC v{}", env!("CARGO_PKG_VERSION"));
@@ -246,7 +254,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .hide_others()
         .show_all()
         .separator()
-        .quit()
+        .item(&quit_item(app)?)
         .build()?;
     MenuBuilder::new(app)
         .items(&[&app_menu, &edit_menu(app)?, &window_menu(app)?])
@@ -254,6 +262,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 }
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    if event.id().as_ref() == QUIT {
+        crate::close_guard::quit(app);
+        return;
+    }
     let Some(id) = event.id().as_ref().strip_prefix(CMD) else {
         return;
     };

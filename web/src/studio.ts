@@ -23,7 +23,7 @@ import { Compositor, hiddenVideo, readPalette, stillOf, type Backdrop, type Came
 import { checkIn, countdown, notesPanel, recoverPanel, rewindSheet, shotsPanel, studioApi } from './studio-panels.js'
 import { loadSettings, saveSettings } from './studio-settings.js'
 import { sicon, type StudioIcon } from './studio-icons.js'
-import { setActiveStudio, setStudioMic } from './studio-control.js'
+import { setActiveStudio, setStudioMic, watchUnsaved } from './studio-control.js'
 import { studioDevices } from './studio-devices-ui.js'
 import { createInspector, type InspectorTab } from './inspector.js'
 
@@ -678,6 +678,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       results = await Promise.allSettled(recorders.map((r) => r.stop()))
     } finally {
       sending = false
+      if (life.signal.aborted) unwatch()
     }
     const lost = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     const failed = lost.length
@@ -770,11 +771,17 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   window.addEventListener(LEAVE, () => {
     life.abort()
     if (session?.state === 'recording' || session?.state === 'paused') void finish()
+    else if (!sending) unwatch()
     release()
   }, { signal: life.signal })
-  window.addEventListener('beforeunload', (e) => {
-    if (session && session.state !== 'saved' && session.state !== 'ready') e.preventDefault()
-  }, { signal: life.signal })
+  const unwatch = watchUnsaved(() => {
+    if (!session || session.state === 'saved' || session.state === 'ready') return undefined
+    const live = session.state === 'recording' || session.state === 'paused'
+    const waits = `waits in the Studio, under Takes, Unsaved takes, where you can recover it${marks.marks().length ? ' without its marks' : ''}.`
+    return live
+      ? { title: 'Close while recording?', intro: `The recording ends here. What was recorded so far ${waits}`, stay: 'Keep recording' }
+      : { title: 'Close without saving the take?', intro: `It is not in your library yet. It ${waits}`, stay: 'Go back' }
+  })
   /** The clock: the timer (counting down to a limit when one is set), the limit (R1-37) and the check-in (R1-38). */
   const onTick = async (): Promise<void> => {
     const elapsed = takeMs() ?? 0

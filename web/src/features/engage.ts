@@ -12,6 +12,7 @@ import { commands, playerLayers, playerPanels, settingsSections, viewRoutes, typ
 import { engageClient, glyph, mountComments, mountReactions, mountTimeline, type EngageWidgetContext, type WCta, type WState } from '../engage-widgets.js'
 import { historyView, hubView, notificationsView } from '../engage-views.js'
 import { DEMOS } from '../demos.js'
+import { watchUnsaved } from '../studio-control.js'
 
 /** The owner's engage API: the token as a header, never in a URL that could be logged. */
 export function engageFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -30,13 +31,15 @@ export function csvHref(path: string): string {
   return `/api/engage/${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token())}`
 }
 
+const REPLY_UNSENT = { title: 'Close while recording a reply?', intro: 'The reply is not sent yet. Closing now loses it.', stay: 'Keep recording' }
+
 /** One widget context per player view, so every panel shares one state and one poll. */
 const contexts = new WeakMap<PlayerContext, EngageWidgetContext>()
 function widgetContext(ctx: PlayerContext): EngageWidgetContext {
   let w = contexts.get(ctx)
   if (!w) {
     const id = encodeURIComponent(ctx.rec.id)
-    w = { api: (p, init) => engageFetch(`rec/${id}/${p}`, init), recordingId: ctx.rec.id, now: () => ctx.now(), seek: (ms) => ctx.seek(ms), canModerate: true }
+    w = { api: (p, init) => engageFetch(`rec/${id}/${p}`, init), recordingId: ctx.rec.id, now: () => ctx.now(), seek: (ms) => ctx.seek(ms), canModerate: true, recording: () => watchUnsaved(() => REPLY_UNSENT) }
     contexts.set(ctx, w)
     trackPlays(ctx)
   }

@@ -10,8 +10,10 @@
  */
 import { invoke } from './desktop-logic.js'
 import { hideBrowserMenu } from './browser-menu.js'
+import { holdPageWhile } from './reload-guard.js'
 
 hideBrowserMenu()
+holdPageWhile(() => true)
 export const FADE_MS = 5000
 const RIPPLE_MS = 650
 const CONFETTI_MS = 2600

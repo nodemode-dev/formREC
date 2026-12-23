@@ -7,8 +7,10 @@
 import { invoke, isControl, shownElapsed, timer, type Take } from './desktop-logic.js'
 import { glyph } from './desktop-icons.js'
 import { hideBrowserMenu } from './browser-menu.js'
+import { holdPageWhile } from './reload-guard.js'
 
 hideBrowserMenu()
+holdPageWhile(() => true)
 const root = document.querySelector<HTMLElement>('[data-desktop-controls]')
 const time = document.querySelector<HTMLElement>('[data-desktop-timer]')
 let take: Take | undefined

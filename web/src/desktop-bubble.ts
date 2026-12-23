@@ -7,8 +7,10 @@
  */
 import { invoke, pageToken } from './desktop-logic.js'
 import { hideBrowserMenu } from './browser-menu.js'
+import { holdPageWhile } from './reload-guard.js'
 
 hideBrowserMenu()
+holdPageWhile(() => true)
 const SHAPES = new Set(['circle', 'rounded', 'square', 'landscape'])
 const root = document.querySelector<HTMLElement>('[data-desktop-bubble]')
 const video = document.querySelector<HTMLVideoElement>('[data-desktop-bubble-video]')
