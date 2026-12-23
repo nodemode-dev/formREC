@@ -6,6 +6,7 @@
 //! person's browser). The guest listener is the server's own business: it binds the local network on its own port
 //! when guests are turned on, as it does under the CLI.
 
+mod browser_menu;
 mod clicks;
 mod close_guard;
 mod desktop;
@@ -192,6 +193,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .background_color(reveal::background(handle))
         .initialization_script(titlebar::script(handle))
         .initialization_script(reveal::READY_SCRIPT)
+        .initialization_script_for_all_frames(browser_menu::FRAMES)
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             if is_local(url, port) || matches!(url.scheme(), "about" | "blob" | "data") {

@@ -501,7 +501,7 @@ Themes: Studio Dark, Cocoa and the family's Light were missing. FormREC already 
 
 The window is a web page, so a right-click opened the browser's own menu (Back, Refresh, Save as, Print), reported in 0.15.1 on Windows. `browser-menu.ts` is the family's file, the same bytes in every app, called once in each page the app shows; the splash has no module and carries the one line. It keeps the menu only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The dock's terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press there selects text and no browser menu exists.
 
-The guest, phone, share and recorder SDK pages are other people's browsers and keep their menu. The team player's frame shows the relay's page, another origin, which this page cannot reach.
+The guest, phone, share and recorder SDK pages are other people's browsers and keep their menu. The team player's frame shows the relay's page, another origin, which this page cannot reach; the shell puts the same rule inside it (../src-tauri/HASHOUT_LOG.md {#browser-menu-frames}).
 
 ## v0.16.1 · Refresh, Back and closing wait for a recording that is not saved {#reload-guard-0161}
 

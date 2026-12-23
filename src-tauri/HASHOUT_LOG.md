@@ -94,3 +94,10 @@ CONTRACTS.md C4 and discussion #43. Linux and Windows: the main window is built 
 The window's close button, Alt F4 and the window manager do not run the page's `beforeunload`, so a take could end unasked. The guard is FormWav's: the page arms it, a close is held, the page asks and answers. A page that never armed it closes at once, and a second request more than 8 seconds after an unanswered one closes too. The page is told with `eval`, as the shell's other calls are, so no event permission is added.
 
 Quit in the tray and in the macOS application menu ends the app without a close request, so both go through `close_guard::quit`; macOS's own Quit item cannot be held, hence an item of ours with the same name and Cmd+Q. Quit from the Dock's menu still ends the app at once. "ask" brings the window forward, because Quit in the tray can come while the window is minimised. "close" also closes the floating windows: Tauri keeps the app running while any window is open, and the bubble and the controls are open during a take. `cargo check --locked` on Linux passes; not run in a real window.
+
+## v0.16.1 · the browser's menu is off inside the team player's frame {#browser-menu-frames}
+
+- refers-to: src/browser_menu.rs (new) `FRAMES`, src/main.rs `open_main` (the third initialization script); ../web/src/teamsync.ts `teamPlayer`, ../web/src/browser-menu.ts
+- logged: v0.16.1 · 2026-12-23
+
+The team player shows a recording from the relay in a frame. The relay is another origin, so `hideBrowserMenu` in the page cannot reach it. Tauri runs `initialization_script_for_all_frames` in every frame of the window; `browser_menu.rs` is the family's file with the rule of `browser-menu.ts` (the menu stays where text is typed), and it does nothing in the window's own page. The frame's sandbox, the content security policy and the relay's page are unchanged, so the same page in a person's browser keeps its menu. The floating windows show no frame and do not carry the script.
