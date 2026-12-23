@@ -2,7 +2,7 @@
   "format": "form-agent-manifest",
   "version": 1,
   "app": "formrec",
-  "app_version": "0.16.0",
+  "app_version": "0.16.1",
   "mcp": {
     "tools": [
       "formrec_activity",

@@ -8,6 +8,7 @@ import { MenuBar, menuCap, setBarHost, type MenuDef, type MenuHost, type MenuIte
 import { NativeMenus, wantsNativeMenus } from './native-menu.js'
 import { closeWindow, fullScreen, minimizeWindow, ownTitlebar, toggleMaximize } from './titlebar.js'
 import { onAndroid, saveOpenRecording } from './android.js'
+import { unsavedRecording } from './studio-control.js'
 
 /**
  * Every .menu left in the page (the workspace switcher in the title bar, the settings menu Home draws) opens, closes
@@ -143,7 +144,7 @@ export const MENUS: MenuDef[] = [
     { label: 'Theme', items: [...OWN_THEMES.map(([id, label]) => theme(id, label)), '-', ...FAMILY_THEMES.map(([id, label]) => theme(id, label))] },
     '-',
     { id: 'view.dock', label: 'Agent Dock', keys: 'Mod+J', checked: dockShown },
-    { id: 'view.reload', label: 'Reload', accel: 'Mod+R', act: () => location.reload(), when: inDesktop },
+    { id: 'view.reload', label: 'Reload', accel: 'Mod+R', act: () => { if (!unsavedRecording()) location.reload() }, enabled: () => !unsavedRecording(), when: inDesktop },
   ] },
   { key: 'window', label: 'Window', items: [
     { id: 'window.minimize', label: 'Minimise', act: minimizeWindow, when: ownTitlebar },

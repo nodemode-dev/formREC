@@ -2,7 +2,7 @@
 
 FormREC records any app, website or desktop, for walkthroughs, podcasts and messages, by a person or by an agent. Every camera, screen and microphone records to its own track, uploaded in two-second chunks as it goes. Guests on the same Wi-Fi join with a six-digit code and record themselves at full quality. An agent can write a walkthrough of any website over MCP and FormREC records it headless, with captions, a cursor and chapters that can link to code. Around the recorder sit editing, local transcripts, AI outputs, share links through a relay or a tunnel you run, comments, a library with folders and spaces, twelve integration apps, and hand-offs to FormCut, FormEncoder and FormWav. A Node 22 server on 127.0.0.1 is the engine; a vanilla TypeScript window is the interface; a Tauri 2 shell wraps both as a desktop app; an Android app (from v0.15.0) records on the device with its own Kotlin engine.
 
-**Current version:** v0.16.0 · **Stack:** Node 22 and TypeScript (server), vanilla TypeScript with no framework and no bundler (window), Rust and Tauri 2 (desktop shell), Kotlin (Android app), Playwright Chromium (headless recorder) · **Platforms:** macOS, Windows, Linux, web (browser, from a checkout), Android (in testing)
+**Current version:** v0.16.1 · **Stack:** Node 22 and TypeScript (server), vanilla TypeScript with no framework and no bundler (window), Rust and Tauri 2 (desktop shell), Kotlin (Android app), Playwright Chromium (headless recorder) · **Platforms:** macOS, Windows, Linux, web (browser, from a checkout), Android (in testing)
 
 ## Status at a glance
 

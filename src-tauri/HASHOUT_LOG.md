@@ -84,3 +84,20 @@ The Linux release zip holds `FormREC.AppImage`, which carries libwayland-client,
 - logged: v0.15.0 · 2026-12-15 18:20 EST
 
 CONTRACTS.md C4 and discussion #43. Linux and Windows: the main window is built with `decorations(false)`, and the page draws the one row (mark, menus, centred title, minimise, maximise or restore, close). Dragging, double-click to maximise and the resize edges go through Tauri's window commands, so `main.json` gains `start-resize-dragging`, `minimize`, `toggle-maximize`, `is-maximized` and `close`. Linux only: "Use the desktop's titlebar" is `titlebar.json` in the app config folder, read in `open_main` before `build()`, so the first frame already has the chosen frame; a change also calls `set_decorations` on the open window and the page moves its row. The page learns the choice from an initialization script (`__FORMREC_TITLEBAR__`, read only) that runs before `prepaint.js`, so it never paints the wrong titlebar first. macOS: the Overlay titlebar with the traffic lights, and the menus only in the system menu bar; the old "Menus in Window" choice (`formrec.menusInWindow`) is gone, because no menu bar may be drawn in a window on macOS. `cargo check --locked` on Linux x86_64 (WebKitGTK 4.1 development packages, empty stand-ins for the ignored sidecar and `app/` that `tauri-build` requires) passes with no warnings.
+
+## v0.16.1 · closing and quitting ask while a recording is not saved {#close-guard}
+
+- refers-to: src/close_guard.rs (new), src/main.rs (`on_window_event`, `invoke_handler`), src/menu.rs `quit_item` `handle`, src/desktop.rs `tray_event` `close_windows`; build.rs `APP_COMMANDS`; capabilities/main.json; ../web/src/features/desktop.ts `guardClose`
+- logged: v0.16.1 · 2026-12-23
+- removed: `sub.append(&PredefinedMenuItem::quit(app, None)?)?;` and `.quit()` (menu.rs), `app.exit(0);` in `tray:quit` (desktop.rs)
+
+The window's close button, Alt F4 and the window manager do not run the page's `beforeunload`, so a take could end unasked. The guard is FormWav's: the page arms it, a close is held, the page asks and answers. A page that never armed it closes at once, and a second request more than 8 seconds after an unanswered one closes too. The page is told with `eval`, as the shell's other calls are, so no event permission is added.
+
+Quit in the tray and in the macOS application menu ends the app without a close request, so both go through `close_guard::quit`; macOS's own Quit item cannot be held, hence an item of ours with the same name and Cmd+Q. Quit from the Dock's menu still ends the app at once. "ask" brings the window forward, because Quit in the tray can come while the window is minimised. "close" also closes the floating windows: Tauri keeps the app running while any window is open, and the bubble and the controls are open during a take. `cargo check --locked` on Linux passes; not run in a real window.
+
+## v0.16.1 · the browser's menu is off inside the team player's frame {#browser-menu-frames}
+
+- refers-to: src/browser_menu.rs (new) `FRAMES`, src/main.rs `open_main` (the third initialization script); ../web/src/teamsync.ts `teamPlayer`, ../web/src/browser-menu.ts
+- logged: v0.16.1 · 2026-12-23
+
+The team player shows a recording from the relay in a frame. The relay is another origin, so `hideBrowserMenu` in the page cannot reach it. Tauri runs `initialization_script_for_all_frames` in every frame of the window; `browser_menu.rs` is the family's file with the rule of `browser-menu.ts` (the menu stays where text is typed), and it does nothing in the window's own page. The frame's sandbox, the content security policy and the relay's page are unchanged, so the same page in a person's browser keeps its menu. The floating windows show no frame and do not carry the script.

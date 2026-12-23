@@ -21,6 +21,7 @@ const APP_COMMANDS: &[&str] = &[
     "ui_scale_set",
     "titlebar_get",
     "titlebar_set",
+    "close_guard",
     "desktop_entry_status",
     "desktop_entry_set",
 ];

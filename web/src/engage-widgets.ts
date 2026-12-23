@@ -19,6 +19,8 @@ export interface EngageWidgetContext {
   seek(ms: number): void
   /** The owner: resolves any thread, deletes any comment. */
   canModerate: boolean
+  /** The app's window: called while a reply records; the answer is called once it is sent, cancelled or refused. */
+  recording?(): () => void
 }
 
 export const REACTIONS = ['like', 'love', 'laugh', 'wow', 'clap', 'idea'] as const
@@ -346,13 +348,14 @@ async function recordReply(client: EngageClient, ctx: EngageWidgetContext, kind:
   cancel.onclick = () => { cancelled = true; rec.stop() }
   for (const t of stream.getVideoTracks()) t.addEventListener('ended', () => { if (rec.state !== 'inactive') rec.stop() })
   rec.start(1000)
+  const release = ctx.recording?.()
   await finish
   window.clearInterval(tick)
   const durationMs = Math.round(performance.now() - started)
   for (const t of stream.getTracks()) t.stop()
   box.hidden = true
   box.replaceChildren()
-  if (cancelled || chunks.length === 0) return
+  if (cancelled || chunks.length === 0) { release?.(); return }
   setText(note, 'Sending the reply...')
   const m = meta()
   const q = new URLSearchParams({ kind, durationMs: String(durationMs) })
@@ -367,6 +370,8 @@ async function recordReply(client: EngageClient, ctx: EngageWidgetContext, kind:
     await client.load()
   } catch (error) {
     setText(note, `The reply was not sent: ${(error as Error).message}`)
+  } finally {
+    release?.()
   }
 }
 

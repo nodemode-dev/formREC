@@ -6,7 +6,9 @@
 //! person's browser). The guest listener is the server's own business: it binds the local network on its own port
 //! when guests are turned on, as it does under the CLI.
 
+mod browser_menu;
 mod clicks;
+mod close_guard;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
@@ -191,6 +193,7 @@ fn open_main(handle: &AppHandle, url: Url, port: u16) -> tauri::Result<()> {
         .background_color(reveal::background(handle))
         .initialization_script(titlebar::script(handle))
         .initialization_script(reveal::READY_SCRIPT)
+        .initialization_script_for_all_frames(browser_menu::FRAMES)
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             if is_local(url, port) || matches!(url.scheme(), "about" | "blob" | "data") {
@@ -465,12 +468,14 @@ fn main() {
         })
         .manage(desktop::Desktop::<tauri::Wry>::default())
         .manage(phone::Phone::default())
-        .manage(menu::Rows::default());
+        .manage(menu::Rows::default())
+        .manage(close_guard::CloseGuard::default());
     #[cfg(target_os = "linux")]
     let app = app.manage(desktop_entry::DesktopEntry::default());
     let app = app
         .on_menu_event(menu::handle)
         .on_window_event(|window, event| {
+            close_guard::on_event(window, event);
             if matches!(
                 event,
                 tauri::WindowEvent::Resized(_)
@@ -504,6 +509,7 @@ fn main() {
             ui_scale::ui_scale_set,
             titlebar::titlebar_get,
             titlebar::titlebar_set,
+            close_guard::close_guard,
             desktop_entry_status,
             desktop_entry_set,
         ])

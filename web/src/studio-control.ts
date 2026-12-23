@@ -18,6 +18,25 @@ export function setActiveStudio(handle: StudioHandle | undefined): void {
   active = handle
 }
 
+/** What closing the window asks about a recording that is running or not saved yet. */
+export interface Unsaved { title: string; intro: string; stay: string }
+
+const unsavedReads = new Set<() => Unsaved | undefined>()
+
+export function watchUnsaved(read: () => Unsaved | undefined): () => void {
+  unsavedReads.add(read)
+  return () => { unsavedReads.delete(read) }
+}
+
+/** The newest answer first: a take whose picture is a phone has words of its own, added after the studio's. */
+export function unsavedRecording(): Unsaved | undefined {
+  for (const read of [...unsavedReads].reverse()) {
+    const found = read()
+    if (found) return found
+  }
+  return undefined
+}
+
 /** Run a studio command on the open studio; false when no studio is open or it does not take that command. */
 export function runStudio(id: StudioCommand): boolean {
   const run = active?.[id]

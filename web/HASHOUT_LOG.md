@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.16.0
-Last updated: 2026-12-21 · v0.16.0 the side panel's seam and arrow, choice lists, 26 family themes, the tour once; v0.15.1 no client change; v0.15.0 the titlebar decided before the first paint, Edit and Window menus, the providers in Settings, AI, the window on Android; v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
+Current build version: v0.16.1
+Last updated: 2026-12-23 · v0.16.1 the browser's right-click menu is off, Refresh, Back and closing wait for an unsaved recording; v0.16.0 the side panel's seam and arrow, choice lists, 26 family themes, the tour once; v0.15.1 no client change; v0.15.0 the titlebar decided before the first paint, Edit and Window menus, the providers in Settings, AI, the window on Android; v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
@@ -493,3 +493,22 @@ Preferences still shows one section at a time (see {#prefs-topbar-0110}: the own
 The dock's tour marked itself seen only when it was finished or skipped, so closing the dock brought it back. `firstRun` now marks it as it starts, and Preferences, Agents, has Show agent dock tour again. The dock module itself is unchanged.
 
 Themes: Studio Dark, Cocoa and the family's Light were missing. FormREC already has its own theme under the id `light`, and a saved id must keep its look, so the family's is `family-light`. The gear is the same solid one in the title bar, the sidebar, Home and Preferences. The splash card has the family's ground, #0a0a0a; its time (2.6 s) is unchanged.
+
+## v0.16.1 · the browser's right-click menu is off in the app's windows {#browser-menu-0161}
+
+- refers-to: src/browser-menu.ts (new) `hideBrowserMenu`, src/app.ts, src/desktop-bubble.ts, src/desktop-controls.ts, src/desktop-overlay.ts; ../src-tauri/splash/index.html
+- logged: v0.16.1 · 2026-12-23
+
+The window is a web page, so a right-click opened the browser's own menu (Back, Refresh, Save as, Print), reported in 0.15.1 on Windows. `browser-menu.ts` is the family's file, the same bytes in every app, called once in each page the app shows; the splash has no module and carries the one line. It keeps the menu only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The dock's terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press there selects text and no browser menu exists.
+
+The guest, phone, share and recorder SDK pages are other people's browsers and keep their menu. The team player's frame shows the relay's page, another origin, which this page cannot reach; the shell puts the same rule inside it (../src-tauri/HASHOUT_LOG.md {#browser-menu-frames}).
+
+## v0.16.1 · Refresh, Back and closing wait for a recording that is not saved {#reload-guard-0161}
+
+- refers-to: src/reload-guard.ts (new) `holdPageWhile`, src/studio-control.ts `watchUnsaved` `unsavedRecording`, src/studio.ts, src/engage-widgets.ts `recordReply`, src/features/engage.ts `REPLY_UNSENT`, src/features/phone-capture.ts `PHONE_UNSAVED`, src/features/desktop.ts `guardClose`, src/menus.ts `view.reload`, src/library-dialog.ts `cancel`, src/desktop-bubble.ts, src/desktop-controls.ts, src/desktop-overlay.ts, styles/library.css; ../src-tauri/src/close_guard.rs
+- logged: v0.16.1 · 2026-12-23
+- removed: studio.ts `window.addEventListener('beforeunload', (e) => {` with `if (session && session.state !== 'saved' && session.state !== 'ready') e.preventDefault()`
+
+Hiding the menu leaves the keys: F5, Ctrl+R, Ctrl+Shift+R and Alt+Left (Cmd on a Mac) could still reload or leave the page during a take. `reload-guard.ts` is the family's file. It also holds a mouse's Back button, at `mouseup`: in Chromium, so in WebView2 too, only that event stops it. There is one answer to "is anything unsaved", `unsavedRecording`, read by the keys, by `beforeunload`, by View, Reload (off while it is so, because its macOS shortcut never reaches the page as a key) and by the question the desktop app asks on closing. The studio answers from its session, as its own `beforeunload` did, and keeps answering after the view is left until the last chunks are sent. A camera or screen reply to a comment is held in memory until it is sent, so it counts too; the share page passes no `recording` hook and is unchanged. The floating windows exist only while a take records, so theirs is always on.
+
+The question says where the take is: chunks are on disk as they arrive and the Studio lists the take under Unsaved takes. Its marks live in the page until Save, so with marks the question says they are not recovered. A phone as the picture is the exception: `src/features/phone/feed.ts` sends its picture only when the take has stopped and deletes the capture folder when the app closes, so `phoneRecorder` adds a question of its own, asked before the studio's. `.lib-dialog`'s width has a fallback, since the dialog now also opens outside the library, whose root sets the token.

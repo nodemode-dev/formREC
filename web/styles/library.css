@@ -100,7 +100,7 @@
 .lib .lib-drop .rv-icon { color: var(--accent); }
 
 /* The dialog */
-.lib-dialog { width: min(var(--lib-dialog-w), calc(100vw - var(--space-8))); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-xl); background: var(--bg-secondary); color: var(--text); box-shadow: var(--shadow-window); }
+.lib-dialog { width: min(var(--lib-dialog-w, 480px), calc(100vw - var(--space-8))); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-xl); background: var(--bg-secondary); color: var(--text); box-shadow: var(--shadow-window); }
 .lib-dialog::backdrop { background: var(--bg-scrim); }
 .lib-dialog-form { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
 .lib-dialog-title { margin: 0; font-size: var(--fs-16); }
