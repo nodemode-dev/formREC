@@ -14,6 +14,7 @@ import { mountDock } from './dock-adapter.js'
 import { studioView, type Mode } from './studio.js'
 import { wireTheme } from './theme.js'
 import { bootScale, scaleChord, syncScale } from './ui-scale.js'
+import { hideBrowserMenu } from './browser-menu.js'
 import { wireDesktopEntry } from './desktop-entry.js'
 // Every feature registers its slots before the first view is drawn.
 import './features/index.js'
@@ -95,6 +96,7 @@ export function countRecordings(): void {
   }, () => undefined)
 }
 
+hideBrowserMenu()
 // A player link's key leaves the address first (player-link.ts), then the run's token, when the address has one.
 takePlayerKey()
 token()

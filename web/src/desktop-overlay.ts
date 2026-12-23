@@ -9,7 +9,9 @@
  * The colours are tokens (desktop.css, [data-desktop-page="overlay"]), read once.
  */
 import { invoke } from './desktop-logic.js'
+import { hideBrowserMenu } from './browser-menu.js'
 
+hideBrowserMenu()
 export const FADE_MS = 5000
 const RIPPLE_MS = 650
 const CONFETTI_MS = 2600

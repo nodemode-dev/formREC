@@ -493,3 +493,12 @@ Preferences still shows one section at a time (see {#prefs-topbar-0110}: the own
 The dock's tour marked itself seen only when it was finished or skipped, so closing the dock brought it back. `firstRun` now marks it as it starts, and Preferences, Agents, has Show agent dock tour again. The dock module itself is unchanged.
 
 Themes: Studio Dark, Cocoa and the family's Light were missing. FormREC already has its own theme under the id `light`, and a saved id must keep its look, so the family's is `family-light`. The gear is the same solid one in the title bar, the sidebar, Home and Preferences. The splash card has the family's ground, #0a0a0a; its time (2.6 s) is unchanged.
+
+## v0.16.1 · the browser's right-click menu is off in the app's windows {#browser-menu-0161}
+
+- refers-to: src/browser-menu.ts (new) `hideBrowserMenu`, src/app.ts, src/desktop-bubble.ts, src/desktop-controls.ts, src/desktop-overlay.ts; ../src-tauri/splash/index.html
+- logged: v0.16.1 · 2026-12-23
+
+The window is a web page, so a right-click opened the browser's own menu (Back, Refresh, Save as, Print), reported in 0.15.1 on Windows. `browser-menu.ts` is the family's file, the same bytes in every app, called once in each page the app shows; the splash has no module and carries the one line. It keeps the menu only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The dock's terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press there selects text and no browser menu exists.
+
+The guest, phone, share and recorder SDK pages are other people's browsers and keep their menu. The team player's frame shows the relay's page, another origin, which this page cannot reach.
