@@ -14,6 +14,8 @@ Real failure modes, taken from `CHANGELOG.md`, the `HASHOUT_LOG.md` files and th
 | Local transcription does nothing | whisper.cpp is not on the PATH | install it, or set `FORMREC_WHISPER` |
 | A player link an agent gave no longer opens | the links were rotated | ask the agent again; Preferences, Agents, Player links, Rotate is what stopped them |
 | A play is refused and the picture stays paused with a reason | the browser refused to play (autoplay rules) | press Play; this is by design (`startPlay`) |
+| Get ready says a take is recording in another FormREC window | one take records at a time, so that its guests stay with it; the browser extension's take counts too | stop or cancel it there. A window that closed or crashed lets go within about a minute (two when the display was recorded directly) |
+| A line under Takes, Tracks says "retrying" or "not sent" | FormREC could not store a piece of that track; the reason stands beside it, often a full disk | free some space while the take still records: the pieces that wait are sent again |
 
 ## Agents
 
