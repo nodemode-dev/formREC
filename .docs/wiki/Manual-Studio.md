@@ -25,7 +25,11 @@ The screen can be the whole screen, a window, a browser tab, the current tab, or
 3. **Record**. While it records: **Pause** (Alt+Shift+P), M drops a chapter mark, Alt+Shift+K takes a screenshot, Alt+Shift+B rewinds (trims the end you just said), Alt+Shift+V turns the camera on or off.
 4. **Stop** (Alt+Shift+S), then **Save**. **Restart** (Alt+Shift+R) starts again; **Cancel** (Alt+Shift+C) throws the take away.
 
-A dBFS level meter is always on screen, with the target band, peak hold, a clip light and a count. If the studio closes during a take, the Takes tab offers to recover what was uploaded.
+A dBFS level meter is always on screen, with the target band, peak hold, a clip light and a count.
+
+If you stop sharing the screen, or the camera of a camera take is unplugged, the take stops by itself and waits for **Save**. When another source goes away (the microphone, the camera beside a shared screen), the rest keeps recording and the status line says what is missing.
+
+If the studio closes during a take, or a take could not be saved, **Takes**, Unsaved takes offers to recover it, without its marks. A take whose window closed while it recorded is offered after two minutes.
 
 ## The Studio tools
 

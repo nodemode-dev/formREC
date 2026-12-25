@@ -94,6 +94,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   /** The 0.4.0 parts of a take: the computer's sound, the compositor, the rewind preview, the camera switch. */
   let system: MediaStream | undefined
   let rawStreams: MediaStream[] = []
+  /** Sources the browser or the computer took away since Get ready: Stop sharing, a camera or microphone unplugged. */
+  const lost = new Set<SourceName>()
   let compositor: Compositor | undefined
   let cameraOn = true
   let lastCheckIn = 0
@@ -314,7 +316,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     restart.disabled = !live || counting
     cancel.disabled = !(live || state === 'ready' || state === 'stopped') || counting || sending
     rewind.disabled = !live || counting || checking
-    camToggle.disabled = !sources.camera || !(live || state === 'ready')
+    camToggle.disabled = !sources.camera || lost.has('camera') || !(live || state === 'ready')
     shot.disabled = !session || !(sources.screen || sources.camera)
     for (const c of [target, quality, systemAudio]) c.disabled = Boolean(session)
     if (counting) record.disabled = pause.disabled = stop.disabled = true
@@ -337,7 +339,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     void studioApi('/api/studio/state', 'PUT', {
       state: state === 'saving' ? 'stopped' : state, layout: mode.value(), target: layoutInfo(mode.value()).composed && slides.length ? 'none' : target.value,
       quality: quality.value, sessionId: session?.id, elapsedMs: Math.round(takeMs() ?? 0), limitMs: settings.limitMin * 60_000 || undefined,
-      camera: Boolean(sources.camera) && cameraOn, mic: Boolean(sources.mic), systemAudio: Boolean(system),
+      camera: Boolean(sources.camera) && cameraOn, mic: Boolean(sources.mic) && !lost.has('mic'), systemAudio: Boolean(system) && !lost.has('system'),
     }).catch(() => undefined)
     if (state !== lastState && (state === 'recording' || state === 'paused' || state === 'stopped')) {
       for (const p of studioPlugins.all()) { try { p.onState?.(state, pluginCtx()) } catch { /* a plugin must not break the studio */ } }
@@ -415,8 +417,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
         for (const p of studioPlugins.all()) if (p.displayOptions) asked = p.displayOptions(asked, ctx)
         const shared = await openDisplay(asked)
         rawStreams.push(shared.video)
+        watchSource('screen', shared.video)
         screen = shared.video
-        if (shared.audio) { system = shared.audio; rawStreams.push(shared.audio) }
+        if (shared.audio) { system = shared.audio; rawStreams.push(shared.audio); watchSource('system', shared.audio) }
         else if (wantSystem) say('The computer\'s sound was not shared (tick "Share audio" in the browser\'s picker to include it).')
       }
       const devices = await openSources({
@@ -428,6 +431,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
         micConstraints: sound.micConstraints(loadPrefs(), mic.value || undefined),
       })
       rawStreams.push(...(Object.values(devices) as MediaStream[]))
+      for (const [kind, stream] of Object.entries(devices) as [Kind, MediaStream][]) watchSource(kind, stream)
       const raw = { ...devices, ...(screen ? { screen } : {}) }
       // The plugins see each captured stream before it is previewed or recorded (effects, annotations, noise).
       for (const p of studioPlugins.all()) {
@@ -461,6 +465,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       }).catch(() => undefined)
       screenBox.replaceChildren(preview(info.composed ? { screen: sources.screen } : sources, native))
       cameraOn = true
+      root.dataset['camera'] = 'on'
+      camToggle.setAttribute('aria-pressed', 'false')
       relabel(camToggle, 'Camera off')
       const delivered = await sound.attach({ raw, mic: sources.mic, system, quality: { quality: q, width: QUALITY[q].width, height: QUALITY[q].height } })
       call = new HostCall(
@@ -494,9 +500,46 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     }
   }
 
+  /** The picture is gone, or nothing is left to record; guests still recording keep the take going without the host's camera or microphone. */
+  const takeOver = (): boolean => {
+    if (lost.has('screen')) return true
+    if (lost.size === 0 || session?.tracks.some((t) => !t.host && !t.ended)) return false
+    return (lost.has('camera') && !sources.screen && !native) || (!compositor && !native && rawStreams.every((s) => !s.active))
+  }
+
+  const sourceLost = async (name: SourceName): Promise<void> => {
+    lost.add(name)
+    if (sending || !session) return
+    const live = session.state === 'recording' || session.state === 'paused'
+    const line = uploads.querySelector(`[data-upload="${name}"] .rv-upload-kind`)
+    if (live && line) line.textContent = LOST[name].label
+    if (live && takeOver()) {
+      await finish()
+      say(`${LOST[name].text} ${status.textContent ?? ''}`)
+      return
+    }
+    if (name === 'camera' && cameraOn) await switchCamera()
+    if (live) say(`${LOST[name].text} The rest is still recording.`)
+    else if (session.state === 'ready') cannotStart()
+    report()
+    buttons()
+  }
+
+  /** On the captured tracks, not on what the effects make of them, which can go on without them. Our own stop() sends no event. */
+  const watchSource = (name: SourceName, stream: MediaStream): void => {
+    for (const t of stream.getTracks()) t.addEventListener('ended', guard(() => sourceLost(name)), { once: true })
+  }
+
+  const cannotStart = (): boolean => {
+    const why = [...lost].map((name) => LOST[name].text).join(' ')
+    if (why) say(`${why} ${takeOver() ? 'Press Cancel, then Get ready, to choose again.' : 'A take now records without it.'}`)
+    return takeOver()
+  }
+
   const start = async (): Promise<void> => {
-    if (!session || counting) return
+    if (!session || counting || cannotStart()) return
     if (!(await countIn())) { say('Countdown cancelled.'); buttons(); return }
+    if (cannotStart()) { buttons(); return }
     await call?.resume()
     session = await api.control(session.id, 'start')
     const id = session.id
@@ -528,8 +571,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
         bits,
       )
     }
-    recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
-    if (system) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
+    recorders = (Object.entries(sources) as [Kind, MediaStream][]).filter(([, stream]) => stream.active).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
+    if (system?.active) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
     let masterLine: { detail: HTMLElement; line: HTMLElement } | undefined
     const master = sound.startTake({
       sessionId: id, takeMs, live: () => session?.state === 'recording', mark: (t, at) => marks.add(t, at),
@@ -719,6 +762,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     stopSources([...Object.values(sources), ...rawStreams, system])
     rawStreams = []
     system = undefined
+    lost.clear()
     native = false
     counter.cancel()
   }
@@ -904,6 +948,14 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 }
 
 const KIND_LABEL: Record<Kind, string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
+
+type SourceName = Kind | 'system'
+const LOST: Record<SourceName, { text: string; label: string }> = {
+  screen: { text: 'The screen is no longer shared.', label: 'Screen (no longer shared)' },
+  camera: { text: 'The camera is no longer connected.', label: 'Camera (disconnected)' },
+  mic: { text: 'The microphone is no longer connected.', label: 'Microphone (disconnected)' },
+  system: { text: 'The computer\'s sound is no longer shared.', label: 'System audio (no longer shared)' },
+}
 
 const EMPTY_COPY: Record<Layout, { hint: string; pick: string; icon: IconName | StudioIcon; reveal: 'source' | 'mic' | 'scene' }> = {
   'screen-camera': { hint: 'Choose what to share and your camera, then Preview to see them here.', pick: 'Choose source', icon: 'screen', reveal: 'source' },

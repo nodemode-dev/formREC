@@ -520,3 +520,12 @@ The question says where the take is: chunks are on disk as they arrive and the S
 - moved: `parseAnchorText`, unchanged, from src/model/anchor-text.ts to shared/anchor-text.ts; the old file exports it from there
 
 Save sends one body and the server refuses all of it for one field, after the take, when nothing can be corrected: a mark cannot be edited. So the studio holds every limit of `PersonRecordingSchema` while the person still has the field in front of them, and the schema stays as it was for the other clients. Titles and notes stop at their length, a take holds 500 marks and a mark 20 code lines. A code line that is not an anchor (`src/app.ts:handler`) refused the take too: the mark is made at its moment without it, the line stays in the Code box, and the status line says why, which is why the server's own parser is now shared with the client. The clip log counts up to four clips a second, so a microphone set too high for an hour could pass its 5000; the first 5000 are sent. 500 marks with long notes are more than the 1 MB a JSON body may be, so Save alone takes 8 MB.
+
+## v0.16.2 · a source that goes away ends the take, or is named {#lost-source}
+
+- refers-to: src/studio.ts `lost` `watchSource` `sourceLost` `takeOver` `cannotStart` `LOST`, src/capture.ts `TrackRecorder` `endedAt`, src/guest.ts `canRecord`; ../.docs/wiki/Manual-Studio.md
+- logged: v0.16.2 · 2026-12-25
+
+Stop sharing in the browser's bar, or an unplugged camera or microphone, ended that recorder and nothing else: the studio went on saying Rec. The captured tracks are now watched, not the streams that are recorded, because an effects canvas or an audio chain goes on after its source is gone. The take ends by itself, through the same `finish` as Stop, when its picture was the thing that went: the shared screen, or the camera of a take with no screen. It also ends when nothing is left to record. Otherwise the rest goes on, and the status line and the track's own line in Tracks say what is missing. Guests who are recording keep a take going without the host's camera: ending it would stop them too, over a cable.
+
+A source can go between Get ready and Record; Record then says so instead of starting a take with no picture. A lost camera is switched off as the Camera button does it, so neither the canvas nor the player's bubble holds its last frame. A track's length now ends when its recorder ended, not when the take did. A guest whose camera and microphone are both gone sends what there is and says so.
