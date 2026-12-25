@@ -663,10 +663,16 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const dropTake = async (): Promise<void> => {
     if (!session) return
     const id = session.id
-    if (session.state === 'recording' || session.state === 'paused') session = await api.control(id, 'stop')
-    await Promise.allSettled(recorders.map((r) => r.stop()))
-    recorders = []
-    await studioApi(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE')
+    sending = true
+    try {
+      if (session.state === 'recording' || session.state === 'paused') session = await api.control(id, 'stop')
+      await Promise.allSettled(recorders.map((r) => r.stop()))
+      recorders = []
+      await studioApi(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE')
+    } finally {
+      sending = false
+      if (life.signal.aborted) unwatch()
+    }
     sound.resetTake()
     script.reset()
     uploads.replaceChildren(uploadsEmpty)
@@ -676,7 +682,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 
   /** Restart (R1-32): the same sources and settings, a fresh take. */
   const restartTake = async (): Promise<void> => {
-    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    if (!session || sending || (session.state !== 'recording' && session.state !== 'paused')) return
     say('Restarting...')
     const keepTitle = session.title
     await dropTake()
@@ -690,7 +696,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 
   /** Cancel (R1-33): asks once (press again within four seconds), then discards the take and frees the devices. */
   const cancelTake = async (): Promise<void> => {
-    if (!session) return
+    if (!session || sending) return
     if (!cancelArmed) {
       relabel(cancel, 'Discard take?')
       cancel.dataset['armed'] = 'true'
@@ -714,7 +720,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   }
 
   const finish = async (): Promise<void> => {
-    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    if (!session || sending || (session.state !== 'recording' && session.state !== 'paused')) return
     counter.cancel()
     sending = true
     let results: PromiseSettledResult<number>[]
