@@ -103,7 +103,8 @@ interface Take { id: string; title: string; createdAt: string; state: string; by
 
 export interface RecoverPanel { el: HTMLElement; refresh(): Promise<void> }
 
-export function recoverPanel(current: () => string | undefined): RecoverPanel {
+/** The studio's own take is not listed, unless its save was refused; Cancel is what discards that one. */
+export function recoverPanel(current: () => string | undefined, refused: () => boolean): RecoverPanel {
   const count = h('span', { class: 'rv-count', 'data-studio-recover-count': '' }, '0')
   const list = h('ul', { class: 'studio-takes', 'data-studio-recover-list': '' })
   const empty = h('li', { class: 'rv-upload-empty', 'data-studio-recover-empty': '' }, 'No unsaved takes. A take cut short by a crash or a closed tab waits here.')
@@ -133,12 +134,12 @@ export function recoverPanel(current: () => string | undefined): RecoverPanel {
       h('div', { class: 'studio-take-text' },
         h('strong', {}, t.title),
         h('span', { class: 'rv-hint' }, `${when(t.createdAt)}, ${length(t.durationMs)}, ${(t.bytes / 1e6).toFixed(1)} MB, ${t.tracks.length} tracks${t.live ? ', may still be recording' : ''}`)),
-      h('div', { class: 'studio-take-actions' }, t.recoverable && !t.live ? recover : null, t.live ? null : discard))
+      h('div', { class: 'studio-take-actions' }, t.recoverable && !t.live ? recover : null, t.live || t.id === current() ? null : discard))
   }
   const refresh = async (): Promise<void> => {
     const { takes } = await studioApi<{ takes: Take[] }>('/api/sessions?unsaved=1')
     const mine = current()
-    const shown = takes.filter((t) => t.id !== mine)
+    const shown = takes.filter((t) => t.id !== mine || refused())
     const ids = new Set(shown.map((t) => t.id))
     for (const [id, el] of rows) if (!ids.has(id)) { el.remove(); rows.delete(id) }
     for (const t of shown) if (!rows.has(t.id)) { const el = row(t); rows.set(t.id, el); list.append(el) }

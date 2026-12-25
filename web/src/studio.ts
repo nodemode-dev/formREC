@@ -87,6 +87,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let poll: ReturnType<typeof setInterval> | undefined
   /** True while this page's own last chunks are still on their way. */
   let sending = false
+  let refused = false
 
   const settings = loadSettings()
   const sound = studioSound()
@@ -277,7 +278,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const rewind = iconButton('Rewind', sicon('rewind'), 'rewind')
   const camToggle = iconButton('Camera off', sicon('camoff'), 'camera')
   const shot = iconButton('Screenshot', sicon('shot'), 'screenshot')
-  const recover = recoverPanel(() => session?.id)
+  const recover = recoverPanel(() => session?.id, () => refused)
   const shots = shotsPanel()
   const guests = guestsPanel()
   const takeMs = (): number | undefined => {
@@ -665,6 +666,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     placeholder()
     say('Take discarded.')
     buttons()
+    if (refused) void recover.refresh().catch(() => undefined)
+    refused = false
   }
 
   const finish = async (): Promise<void> => {
@@ -698,8 +701,10 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       release()
       location.hash = `#/f/${saved.id}`
     } catch (error) {
-      say(`Saving failed: ${(error as Error).message}`)
+      say(`Saving failed (${(error as Error).message}). Save again, or recover the take${marks.marks().length ? ' without its marks' : ''} under Takes, Unsaved takes.`)
       save.disabled = false
+      refused = true
+      void recover.refresh().catch(() => undefined)
     }
   }
 

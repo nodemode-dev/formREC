@@ -787,3 +787,11 @@ The native display feed, the phone feed and the browser extension's gate write t
 _model/session.ts `MAX_TAKE_MS`; model/person.ts, studio/recover.ts, features/phone/handler.ts, routes.ts, native.ts; server/studio-routes.ts `messageOf`; ../web/src/uploader.ts, ../web/src/studio.ts_
 
 Save refused a length over six hours and a track's end one over twelve, while the studio lets a take run without a limit or up to 24 hours, so a long take could not be saved. One number now, the studio's own ceiling. The length a client sends is only a report (finish.ts measures the take from the server's clock), so it must never stand between a person and a take that is on disk: the studio and the uploader send at most the ceiling, and a take that ran past 24 hours is saved too. A refused body answers in words (`marks.3.title: ...`) as the other routes do, not as Zod's JSON.
+
+## v0.16.2 HASHOUT · a stopped take can be recovered while the room still points at it {#recover-stopped}
+
+_server/studio-routes.ts `inStudio`; guests/room.ts `hostGone`, `HOST_GONE_MS`; store/sessions.ts `arriving`, `savingNow`; studio/recover.ts; ../web/src/studio.ts `refused`, ../web/src/studio-panels.ts `recoverPanel`_
+
+The room lets go of a take only when it is saved or discarded, and Recover refused whatever the room held. So a take whose save was refused, or that was stopped and left for another view, was listed under Unsaved takes and could not be recovered until the app was restarted. A take is now held only while it records or is paused, and only while its studio page is there: the page asks for its signals (`GET /api/rtc`) all the time, so two minutes of silence means it was closed or crashed, the same two minutes `LIVE_MS` gives. The browser extension's take has no such page and is held as before.
+
+Two things the old refusal also prevented are now said by themselves. A take being saved is not recovered beside it, because two saves would rewrite the same track files; the set of saves is in this process, so a take left `saving` by a crash still recovers. A stopped take with a track that has not ended waits until nothing has arrived for two minutes, so a guest's last chunks are not cut off. The studio lists its own take only once its save was refused, without Discard: Cancel does that and frees the devices.

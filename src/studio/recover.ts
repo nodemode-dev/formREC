@@ -7,7 +7,7 @@ import type { Recording } from '../model/recording.js'
 import { MAX_TAKE_MS } from '../model/session.js'
 import type { CodebaseContext } from '../anchors/resolve.js'
 import { takeDurationMs, finishSession } from './finish.js'
-import type { Sessions } from '../store/sessions.js'
+import { SessionError, type Sessions } from '../store/sessions.js'
 
 export interface RecoverInput {
   title?: string
@@ -15,6 +15,7 @@ export interface RecoverInput {
 }
 
 export async function recoverSession(sessions: Sessions, id: string, input: RecoverInput = {}, codebase: CodebaseContext = {}, remux?: (file: string) => Promise<boolean>): Promise<Recording> {
+  if (sessions.savingNow(id)) throw new SessionError(409, 'this take is being saved')
   // A crash in the middle of a save leaves 'saving': back to stopped, then closed like any other unsaved take.
   if ((await sessions.get(id)).state === 'saving' && !(await sessions.library.exists(id))) await sessions.abandonSave(id)
   await sessions.closeForRecovery(id)

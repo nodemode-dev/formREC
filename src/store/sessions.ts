@@ -50,6 +50,9 @@ export function takeTime(take: NonNullable<Session['take']>, at: number): number
 
 export type ChunkResult = { accepted: boolean; next: number; bytes: number }
 
+/** The takes this process is saving now, by file. A take left 'saving' and not here was cut off by a crash. */
+const saving = new Set<string>()
+
 /** A take written to within this long may still be live in an open studio. */
 export const LIVE_MS = 2 * 60 * 1000
 
@@ -171,6 +174,7 @@ export class Sessions {
   async beginSave(id: string): Promise<Session> {
     const session = await this.update(id, (s) => {
       if (s.state !== 'stopped') throw new SessionError(409, s.state === 'saving' || s.state === 'saved' ? 'this session is already being saved' : `stop the take before saving (it is ${s.state})`)
+      saving.add(this.file(id))
       return { ...s, state: 'saving' }
     })
     const writes = [...this.locks].filter(([key]) => key.startsWith(`${id}/`) && key !== `${id}/session`).map(([, p]) => p.catch(() => undefined))
@@ -178,8 +182,13 @@ export class Sessions {
     return session
   }
 
+  savingNow(id: string): boolean {
+    return saving.has(this.file(id))
+  }
+
   /** Back to stopped, when saving failed. */
   async abandonSave(id: string): Promise<Session> {
+    saving.delete(this.file(id))
     return this.update(id, (s) => (s.state === 'saving' ? { ...s, state: 'stopped' } : s))
   }
 
@@ -243,6 +252,7 @@ export class Sessions {
   }
 
   async markSaved(id: string): Promise<Session> {
+    saving.delete(this.file(id))
     return this.update(id, (s) => ({ ...s, state: 'saved' }))
   }
 
@@ -303,6 +313,14 @@ export class Sessions {
       const tracks = s.tracks.map((t) => (t.durationMs !== undefined ? t : { ...t, durationMs: Math.max(0, stoppedAt - t.startedAt - pausedMs) }))
       return { ...s, state: 'stopped', take: closed, tracks }
     })
+  }
+
+  /** A stopped take whose last chunks may still be on their way: a track has not ended, and it was written to, or the take stopped, moments ago. */
+  async arriving(session: Session): Promise<boolean> {
+    const open = session.tracks.filter((t) => !t.ended)
+    if (open.length === 0 || session.take?.stoppedAt === undefined) return false
+    const times = await Promise.all(open.map((t) => stat(this.library.trackFile(session.id, t.id, t.format)).then((s) => s.mtimeMs, () => 0)))
+    return this.clock() - Math.max(session.take.stoppedAt, ...times) < LIVE_MS
   }
 
   /** Remove an unsaved take and its tracks, on an explicit request only. A saved recording is never removed here. */

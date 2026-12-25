@@ -86,18 +86,23 @@ async function json<T>(req: IncomingMessage, schema: z.ZodType<T>, limit?: numbe
   return schema.parse(await readJsonBody(req, limit))
 }
 
+/** A studio still has this take in hand. A stopped one waits for a decision, and one whose page is gone has nobody. */
+function inStudio(room: Room, take: { id: string; state: string }): boolean {
+  return room.session === take.id && take.state !== 'stopped' && !room.hostGone
+}
+
 async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, method: string): Promise<boolean> {
   const [, , id, sub, trackId, action] = parts
   const { sessions, room } = deps
   if (!id && method === 'GET' && url.searchParams.get('unsaved') === '1') {
     // Takes that never became recordings (P-04); the room's live take is flagged live by its recent writes.
     const takes = await sessions.list()
-    sendJson(res, 200, { takes: takes.map((t) => ({ ...t, live: t.live || (room.session === t.id && t.state !== 'stopped') })) })
+    sendJson(res, 200, { takes: takes.map((t) => ({ ...t, live: t.live || inStudio(room, t) })) })
     return true
   }
   if (id && !sub && method === 'DELETE') {
     const current = await sessions.get(id)
-    if (room.session === id && (current.state === 'recording' || current.state === 'paused') && url.searchParams.get('cancel') !== '1') {
+    if (inStudio(room, current) && (current.state === 'recording' || current.state === 'paused') && url.searchParams.get('cancel') !== '1') {
       throw new SessionError(409, 'this take is recording; stop or cancel it in the studio first')
     }
     await sessions.discard(id)
@@ -106,10 +111,14 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
     return true
   }
   if (sub === 'recover' && method === 'POST') {
-    if (room.session === id) throw new SessionError(409, 'this take is open in the studio; save it there')
+    const take = await sessions.get(id!)
+    if (inStudio(room, take)) throw new SessionError(409, 'this take is still open in the studio; stop it there first')
+    if (room.session === id && (await sessions.arriving(take))) throw new SessionError(409, 'the last of this take is still arriving; try again in a moment')
     const input = await json(req, RecoverSchema)
     const codebase = deps.codebase ? await codebaseContext(deps.codebase, [deps.codebase.root]) : {}
-    sendJson(res, 200, await recoverSession(sessions, id!, input, codebase))
+    const recording = await recoverSession(sessions, id!, input, codebase)
+    if (room.session === id) room.open(undefined)
+    sendJson(res, 200, recording)
     return true
   }
   if (!id && method === 'POST') {

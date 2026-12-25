@@ -7,6 +7,8 @@ export const ONLINE_MS = 6_000
 export const MAX_QUEUE = 200
 export const MAX_PENDING_PER_SENDER = 60
 export const MAX_SIGNAL_BYTES = 64 * 1024
+/** A studio page asks for its signals all the time; one silent this long was closed or crashed. */
+export const HOST_GONE_MS = 2 * 60 * 1000
 
 export type GuestStatus = 'waiting' | 'recording' | 'sending' | 'sent' | 'no-devices'
 export interface Presence {
@@ -35,15 +37,22 @@ export class Room {
   private people = new Map<string, Presence>()
   private queues = new Map<string, Signal[]>()
   private counter = 0
+  private hostSeen: number | undefined
 
   constructor(private readonly clock: () => number = Date.now) {}
 
   open(sessionId: string | undefined): void {
     this.sessionId = sessionId
+    this.hostSeen = undefined
   }
 
   get session(): string | undefined {
     return this.sessionId
+  }
+
+  /** The studio page that had this session is gone. Never true of a session no page asked for (the browser extension's). */
+  get hostGone(): boolean {
+    return this.hostSeen !== undefined && this.clock() - this.hostSeen >= HOST_GONE_MS
   }
 
   checkIn(id: string, name: string, status?: string): void {
@@ -96,6 +105,7 @@ export class Room {
 
   /** Messages for `to` after n; reading them lets the older ones go. */
   receive(to: string, after: number): Signal[] {
+    if (to === 'host') this.hostSeen = this.clock()
     const queue = (this.queues.get(to) ?? []).filter((s) => s.n > after)
     this.queues = new Map([...this.queues, [to, queue]])
     return queue
