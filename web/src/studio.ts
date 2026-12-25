@@ -100,7 +100,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let opening = false
   let checking = false
   let cancelArmed: ReturnType<typeof setTimeout> | undefined
-  const title = h('input', { placeholder: 'What this recording is', value: '', 'data-studio-title': '' }) as HTMLInputElement
+  const title = h('input', { placeholder: 'What this recording is', value: '', 'data-studio-title': '', maxlength: '200' }) as HTMLInputElement
   const camera = h('select', { 'data-studio-camera': '' }) as HTMLSelectElement
   const mic = h('select', { 'data-studio-mic': '' }) as HTMLSelectElement
   const cameraField = field('Camera', camera)
@@ -288,7 +288,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     const paused = take.pausedMs + (take.pausedAt ? now - take.pausedAt : 0)
     return Math.max(0, end - take.startedAt - paused)
   }
-  const marks = marksPanel(() => (session?.state === 'recording' || session?.state === 'paused' ? takeMs() : undefined), life.signal)
+  const marks = marksPanel(() => (session?.state === 'recording' || session?.state === 'paused' ? takeMs() : undefined), life.signal, (text) => say(text))
   const script = studioScript({
     signal: life.signal, recording: () => session?.state === 'recording', takeMs, spaceTaken: () => mode.value() === 'presentation',
     mark: (m) => marks.add(m.title, m.atMs, m.say),

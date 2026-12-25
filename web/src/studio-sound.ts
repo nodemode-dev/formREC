@@ -19,6 +19,8 @@ import { loadSound, MASTER_FILE, MASTER_RATE, micConstraints, PRESET_LABEL, ROOM
 import { WavRecorder } from './wav-recorder.js'
 
 const CHECK_MS = 6000
+/** What Save takes (src/model/capture.ts). */
+const MAX_CLIPS = 5000
 
 /** Where the take is: not started, recording (clips are counted at their take time), or paused or stopped (nothing is recorded). */
 type Phase = { state: 'before' } | { state: 'live'; atMs: number } | { state: 'held' }
@@ -288,7 +290,7 @@ export function studioSound(): StudioSound {
     },
     capture() {
       if (!opened) return undefined
-      const clips = [...m.clips()]
+      const clips = m.clips().slice(0, MAX_CLIPS)
       return {
         preset: preset.value as SoundPreset,
         requested: opened.quality,

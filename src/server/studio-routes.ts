@@ -79,8 +79,11 @@ function messageOf(error: unknown): string {
   return error instanceof z.ZodError ? error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') : (error as Error).message
 }
 
-async function json<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
-  return schema.parse(await readJsonBody(req))
+/** Room for every mark a recording may hold, with its note at full length. */
+const SAVE_LIMIT = 8 * 1024 * 1024
+
+async function json<T>(req: IncomingMessage, schema: z.ZodType<T>, limit?: number): Promise<T> {
+  return schema.parse(await readJsonBody(req, limit))
 }
 
 async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, method: string): Promise<boolean> {
@@ -152,7 +155,7 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
     return true
   }
   if (sub === 'save' && method === 'POST') {
-    const details = await json(req, PersonRecordingSchema)
+    const details = await json(req, PersonRecordingSchema, SAVE_LIMIT)
     const codebase = deps.codebase ? await codebaseContext(deps.codebase, [deps.codebase.root]) : {}
     const session = await sessions.beginSave(id)
     let recording
