@@ -794,7 +794,7 @@ _server/studio-routes.ts `inStudio`; guests/room.ts `hostGone`, `HOST_GONE_MS`; 
 
 The room lets go of a take only when it is saved or discarded, and Recover refused whatever the room held. So a take whose save was refused, or that was stopped and left for another view, was listed under Unsaved takes and could not be recovered until the app was restarted. A take is now held only while it records or is paused, and only while its studio page is there: the page asks for its signals (`GET /api/rtc`) all the time, so two minutes of silence means it was closed or crashed, the same two minutes `LIVE_MS` gives. The browser extension's take has no such page and is held as before.
 
-Two things the old refusal also prevented are now said by themselves. A take being saved is not recovered beside it, because two saves would rewrite the same track files; the set of saves is in this process, so a take left `saving` by a crash still recovers. A stopped take with a track that has not ended waits until nothing has arrived for two minutes, so a guest's last chunks are not cut off. The studio lists its own take only once its save was refused, without Discard: Cancel does that and frees the devices.
+Two things the old refusal also prevented are now said by themselves. A take being saved is not recovered beside it, because two saves would rewrite the same track files; the set of saves is in this process, so a take left `saving` by a crash, or by a full disk that kept the session from being written back, still recovers. The set follows the session file: a take leaves it only once the file says how the save ended, and one whose save could not begin is not in it. A stopped take with a track that has not ended waits until nothing has arrived for two minutes, so a guest's last chunks are not cut off. The studio lists its own take only once its save was refused, without Discard: Cancel does that and frees the devices.
 
 ## v0.16.2 HASHOUT · a chunk counts only once it is on the disk {#chunk-append}
 
@@ -806,9 +806,11 @@ The two other places that append pieces keep the same promise. The phone apps' u
 
 ## v0.16.2 HASHOUT · a recording take keeps the room {#room-kept}
 
-_server/studio-routes.ts `roomIsRecording` `HOST_GONE_MS`, the sessions and control routes; guests/room.ts `hostHere` `hostSilentMs`; guests/server.ts `tracks`_
+_server/studio-routes.ts `roomIsRecording` `guestsSending` `HOST_GONE_MS`, the sessions and control routes; guests/room.ts `hostHere` `hostSilentMs`; guests/server.ts `tracks`_
 
 There is one room per app, guests write only to the session it holds, and every new session took it, so Get ready in a second window ended the uploads of a podcast that was recording. `POST /api/sessions` now answers 409 while the room's take is recording or paused, for the extension too. A take whose window crashed or was reloaded stays `recording` on disk, so the state alone would lock the studio: the room notes when the take's own window last asked or sent something, and lets go after 15 s of silence, or 75 s when paused, because a paused take sends nothing and a hidden page's timer may run once a minute. Two windows may still both be ready; the room goes to the one that starts. A guest refused because the room moved on is told so at once (`final`): the room never goes back.
+
+The native display feed goes on sending after its window crashed, so the take never falls silent by that measure; `hostGone`, which only the page's own questions count for, lets go of it after two minutes. A stopped take keeps the room while a guest who is still here sends the rest of it (up to two minutes after the last piece), because a new take would refuse those pieces for good. A guest who left does not hold it.
 
 ## v0.16.2 HASHOUT · a feed that begins mid-take reads every track from one moment {#live-entry}
 

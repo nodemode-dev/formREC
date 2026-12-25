@@ -171,10 +171,15 @@ export class Sessions {
    * and the ones already running finish before this resolves.
    */
   async beginSave(id: string): Promise<Session> {
+    let begun = false
     const session = await this.update(id, (s) => {
       if (s.state !== 'stopped') throw new SessionError(409, s.state === 'saving' || s.state === 'saved' ? 'this session is already being saved' : `stop the take before saving (it is ${s.state})`)
+      begun = true
       saving.add(this.file(id))
       return { ...s, state: 'saving' }
+    }).catch((error: unknown) => {
+      if (begun) saving.delete(this.file(id))
+      throw error
     })
     const writes = [...this.locks].filter(([key]) => key.startsWith(`${id}/`) && key !== `${id}/session`).map(([, p]) => p.catch(() => undefined))
     await Promise.all(writes)
@@ -187,8 +192,7 @@ export class Sessions {
 
   /** Back to stopped, when saving failed. */
   async abandonSave(id: string): Promise<Session> {
-    saving.delete(this.file(id))
-    return this.update(id, (s) => (s.state === 'saving' ? { ...s, state: 'stopped' } : s))
+    return this.update(id, (s) => (s.state === 'saving' ? { ...s, state: 'stopped' } : s)).finally(() => saving.delete(this.file(id)))
   }
 
   /**
@@ -251,8 +255,7 @@ export class Sessions {
   }
 
   async markSaved(id: string): Promise<Session> {
-    saving.delete(this.file(id))
-    return this.update(id, (s) => ({ ...s, state: 'saved' }))
+    return this.update(id, (s) => ({ ...s, state: 'saved' })).finally(() => saving.delete(this.file(id)))
   }
 
   /**

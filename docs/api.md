@@ -38,7 +38,7 @@ From `src/server/studio-routes.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| POST | `/api/sessions` | { title, mode } -> session (and the room follows it); 409 while another take records |
+| POST | `/api/sessions` | { title, mode } -> session (and the room follows it); 409 while another take records, or a guest still sends the last of one |
 | GET | `/api/sessions/:id` | { session, now, guests } |
 | POST | `/api/sessions/:id/control` | { action: start \| pause \| resume \| stop } |
 | POST | `/api/sessions/:id/tracks` | { kind, mime, startedAt } -> the host's track |

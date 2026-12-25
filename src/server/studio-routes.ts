@@ -1,7 +1,7 @@
 /**
  * The studio's routes on the loopback server (behind the run's token):
- *   POST   /api/sessions                      { title, mode } -> session (and the room follows it); 409 while another take records
- *   GET    /api/sessions/:id                  { session, now, guests }
+ *   POST   /api/sessions                      { title, mode } -> session (and the room follows it); 409 while another take records, or a guest still sends the last of one
+ *   GET    /api/sessions/:id                { session, now, guests }
  *   POST   /api/sessions/:id/control          { action: start | pause | resume | stop }
  *   POST   /api/sessions/:id/tracks           { kind, mime, startedAt } -> the host's track
  *   POST   /api/sessions/:id/tracks/:t/chunks ?seq=n, body = WebM bytes
@@ -86,9 +86,10 @@ async function json<T>(req: IncomingMessage, schema: z.ZodType<T>, limit?: numbe
   return schema.parse(await readJsonBody(req, limit))
 }
 
-/** A studio still has this take in hand. A stopped one waits for a decision, and one whose page is gone has nobody. */
-function inStudio(room: Room, take: { id: string; state: string }): boolean {
-  return room.session === take.id && take.state !== 'stopped' && !room.hostGone
+/** A studio still has this take in hand. A stopped one, or one whose save was cut off, waits for a decision, and one whose page is gone has nobody. */
+function inStudio({ sessions, room }: StudioDeps, take: { id: string; state: string }): boolean {
+  if (take.state === 'stopped' || (take.state === 'saving' && !sessions.savingNow(take.id))) return false
+  return room.session === take.id && !room.hostGone
 }
 
 /**
@@ -100,8 +101,16 @@ const HOST_GONE_MS = { recording: 15_000, paused: 75_000 }
 /** Whether the take that has the room is recording or paused in a window that is still there: guests are writing to it. */
 async function roomIsRecording({ sessions, room }: StudioDeps): Promise<boolean> {
   const held = room.session ? await sessions.get(room.session).catch(() => undefined) : undefined
-  if (held?.state !== 'recording' && held?.state !== 'paused') return false
+  if ((held?.state !== 'recording' && held?.state !== 'paused') || room.hostGone) return false
   return room.hostSilentMs() < HOST_GONE_MS[held.state]
+}
+
+/** Whether a guest who is still here is sending the last of the stopped take that has the room. */
+async function guestsSending({ sessions, room }: StudioDeps): Promise<boolean> {
+  const held = room.session ? await sessions.get(room.session).catch(() => undefined) : undefined
+  if (held?.state !== 'stopped') return false
+  const here = new Set(room.guests().filter((g) => g.online).map((g) => g.id))
+  return sessions.arriving({ ...held, tracks: held.tracks.filter((t) => !t.host && here.has(t.owner)) })
 }
 
 async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, method: string): Promise<boolean> {
@@ -110,12 +119,12 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
   if (!id && method === 'GET' && url.searchParams.get('unsaved') === '1') {
     // Takes that never became recordings (P-04); the room's live take is flagged live by its recent writes.
     const takes = await sessions.list()
-    sendJson(res, 200, { takes: takes.map((t) => ({ ...t, live: t.live || inStudio(room, t) })) })
+    sendJson(res, 200, { takes: takes.map((t) => ({ ...t, live: t.live || inStudio(deps, t) })) })
     return true
   }
   if (id && !sub && method === 'DELETE') {
     const current = await sessions.get(id)
-    if (inStudio(room, current) && (current.state === 'recording' || current.state === 'paused') && url.searchParams.get('cancel') !== '1') {
+    if (inStudio(deps, current) && (current.state === 'recording' || current.state === 'paused') && url.searchParams.get('cancel') !== '1') {
       throw new SessionError(409, 'this take is recording; stop or cancel it in the studio first')
     }
     await sessions.discard(id)
@@ -125,7 +134,7 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
   }
   if (sub === 'recover' && method === 'POST') {
     const take = await sessions.get(id!)
-    if (inStudio(room, take)) throw new SessionError(409, 'this take is still open in the studio; stop it there first')
+    if (inStudio(deps, take)) throw new SessionError(409, 'this take is still open in the studio; stop it there first')
     if (room.session === id && (await sessions.arriving(take))) throw new SessionError(409, 'the last of this take is still arriving; try again in a moment')
     const input = await json(req, RecoverSchema)
     const codebase = deps.codebase ? await codebaseContext(deps.codebase, [deps.codebase.root]) : {}
@@ -139,6 +148,7 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
     if (await roomIsRecording(deps)) {
       throw new SessionError(409, 'a take is recording in another FormREC window; stop or cancel it there first (if that window is gone, try again in a minute)')
     }
+    if (await guestsSending(deps)) throw new SessionError(409, 'a guest is still sending the last of the take before this one; try again in a moment')
     const session = await sessions.create(input.title, input.mode)
     room.open(session.id)
     sendJson(res, 201, session)
