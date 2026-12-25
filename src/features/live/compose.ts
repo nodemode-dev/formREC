@@ -20,8 +20,8 @@ export function outputFor(height: LiveHeight): { width: number; height: number; 
   return { width, height, videoKbps: { 360: 800, 480: 1200, 720: 2500, 1080: 4500 }[height] }
 }
 
-/** Live is not an edit: a graph with room for a take of any length. */
-const LONGEST_MS = 8 * 3_600_000
+/** Live is not an edit: a graph with room for the longest take. */
+const LONGEST_MS = 24 * 3_600_000
 
 export interface Inputs {
   screen?: SessionTrack
@@ -65,8 +65,8 @@ export interface Composition {
   pipes: SessionTrack[]
 }
 
-/** Input options for a live pipe: read at the pace of the media, find the streams quickly. */
-const pipeOptions = (format: TrackFormat): string[] => ['-re', '-thread_queue_size', '512', '-analyzeduration', '1000000', '-probesize', '2000000', '-f', format === 'mp4' ? 'mov' : 'matroska']
+/** Input options for a live pipe: read at the pace of the media, find the streams quickly (not after twenty frames, which a still screen takes twenty seconds to give). */
+const pipeOptions = (format: TrackFormat): string[] => ['-re', '-thread_queue_size', '512', '-analyzeduration', '1000000', '-probesize', '2000000', '-fpsprobesize', '0', '-f', format === 'mp4' ? 'mov' : 'matroska']
 
 /**
  * The arguments for one composition. `bubble` is the effects layout of the take. Edit's graph reads files with only the

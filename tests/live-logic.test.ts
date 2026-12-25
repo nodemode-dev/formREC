@@ -253,7 +253,7 @@ streaming('a stream that goes on after failures', () => {
     }
   }, 120_000)
 
-  it('restarts its picture feed when that dies and sends on, from the next cluster of every track', async () => {
+  it('restarts its picture feed when that dies and sends on, every track from one moment', async () => {
     const take = await recordingTake(24)
     const port = await freePort()
     const out1 = path.join(await tempDir(), 'one.flv')
