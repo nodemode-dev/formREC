@@ -2,6 +2,27 @@
 
 FormREC's releases, newest first. Versions are X.YY.Z; the release commit is last in its pull request and moves every version site together (`tests/version-sites.test.ts`).
 
+## v0.16.2 · 2026-12-25
+
+A fix release: recordings that could be lost, cut short or stuck, and live streams that fell out of step.
+
+### Changed
+- One take records at a time. While a take records, Get ready in a second window and the browser extension say so instead of starting another one. Before, this ended the recordings of everybody who had joined as a guest.
+- The take stops and waits for Save when you press Stop sharing, or when the camera of a camera take is unplugged. When another source goes away (the microphone, the camera beside a shared screen), the rest goes on recording and the studio says what is missing. Guests are told the same about their own devices. Before, the studio went on saying Rec.
+
+### Fixed
+- When the disk is full or a write fails, the studio says which track is not being stored, and sends what is missing again. Before, it went on counting and everything after that moment was lost. Voice master, the phone apps and the hosted recorder keep every piece the same way.
+- A take longer than six hours can be saved. Clicks and drawings work up to 24 hours into a take; before, they stopped at ten.
+- A long title, hundreds of marks with long notes, more than 20 code lines or a code line FormREC cannot read no longer makes Save fail for the whole recording. The fields stop at their limit, and a line that cannot be read stays in the box with the reason.
+- A take whose save failed, or that you stopped and left for another page, can be recovered under Takes, Unsaved takes. One whose window closed while it recorded can be recovered or discarded after two minutes. Before, this worked only after a restart.
+- A new take waits until a guest has sent the last pieces of the one before.
+- The browser extension can record into FormREC again, and a take paused there is saved at its real length.
+- Recording the display directly on Linux with X11 works again, and so does a phone over USB or adb.
+- Live: sound and picture stay together after a pause. Before, they could be seconds apart until the stream ended.
+- Live: going live in the middle of a take shows what is happening now. Before, the stream played the take from its beginning.
+- Live: a destination that reconnects comes back at the first try more often, and a still screen no longer holds the stream back after a pause.
+- Pressing Stop or Restart twice no longer shows "cannot stop: the take is stopped".
+
 ## v0.16.1 · 2026-12-23
 
 A small fix release: right-click in the window, and keys and buttons that could end a recording.
