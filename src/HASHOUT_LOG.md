@@ -817,3 +817,11 @@ This replaces "resumes from the WebM header plus the next cluster" ({#live-080})
 A stream started when the take has run for more than 5 s uses the same entry. Before, it sent the take from its first second at normal speed and stayed that far behind. One that starts with the take is unchanged. `-fpsprobesize 0`: FFmpeg read 20 frames to guess a frame rate that the graph sets anyway, 20 s for a screen that changes once a second.
 
 `slate.ts` `Joint`: the feed is now back within a second of a restart, before a destination has connected again, and an FFmpeg that joins between two key frames (one every 2 s) reads for a second, finds no picture size and gives up. A destination therefore gets the feed from a key picture on, with the two tables of the MPEG-TS put before it.
+
+## v0.16.2 HASHOUT · how long a take is, and may be {#take-length}
+
+_server/studio-routes.ts (the save route's line, and ../docs/api.md from it); features/annotate/schema.ts and features/autozoom/clicks.ts `MAX_MS`, features/desktop/schema.ts `ms`, features/live/compose.ts `LONGEST_MS`; ../extension/lib/record.js `TrackUpload`_
+
+A saved recording is as long as its take and its tracks: `finishSession` counts it from the server's clock and the lengths each track ended with, and the `durationMs` sent with Save is only checked. That stays, because the studio's own number comes from the same take, and the API page now says it. The one client whose number was wrong was the browser extension: a track's length counted the time it was paused and the time its last chunks took to send, so the recording ended in a stretch with nothing in it. It is now counted to the stop, without the pauses, as the studio does.
+
+The longest take is 24 hours, the limit the studio's settings offer. Clicks and drawings stopped at 10 hours, and in the desktop's click log one click past that refused the whole log; the live graph ended at 8 and the stream restarted.

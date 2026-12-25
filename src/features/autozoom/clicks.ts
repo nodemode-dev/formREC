@@ -14,7 +14,7 @@ import { readText } from '../../store/sealed.js'
 
 export const CLICKS_FILE = 'clicks.jsonl'
 export const MAX_CLICKS = 5000
-const MAX_MS = 10 * 60 * 60 * 1000
+const MAX_MS = 24 * 60 * 60 * 1000
 
 export const ClickLineSchema = z.object({
   t: z.number().min(0).max(MAX_MS),

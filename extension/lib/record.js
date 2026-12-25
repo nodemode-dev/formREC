@@ -32,6 +32,8 @@ export class TrackUpload {
     this.bytes = 0
     this.running = null
     this.error = null
+    this.pausedMs = 0
+    this.pausedAt = 0
   }
 
   async start() {
@@ -53,8 +55,18 @@ export class TrackUpload {
     this.recorder.start(SLICE_MS)
   }
 
-  pause() { if (this.recorder?.state === 'recording') this.recorder.pause() }
-  resume() { if (this.recorder?.state === 'paused') this.recorder.resume() }
+  pause() {
+    if (this.recorder?.state !== 'recording') return
+    this.recorder.pause()
+    this.pausedAt = Date.now()
+  }
+
+  resume() {
+    if (this.recorder?.state !== 'paused') return
+    this.recorder.resume()
+    this.pausedMs += Date.now() - this.pausedAt
+    this.pausedAt = 0
+  }
 
   kick() {
     if (this.running || this.queue.length === 0) return
@@ -95,6 +107,7 @@ export class TrackUpload {
   }
 
   async finish() {
+    const endedAt = this.pausedAt || Date.now()
     if (this.recorder && this.recorder.state !== 'inactive') {
       this.recorder.stop()
       await this.stopped
@@ -103,7 +116,7 @@ export class TrackUpload {
     while (this.running) await this.running
     // A refused or unsent chunk ends the upload for good; the take must say the track is lost, not save it silently.
     if (this.error || this.queue.length > 0) this.lost = this.error || `${this.queue.length} chunks were not sent`
-    const durationMs = Date.now() - this.startedLocal
+    const durationMs = Math.max(0, endedAt - this.startedLocal - this.pausedMs)
     if (this.track) {
       await x(this.p, `sessions/${encodeURIComponent(this.session)}/tracks/${encodeURIComponent(this.track.id)}/end`, {
         method: 'POST', body: JSON.stringify({ durationMs: Math.round(durationMs) }),
