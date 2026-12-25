@@ -1,6 +1,6 @@
 /**
  * The studio's routes on the loopback server (behind the run's token):
- *   POST   /api/sessions                      { title, mode } -> session (and the room follows it)
+ *   POST   /api/sessions                      { title, mode } -> session (and the room follows it); 409 while another take records
  *   GET    /api/sessions/:id                  { session, now, guests }
  *   POST   /api/sessions/:id/control          { action: start | pause | resume | stop }
  *   POST   /api/sessions/:id/tracks           { kind, mime, startedAt } -> the host's track
@@ -91,6 +91,19 @@ function inStudio(room: Room, take: { id: string; state: string }): boolean {
   return room.session === take.id && take.state !== 'stopped' && !room.hostGone
 }
 
+/**
+ * How long a running take's window may be silent before the take is taken for abandoned (a crash, a closed tab). A
+ * recording one sends chunks every two seconds; a paused one only asks, and a hidden page may do so once a minute.
+ */
+const HOST_GONE_MS = { recording: 15_000, paused: 75_000 }
+
+/** Whether the take that has the room is recording or paused in a window that is still there: guests are writing to it. */
+async function roomIsRecording({ sessions, room }: StudioDeps): Promise<boolean> {
+  const held = room.session ? await sessions.get(room.session).catch(() => undefined) : undefined
+  if (held?.state !== 'recording' && held?.state !== 'paused') return false
+  return room.hostSilentMs() < HOST_GONE_MS[held.state]
+}
+
 async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerResponse, parts: string[], url: URL, method: string): Promise<boolean> {
   const [, , id, sub, trackId, action] = parts
   const { sessions, room } = deps
@@ -123,19 +136,26 @@ async function sessionRoute(deps: StudioDeps, req: IncomingMessage, res: ServerR
   }
   if (!id && method === 'POST') {
     const input = await json(req, NewSessionSchema)
+    if (await roomIsRecording(deps)) {
+      throw new SessionError(409, 'a take is recording in another FormREC window; stop or cancel it there first (if that window is gone, try again in a minute)')
+    }
     const session = await sessions.create(input.title, input.mode)
     room.open(session.id)
     sendJson(res, 201, session)
     return true
   }
   if (!id) return false
+  if (room.session === id) room.hostHere()
   if (!sub && method === 'GET') {
     sendJson(res, 200, { session: await sessions.get(id), now: sessions.now(), guests: room.session === id ? room.guests() : [] })
     return true
   }
   if (sub === 'control' && method === 'POST') {
     const { action: what } = await json(req, ControlSchema)
-    sendJson(res, 200, await sessions.control(id, what))
+    const session = await sessions.control(id, what)
+    // Two windows were ready, and the other one had the room: the guests follow the take that starts.
+    if (what === 'start' && room.session !== id && !(await roomIsRecording(deps))) room.open(id)
+    sendJson(res, 200, session)
     return true
   }
   if (sub === 'tracks' && !trackId && method === 'POST') {

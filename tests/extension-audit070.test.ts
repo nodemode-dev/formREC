@@ -68,6 +68,7 @@ describe('hostile browsers and pages', () => {
     expect((await json(`/api/extension/x/sessions/${t.id}/tracks/${t.track}/end`, b, { durationMs: 1 })).status).toBe(403)
     const after = await put(a, t.id, t.track, '?seq=1', Buffer.from('more'))
     expect(((await after.json()) as { next: number }).next).toBe(2)
+    await json(`/api/extension/x/sessions/${t.id}/control`, a, { action: 'stop' })
   })
 
   it('does not let a chunk reach a session the main app started, however the path is dressed', async () => {
@@ -92,6 +93,7 @@ describe('hostile browsers and pages', () => {
     expect(((await none.json()) as { accepted?: boolean }).accepted).not.toBe(true)
     const extra = await put(a, t.id, t.track, '?seq=1&seq=0&token=zzz&x=../..', Buffer.from('ok'))
     expect(((await extra.json()) as { next: number }).next).toBe(2)
+    await json(`/api/extension/x/sessions/${t.id}/control`, a, { action: 'stop' })
   })
 
   it('refuses a web page\'s Origin, with or without the right token', async () => {

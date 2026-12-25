@@ -34,6 +34,7 @@ const STATUSES: ReadonlySet<string> = new Set(['waiting', 'recording', 'sending'
 
 export class Room {
   private sessionId: string | undefined
+  private hostAt = 0
   private people = new Map<string, Presence>()
   private queues = new Map<string, Signal[]>()
   private counter = 0
@@ -44,6 +45,16 @@ export class Room {
   open(sessionId: string | undefined): void {
     this.sessionId = sessionId
     this.hostSeen = undefined
+    this.hostAt = this.clock()
+  }
+
+  /** The page whose take has the room asked about it, or sent part of it. */
+  hostHere(): void {
+    this.hostAt = this.clock()
+  }
+
+  hostSilentMs(): number {
+    return this.clock() - this.hostAt
   }
 
   get session(): string | undefined {

@@ -801,3 +801,9 @@ Two things the old refusal also prevented are now said by themselves. A take bei
 _store/sessions.ts `appendAt`; studio/master.ts `Masters.append`_
 
 `writable.end(data, callback)` calls the callback with the error when a write fails, so a promise that passed `resolve` as the callback took a full disk for a success: the recorder was told the chunk was stored and moved on. `appendAt` rejects instead, and the uploader already tries a 5xx again. It writes at the byte count the session holds, not at the end of the file: what a failed write left there, or a chunk whose `session.json` could not be written after it, is cut off first, so the same chunk sent again lands once. The cut goes by path because Windows refuses to shorten a file through a handle opened for appending.
+
+## v0.16.2 HASHOUT · a recording take keeps the room {#room-kept}
+
+_server/studio-routes.ts `roomIsRecording` `HOST_GONE_MS`, the sessions and control routes; guests/room.ts `hostHere` `hostSilentMs`; guests/server.ts `tracks`_
+
+There is one room per app, guests write only to the session it holds, and every new session took it, so Get ready in a second window ended the uploads of a podcast that was recording. `POST /api/sessions` now answers 409 while the room's take is recording or paused, for the extension too. A take whose window crashed or was reloaded stays `recording` on disk, so the state alone would lock the studio: the room notes when the take's own window last asked or sent something, and lets go after 15 s of silence, or 75 s when paused, because a paused take sends nothing and a hidden page's timer may run once a minute. Two windows may still both be ready; the room goes to the one that starts. A guest refused because the room moved on is told so at once (`final`): the room never goes back.

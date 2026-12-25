@@ -166,7 +166,7 @@ async function rtc(deps: GuestDeps, req: IncomingMessage, res: ServerResponse, d
 /** Guests write only into the room's current session, and only their own tracks. */
 async function tracks(deps: GuestDeps, req: IncomingMessage, res: ServerResponse, device: PublicDevice, url: URL, parts: string[]): Promise<void> {
   const sessionId = url.searchParams.get('session') ?? ''
-  if (!sessionId || sessionId !== deps.room.session) throw new SessionError(409, 'that is not the session the host is recording')
+  if (!sessionId || sessionId !== deps.room.session) throw new SessionError(409, 'that is not the session the host is recording', { final: true })
   const [, , trackId, action] = parts
   const owner = device.id
   deps.room.checkIn(device.id, device.name)

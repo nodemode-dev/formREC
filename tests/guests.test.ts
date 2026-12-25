@@ -118,6 +118,7 @@ describe('guest listener', () => {
     expect((await g(`/api/tracks/${made.body.id}/end?session=${session.id}`, 'POST', { durationMs: 1000 })).body).toMatchObject({ ended: true })
     const state = await host(`/api/sessions/${session.id}`)
     expect(state.body.guests.map((x: { name: string }) => x.name)).toEqual(expect.arrayContaining(['Cy']))
+    await host(`/api/sessions/${session.id}/control`, 'POST', { action: 'stop' })
   })
 
   it('relays signalling between host and guest only', async () => {
