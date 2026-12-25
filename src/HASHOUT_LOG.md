@@ -798,9 +798,11 @@ Two things the old refusal also prevented are now said by themselves. A take bei
 
 ## v0.16.2 HASHOUT · a chunk counts only once it is on the disk {#chunk-append}
 
-_store/sessions.ts `appendAt`; studio/master.ts `Masters.append`_
+_store/sessions.ts `appendAt`; studio/master.ts `Masters.append`; features/phone/native.ts `append`; relay/recsdk/server.ts `chunk`_
 
 `writable.end(data, callback)` calls the callback with the error when a write fails, so a promise that passed `resolve` as the callback took a full disk for a success: the recorder was told the chunk was stored and moved on. `appendAt` rejects instead, and the uploader already tries a 5xx again. It writes at the byte count the session holds, not at the end of the file: what a failed write left there, or a chunk whose `session.json` could not be written after it, is cut off first, so the same chunk sent again lands once. The cut goes by path because Windows refuses to shorten a file through a handle opened for appending.
+
+The two other places that append pieces keep the same promise. The phone apps' upload cuts its file back to the bytes it counted before each piece. The relay's hosted recorder cannot count that way, because a sealed file is longer than what it holds, so it puts the file back to its size before the piece when anything after that fails; a first piece's file is removed, not emptied, because an empty file would be taken for a plain one and the next piece written unsealed.
 
 ## v0.16.2 HASHOUT · a recording take keeps the room {#room-kept}
 

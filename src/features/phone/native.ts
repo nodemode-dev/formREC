@@ -168,6 +168,9 @@ export class NativeUploads {
       const part = path.join(this.dir(id), 'data.part')
       const room = Math.min(CHUNK_LIMIT, UPLOAD_LIMIT - meta.bytes)
       if (room <= 0) { body.resume(); throw new SessionError(413, 'this upload has reached its size limit', { final: true }) }
+      // A chunk whose meta.json could not be written is sent again: what it left in the file goes first.
+      const held = (await stat(part).catch(() => undefined))?.size ?? 0
+      if (held > meta.bytes) await truncate(part, meta.bytes)
       let written = 0
       const counter = new Transform({
         transform(chunk: Buffer, _enc, done) {
