@@ -526,7 +526,7 @@ Save sends one body and the server refuses all of it for one field, after the ta
 - refers-to: src/studio.ts `lost` `watchSource` `sourceLost` `takeOver` `cannotStart` `LOST`, src/capture.ts `TrackRecorder` `endedAt`, src/guest.ts `canRecord`; ../.docs/wiki/Manual-Studio.md
 - logged: v0.16.2 · 2026-12-25
 
-Stop sharing in the browser's bar, or an unplugged camera or microphone, ended that recorder and nothing else: the studio went on saying Rec. The captured tracks are now watched, not the streams that are recorded, because an effects canvas or an audio chain goes on after its source is gone. The take ends by itself, through the same `finish` as Stop, when its picture was the thing that went: the shared screen, or the camera of a take with no screen. It also ends when nothing is left to record. Otherwise the rest goes on, and the status line and the track's own line in Tracks say what is missing. Guests who are recording keep a take going without the host's camera: ending it would stop them too, over a cable.
+Stop sharing in the browser's bar, or an unplugged camera or microphone, ended that recorder and nothing else: the studio went on saying Rec. The captured tracks are now watched, not the streams that are recorded, because an effects canvas or an audio chain goes on after its source is gone. The take ends by itself, through the same `finish` as Stop, when its picture was the thing that went: the shared screen, or the camera of a take with no screen. It also ends when nothing is left to record. Otherwise the rest goes on, and the status line and the track's own line in Tracks say what is missing; there it stands before the numbers, because a longer name would push them aside. Guests who are recording keep a take going without the host's camera: ending it would stop them too, over a cable.
 
 A source can go between Get ready and Record; Record then says so instead of starting a take with no picture. A lost camera is switched off as the Camera button does it, so neither the canvas nor the player's bubble holds its last frame. A track's length now ends when its recorder ended, not when the take did. A guest whose camera and microphone are both gone sends what there is and says so.
 
@@ -536,3 +536,10 @@ A source can go between Get ready and Record; Record then says so instead of sta
 - logged: v0.16.2 · 2026-12-25
 
 The state changes only when the server has answered, and the shortcuts do not look at a button's disabled state, so a second Stop or Restart sent a second stop and the studio showed the server's refusal as if the take had failed. `sending` now also covers a take that is being thrown away, and Stop, Restart and Cancel do nothing while it is set. The limit's timer, which asks for a stop four times a second until the state changes, is held the same way.
+
+## v0.16.2 · a track that is not stored is said where the person looks {#not-stored}
+
+- refers-to: src/studio.ts `recorderFor` `store`, src/studio-sound.ts `onMasterState`
+- logged: v0.16.2 · 2026-12-25
+
+The server now refuses a piece it could not write, but only the track's line under Takes said so, behind another tab and cut off after its numbers. Once the retries are used up the status line under the timer says which track is not being stored and why, and says so again when it is stored. The line begins with "not sent" or "retrying". A failed Save puts what to do first and the reason last, because the line is one row and the end of a long one is cut.

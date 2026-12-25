@@ -265,7 +265,7 @@ export function studioSound(): StudioSound {
           chunkUrl: (seq) => `/api/studio/takes/${id}/master?seq=${seq}`,
           endUrl: `/api/studio/takes/${id}/master/end`,
           headers: authHeaders(),
-        }), (s) => hooks.onMasterState(`${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.failed ? 'not sent' : 'retrying'}: ${s.error})` : ''}`, Boolean(s.failed)))
+        }), (s) => hooks.onMasterState(`${s.error ? (s.failed ? 'not sent, ' : 'retrying, ') : ''}${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.error})` : ''}`, Boolean(s.failed)))
       }
       if (preset.value === 'voice-master' && roomTone.checked) {
         toned = true

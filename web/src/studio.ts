@@ -511,8 +511,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     lost.add(name)
     if (sending || !session) return
     const live = session.state === 'recording' || session.state === 'paused'
-    const line = uploads.querySelector(`[data-upload="${name}"] .rv-upload-kind`)
-    if (live && line) line.textContent = LOST[name].label
+    const detail = uploads.querySelector(`[data-upload="${name}"] .rv-upload-detail`)
+    if (live && detail) detail.textContent = `${LOST[name].state}, ${detail.textContent ?? ''}`
     if (live && takeOver()) {
       await finish()
       say(`${LOST[name].text} ${status.textContent ?? ''}`)
@@ -554,6 +554,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     }
     const recorderFor = (kind: Kind, stream: MediaStream, label: string, source = ''): TrackRecorder => {
       const { detail, line } = uploadLine(kind, label, source)
+      const name = (source || kind) as SourceName
+      let told = false
       return new TrackRecorder(
         kind,
         stream,
@@ -565,8 +567,14 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
           return { chunkUrl: (seq) => `${base}/chunks?seq=${seq}`, endUrl: `${base}/end`, headers: authHeaders() }
         },
         (s) => {
-          detail.textContent = `${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.failed ? 'not sent' : 'retrying'}: ${s.error})` : ''}`
+          const state = s.error ? (s.failed ? 'not sent' : 'retrying') : lost.has(name) ? LOST[name].state : ''
+          detail.textContent = `${state ? `${state}, ` : ''}${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.error})` : ''}`
           line.classList.toggle('is-retrying', Boolean(s.error))
+          const live = session?.state === 'recording' || session?.state === 'paused'
+          if (live && told !== Boolean(s.failed && s.error)) {
+            told = !told
+            say(told ? `${label} is not being stored; it is tried again while you record. ${s.error}` : `${label} is being stored again.`)
+          }
         },
         bits,
       )
@@ -750,7 +758,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       release()
       location.hash = `#/f/${saved.id}`
     } catch (error) {
-      say(`Saving failed (${(error as Error).message}). Save again, or recover the take${marks.marks().length ? ' without its marks' : ''} under Takes, Unsaved takes.`)
+      say(`Saving failed. Save again, or recover the take${marks.marks().length ? ' without its marks' : ''} under Takes, Unsaved takes. ${(error as Error).message}`)
       save.disabled = false
       refused = true
       void recover.refresh().catch(() => undefined)
@@ -956,11 +964,11 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 const KIND_LABEL: Record<Kind, string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
 
 type SourceName = Kind | 'system'
-const LOST: Record<SourceName, { text: string; label: string }> = {
-  screen: { text: 'The screen is no longer shared.', label: 'Screen (no longer shared)' },
-  camera: { text: 'The camera is no longer connected.', label: 'Camera (disconnected)' },
-  mic: { text: 'The microphone is no longer connected.', label: 'Microphone (disconnected)' },
-  system: { text: 'The computer\'s sound is no longer shared.', label: 'System audio (no longer shared)' },
+const LOST: Record<SourceName, { text: string; state: string }> = {
+  screen: { text: 'The screen is no longer shared.', state: 'no longer shared' },
+  camera: { text: 'The camera is no longer connected.', state: 'disconnected' },
+  mic: { text: 'The microphone is no longer connected.', state: 'disconnected' },
+  system: { text: 'The computer\'s sound is no longer shared.', state: 'no longer shared' },
 }
 
 const EMPTY_COPY: Record<Layout, { hint: string; pick: string; icon: IconName | StudioIcon; reveal: 'source' | 'mic' | 'scene' }> = {
