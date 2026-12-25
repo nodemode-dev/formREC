@@ -55,7 +55,7 @@ const FeedTakeSchema = z.object({ sessionId: z.string().regex(RECORDING_ID), mon
 let feed: NativeFeed | undefined
 
 function feedFor(ctx: FeatureContext): NativeFeed {
-  feed ??= new NativeFeed({ port: () => ctx.port(), token: ctx.token })
+  feed ??= new NativeFeed({ port: () => ctx.port(), token: ctx.token, pageKey: ctx.pageKey })
   return feed
 }
 

@@ -9,6 +9,7 @@
  * more: it pauses the take and looks back at the track as written so far, which is what the chunks are.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { PAGE_HEADER } from '../../server/window-key.js'
 import { ffmpegPath } from '../../studio/remux.js'
 import { captureArgs, type X11Monitor } from './x11.js'
 import { HoleCollapser } from './webm-holes.js'
@@ -32,6 +33,7 @@ export interface FeedOptions {
   /** The loopback port of this server, once it listens. */
   port(): number | undefined
   token: string
+  pageKey: string
   env?: NodeJS.ProcessEnv
   clock?: () => number
 }
@@ -305,7 +307,7 @@ export class NativeFeed {
     try {
       res = await fetch(`http://127.0.0.1:${port}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${this.opts.token}`, ...(body === undefined ? {} : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' }) },
+        headers: { Authorization: `Bearer ${this.opts.token}`, [PAGE_HEADER]: this.opts.pageKey, ...(body === undefined ? {} : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' }) },
         ...(body === undefined ? {} : { body: raw ? new Uint8Array(body) : JSON.stringify(body) }),
       })
     } catch (error) {

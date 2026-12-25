@@ -33,7 +33,7 @@ const ExportSchema = z.object({ layout: z.enum(LAYOUTS) })
 let feed: PhoneFeed | undefined
 
 export function feedFor(ctx: FeatureContext): PhoneFeed {
-  feed ??= new PhoneFeed({ port: () => ctx.port(), token: ctx.token, dataDir: ctx.dataDir })
+  feed ??= new PhoneFeed({ port: () => ctx.port(), token: ctx.token, pageKey: ctx.pageKey, dataDir: ctx.dataDir })
   return feed
 }
 

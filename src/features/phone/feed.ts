@@ -16,6 +16,7 @@ import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { z } from 'zod'
+import { PAGE_HEADER } from '../../server/window-key.js'
 import { AdbHelpers } from './adb.js'
 import { findAdb, findPhoneFfmpeg, listAirPlay, runFor } from './discover.js'
 import { AirPlayProducer, pickEncoder, ProducerError, ScrcpyProducer, ScreenrecordProducer, SimulatorProducer, type Producer, type SegmentResult } from './producers.js'
@@ -46,6 +47,7 @@ export class PhoneFeedError extends Error {
 export interface FeedOptions {
   port(): number | undefined
   token: string
+  pageKey: string
   dataDir: string
   clock?: () => number
   /** Seams for tests. */
@@ -400,7 +402,7 @@ export class PhoneFeed {
     try {
       res = await fetch(`http://127.0.0.1:${port}${route}`, {
         method,
-        headers: { Authorization: `Bearer ${this.opts.token}`, ...(body === undefined ? {} : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' }) },
+        headers: { Authorization: `Bearer ${this.opts.token}`, [PAGE_HEADER]: this.opts.pageKey, ...(body === undefined ? {} : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' }) },
         ...(body === undefined ? {} : { body: raw ? new Uint8Array(body) : JSON.stringify(body) }),
       })
     } catch (error) {
