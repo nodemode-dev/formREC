@@ -63,7 +63,7 @@ function* elements(data: Buffer, from: number, to: number): Generator<{ id: numb
     if (idWidth > 4 || sizeWidth > 8 || body > to) return
     const id = uint(data, at, idWidth)
     // A browser's cluster has no size of its own: it is stepped into, and the next one ends it.
-    const end = id === CLUSTER ? body : body + (uint(data, at + idWidth, sizeWidth) % 2 ** (7 * sizeWidth))
+    const end = id === CLUSTER ? body : body + (data[at + idWidth]! & (0xff >> sizeWidth)) * 256 ** (sizeWidth - 1) + uint(data, at + idWidth + 1, sizeWidth - 1)
     if (end > to) return
     yield { id, at, body, end }
     at = end
