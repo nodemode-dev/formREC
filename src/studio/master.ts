@@ -8,7 +8,6 @@
  * chunk must start with the canonical header shared/wav.ts writes. The header goes out with its sizes unknown, so the
  * end of the take writes the real ones; a take that never ended still reads to the end of the file.
  */
-import { createWriteStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -16,7 +15,7 @@ import { Transform, type Readable } from 'node:stream'
 import { z } from 'zod'
 import { readSidecar, writeSidecar } from '../features/store.js'
 import type { Library } from '../store/library.js'
-import { CHUNK_LIMIT, SessionError, type ChunkResult, type Sessions } from '../store/sessions.js'
+import { appendAt, CHUNK_LIMIT, SessionError, type ChunkResult, type Sessions } from '../store/sessions.js'
 import { MAX_WAV_DATA, parseWavHeader, sizeFields, WAV_HEADER_BYTES, wavDurationMs, type WavFormat } from '../../shared/wav.js'
 
 export const MASTER_FILE = 'master-host-mic.wav' as const
@@ -80,7 +79,7 @@ export class Masters {
         if (!head) throw new SessionError(415, 'the master must start with a PCM WAV header')
         format = { sampleRate: head.sampleRate, channels: head.channels, bitsPerSample: head.bitsPerSample }
       }
-      await appendTo(this.file(id), data)
+      await appendAt(this.file(id), data, state.bytes)
       const next: MasterState = { ...state, chunks: state.chunks + 1, bytes: state.bytes + data.length, ...(format ? { format } : {}) }
       await writeSidecar(this.library, id, SIDECAR, MasterStateSchema, next)
       return { accepted: true, next: next.chunks, bytes: next.bytes }
@@ -159,12 +158,4 @@ async function readLimited(body: Readable, limit: number): Promise<Buffer> {
   })
   await pipeline(body, counter)
   return Buffer.concat(chunks)
-}
-
-function appendTo(file: string, data: Buffer): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const out = createWriteStream(file, { flags: 'a', mode: 0o600 })
-    out.on('error', reject)
-    out.end(data, resolve)
-  })
 }
