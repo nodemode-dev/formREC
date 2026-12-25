@@ -65,7 +65,10 @@ export const NewTrackSchema = z.object({
   nonce: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
 })
 
-export const EndTrackSchema = z.object({ durationMs: z.number().min(0).max(12 * 3_600_000) })
+/** The longest take, for every length a client reports. */
+export const MAX_TAKE_MS = 24 * 3_600_000
+
+export const EndTrackSchema = z.object({ durationMs: z.number().min(0).max(MAX_TAKE_MS) })
 
 export type StudioMode = z.infer<typeof StudioModeSchema>
 export type SessionTrack = z.infer<typeof SessionTrackSchema>

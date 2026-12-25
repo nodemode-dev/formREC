@@ -4,6 +4,7 @@
  * here; discarding is its own explicit call (Sessions.discard).
  */
 import type { Recording } from '../model/recording.js'
+import { MAX_TAKE_MS } from '../model/session.js'
 import type { CodebaseContext } from '../anchors/resolve.js'
 import { takeDurationMs, finishSession } from './finish.js'
 import type { Sessions } from '../store/sessions.js'
@@ -22,7 +23,7 @@ export async function recoverSession(sessions: Sessions, id: string, input: Reco
   try {
     recording = await finishSession({
       session,
-      details: { title: input.title?.trim() || session.title, summary: input.summary ?? '', durationMs: Math.min(6 * 3_600_000, takeDurationMs(session, sessions.now())), marks: [] },
+      details: { title: input.title?.trim() || session.title, summary: input.summary ?? '', durationMs: Math.min(MAX_TAKE_MS, takeDurationMs(session, sessions.now())), marks: [] },
       library: sessions.library,
       codebase,
       now: sessions.now(),

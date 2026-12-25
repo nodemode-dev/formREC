@@ -23,6 +23,7 @@ import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
+import { MAX_TAKE_MS } from '../../model/session.js'
 import { atomicWrite, type Library } from '../../store/library.js'
 import { CHUNK_LIMIT, SessionError } from '../../store/sessions.js'
 import { UPLOAD_LIMIT } from '../../server/http.js'
@@ -38,7 +39,7 @@ export const NewNativeSchema = z.object({
 })
 export const CompleteNativeSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
-  durationMs: z.number().min(0).max(12 * 3_600_000).optional(),
+  durationMs: z.number().min(0).max(MAX_TAKE_MS).optional(),
 })
 
 const MetaSchema = z.object({

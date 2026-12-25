@@ -18,6 +18,7 @@ import { z } from 'zod'
 import { readJsonBody, sendFile } from '../../server/files.js'
 import { sendJson } from '../../server/http.js'
 import type { FeatureContext } from '../types.js'
+import { MAX_TAKE_MS } from '../../model/session.js'
 import { adbHowTo, findAdb, findPhoneFfmpeg, listAirPlay, listAndroid, listSimulators } from './discover.js'
 import { PhoneFeed, PhoneFeedError, PhoneSourceSchema, probeMs } from './feed.js'
 import { FILE_ID, PhoneFileError, phoneFilePath, receivePhoneFile, removePhoneFile } from './files.js'
@@ -27,7 +28,7 @@ import { exportFile, exportPhoneTake, ExportError, LAYOUTS } from './export.js'
 const SESSION_ID = /^[a-z0-9][a-z0-9-]{0,80}$/
 const SessionSchema = z.object({ sessionId: z.string().regex(SESSION_ID) })
 const StartSchema = SessionSchema.extend({ source: PhoneSourceSchema })
-const StopSchema = SessionSchema.extend({ durationMs: z.number().min(0).max(12 * 3_600_000).optional() })
+const StopSchema = SessionSchema.extend({ durationMs: z.number().min(0).max(MAX_TAKE_MS).optional() })
 const ExportSchema = z.object({ layout: z.enum(LAYOUTS) })
 
 let feed: PhoneFeed | undefined

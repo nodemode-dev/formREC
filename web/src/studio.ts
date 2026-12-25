@@ -5,6 +5,7 @@
  */
 import { api, authHeaders, type Kind, type Session } from './api.js'
 import { clockOffset, openDisplay, openSources, stopSources, TrackRecorder, type Sources } from './capture.js'
+import { MAX_TAKE_MS } from './uploader.js'
 import { token } from './api.js'
 import { clock, h } from './dom.js'
 import { HostCall } from './rtc.js'
@@ -691,7 +692,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     if (!session) return
     save.disabled = true
     try {
-      const saved = await api.save(session.id, { title: title.value.trim() || session.title, summary: '', durationMs: takeMs() ?? 0, marks: marks.marks(), capture: sound.capture() })
+      const saved = await api.save(session.id, { title: title.value.trim() || session.title, summary: '', durationMs: Math.min(MAX_TAKE_MS, takeMs() ?? 0), marks: marks.marks(), capture: sound.capture() })
       for (const p of studioPlugins.all()) { try { p.onState?.('saved', pluginCtx(), saved.id) } catch { /* a plugin must not break the studio */ } }
       void studioApi('/api/studio/state', 'PUT', { state: 'saved', layout: mode.value(), target: target.value, quality: quality.value, sessionId: saved.id, elapsedMs: Math.round(takeMs() ?? 0) }).catch(() => undefined)
       release()

@@ -781,3 +781,9 @@ Ten files held passwords or tokens as plain JSON in 0600 files: mail, Zoom, inte
 _app.ts, features/types.ts `FeatureContext.pageKey`; features/desktop/native-feed.ts, features/phone/feed.ts, features/extension/gate.ts `upstream`_
 
 The native display feed, the phone feed and the browser extension's gate write through the same HTTP routes as the window, with the run's token alone, so deny by default refused every change they made. They now send the page key beside the token. It stays the page key: a feature makes no decision of the person's, so `PERSON_ROUTES` still refuses it, and what an extension may do is still scope.ts and its own pairing token. The tests did not show it because `tests/setup-window.ts` adds the window key to every loopback request, these three callers' included; a check of a caller inside the app has to run outside vitest or without that setup.
+
+## v0.16.2 HASHOUT · the longest take is 24 hours everywhere {#max-take}
+
+_model/session.ts `MAX_TAKE_MS`; model/person.ts, studio/recover.ts, features/phone/handler.ts, routes.ts, native.ts; server/studio-routes.ts `messageOf`; ../web/src/uploader.ts, ../web/src/studio.ts_
+
+Save refused a length over six hours and a track's end one over twelve, while the studio lets a take run without a limit or up to 24 hours, so a long take could not be saved. One number now, the studio's own ceiling. The length a client sends is only a report (finish.ts measures the take from the server's clock), so it must never stand between a person and a take that is on disk: the studio and the uploader send at most the ceiling, and a take that ran past 24 hours is saved too. A refused body answers in words (`marks.3.title: ...`) as the other routes do, not as Zod's JSON.

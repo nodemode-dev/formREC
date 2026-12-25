@@ -61,7 +61,7 @@ export function studioRoutes(deps: StudioDeps): ApiRoutes {
       if (kind === 'recordings' && parts[3] === 'formcut' && method === 'POST') return await formcutRoute(deps, res, parts[2]!)
       return false
     } catch (error) {
-      sendJson(res, statusOf(error), { error: (error as Error).message, ...(error instanceof SessionError ? error.extra : {}) })
+      sendJson(res, statusOf(error), { error: messageOf(error), ...(error instanceof SessionError ? error.extra : {}) })
       return true
     }
   }
@@ -73,6 +73,10 @@ export function statusOf(error: unknown): number {
   if (error instanceof HandoffError) return 502
   if (error instanceof BadId) return 404
   return 500
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof z.ZodError ? error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') : (error as Error).message
 }
 
 async function json<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
