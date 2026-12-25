@@ -27,4 +27,4 @@ Every new dependency, shipped file or piece of art gets a row: package or file, 
 
 ## Commits
 
-Conventional subjects that say what changed; a body with why and what was checked. Author and committer `nodemode-ai <mackin@nodemode.ai>`; no `Co-Authored-By:`, `Claude-Session:` or other trailer; pull requests carry no "Generated with" line.
+Conventional subjects that say what changed; a body with why and what was checked. Author and committer `nodemode-ai <mackin@nodemode.ai>` for nodemode-ai's own work; working for a contributor, commit under the contributor's own name and GitHub email, and never re-author, re-sign, squash or rebase anyone else's commits. No `Co-Authored-By:`, `Claude-Session:` or other trailer; pull requests carry no "Generated with" line.

@@ -13,7 +13,7 @@ How changes are made to FormREC: the rules in `CLAUDE.md`, the checks CI runs, a
 | DOM | built with `h()`; text never parsed as HTML; elements found by data attributes |
 | No emoji, no em dash in Markdown | anywhere |
 | Versions | X.YY.Z with dots; the release commit is last and moves every version site together |
-| Commits | `nodemode-ai <mackin@nodemode.ai>`; no `Co-Authored-By:`, `Claude-Session:` or other attribution trailer; no "Generated with" line in pull requests |
+| Commits | nodemode-ai's own work as `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, under the contributor's own name and GitHub email; nobody else's commits are re-authored, re-signed, squashed or rebased; no `Co-Authored-By:`, `Claude-Session:` or other attribution trailer; no "Generated with" line in pull requests |
 | Dependencies | every new dependency or shipped file gets a `NOTICE.md` row; `npm run notices` rewrites `THIRD-PARTY-NOTICES.txt` |
 | Names | the app is FormREC where people read it; the command, package, `formrec_*` tools, `FORMREC_*` variables and the `~/formrec` folder stay lower case |
 
@@ -35,7 +35,7 @@ Runs that need a real desktop or toolchain each have a test that skips with a cl
 1. Branch from main: `feat/<topic>`, `fix/<topic>`, `docs/<topic>` or `chore/<topic>`.
 2. Make the change by hand. Add the `HASHOUT_LOG.md` entry beside it. A new UI action is a command in `web/src/features/registry.ts`.
 3. Run `npm run check`, `npm run test:critical` (or the files you touched with `./formrec test <files>`), and `npm run agents:check` if tools changed.
-4. Commit as nodemode-ai. The owner signs and pushes with `fpush` (or `formpr`), which opens the pull request.
+4. Commit under the identity the Commits row above gives. The owner signs and pushes the owner's own work with `fpush` (or `formpr`), which opens the pull request; a contributor opens one from a fork.
 5. The pull request merges into main with a merge commit when CI passes. Never squash, never rebase-merge.
 
 ## Related
