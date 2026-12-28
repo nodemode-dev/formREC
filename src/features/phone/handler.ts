@@ -22,7 +22,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { sendJson } from '../../server/http.js'
 import { readJsonBody, sendFile, TYPES } from '../../server/files.js'
-import { EndTrackSchema, NewTrackSchema, StudioModeSchema } from '../../model/session.js'
+import { EndTrackSchema, MAX_TAKE_MS, NewTrackSchema, StudioModeSchema } from '../../model/session.js'
 import { PersonRecordingSchema } from '../../model/person.js'
 import { CHUNK_LIMIT, SessionError, type Sessions } from '../../store/sessions.js'
 import { finishSession, takeDurationMs } from '../../studio/finish.js'
@@ -178,7 +178,7 @@ async function save(deps: PhoneDeps, takes: PhoneTakes, req: IncomingMessage, re
   let session = await sessions.get(id)
   if (session.state === 'recording' || session.state === 'paused') session = await sessions.control(id, 'stop')
   session = await sessions.beginSave(id)
-  const details = PersonRecordingSchema.parse({ title, summary, durationMs: Math.min(takeDurationMs(session, sessions.now()), 6 * 3_600_000), marks: [] })
+  const details = PersonRecordingSchema.parse({ title, summary, durationMs: Math.min(takeDurationMs(session, sessions.now()), MAX_TAKE_MS), marks: [] })
   let recording
   try {
     recording = await finishSession({ session, details, library: sessions.library, codebase: {}, now: sessions.now() })

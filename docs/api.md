@@ -38,13 +38,13 @@ From `src/server/studio-routes.ts`:
 
 | method | path | what it does |
 |---|---|---|
-| POST | `/api/sessions` | { title, mode } -> session (and the room follows it) |
+| POST | `/api/sessions` | { title, mode } -> session (and the room follows it); 409 while another take records, or a guest still sends the last of one |
 | GET | `/api/sessions/:id` | { session, now, guests } |
 | POST | `/api/sessions/:id/control` | { action: start \| pause \| resume \| stop } |
 | POST | `/api/sessions/:id/tracks` | { kind, mime, startedAt } -> the host's track |
 | POST | `/api/sessions/:id/tracks/:t/chunks` | ?seq=n, body = WebM bytes |
 | POST | `/api/sessions/:id/tracks/:t/end` | { durationMs } |
-| POST | `/api/sessions/:id/save` | PersonRecording JSON -> recording |
+| POST | `/api/sessions/:id/save` | PersonRecording JSON -> recording (as long as the take and its tracks; the durationMs sent, up to 24 hours, does not set it) |
 | GET | `/api/sessions?unsaved=1` | { takes }: takes that never became recordings (crash recovery) |
 | POST | `/api/sessions/:id/recover` | { title?, summary? } -> recording (an unsaved take, closed at its last write) |
 | DELETE | `/api/sessions/:id[?cancel=1]` | discard an unsaved take explicitly (cancel=1: the studio's own live take) |

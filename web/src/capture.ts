@@ -85,6 +85,7 @@ export class TrackRecorder {
   private startedAt = 0
   private pausedAt = 0
   private pausedMs = 0
+  private endedAt = 0
   private stopped: Promise<void>
 
   /** register is called once the first sample is taken, with that moment in local ms. */
@@ -108,7 +109,8 @@ export class TrackRecorder {
       settle(withRetries(() => register(this.startedAt, mime, nonce)))
     }, { once: true })
     this.recorder.addEventListener('dataavailable', (e) => this.uploader.push(e.data))
-    this.stopped = new Promise((resolve) => this.recorder.addEventListener('stop', () => resolve(), { once: true }))
+    // Also when the source goes away by itself: the track is as long as what it recorded until then.
+    this.stopped = new Promise((resolve) => this.recorder.addEventListener('stop', () => { this.endedAt = this.pausedAt || Date.now(); resolve() }, { once: true }))
   }
 
   start(): void {
@@ -125,14 +127,14 @@ export class TrackRecorder {
     if (this.recorder.state !== 'paused') return
     this.recorder.resume()
     this.pausedMs += Date.now() - this.pausedAt
+    this.pausedAt = 0
   }
 
   /** Stop, send what is left and end the track; resolves with the recorded length. */
   async stop(): Promise<number> {
-    if (this.recorder.state === 'paused') this.pausedMs += Date.now() - this.pausedAt
     if (this.recorder.state !== 'inactive') this.recorder.stop()
     await this.stopped
-    const durationMs = this.startedAt ? Date.now() - this.startedAt - this.pausedMs : 0
+    const durationMs = this.startedAt ? this.endedAt - this.startedAt - this.pausedMs : 0
     await this.uploader.finish(durationMs)
     return durationMs
   }

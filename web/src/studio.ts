@@ -5,6 +5,7 @@
  */
 import { api, authHeaders, type Kind, type Session } from './api.js'
 import { clockOffset, openDisplay, openSources, stopSources, TrackRecorder, type Sources } from './capture.js'
+import { MAX_TAKE_MS } from './uploader.js'
 import { token } from './api.js'
 import { clock, h } from './dom.js'
 import { HostCall } from './rtc.js'
@@ -86,12 +87,15 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let poll: ReturnType<typeof setInterval> | undefined
   /** True while this page's own last chunks are still on their way. */
   let sending = false
+  let refused = false
 
   const settings = loadSettings()
   const sound = studioSound()
   /** The 0.4.0 parts of a take: the computer's sound, the compositor, the rewind preview, the camera switch. */
   let system: MediaStream | undefined
   let rawStreams: MediaStream[] = []
+  /** Sources the browser or the computer took away since Get ready: Stop sharing, a camera or microphone unplugged. */
+  const lost = new Set<SourceName>()
   let compositor: Compositor | undefined
   let cameraOn = true
   let lastCheckIn = 0
@@ -99,7 +103,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   let opening = false
   let checking = false
   let cancelArmed: ReturnType<typeof setTimeout> | undefined
-  const title = h('input', { placeholder: 'What this recording is', value: '', 'data-studio-title': '' }) as HTMLInputElement
+  const title = h('input', { placeholder: 'What this recording is', value: '', 'data-studio-title': '', maxlength: '200' }) as HTMLInputElement
   const camera = h('select', { 'data-studio-camera': '' }) as HTMLSelectElement
   const mic = h('select', { 'data-studio-mic': '' }) as HTMLSelectElement
   const cameraField = field('Camera', camera)
@@ -276,7 +280,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const rewind = iconButton('Rewind', sicon('rewind'), 'rewind')
   const camToggle = iconButton('Camera off', sicon('camoff'), 'camera')
   const shot = iconButton('Screenshot', sicon('shot'), 'screenshot')
-  const recover = recoverPanel(() => session?.id)
+  const recover = recoverPanel(() => session?.id, () => refused)
   const shots = shotsPanel()
   const guests = guestsPanel()
   const takeMs = (): number | undefined => {
@@ -287,7 +291,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     const paused = take.pausedMs + (take.pausedAt ? now - take.pausedAt : 0)
     return Math.max(0, end - take.startedAt - paused)
   }
-  const marks = marksPanel(() => (session?.state === 'recording' || session?.state === 'paused' ? takeMs() : undefined), life.signal)
+  const marks = marksPanel(() => (session?.state === 'recording' || session?.state === 'paused' ? takeMs() : undefined), life.signal, (text) => say(text))
   const script = studioScript({
     signal: life.signal, recording: () => session?.state === 'recording', takeMs, spaceTaken: () => mode.value() === 'presentation',
     mark: (m) => marks.add(m.title, m.atMs, m.say),
@@ -312,7 +316,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     restart.disabled = !live || counting
     cancel.disabled = !(live || state === 'ready' || state === 'stopped') || counting || sending
     rewind.disabled = !live || counting || checking
-    camToggle.disabled = !sources.camera || !(live || state === 'ready')
+    camToggle.disabled = !sources.camera || lost.has('camera') || !(live || state === 'ready')
     shot.disabled = !session || !(sources.screen || sources.camera)
     for (const c of [target, quality, systemAudio]) c.disabled = Boolean(session)
     if (counting) record.disabled = pause.disabled = stop.disabled = true
@@ -335,7 +339,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     void studioApi('/api/studio/state', 'PUT', {
       state: state === 'saving' ? 'stopped' : state, layout: mode.value(), target: layoutInfo(mode.value()).composed && slides.length ? 'none' : target.value,
       quality: quality.value, sessionId: session?.id, elapsedMs: Math.round(takeMs() ?? 0), limitMs: settings.limitMin * 60_000 || undefined,
-      camera: Boolean(sources.camera) && cameraOn, mic: Boolean(sources.mic), systemAudio: Boolean(system),
+      camera: Boolean(sources.camera) && cameraOn, mic: Boolean(sources.mic) && !lost.has('mic'), systemAudio: Boolean(system) && !lost.has('system'),
     }).catch(() => undefined)
     if (state !== lastState && (state === 'recording' || state === 'paused' || state === 'stopped')) {
       for (const p of studioPlugins.all()) { try { p.onState?.(state, pluginCtx()) } catch { /* a plugin must not break the studio */ } }
@@ -413,8 +417,9 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
         for (const p of studioPlugins.all()) if (p.displayOptions) asked = p.displayOptions(asked, ctx)
         const shared = await openDisplay(asked)
         rawStreams.push(shared.video)
+        watchSource('screen', shared.video)
         screen = shared.video
-        if (shared.audio) { system = shared.audio; rawStreams.push(shared.audio) }
+        if (shared.audio) { system = shared.audio; rawStreams.push(shared.audio); watchSource('system', shared.audio) }
         else if (wantSystem) say('The computer\'s sound was not shared (tick "Share audio" in the browser\'s picker to include it).')
       }
       const devices = await openSources({
@@ -426,6 +431,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
         micConstraints: sound.micConstraints(loadPrefs(), mic.value || undefined),
       })
       rawStreams.push(...(Object.values(devices) as MediaStream[]))
+      for (const [kind, stream] of Object.entries(devices) as [Kind, MediaStream][]) watchSource(kind, stream)
       const raw = { ...devices, ...(screen ? { screen } : {}) }
       // The plugins see each captured stream before it is previewed or recorded (effects, annotations, noise).
       for (const p of studioPlugins.all()) {
@@ -459,6 +465,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
       }).catch(() => undefined)
       screenBox.replaceChildren(preview(info.composed ? { screen: sources.screen } : sources, native))
       cameraOn = true
+      root.dataset['camera'] = 'on'
+      camToggle.setAttribute('aria-pressed', 'false')
       relabel(camToggle, 'Camera off')
       const delivered = await sound.attach({ raw, mic: sources.mic, system, quality: { quality: q, width: QUALITY[q].width, height: QUALITY[q].height } })
       call = new HostCall(
@@ -492,9 +500,46 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     }
   }
 
+  /** The picture is gone, or nothing is left to record; guests still recording keep the take going without the host's camera or microphone. */
+  const takeOver = (): boolean => {
+    if (lost.has('screen')) return true
+    if (lost.size === 0 || session?.tracks.some((t) => !t.host && !t.ended)) return false
+    return (lost.has('camera') && !sources.screen && !native) || (!compositor && !native && rawStreams.every((s) => !s.active))
+  }
+
+  const sourceLost = async (name: SourceName): Promise<void> => {
+    lost.add(name)
+    if (sending || !session) return
+    const live = session.state === 'recording' || session.state === 'paused'
+    const detail = uploads.querySelector(`[data-upload="${name}"] .rv-upload-detail`)
+    if (live && detail) detail.textContent = `${LOST[name].state}, ${detail.textContent ?? ''}`
+    if (live && takeOver()) {
+      await finish()
+      say(`${LOST[name].text} ${status.textContent ?? ''}`)
+      return
+    }
+    if (name === 'camera' && cameraOn) await switchCamera()
+    if (live) say(`${LOST[name].text} The rest is still recording.`)
+    else if (session.state === 'ready') cannotStart()
+    report()
+    buttons()
+  }
+
+  /** On the captured tracks, not on what the effects make of them, which can go on without them. Our own stop() sends no event. */
+  const watchSource = (name: SourceName, stream: MediaStream): void => {
+    for (const t of stream.getTracks()) t.addEventListener('ended', guard(() => sourceLost(name)), { once: true })
+  }
+
+  const cannotStart = (): boolean => {
+    const why = [...lost].map((name) => LOST[name].text).join(' ')
+    if (why) say(`${why} ${takeOver() ? 'Press Cancel, then Get ready, to choose again.' : 'A take now records without it.'}`)
+    return takeOver()
+  }
+
   const start = async (): Promise<void> => {
-    if (!session || counting) return
+    if (!session || counting || cannotStart()) return
     if (!(await countIn())) { say('Countdown cancelled.'); buttons(); return }
+    if (cannotStart()) { buttons(); return }
     await call?.resume()
     session = await api.control(session.id, 'start')
     const id = session.id
@@ -509,6 +554,8 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     }
     const recorderFor = (kind: Kind, stream: MediaStream, label: string, source = ''): TrackRecorder => {
       const { detail, line } = uploadLine(kind, label, source)
+      const name = (source || kind) as SourceName
+      let told = false
       return new TrackRecorder(
         kind,
         stream,
@@ -520,14 +567,20 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
           return { chunkUrl: (seq) => `${base}/chunks?seq=${seq}`, endUrl: `${base}/end`, headers: authHeaders() }
         },
         (s) => {
-          detail.textContent = `${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.failed ? 'not sent' : 'retrying'}: ${s.error})` : ''}`
+          const state = s.error ? (s.failed ? 'not sent' : 'retrying') : lost.has(name) ? LOST[name].state : ''
+          detail.textContent = `${state ? `${state}, ` : ''}${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.error})` : ''}`
           line.classList.toggle('is-retrying', Boolean(s.error))
+          const live = session?.state === 'recording' || session?.state === 'paused'
+          if (live && told !== Boolean(s.failed && s.error)) {
+            told = !told
+            say(told ? `${label} is not being stored; it is tried again while you record. ${s.error}` : `${label} is being stored again.`)
+          }
         },
         bits,
       )
     }
-    recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
-    if (system) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
+    recorders = (Object.entries(sources) as [Kind, MediaStream][]).filter(([, stream]) => stream.active).map(([kind, stream]) => recorderFor(kind, stream, KIND_LABEL[kind]))
+    if (system?.active) recorders.push(recorderFor('mic', system, 'System audio', 'system'))
     let masterLine: { detail: HTMLElement; line: HTMLElement } | undefined
     const master = sound.startTake({
       sessionId: id, takeMs, live: () => session?.state === 'recording', mark: (t, at) => marks.add(t, at),
@@ -618,10 +671,16 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
   const dropTake = async (): Promise<void> => {
     if (!session) return
     const id = session.id
-    if (session.state === 'recording' || session.state === 'paused') session = await api.control(id, 'stop')
-    await Promise.allSettled(recorders.map((r) => r.stop()))
-    recorders = []
-    await studioApi(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE')
+    sending = true
+    try {
+      if (session.state === 'recording' || session.state === 'paused') session = await api.control(id, 'stop')
+      await Promise.allSettled(recorders.map((r) => r.stop()))
+      recorders = []
+      await studioApi(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE')
+    } finally {
+      sending = false
+      if (life.signal.aborted) unwatch()
+    }
     sound.resetTake()
     script.reset()
     uploads.replaceChildren(uploadsEmpty)
@@ -631,7 +690,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 
   /** Restart (R1-32): the same sources and settings, a fresh take. */
   const restartTake = async (): Promise<void> => {
-    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    if (!session || sending || (session.state !== 'recording' && session.state !== 'paused')) return
     say('Restarting...')
     const keepTitle = session.title
     await dropTake()
@@ -645,7 +704,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 
   /** Cancel (R1-33): asks once (press again within four seconds), then discards the take and frees the devices. */
   const cancelTake = async (): Promise<void> => {
-    if (!session) return
+    if (!session || sending) return
     if (!cancelArmed) {
       relabel(cancel, 'Discard take?')
       cancel.dataset['armed'] = 'true'
@@ -664,10 +723,12 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     placeholder()
     say('Take discarded.')
     buttons()
+    if (refused) void recover.refresh().catch(() => undefined)
+    refused = false
   }
 
   const finish = async (): Promise<void> => {
-    if (!session || (session.state !== 'recording' && session.state !== 'paused')) return
+    if (!session || sending || (session.state !== 'recording' && session.state !== 'paused')) return
     counter.cancel()
     sending = true
     let results: PromiseSettledResult<number>[]
@@ -691,14 +752,16 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     if (!session) return
     save.disabled = true
     try {
-      const saved = await api.save(session.id, { title: title.value.trim() || session.title, summary: '', durationMs: takeMs() ?? 0, marks: marks.marks(), capture: sound.capture() })
+      const saved = await api.save(session.id, { title: title.value.trim() || session.title, summary: '', durationMs: Math.min(MAX_TAKE_MS, takeMs() ?? 0), marks: marks.marks(), capture: sound.capture() })
       for (const p of studioPlugins.all()) { try { p.onState?.('saved', pluginCtx(), saved.id) } catch { /* a plugin must not break the studio */ } }
       void studioApi('/api/studio/state', 'PUT', { state: 'saved', layout: mode.value(), target: target.value, quality: quality.value, sessionId: saved.id, elapsedMs: Math.round(takeMs() ?? 0) }).catch(() => undefined)
       release()
       location.hash = `#/f/${saved.id}`
     } catch (error) {
-      say(`Saving failed: ${(error as Error).message}`)
+      say(`Saving failed. Save again, or recover the take${marks.marks().length ? ' without its marks' : ''} under Takes, Unsaved takes. ${(error as Error).message}`)
       save.disabled = false
+      refused = true
+      void recover.refresh().catch(() => undefined)
     }
   }
 
@@ -713,6 +776,7 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
     stopSources([...Object.values(sources), ...rawStreams, system])
     rawStreams = []
     system = undefined
+    lost.clear()
     native = false
     counter.cancel()
   }
@@ -898,6 +962,14 @@ export function studioView(preset?: Mode | Layout): HTMLElement {
 }
 
 const KIND_LABEL: Record<Kind, string> = { screen: 'Screen', camera: 'Camera', mic: 'Microphone' }
+
+type SourceName = Kind | 'system'
+const LOST: Record<SourceName, { text: string; state: string }> = {
+  screen: { text: 'The screen is no longer shared.', state: 'no longer shared' },
+  camera: { text: 'The camera is no longer connected.', state: 'disconnected' },
+  mic: { text: 'The microphone is no longer connected.', state: 'disconnected' },
+  system: { text: 'The computer\'s sound is no longer shared.', state: 'no longer shared' },
+}
 
 const EMPTY_COPY: Record<Layout, { hint: string; pick: string; icon: IconName | StudioIcon; reveal: 'source' | 'mic' | 'scene' }> = {
   'screen-camera': { hint: 'Choose what to share and your camera, then Preview to see them here.', pick: 'Choose source', icon: 'screen', reveal: 'source' },

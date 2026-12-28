@@ -3,8 +3,7 @@
  * track files in the recording's folder (session.json), so a session
  * survives a restart and becomes a recording when it is saved.
  */
-import { createWriteStream } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { appendFile, readdir, readFile, stat, truncate } from 'node:fs/promises'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { pipeline } from 'node:stream/promises'
@@ -49,6 +48,9 @@ export function takeTime(take: NonNullable<Session['take']>, at: number): number
 }
 
 export type ChunkResult = { accepted: boolean; next: number; bytes: number }
+
+/** The takes this process is saving now, by file. A take left 'saving' and not here was cut off by a crash. */
+const saving = new Set<string>()
 
 /** A take written to within this long may still be live in an open studio. */
 export const LIVE_MS = 2 * 60 * 1000
@@ -169,18 +171,28 @@ export class Sessions {
    * and the ones already running finish before this resolves.
    */
   async beginSave(id: string): Promise<Session> {
+    let begun = false
     const session = await this.update(id, (s) => {
       if (s.state !== 'stopped') throw new SessionError(409, s.state === 'saving' || s.state === 'saved' ? 'this session is already being saved' : `stop the take before saving (it is ${s.state})`)
+      begun = true
+      saving.add(this.file(id))
       return { ...s, state: 'saving' }
+    }).catch((error: unknown) => {
+      if (begun) saving.delete(this.file(id))
+      throw error
     })
     const writes = [...this.locks].filter(([key]) => key.startsWith(`${id}/`) && key !== `${id}/session`).map(([, p]) => p.catch(() => undefined))
     await Promise.all(writes)
     return session
   }
 
+  savingNow(id: string): boolean {
+    return saving.has(this.file(id))
+  }
+
   /** Back to stopped, when saving failed. */
   async abandonSave(id: string): Promise<Session> {
-    return this.update(id, (s) => (s.state === 'saving' ? { ...s, state: 'stopped' } : s))
+    return this.update(id, (s) => (s.state === 'saving' ? { ...s, state: 'stopped' } : s)).finally(() => saving.delete(this.file(id)))
   }
 
   /**
@@ -217,7 +229,7 @@ export class Sessions {
       const ownerBytes = session.tracks.filter((t) => t.owner === owner).reduce((n, t) => n + t.bytes, 0)
       const room = owner === 'host' ? TRACK_LIMIT - track.bytes : Math.min(TRACK_LIMIT - track.bytes, GUEST_LIMIT - ownerBytes)
       if (room <= 0) throw new SessionError(413, 'this track has reached its size limit')
-      const written = await appendLimited(body, (format) => this.library.trackFile(id, trackId, format), track.format, Math.min(CHUNK_LIMIT, room), track.bytes === 0)
+      const written = await appendLimited(body, (format) => this.library.trackFile(id, trackId, format), track.format, Math.min(CHUNK_LIMIT, room), track.bytes)
       const updated = await this.update(id, (s) => ({
         ...s,
         tracks: s.tracks.map((t) => (t.id === trackId ? { ...t, format: written.format, chunks: t.chunks + 1, bytes: t.bytes + written.size } : t)),
@@ -243,7 +255,7 @@ export class Sessions {
   }
 
   async markSaved(id: string): Promise<Session> {
-    return this.update(id, (s) => ({ ...s, state: 'saved' }))
+    return this.update(id, (s) => ({ ...s, state: 'saved' })).finally(() => saving.delete(this.file(id)))
   }
 
   /**
@@ -303,6 +315,14 @@ export class Sessions {
       const tracks = s.tracks.map((t) => (t.durationMs !== undefined ? t : { ...t, durationMs: Math.max(0, stoppedAt - t.startedAt - pausedMs) }))
       return { ...s, state: 'stopped', take: closed, tracks }
     })
+  }
+
+  /** A stopped take whose last chunks may still be on their way: a track has not ended, and it was written to, or the take stopped, moments ago. */
+  async arriving(session: Session): Promise<boolean> {
+    const open = session.tracks.filter((t) => !t.ended)
+    if (open.length === 0 || session.take?.stoppedAt === undefined) return false
+    const times = await Promise.all(open.map((t) => stat(this.library.trackFile(session.id, t.id, t.format)).then((s) => s.mtimeMs, () => 0)))
+    return this.clock() - Math.max(session.take.stoppedAt, ...times) < LIVE_MS
   }
 
   /** Remove an unsaved take and its tracks, on an explicit request only. A saved recording is never removed here. */
@@ -392,7 +412,7 @@ export function formatOfMime(mime: string): TrackFormat {
  * Append body to the track's file, refusing more than limit bytes (nothing is appended then). The first chunk fixes the
  * track's format (WebM or MP4) and so its file name; every later chunk is appended to that file as it is.
  */
-async function appendLimited(body: Readable, fileOf: (format: TrackFormat) => string, known: TrackFormat, limit: number, first: boolean): Promise<{ size: number; format: TrackFormat }> {
+async function appendLimited(body: Readable, fileOf: (format: TrackFormat) => string, known: TrackFormat, limit: number, at: number): Promise<{ size: number; format: TrackFormat }> {
   const chunks: Buffer[] = []
   let size = 0
   const counter = new Transform({
@@ -406,12 +426,27 @@ async function appendLimited(body: Readable, fileOf: (format: TrackFormat) => st
   await pipeline(body, counter)
   if (size === 0) return { size: 0, format: known }
   const data = Buffer.concat(chunks)
-  const format = first ? sniffFormat(data) : known
+  const format = at === 0 ? sniffFormat(data) : known
   if (!format) throw new SessionError(415, 'a track must be WebM or MP4')
-  await new Promise<void>((resolve, reject) => {
-    const out = createWriteStream(fileOf(format), { flags: 'a', mode: 0o600 })
-    out.on('error', reject)
-    out.end(data, resolve)
-  })
+  await appendAt(fileOf(format), data, at)
   return { size, format }
+}
+
+/**
+ * Put data in the file from byte `at`, where the chunks already counted end. Whatever a write that failed left behind
+ * there goes first, so a chunk sent again lands once, and a write cut short is an error with nothing kept of it.
+ */
+export async function appendAt(file: string, data: Buffer, at: number): Promise<void> {
+  const size = await stat(file).then((s) => s.size, (error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return 0
+    throw error
+  })
+  const start = Math.min(size, at)
+  if (size > start) await truncate(file, start)
+  try {
+    await appendFile(file, data, { mode: 0o600 })
+  } catch (error) {
+    await truncate(file, start).catch(() => undefined)
+    throw error
+  }
 }

@@ -2,8 +2,8 @@
 
 The server's decisions and why, newest last. Read before changing `src/`.
 
-Current build version: v0.16.1
-Last updated: 2026-12-23 · v0.16.1 no server change; v0.16.0 `run mcp`, the agent manifest, saved keys listed without the keychain, secret files sealed; v0.15.1 no server change (the Linux bundle leaves out keyring's musl package, ../setup/HASHOUT_LOG.md); v0.15.0 OpenCode and Ollama in the dock, the providers and the key store after form_secrets.py, FormPortal's apps folder, placeholders as [name] in the skill references; v0.14.2 no server change; v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
+Current build version: v0.16.2
+Last updated: 2026-12-25 · v0.16.2 a chunk counts only once it is on the disk, takes of 24 hours, a refused save recovers, a recording take keeps the room, a live feed that begins mid-take is in step; v0.16.1 no server change; v0.16.0 `run mcp`, the agent manifest, saved keys listed without the keychain, secret files sealed; v0.15.1 no server change (the Linux bundle leaves out keyring's musl package, ../setup/HASHOUT_LOG.md); v0.15.0 OpenCode and Ollama in the dock, the providers and the key store after form_secrets.py, FormPortal's apps folder, placeholders as [name] in the skill references; v0.14.2 no server change; v0.14.1 no server change (the client's breakpoints follow the interface size); v0.13.0 the finder port at 1.2.0, Grok, Install tabs, Windows launch and the full suite by hand
 
 ## v0.2.0 · demo files and /api/info {#demo-files}
 
@@ -775,3 +775,57 @@ _store/form-secrets.ts (`known`, `note`, `forget`, `adopt`, `held`); store/secre
 Settings, AI read every provider's key from the keychain only to say whether there was one, so opening Settings could raise a password prompt per key on macOS. The store now keeps `keys.json` in the data folder: names and last four characters (only of keys of eight characters or more), 0600, never a key. `known` answers from it. The first question after the update, when there is no `keys.json`, lists the names saved before it existed (one read of the `.names` entry, no key read), so a saved key never looks missing; if the keychain refuses that, nothing is written and the next question asks again. A key a feature used is held in memory for the run and is read again when its last four in `keys.json` changed (the window and an MCP server are two processes). `where()` no longer probes on macOS and Windows.
 
 Ten files held passwords or tokens as plain JSON in 0600 files: mail, Zoom, integrations, analytics, live destinations, meeting accounts, viewer sign-in, the relay's key, SAML keys and the tunnel's token. They now go through the seam the relay already used (sealed.ts), with a 32-byte key in `files.key` in the user's config folder. Not the keychain: timers read these files with nobody at the window, and a prompt there would come from nowhere. The seal protects a copied or backed-up data folder, not against a program running as the same user. `serve` seals what an earlier version left plain, before the app opens. `formrec relay` keeps to its own seal key, because a relay's config folder is often thrown away with its container. `runner/secrets.json` stays plain: the person writes it by hand. FormREC 0.15 cannot read a sealed file, so going back means entering those again.
+
+## v0.16.2 HASHOUT · features that record through the app's own routes carry the page key {#feature-page-key}
+
+_app.ts, features/types.ts `FeatureContext.pageKey`; features/desktop/native-feed.ts, features/phone/feed.ts, features/extension/gate.ts `upstream`_
+
+The native display feed, the phone feed and the browser extension's gate write through the same HTTP routes as the window, with the run's token alone, so deny by default refused every change they made. They now send the page key beside the token. It stays the page key: a feature makes no decision of the person's, so `PERSON_ROUTES` still refuses it, and what an extension may do is still scope.ts and its own pairing token. The tests did not show it because `tests/setup-window.ts` adds the window key to every loopback request, these three callers' included; a check of a caller inside the app has to run outside vitest or without that setup.
+
+## v0.16.2 HASHOUT · the longest take is 24 hours everywhere {#max-take}
+
+_model/session.ts `MAX_TAKE_MS`; model/person.ts, studio/recover.ts, features/phone/handler.ts, routes.ts, native.ts; server/studio-routes.ts `messageOf`; ../web/src/uploader.ts, ../web/src/studio.ts_
+
+Save refused a length over six hours and a track's end one over twelve, while the studio lets a take run without a limit or up to 24 hours, so a long take could not be saved. One number now, the studio's own ceiling. The length a client sends is only a report (finish.ts measures the take from the server's clock), so it must never stand between a person and a take that is on disk: the studio and the uploader send at most the ceiling, and a take that ran past 24 hours is saved too. A refused body answers in words (`marks.3.title: ...`) as the other routes do, not as Zod's JSON.
+
+## v0.16.2 HASHOUT · a stopped take can be recovered while the room still points at it {#recover-stopped}
+
+_server/studio-routes.ts `inStudio`; guests/room.ts `hostGone`, `HOST_GONE_MS`; store/sessions.ts `arriving`, `savingNow`; studio/recover.ts; ../web/src/studio.ts `refused`, ../web/src/studio-panels.ts `recoverPanel`_
+
+The room lets go of a take only when it is saved or discarded, and Recover refused whatever the room held. So a take whose save was refused, or that was stopped and left for another view, was listed under Unsaved takes and could not be recovered until the app was restarted. A take is now held only while it records or is paused, and only while its studio page is there: the page asks for its signals (`GET /api/rtc`) all the time, so two minutes of silence means it was closed or crashed, the same two minutes `LIVE_MS` gives. The browser extension's take has no such page and is held as before.
+
+Two things the old refusal also prevented are now said by themselves. A take being saved is not recovered beside it, because two saves would rewrite the same track files; the set of saves is in this process, so a take left `saving` by a crash, or by a full disk that kept the session from being written back, still recovers. The set follows the session file: a take leaves it only once the file says how the save ended, and one whose save could not begin is not in it. A stopped take with a track that has not ended waits until nothing has arrived for two minutes, so a guest's last chunks are not cut off. The studio lists its own take only once its save was refused, without Discard: Cancel does that and frees the devices.
+
+## v0.16.2 HASHOUT · a chunk counts only once it is on the disk {#chunk-append}
+
+_store/sessions.ts `appendAt`; studio/master.ts `Masters.append`; features/phone/native.ts `append`; relay/recsdk/server.ts `chunk`_
+
+`writable.end(data, callback)` calls the callback with the error when a write fails, so a promise that passed `resolve` as the callback took a full disk for a success: the recorder was told the chunk was stored and moved on. `appendAt` rejects instead, and the uploader already tries a 5xx again. It writes at the byte count the session holds, not at the end of the file: what a failed write left there, or a chunk whose `session.json` could not be written after it, is cut off first, so the same chunk sent again lands once. The cut goes by path because Windows refuses to shorten a file through a handle opened for appending.
+
+The two other places that append pieces keep the same promise. The phone apps' upload cuts its file back to the bytes it counted before each piece. The relay's hosted recorder cannot count that way, because a sealed file is longer than what it holds, so it puts the file back to its size before the piece when anything after that fails; a first piece's file is removed, not emptied, because an empty file would be taken for a plain one and the next piece written unsealed.
+
+## v0.16.2 HASHOUT · a recording take keeps the room {#room-kept}
+
+_server/studio-routes.ts `roomIsRecording` `guestsSending` `HOST_GONE_MS`, the sessions and control routes; guests/room.ts `hostHere` `hostSilentMs`; guests/server.ts `tracks`_
+
+There is one room per app, guests write only to the session it holds, and every new session took it, so Get ready in a second window ended the uploads of a podcast that was recording. `POST /api/sessions` now answers 409 while the room's take is recording or paused, for the extension too. A take whose window crashed or was reloaded stays `recording` on disk, so the state alone would lock the studio: the room notes when the take's own window last asked or sent something, and lets go after 15 s of silence, or 75 s when paused, because a paused take sends nothing and a hidden page's timer may run once a minute. Two windows may still both be ready; the room goes to the one that starts. A guest refused because the room moved on is told so at once (`final`): the room never goes back.
+
+The native display feed goes on sending after its window crashed, so the take never falls silent by that measure; `hostGone`, which only the page's own questions count for, lets go of it after two minutes. A stopped take keeps the room while a guest who is still here sends the rest of it (up to two minutes after the last piece), because a new take would refuse those pieces for good. A guest who left does not hold it.
+
+## v0.16.2 HASHOUT · a feed that begins mid-take reads every track from one moment {#live-entry}
+
+_features/live/entry.ts (new) `entriesNow`; features/live/stream.ts `Pump`, `feed`, `run` `LATE_MS`; features/live/compose.ts `pipeOptions` `LONGEST_MS`_
+
+This replaces "resumes from the WebM header plus the next cluster" ({#live-080}). FFmpeg puts the first packet of each input at zero, and the next cluster of the picture and of the sound are seconds apart, so after a pause or a restart the two stayed that far apart. A real Chrome take was measured: 2.96 s before, under 0.1 s now, the same as before the pause. Chrome also starts a cluster every 30 s for a still picture, without a key frame, so waiting for one could leave the stream dark. `entriesNow` picks one moment, 2 s behind the newest data (the recorders send every 2 s; with less in hand the feed runs dry between chunks). The sound starts at its first block from there. The picture starts at the last key frame before it, and every frame up to the moment gets that moment as its time, so FFmpeg decodes them at once and shows only the last. `takeOffsetMs` is replaced by where each track really starts, so the graph lines up what is left. MP4 is cut at whole fragments whose first sample is a key frame. A track that ended, or that is behind and no longer written to, is left out, because FFmpeg would wait for it for ever; a screen is not, because a still screen looks the same.
+
+A stream started when the take has run for more than 5 s uses the same entry. Before, it sent the take from its first second at normal speed and stayed that far behind. One that starts with the take is unchanged. `-fpsprobesize 0`: FFmpeg read 20 frames to guess a frame rate that the graph sets anyway, 20 s for a screen that changes once a second.
+
+`slate.ts` `Joint`: the feed is now back within a second of a restart, before a destination has connected again, and an FFmpeg that joins between two key frames (one every 2 s) reads for a second, finds no picture size and gives up. A destination therefore gets the feed from a key picture on, with the two tables of the MPEG-TS put before it.
+
+## v0.16.2 HASHOUT · how long a take is, and may be {#take-length}
+
+_server/studio-routes.ts (the save route's line, and ../docs/api.md from it); features/annotate/schema.ts and features/autozoom/clicks.ts `MAX_MS`, features/desktop/schema.ts `ms`, features/live/compose.ts `LONGEST_MS`; ../extension/lib/record.js `TrackUpload`_
+
+A saved recording is as long as its take and its tracks: `finishSession` counts it from the server's clock and the lengths each track ended with, and the `durationMs` sent with Save is only checked. That stays, because the studio's own number comes from the same take, and the API page now says it. The one client whose number was wrong was the browser extension: a track's length counted the time it was paused and the time its last chunks took to send, so the recording ended in a stretch with nothing in it. It is now counted to the stop, without the pauses, as the studio does.
+
+The longest take is 24 hours, the limit the studio's settings offer. Clicks and drawings stopped at 10 hours, and in the desktop's click log one click past that refused the whole log; the live graph ended at 8 and the stream restarted.

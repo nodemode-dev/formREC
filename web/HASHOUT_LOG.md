@@ -2,8 +2,8 @@
 
 The client's decisions and why, newest last. Read before changing `web/`.
 
-Current build version: v0.16.1
-Last updated: 2026-12-23 · v0.16.1 the browser's right-click menu is off, Refresh, Back and closing wait for an unsaved recording; v0.16.0 the side panel's seam and arrow, choice lists, 26 family themes, the tour once; v0.15.1 no client change; v0.15.0 the titlebar decided before the first paint, Edit and Window menus, the providers in Settings, AI, the window on Android; v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
+Current build version: v0.16.2
+Last updated: 2026-12-25 · v0.16.2 nothing typed in a take can make Save refuse it, a source that goes away ends the take or is named, one Stop per take; v0.16.1 the browser's right-click menu is off, Refresh, Back and closing wait for an unsaved recording; v0.16.0 the side panel's seam and arrow, choice lists, 26 family themes, the tour once; v0.15.1 no client change; v0.15.0 the titlebar decided before the first paint, Edit and Window menus, the providers in Settings, AI, the window on Android; v0.14.1 width breakpoints follow the interface size; v0.14.0 the applications menu entry's notice and Settings row; v0.13.0 the dock module 2.3.0, 26 themes, the FormREC accent, the interface size and the side panel header
 
 ## v0.2.0 · the family shell, Home and the in-app demos {#shell-home-demos}
 
@@ -512,3 +512,34 @@ The guest, phone, share and recorder SDK pages are other people's browsers and k
 Hiding the menu leaves the keys: F5, Ctrl+R, Ctrl+Shift+R and Alt+Left (Cmd on a Mac) could still reload or leave the page during a take. `reload-guard.ts` is the family's file. It also holds a mouse's Back button, at `mouseup`: in Chromium, so in WebView2 too, only that event stops it. There is one answer to "is anything unsaved", `unsavedRecording`, read by the keys, by `beforeunload`, by View, Reload (off while it is so, because its macOS shortcut never reaches the page as a key) and by the question the desktop app asks on closing. The studio answers from its session, as its own `beforeunload` did, and keeps answering after the view is left until the last chunks are sent. A camera or screen reply to a comment is held in memory until it is sent, so it counts too; the share page passes no `recording` hook and is unchanged. The floating windows exist only while a take records, so theirs is always on.
 
 The question says where the take is: chunks are on disk as they arrive and the Studio lists the take under Unsaved takes. Its marks live in the page until Save, so with marks the question says they are not recovered. A phone as the picture is the exception: `src/features/phone/feed.ts` sends its picture only when the take has stopped and deletes the capture folder when the app closes, so `phoneRecorder` adds a question of its own, asked before the studio's. `.lib-dialog`'s width has a fallback, since the dialog now also opens outside the library, whose root sets the token.
+
+## v0.16.2 · nothing typed or counted in a take can make Save refuse it {#save-limits}
+
+- refers-to: src/marks.ts `MAX` `push` `mark`, src/studio.ts (the title field, `marksPanel`'s third argument), src/studio-sound.ts `MAX_CLIPS`; ../shared/anchor-text.ts (new), ../src/model/anchor-text.ts, ../src/server/studio-routes.ts `SAVE_LIMIT`
+- logged: v0.16.2 · 2026-12-25
+- moved: `parseAnchorText`, unchanged, from src/model/anchor-text.ts to shared/anchor-text.ts; the old file exports it from there
+
+Save sends one body and the server refuses all of it for one field, after the take, when nothing can be corrected: a mark cannot be edited. So the studio holds every limit of `PersonRecordingSchema` while the person still has the field in front of them, and the schema stays as it was for the other clients. Titles and notes stop at their length, a take holds 500 marks and a mark 20 code lines. A code line that is not an anchor (`src/app.ts:handler`) refused the take too: the mark is made at its moment without it, the line stays in the Code box, and the status line says why, which is why the server's own parser is now shared with the client. The clip log counts up to four clips a second, so a microphone set too high for an hour could pass its 5000; the first 5000 are sent. 500 marks with long notes are more than the 1 MB a JSON body may be, so Save alone takes 8 MB.
+
+## v0.16.2 · a source that goes away ends the take, or is named {#lost-source}
+
+- refers-to: src/studio.ts `lost` `watchSource` `sourceLost` `takeOver` `cannotStart` `LOST`, src/capture.ts `TrackRecorder` `endedAt`, src/guest.ts `canRecord`; ../.docs/wiki/Manual-Studio.md
+- logged: v0.16.2 · 2026-12-25
+
+Stop sharing in the browser's bar, or an unplugged camera or microphone, ended that recorder and nothing else: the studio went on saying Rec. The captured tracks are now watched, not the streams that are recorded, because an effects canvas or an audio chain goes on after its source is gone. The take ends by itself, through the same `finish` as Stop, when its picture was the thing that went: the shared screen, or the camera of a take with no screen. It also ends when nothing is left to record. Otherwise the rest goes on, and the status line and the track's own line in Tracks say what is missing; there it stands before the numbers, because a longer name would push them aside. Guests who are recording keep a take going without the host's camera: ending it would stop them too, over a cable.
+
+A source can go between Get ready and Record; Record then says so instead of starting a take with no picture. A lost camera is switched off as the Camera button does it, so neither the canvas nor the player's bubble holds its last frame. A track's length now ends when its recorder ended, not when the take did. A guest whose camera and microphone are both gone sends what there is and says so.
+
+## v0.16.2 · one Stop per take {#stop-once}
+
+- refers-to: src/studio.ts `sending` `finish` `dropTake` `restartTake` `cancelTake`
+- logged: v0.16.2 · 2026-12-25
+
+The state changes only when the server has answered, and the shortcuts do not look at a button's disabled state, so a second Stop or Restart sent a second stop and the studio showed the server's refusal as if the take had failed. `sending` now also covers a take that is being thrown away, and Stop, Restart and Cancel do nothing while it is set. The limit's timer, which asks for a stop four times a second until the state changes, is held the same way.
+
+## v0.16.2 · a track that is not stored is said where the person looks {#not-stored}
+
+- refers-to: src/studio.ts `recorderFor` `store`, src/studio-sound.ts `onMasterState`
+- logged: v0.16.2 · 2026-12-25
+
+The server now refuses a piece it could not write, but only the track's line under Takes said so, behind another tab and cut off after its numbers. Once the retries are used up the status line under the timer says which track is not being stored and why, and says so again when it is stored. The line begins with "not sent" or "retrying". A failed Save puts what to do first and the reason last, because the line is one row and the end of a long one is cut.

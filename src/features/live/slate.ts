@@ -55,6 +55,30 @@ export class Packets {
   }
 }
 
+/** The packet ids FFmpeg gives what it writes: the two tables that say what is in the stream, and the first stream, the picture. */
+const TABLES = [0, 0x1000]
+const PICTURE = 0x100
+
+/**
+ * Where a destination may join a feed that is already running: at a picture that stands on its own, with the tables put
+ * before it. FFmpeg joining anywhere else looks for a second, finds no size for the picture and refuses to start.
+ */
+export class Joint {
+  private readonly tables = new Map<number, Buffer>()
+
+  /** What one that joins now gets of these packets; undefined until a picture it can begin with comes. */
+  from(packets: Buffer): Buffer | undefined {
+    let joined: Buffer | undefined
+    for (let p = 0; p + TS_PACKET <= packets.length; p += TS_PACKET) {
+      const id = ((packets[p + 1]! & 0x1f) << 8) | packets[p + 2]!
+      if (TABLES.includes(id)) this.tables.set(id, Buffer.from(packets.subarray(p, p + TS_PACKET)))
+      const key = id === PICTURE && (packets[p + 3]! & 0x20) !== 0 && packets[p + 4]! > 0 && (packets[p + 5]! & 0x40) !== 0
+      if (key && !joined && this.tables.size === TABLES.length) joined = Buffer.concat([...TABLES.map((t) => this.tables.get(t)!), packets.subarray(p)])
+    }
+    return joined
+  }
+}
+
 let textOk: boolean | undefined
 /** Whether this FFmpeg can draw text (it needs libfreetype and a font); without it the pause mark alone is drawn. */
 export function canDrawText(ffmpeg: string): boolean {

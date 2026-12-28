@@ -23,6 +23,7 @@ import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
+import { MAX_TAKE_MS } from '../../model/session.js'
 import { atomicWrite, type Library } from '../../store/library.js'
 import { CHUNK_LIMIT, SessionError } from '../../store/sessions.js'
 import { UPLOAD_LIMIT } from '../../server/http.js'
@@ -38,7 +39,7 @@ export const NewNativeSchema = z.object({
 })
 export const CompleteNativeSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
-  durationMs: z.number().min(0).max(12 * 3_600_000).optional(),
+  durationMs: z.number().min(0).max(MAX_TAKE_MS).optional(),
 })
 
 const MetaSchema = z.object({
@@ -167,6 +168,9 @@ export class NativeUploads {
       const part = path.join(this.dir(id), 'data.part')
       const room = Math.min(CHUNK_LIMIT, UPLOAD_LIMIT - meta.bytes)
       if (room <= 0) { body.resume(); throw new SessionError(413, 'this upload has reached its size limit', { final: true }) }
+      // A chunk whose meta.json could not be written is sent again: what it left in the file goes first.
+      const held = (await stat(part).catch(() => undefined))?.size ?? 0
+      if (held > meta.bytes) await truncate(part, meta.bytes)
       let written = 0
       const counter = new Transform({
         transform(chunk: Buffer, _enc, done) {

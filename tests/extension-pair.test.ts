@@ -149,6 +149,7 @@ describe('extension token scope', () => {
     expect(replies[2].bytes).toBe(first.length + 3 + 5)
     expect((await send('x', Buffer.from('no'))).status).toBe(400)
     expect((await send('-1', Buffer.from('no'))).status).toBe(400)
+    await call(`/api/extension/x/sessions/${id}/control`, ext, { method: 'POST', body: JSON.stringify({ action: 'stop' }) })
   })
 
   it('cannot drive a session it did not start', async () => {

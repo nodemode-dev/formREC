@@ -19,6 +19,8 @@ import { loadSound, MASTER_FILE, MASTER_RATE, micConstraints, PRESET_LABEL, ROOM
 import { WavRecorder } from './wav-recorder.js'
 
 const CHECK_MS = 6000
+/** What Save takes (src/model/capture.ts). */
+const MAX_CLIPS = 5000
 
 /** Where the take is: not started, recording (clips are counted at their take time), or paused or stopped (nothing is recorded). */
 type Phase = { state: 'before' } | { state: 'live'; atMs: number } | { state: 'held' }
@@ -263,7 +265,7 @@ export function studioSound(): StudioSound {
           chunkUrl: (seq) => `/api/studio/takes/${id}/master?seq=${seq}`,
           endUrl: `/api/studio/takes/${id}/master/end`,
           headers: authHeaders(),
-        }), (s) => hooks.onMasterState(`${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.failed ? 'not sent' : 'retrying'}: ${s.error})` : ''}`, Boolean(s.failed)))
+        }), (s) => hooks.onMasterState(`${s.error ? (s.failed ? 'not sent, ' : 'retrying, ') : ''}${s.sent} chunks, ${(s.bytes / 1e6).toFixed(1)} MB${s.pending ? `, ${s.pending} waiting` : ''}${s.error ? ` (${s.error})` : ''}`, Boolean(s.failed)))
       }
       if (preset.value === 'voice-master' && roomTone.checked) {
         toned = true
@@ -288,7 +290,7 @@ export function studioSound(): StudioSound {
     },
     capture() {
       if (!opened) return undefined
-      const clips = [...m.clips()]
+      const clips = m.clips().slice(0, MAX_CLIPS)
       return {
         preset: preset.value as SoundPreset,
         requested: opened.quality,

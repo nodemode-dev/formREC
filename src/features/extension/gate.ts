@@ -6,7 +6,7 @@
  *   ANY  /api/extension/x/<rest>    with `Authorization: Bearer fre_...` (or ?token= for media the <video> fetches)
  *
  * An x request is checked against scope.ts and, when allowed, forwarded to the main API on 127.0.0.1 with the run's
- * token, which never leaves this process. Everything else (including /api/extension/code and /browsers, which Settings
+ * token and page key, which never leave this process. Everything else (including /api/extension/code and /browsers, which Settings
  * calls with the main token) is left to the main server, so an extension token cannot reach it.
  *
  * Requests from web pages are refused: a page's fetch carries an http(s) Origin, an extension's carries its own scheme.
@@ -15,6 +15,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import type { FeatureContext } from '../types.js'
+import { PAGE_HEADER } from '../../server/window-key.js'
 import { readPrefs, type Prefs } from '../effects/index.js'
 import { Browsers, ExtensionError, PairSchema, type PairedBrowser } from './browsers.js'
 import { scopeOf, type Scope } from './scope.js'
@@ -100,7 +101,7 @@ interface Upstream {
 function upstream(ctx: FeatureContext, method: string, path: string, req: IncomingMessage | undefined, body?: string): Promise<Upstream> {
   const port = ctx.port()
   if (!port) return Promise.reject(new ExtensionError(503, 'FormREC is not listening yet'))
-  const headers: http.OutgoingHttpHeaders = { host: `127.0.0.1:${port}`, authorization: `Bearer ${ctx.token}` }
+  const headers: http.OutgoingHttpHeaders = { host: `127.0.0.1:${port}`, authorization: `Bearer ${ctx.token}`, [PAGE_HEADER]: ctx.pageKey }
   if (body !== undefined) {
     headers['content-type'] = 'application/json'
     headers['content-length'] = Buffer.byteLength(body)

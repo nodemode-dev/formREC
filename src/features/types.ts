@@ -49,6 +49,8 @@ export interface FeatureContext {
   host?: AppHost
   dataDir: string
   token: string
+  /** The run's page key, for a feature that records through this app's own routes. The window key is never given to one. */
+  pageKey: string
   events: Events
   /** The loopback port the main server listens on, once it listens (undefined before). */
   port(): number | undefined

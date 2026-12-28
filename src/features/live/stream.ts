@@ -11,14 +11,14 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Writable } from 'node:stream'
 import type { Library } from '../../store/library.js'
-import { takeEvents, type Sessions } from '../../store/sessions.js'
+import { takeEvents, takeTime, type Sessions } from '../../store/sessions.js'
 import type { SessionTrack } from '../../model/session.js'
-import type { TrackFormat } from '../../model/recording.js'
 import type { Bubble } from '../edit/adapters.js'
-import { clusterAt, compose, hasFeed, initSegment, pickInputs, type LiveHeight } from './compose.js'
+import { compose, hasFeed, pickInputs, type LiveHeight } from './compose.js'
 import { redact, type Destination } from './destinations.js'
+import { entriesNow, type Entry } from './entry.js'
 import { openForward, type Forward, type ForwardOptions } from './keyforward.js'
-import { canDrawText, FeedRing, lastPicture, Packets, slateArgs } from './slate.js'
+import { canDrawText, FeedRing, Joint, lastPicture, Packets, slateArgs } from './slate.js'
 import { FeedClock } from './feedclock.js'
 
 /**
@@ -75,6 +75,8 @@ export const defaultBackoff = (attempt: number): number => Math.min(30_000, 1000
 export const FAILED_AFTER = 6
 /** A destination that stayed live this long has recovered: its failures are forgotten. */
 const STABLE_MS = 10_000
+/** A stream started when the take has run longer than this shows what happens now; one that starts with the take shows it from the first picture. */
+const LATE_MS = 5000
 /** A destination's input holds at most this much; beyond it the feed is dropped for that destination. */
 const SEND_BUFFER = 4 * 1024 * 1024
 
@@ -98,6 +100,7 @@ class Sender {
   private timer: NodeJS.Timeout | undefined
   private stopping = false
   private launching = false
+  private joined = false
   private exited: Promise<void> = Promise.resolve()
 
   constructor(readonly dest: Destination, private readonly all: readonly Destination[], private readonly deps: StreamDeps, private readonly changed: () => void) {}
@@ -136,6 +139,7 @@ class Sender {
     ]
     const proc = spawn(this.deps.ffmpeg, args, { stdio: ['pipe', 'pipe', 'pipe'] })
     this.proc = proc
+    this.joined = false
     let err = ''
     let out = ''
     proc.stdin.on('error', () => undefined)
@@ -191,11 +195,14 @@ class Sender {
     this.changed()
   }
 
-  /** Hand a piece of the feed over, or drop it: the destination is not connected, or cannot take more. */
-  write(chunk: Buffer): void {
+  /** Hand a piece of the feed over, or drop it: the destination is not connected, or cannot take more. A new connection begins with `join`. */
+  write(chunk: Buffer, join: Buffer | undefined): void {
     const stdin = this.proc?.stdin
     if (!stdin || stdin.destroyed || !stdin.writable || stdin.writableLength > SEND_BUFFER) return
-    stdin.write(chunk)
+    const piece = this.joined ? chunk : join
+    if (!piece) return
+    this.joined = true
+    stdin.write(piece)
   }
 
   /** Start the connection again now (the feed was restarted). */
@@ -216,17 +223,18 @@ class Sender {
   }
 }
 
-/** Copies a track's file to a pipe as it grows. From its start, or (`resume`) from the next cluster after now. */
+/** Copies a track's file to a pipe as it grows. From its start, or from an entry into it (entry.ts). */
 class Pump {
-  private offset = 0
+  private offset: number
+  private lead: Buffer | undefined
   private busy = false
   private again = false
   private handle: FileHandle | undefined
-  private phase: 'run' | 'init' | 'scan' = 'run'
   private closed = false
 
-  constructor(private readonly file: string, private readonly sink: Writable, resume: boolean, private readonly format: TrackFormat = 'webm') {
-    if (resume) this.phase = 'init'
+  constructor(private readonly file: string, private readonly sink: Writable, entry: Entry | undefined) {
+    this.offset = entry?.at ?? 0
+    this.lead = entry?.lead
     sink.on('error', () => undefined)
   }
 
@@ -248,29 +256,17 @@ class Pump {
   private async step(): Promise<void> {
     this.handle ??= await open(this.file, 'r')
     const size = (await this.handle.stat()).size
-    if (this.phase === 'init') {
-      const head = Buffer.alloc(Math.min(size, 256 * 1024))
-      await this.handle.read(head, 0, head.length, 0)
-      const init = initSegment(head, this.format)
-      if (!init) return
-      await this.write(init)
-      this.offset = size
-      this.phase = 'scan'
-      return
+    if (this.lead) {
+      const lead = this.lead
+      this.lead = undefined
+      await this.write(lead)
     }
     while (this.offset < size && !this.closed) {
       const buf = Buffer.alloc(Math.min(size - this.offset, 256 * 1024))
       const { bytesRead } = await this.handle.read(buf, 0, buf.length, this.offset)
       if (bytesRead === 0) return
       this.offset += bytesRead
-      let data = buf.subarray(0, bytesRead)
-      if (this.phase === 'scan') {
-        const at = clusterAt(data, this.format)
-        if (at < 0) continue
-        data = data.subarray(at)
-        this.phase = 'run'
-      }
-      await this.write(data)
+      await this.write(buf.subarray(0, bytesRead))
     }
   }
 
@@ -311,6 +307,7 @@ export class LiveStream {
   /** The feed in whole packets, whoever made it (the composed picture or the slate). */
   private readonly packets = new Packets()
   private readonly ring = new FeedRing()
+  private readonly joint = new Joint()
   /** The take is paused: the slate is the feed's producer, the composed picture has nothing to compose. */
   private paused = false
   /** The composing FFmpeg was stopped on purpose because of a pause: not a failure. */
@@ -397,12 +394,14 @@ export class LiveStream {
   }
 
   private async run(): Promise<void> {
+    const { take } = await this.deps.sessions.get(this.deps.sessionId)
+    const late = take !== undefined && takeTime(take, this.deps.sessions.now()) > LATE_MS
     const tracks = await this.waitForTracks()
     if (this.stopping) return
     if (!tracks) throw new Error('nothing was recorded to stream: no track sent anything in time')
     for (const s of this.senders) s.start()
     if ((await this.deps.sessions.get(this.deps.sessionId)).state === 'paused') this.paused = true
-    await this.feed(false)
+    await this.feed(late)
   }
 
   /** The host's tracks once they have bytes: the first one, a moment for the rest to register, then all that sent. */
@@ -430,7 +429,13 @@ export class LiveStream {
         resume = true
       }
       const session = await this.deps.sessions.get(this.deps.sessionId)
-      const inputs = pickInputs(session.tracks)
+      const entries = resume ? await entriesNow(session.tracks.filter((t) => t.host && t.bytes > 0), (t) => this.deps.library.trackFile(this.deps.sessionId, t.id, t.format)) : undefined
+      if (entries?.size === 0) {
+        await this.nap(500)
+        continue
+      }
+      const start = entries ? Math.min(...[...entries.values()].map((e) => e.ms)) : 0
+      const inputs = pickInputs(entries ? session.tracks.filter((t) => entries.has(t.id)).map((t) => ({ ...t, takeOffsetMs: entries.get(t.id)!.ms - start })) : session.tracks)
       if (!hasFeed(inputs)) throw new Error('nothing was recorded to stream')
       const bubble = await this.deps.bubble()
       // A stop that came while the layout was read must not be followed by a start: nothing would ever end that FFmpeg.
@@ -448,7 +453,7 @@ export class LiveStream {
       child.stdout!.on('data', (b: Buffer) => this.emit(b, true))
       const startedAt = Date.now()
       this.pumpTracks = made.pipes
-      this.pumps = made.pipes.map((t, i) => new Pump(this.deps.library.trackFile(this.deps.sessionId, t.id, t.format), child.stdio[3 + i] as Writable, resume, t.format))
+      this.pumps = made.pipes.map((t, i) => new Pump(this.deps.library.trackFile(this.deps.sessionId, t.id, t.format), child.stdio[3 + i] as Writable, entries?.get(t.id)))
       const exit = new Promise<number>((resolve) => {
         child.on('error', (e) => { err += `\n${e.message}`; resolve(-1) })
         child.on('close', (code) => resolve(code ?? -1))
@@ -477,7 +482,8 @@ export class LiveStream {
     const whole = this.packets.take(chunk)
     if (!whole) return
     this.clock.apply(whole)
-    for (const s of this.senders) s.write(whole)
+    const join = this.joint.from(whole)
+    for (const s of this.senders) s.write(whole, join)
     for (const t of this.taps) t.write(whole)
     if (composed) this.ring.push(whole)
     if (this.senders.length === 0 && this.state !== 'live' && !this.stopping && !this.fatal) {

@@ -11,8 +11,8 @@
  */
 import { z } from 'zod'
 
-/** 10 hours: no recording is longer, and nothing past it is ever drawn. */
-export const MAX_MS = 10 * 60 * 60 * 1000
+/** 24 hours: no recording is longer, and nothing past it is ever drawn. */
+export const MAX_MS = 24 * 60 * 60 * 1000
 export const MAX_ITEMS = 5000
 export const MAX_POINTS = 4000
 

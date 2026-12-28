@@ -159,6 +159,16 @@ function follow(sources: Sources, say: (text: string) => void, hostVideo: HTMLVi
   let offset = 0
   let recorders: TrackRecorder[] = []
   let take: string | undefined
+  const canRecord = (): boolean => Object.values(sources).some((s) => s?.active)
+  for (const [kind, stream] of Object.entries(sources)) {
+    for (const t of stream?.getTracks() ?? []) {
+      t.addEventListener('ended', () => {
+        note.textContent = `Your ${kind === 'mic' ? 'microphone' : 'camera'} is no longer connected. ${canRecord()
+          ? 'The rest is still recorded; to use it again, reload this page after the take.'
+          : 'This device records nothing now: connect it, reload this page and join again.'}`
+      }, { once: true })
+    }
+  }
   const hostAudio = new Audio()
   const call = new GuestCall(
     {
@@ -181,7 +191,7 @@ function follow(sources: Sources, say: (text: string) => void, hostVideo: HTMLVi
   const begin = (sessionId: string): void => {
     take = sessionId
     status = 'recording'
-    recorders = (Object.entries(sources) as [Kind, MediaStream][]).map(([kind, stream]) =>
+    recorders = (Object.entries(sources) as [Kind, MediaStream][]).filter(([, stream]) => stream.active).map(([kind, stream]) =>
       new TrackRecorder(
         kind,
         stream,
@@ -210,7 +220,7 @@ function follow(sources: Sources, say: (text: string) => void, hostVideo: HTMLVi
   const loop = async (): Promise<void> => {
     try {
       const sent = Date.now()
-      const reply = await json<RoomState>(`/api/room?status=${status}`)
+      const reply = await json<RoomState>(`/api/room?status=${status === 'waiting' && !canRecord() ? 'no-devices' : status}`)
       if (reply.status === 401) {
         call.close()
         stopSources(Object.values(sources))
@@ -221,14 +231,14 @@ function follow(sources: Sources, say: (text: string) => void, hostVideo: HTMLVi
       const live = session && (session.state === 'recording' || session.state === 'paused')
       // A new session after one we sent: ready for it whatever state it is in by now.
       if (session && session.id !== take && status === 'sent') status = 'waiting'
-      if (live && recorders.length === 0 && status === 'waiting' && !ending) begin(session.id)
+      if (live && recorders.length === 0 && status === 'waiting' && !ending && canRecord()) begin(session.id)
       if (live && session.id === take && session.state === 'paused') recorders.forEach((r) => r.pause())
       if (live && session.id === take && session.state === 'recording') recorders.forEach((r) => r.resume())
       // Uploading the rest runs beside the poll, so the host keeps seeing this guest.
-      if (recorders.length > 0 && !ending && (!live || session.id !== take)) {
+      if (recorders.length > 0 && !ending && (!live || session.id !== take || !canRecord())) {
         ending = end().finally(() => { ending = undefined })
       }
-      if (status === 'waiting') say(session ? 'Waiting for the host to record' : 'Waiting for the host')
+      if (status === 'waiting') say(!canRecord() ? 'No camera or microphone' : session ? 'Waiting for the host to record' : 'Waiting for the host')
       if (status === 'recording') say(session?.state === 'paused' ? 'Paused' : 'Recording')
     } catch (error) {
       note.textContent = `The host is not answering: ${(error as Error).message}`

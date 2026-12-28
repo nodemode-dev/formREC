@@ -19,7 +19,7 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat, truncate } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -302,17 +302,22 @@ export class RecSdk {
           done(size > CHUNK_MAX || meta.bytes + size > SDK_MAX_BYTES ? new SdkError(413, 'the recording is too large', 'too-large') : null, piece)
         },
       })
+      const before = (await stat(file).catch(() => undefined))?.size ?? 0
       try {
         await pipeline(req, meter, sealed ? new Writable({ write: (_piece, _e, done) => done() }) : createWriteStream(part, { mode: 0o600 }))
         if (claimed && hash.digest('hex') !== claimed) throw new SdkError(400, 'the chunk does not match X-FormRec-Sha256', 'bad-chunk')
         if (sealed) await appendText(file, Buffer.concat(held))
         else await pipeline(createReadStream(part), createWriteStream(file, { flags: 'a', mode: 0o600 }))
+        const next: Meta = { ...meta, next: n + 1, bytes: meta.bytes + size }
+        await atomicWrite(path.join(this.staging(id), 'meta.json'), JSON.stringify(next))
+        return { bytes: next.bytes, next: next.next }
+      } catch (error) {
+        // The chunk is sent again: nothing of this try stays in the staged file. An empty one would be taken for a plain file by a sealed relay.
+        await (before > 0 ? truncate(file, before) : rm(file, { force: true })).catch(() => undefined)
+        throw error
       } finally {
         await rm(part, { force: true })
       }
-      const next: Meta = { ...meta, next: n + 1, bytes: meta.bytes + size }
-      await atomicWrite(path.join(this.staging(id), 'meta.json'), JSON.stringify(next))
-      return { bytes: next.bytes, next: next.next }
     })
   }
 

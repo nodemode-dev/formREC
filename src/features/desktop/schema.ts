@@ -97,7 +97,7 @@ export const NativeFeedChoiceSchema = z.object({
 })
 export type NativeFeedChoice = z.infer<typeof NativeFeedChoiceSchema>
 
-const ms = z.number().int().min(0).max(10 * 60 * 60 * 1000)
+const ms = z.number().int().min(0).max(24 * 60 * 60 * 1000)
 
 /**
  * The click log (the annotate feature's ClickLogSchema, src/features/annotate/schema.ts, imports the same shape as

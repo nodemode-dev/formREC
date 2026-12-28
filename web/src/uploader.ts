@@ -21,6 +21,8 @@ export interface UploadState {
 const RETRIES = 8
 /** The first chunk holds at least this much, so it carries the whole WebM header. */
 export const HEAD_BYTES = 1024
+/** The longest length the server takes for a take or a track (src/model/session.ts MAX_TAKE_MS). */
+export const MAX_TAKE_MS = 24 * 3_600_000
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 export class ChunkUploader {
@@ -84,7 +86,7 @@ export class ChunkUploader {
     while (this.running) await this.running
     if (this.queue.length > 0) throw new Error(this.error ?? `${this.queue.length} chunks were not sent`)
     const target = await this.target
-    await this.post(target.endUrl, JSON.stringify({ durationMs: Math.round(durationMs) }), { ...target.headers, 'Content-Type': 'application/json' })
+    await this.post(target.endUrl, JSON.stringify({ durationMs: Math.min(MAX_TAKE_MS, Math.round(durationMs)) }), { ...target.headers, 'Content-Type': 'application/json' })
   }
 
   private async drain(): Promise<void> {

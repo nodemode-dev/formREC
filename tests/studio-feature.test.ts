@@ -91,6 +91,7 @@ describe('studio routes', () => {
     // the meta is a sidecar in the take's folder, private
     const info = await stat(path.join(dataDir, 'recordings', s.id, 'studio.json'))
     expect(info.mode & 0o777).toBe(0o600)
+    await call(`/api/sessions/${s.id}/control`, 'POST', { action: 'stop' })
   })
 
   it('stores screenshots as PNGs with ids it makes, and nothing else', async () => {
