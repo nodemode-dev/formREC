@@ -20,7 +20,7 @@ main ─────●──────────●────────
 ## Workflow
 
 1. `git switch main && git pull`, then `git switch -c feat/<topic>`.
-2. Commit in small steps as `nodemode-ai <mackin@nodemode.ai>`, Conventional Commits with the version where there is one, for example `fix(linux): ... (0.15.1)`. No emoji and no attribution trailers.
+2. Commit in small steps, Conventional Commits with the version where there is one, for example `fix(linux): ... (0.15.1)`. No emoji and no attribution trailers. nodemode-ai's own work is committed as `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased.
 3. Each change that needs a reason adds its entry to the `HASHOUT_LOG.md` beside the code.
 4. The owner signs and pushes with `fpush` (or `formpr`), which opens the pull request into main. Contributors fork and open a pull request into main.
 5. **Merge with a merge commit.** Never squash and never rebase-merge.

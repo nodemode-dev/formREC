@@ -68,7 +68,7 @@ formrec/
 - **Zero DOM flash, zero layout shift.** The shell is static before first paint, views fill reserved space, images carry their size. Every colour, size, radius, spacing and z-index is a token. Icons are inline currentColor SVG; the app mark images are the only raster. Find elements by data attributes, never by visible text.
 - **Surgical edits by hand**, one region at a time; no scripted rewrites.
 - **No emoji anywhere, no em dash in Markdown.**
-- **Commits**: author and committer `nodemode-ai <mackin@nodemode.ai>`, no attribution trailers, no "Generated with" in pull requests. `.claude/settings.json` keeps Claude Code's attribution off.
+- **Commits**: author and committer `nodemode-ai <mackin@nodemode.ai>` for nodemode-ai's own work; working for a contributor, the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased. No attribution trailers, no "Generated with" in pull requests. `.claude/settings.json` keeps Claude Code's attribution off.
 
 ## Checks
 
